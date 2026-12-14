@@ -1,3 +1,4 @@
+import type { AgentIssue } from "../../agent/types.js";
 import type { FixClass, PlanStep } from "../types.js";
 
 /** Full new content of one file. `file` is project-relative with `/` separators; a missing file is created. */
@@ -55,6 +56,12 @@ export interface FixContext {
 /** A repair strategy for one fix class. Pure: it reads the project and returns proposals, it never writes. */
 export interface Fixer {
   readonly fixClass: FixClass;
+  /**
+   * True when this fixer is the one that repairs `issue`. The planner asks the registered fixers,
+   * in order, and the first one that says yes sets the issue's fix class (none: `manual`).
+   * Must depend only on the issue's module and code, never on the project.
+   */
+  handles(issue: AgentIssue): boolean;
   /**
    * Reads the project and proposes repairs; never writes.
    *

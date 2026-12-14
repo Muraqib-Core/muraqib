@@ -1,12 +1,13 @@
 # Muraqib agent v2
 
-`muraqib-agent` turns the Muraqib audit into an ordered plan and, for three kinds of problems, into verified fixes. It is a separate command: v1 (`muraqib`) and `src/index.ts` are unchanged.
+`muraqib-agent` turns the Muraqib audit into an ordered plan and, for three kinds of problems, into verified fixes. It is a separate command and **detects nothing itself**: every issue comes from the v1 audit (`muraqib`, read through `src/agent`), and agent-v2 only plans, fixes with verification, explains and writes the PR text.
 
 ## What it does
 
 | Command | What you get |
 |---|---|
 | `muraqib-agent plan` | A ranked list of what to fix first. Works offline, no LLM. `--json` for machines. |
+| `muraqib-agent plan --osv --docker` | Also lists dependency advisories (OSV) and Docker findings from the v1 scan layer. Network, off by default; the same two flags work on `fix` and `pr-description`. Their steps are always `manual` and show the scan layer's advice. A fix's verification audit never uses them, so it stays offline. |
 | `muraqib-agent plan --explain [--lang ar\|en]` | The same plan plus a short explanation per step. Gemini if a key is set, built-in text otherwise. |
 | `muraqib-agent fix` (same as `--dry-run`) | A patch file with fixes that were verified by re-running the audit. The project is not touched. |
 | `muraqib-agent fix --apply` | Applies fixes on a new branch `agent/fix-<time>`, asking before each one. Nothing is committed. |
@@ -93,7 +94,7 @@ A model can be listed and still answer 404, so try one with a tiny request befor
 
 ## Known limits
 
-What the audit sees was measured on small test files (2 November 2026), not guessed. `muraqib-agent` only fixes what the audit reports, so a miss here means no fix is proposed.
+What the audit sees was measured on small test files (2 November 2026; the secret and environment rows re-checked on 14 December 2026), not guessed. `muraqib-agent` only fixes what the audit reports, so a miss here means no fix is proposed.
 
 | Case | Seen? |
 |---|---|
@@ -111,7 +112,11 @@ What the audit sees was measured on small test files (2 November 2026), not gues
 | the same destructuring split over several lines | **no** |
 | `process.env[someVariable]` | **no** |
 | a secret in a known format (Stripe, GitHub, AWS, Slack, `sk-`, JWT, PEM) or `password = "..."` | yes |
-| a long random token with no known prefix | **no** |
+| a long random token with no known prefix, or `apiKey: "<random>"` | **no** |
+| `Authorization: "Bearer <token>"` where the token is followed by a quote | **no** (a bearer token is only seen before a space or the end of the line) |
+| a secret or an environment read in `tests/`, `bench/`, `examples/`, `docs/` or `*.test.*` | not as a blocking issue: weak matches and env reads are skipped, strong secrets are only a warning (`tests/` and `*.spec.ts` are not scanned at all) |
+| platform variables (`CI`, `GITHUB_ACTIONS`, `TERM`, `npm_config_*`, ...) | not reported (`PORT`, `HOST` and credential-like names still are) |
+| a PEM header with no key material after it (a template with `${key}`) | not reported |
 | a secret built from two strings (`"sk_live" + "..."`) | **no** |
 
 These limits come from v1's line-based heuristics and pattern lists. v1 is not changed by agent-v2, so they stay until v1 improves.

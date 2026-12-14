@@ -2,7 +2,7 @@
 title: Agent v2
 type: reference
 created: 2026-11-04
-updated: 2026-11-04
+updated: 2026-12-14
 sources:
   - code: src/agent-v2/cli.ts
 verified_at: f39b88d
@@ -12,7 +12,7 @@ verified_at: f39b88d
 
 > Part of the [Muraqib documentation](../README.md). See also [ai.md](ai.md) and [cli.md](cli.md).
 
-`muraqib-agent` is a separate command (v1 is unchanged). It turns the audit into an ordered plan and, for three problem types, into fixes that are proven by re-running the audit. Hardcoded secrets and undocumented environment variables are found by the v1 audit itself (`secret-guard`, `env-docs-guard`), which also reads `.muraqibignore`; the agent only plans and fixes them. See [`src/agent-v2/README.md`](../src/agent-v2/README.md) for details and [`EVALUATION.md`](../src/agent-v2/EVALUATION.md) for measured results.
+`muraqib-agent` is a separate command. **It detects nothing itself:** problems are found by the v1 audit (`muraqib`, read through `src/agent`, the read-only audit API for external AI agents) and `muraqib-agent` only plans, fixes (with verification), explains and writes the PR text. It turns the audit into an ordered plan and, for three problem types, into fixes that are proven by re-running the audit. Hardcoded secrets and undocumented environment variables are found by the v1 audit itself (`secret-guard`, `env-docs-guard`), which also reads `.muraqibignore`; the agent only plans and fixes them. See [`src/agent-v2/README.md`](../src/agent-v2/README.md) for details and [`EVALUATION.md`](../src/agent-v2/EVALUATION.md) for measured results.
 
 ```bash
 muraqib-agent plan                       # ranked list of what to fix first; offline, no LLM
@@ -21,7 +21,10 @@ muraqib-agent fix                        # writes muraqib-agent.patch with verif
 muraqib-agent fix --apply                # applies on a new branch, asking before each fix; no commit
 muraqib-agent pr-description             # PR text written from the real verification result
 muraqib-agent eval                       # fixer accuracy on three built-in projects with known problems
+muraqib-agent plan --osv --docker        # also list dependency advisories and Docker findings (network)
 ```
+
+`--osv` and `--docker` work on `plan`, `fix` and `pr-description`. They are off by default and switch on the v1 scan layer for the plan only; its issues are always `manual` and keep the scan layer's own advice. The re-audit that verifies a fix never uses them, so verification stays offline.
 
 Fixes: add a missing `await`; move a hardcoded secret to `process.env.NAME` (and document `NAME=` in `.env.example`); create or complete `.env.example`. A fix is kept only if its issue disappears and no new issue appears. Fixes that remove a secret are never written to the patch file (a diff would contain the secret); they are applied only with `--apply`, and you must rotate the exposed secret.
 

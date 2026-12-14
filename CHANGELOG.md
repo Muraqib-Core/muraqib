@@ -18,8 +18,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `secret-guard` reports a private key only when key material follows the PEM header (a base64 run of at least 40 characters on one line, which is below any real key line of 64 or 76). A header alone, in a comment, in a pattern table, or with a `${key}` interpolation (a key built at run time) is not reported, in any path.
 - The agent planner ranks code in `bench/`, `benchmark(s)/` and `__mocks__/` with tests and examples (the shared `isNonProductionPath` check).
 
+- `muraqib-agent plan`, `fix` and `pr-description` accept `--osv` and `--docker` (off by default). They switch on the v1 scan layer for the plan only: its issues are `manual` steps (no file or line needed) that carry the scan layer's advice in a new optional `recommendation` field of the plan step (set only for scan issues; plan `schemaVersion` stays `"1.0"`). The re-audit that verifies a fix never receives them, so verification stays offline, and a plan made with them is not reused as a verification baseline.
+- Each fixer now declares the issues it handles (`Fixer.handles(issue)`); the planner's `classifyIssue` asks the registered fixers, so there is one place per fix class. The classification is unchanged. **Custom `Fixer` implementations must add `handles`.**
+- The roles are documented: `src/agent` is the read-only audit API for external AI agents, `src/agent-v2` is the planner and the verified fixers and detects nothing itself.
+
 ### Fixed
 
+- `runGuardAudit()` (library API) now runs the same guards as `muraqib audit`, including `secret-guard` and `env-docs-guard`, and hides the issues of files listed in `.muraqibignore` (`issues` and `summary` are counted after the filter). Library users can therefore see new `SECRET_*` and `ENV_*` issues. The public types did not change.
 - `muraqib audit --skip-modules ...` was routed to the legacy 13-module workflow (any flag starting with `--skip-` was). Only the exact legacy flags (`--skip-env`, `--skip-network`, `--skip-memory`, `--skip-security`, `--skip-dead-code`, `--skip-dependencies`, `--skip-async`, `--skip-config`, `--skip-performance`, `--skip-optimizer`, `--skip-render-blocking`) go there now.
 
 ### Added

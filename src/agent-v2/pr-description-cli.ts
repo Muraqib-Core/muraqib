@@ -13,6 +13,10 @@ Options:
   --choose <id>=<option>   Answer a decision (repeatable)
   --json                   Print { title, body } as JSON
   --out <file>             Write the description to a file instead of stdout
+  --osv                    Also list dependency advisories (OSV, uses the network). Manual issues only
+  --docker                 Also list Docker findings from the scan layer. Manual issues only
+
+The verification of the fixes is always offline, even with --osv / --docker.
 `;
 
 interface PrArgs {
@@ -20,10 +24,12 @@ interface PrArgs {
   json: boolean;
   out?: string;
   choices: Map<string, string>;
+  osv: boolean;
+  docker: boolean;
 }
 
 function parsePrArgs(args: readonly string[]): PrArgs | string {
-  const parsed: PrArgs = { project: process.cwd(), json: false, choices: new Map() };
+  const parsed: PrArgs = { project: process.cwd(), json: false, choices: new Map(), osv: false, docker: false };
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     const next = (): string | undefined => {
@@ -31,6 +37,8 @@ function parsePrArgs(args: readonly string[]): PrArgs | string {
       return args[i];
     };
     if (arg === "--json") parsed.json = true;
+    else if (arg === "--osv") parsed.osv = true;
+    else if (arg === "--docker") parsed.docker = true;
     else if (arg === "--project") {
       const v = next();
       if (v === undefined) return "--project needs a path";
@@ -63,7 +71,7 @@ export async function runPrDescriptionCli(args: readonly string[]): Promise<numb
     process.stderr.write(`Project path not found or not a directory: ${parsed.project}\n`);
     return 2;
   }
-  const description = await buildPrDescription({ projectRoot: parsed.project, choices: parsed.choices });
+  const description = await buildPrDescription({ projectRoot: parsed.project, choices: parsed.choices, scan: { osv: parsed.osv, docker: parsed.docker } });
   const text = parsed.json ? `${JSON.stringify(description, null, 2)}\n` : `Title: ${description.title}\n\n${description.body}`;
   if (parsed.out === undefined) process.stdout.write(text);
   else writeFileSync(resolve(parsed.out), text, "utf-8");

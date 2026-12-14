@@ -142,6 +142,7 @@ describe("secrets never leak", () => {
 function wrongFixer(rewrite: (line: string) => string): Fixer {
   return {
     fixClass: "floating-promise",
+    handles: (issue) => issue.module === "async-guard",
     propose(steps: readonly PlanStep[], context): FixerResult[] {
       return steps.flatMap((step): FixerResult[] => {
         if (step.file === undefined || step.line === undefined) return [];

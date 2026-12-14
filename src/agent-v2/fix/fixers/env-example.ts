@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { collectUsages, readDocumentedKeys } from "../../../core/env-docs-guard.js";
+import type { AgentIssue } from "../../../agent/types.js";
 import type { PlanStep } from "../../types.js";
 import { resolveInside } from "../project-copy.js";
 import type { FixContext, Fixer, FixerResult } from "../types.js";
@@ -50,6 +51,9 @@ export function buildEnvExample(projectRoot: string, extraNames: readonly string
   return planEnvExample(projectRoot, extraNames).content;
 }
 
+/** Codes of `env-docs-guard`: a variable used but not in `.env.example`, or no `.env.example` at all. */
+const ENV_DOC_CODES: ReadonlySet<string> = new Set(["ENV_UNDOCUMENTED", "ENV_EXAMPLE_MISSING"]);
+
 /**
  * Fixer for `env-documentation` (ENV_EXAMPLE_MISSING / ENV_UNDOCUMENTED, severity warning).
  * Produces ONE grouped fix that creates or extends `.env.example` with every undocumented
@@ -57,6 +61,10 @@ export function buildEnvExample(projectRoot: string, extraNames: readonly string
  */
 export class EnvExampleFixer implements Fixer {
   readonly fixClass = "env-documentation" as const;
+
+  handles(issue: AgentIssue): boolean {
+    return ENV_DOC_CODES.has(issue.code);
+  }
 
   /**
    * Proposes one edit to `.env.example` documenting the environment variables found in the plan.

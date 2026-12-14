@@ -4,6 +4,8 @@ Reproduce with `muraqib-agent eval` (add `--json` for raw numbers). No network a
 
 ## What is measured
 
+Only the fixers are measured. The issues they work on come from the v1 audit (agent-v2 has no detector), and the harness runs that audit offline: the optional `--osv` / `--docker` scan layer is never used here, and its issues are `manual`, so they have no fixer to evaluate. The numbers below were re-run on 14 December 2026 with the guards as they are today and are unchanged (20 planted, 14 fixed, 0 wrong, 6 asked, 53 → 42 issues).
+
 Three synthetic projects are created in a temp folder, each with planted problems and a ground truth written *before* running the fixers. The fixers run in apply mode (every fix approved), then each planted problem is checked against the final files:
 
 - expected **fix**: counted correct only if the fix was accepted by the re-audit **and** the ground truth holds (for example the statement now has `await`, the secret value is gone and replaced by `process.env.NAME`, `.env.example` lists `NAME=` with no value);

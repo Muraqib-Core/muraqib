@@ -232,7 +232,7 @@ Run `muraqib --help` for the description of each flag.
 | `runAuditWorkflow` | Run audit workflow. | `src/cli/workflow.ts` |
 | `runCli` | Run cli. | `src/cli/index.ts` |
 | `runComprehensiveBundleAudit` | - | `src/rules/bundle-budget.ts` |
-| `runGuardAudit` | Run the unified guard orchestrator (class-based guards) and return the aggregated result. | `src/index.ts` |
+| `runGuardAudit` | Run the unified guard orchestrator (class-based guards) and return the aggregated result. It runs the same guards as `muraqib audit` (including the project-wide secret and env-docs guards) and hides the issues of files listed in `.muraqibignore`; `issues` and `summary` are counted after that filter. | `src/index.ts` |
 | `runImagePerformanceAudit` | - | `src/core/performance/image-guard.ts` |
 | `runMuraqibUpgradeOrchestrator` | Computes the new version spec for a package, runs the matching breaking-major migration codemod (Tailwind, Prisma, Next.js, React, ESLint, Zustand) and verifies that the project still builds. | `src/core/upgrade-orchestrator.ts` |
 | `runPerformanceAudit` | Checks the cache/compression settings in the given environment. Never exits the process and never assumes a pass: every problem (including a missing variable) is returned as a report. | `src/core/performance/auditor.ts` |

@@ -1,6 +1,6 @@
 import type { AgentIssue } from "../../agent/types.js";
 import { createPlan, planFromIssues } from "../planner.js";
-import type { AgentPlan, FixClass, PlanStep } from "../types.js";
+import { scanRequested, type AgentPlan, type FixClass, type PlanStep, type ScanFlags } from "../types.js";
 import { CommandChecker, DEFAULT_VERIFY_TIMEOUT_MS, type CommandSummary } from "./command-check.js";
 import { makePatch } from "./patch.js";
 import { applyEdits, copyProject, removeCopy } from "./project-copy.js";
@@ -44,6 +44,11 @@ export interface FixSessionOptions {
    * instead of auditing again. `false` forces the original audit-everything behavior. Default `true`.
    */
   reuseAudits?: boolean | undefined;
+  /**
+   * Opt-in scan layer (`osv` / `docker`) for the PLAN only, so its manual issues show up in the counts.
+   * Verification never receives it: every before/after audit of a fix stays offline.
+   */
+  scan?: ScanFlags | undefined;
   /** Shell commands (for example a type-check) that must still pass on the fixed copy; see `CommandChecker`. */
   verifyCommands?: string[] | undefined;
   /** Time limit per verify command in milliseconds (default 120000). */
@@ -108,7 +113,7 @@ export async function runFixSession(options: FixSessionOptions): Promise<FixSess
   let known: AgentIssue[] | undefined;
   try {
     for (let round = 0; round < MAX_ROUNDS && acceptedCount(outcomes) < (options.maxFixes ?? Infinity); round += 1) {
-      const { plan, issues } = await planRound(workRoot, known);
+      const { plan, issues } = await planRound(workRoot, known, options.scan);
       known = undefined;
       if (!plan.ok) {
         error = plan.error;
@@ -130,7 +135,7 @@ export async function runFixSession(options: FixSessionOptions): Promise<FixSess
       if (reuse) known = changesWorkTree(outcome) ? handled.after : issues;
     }
     if (afterIsStale && error === undefined) {
-      issuesAfter = (await planRound(workRoot, known)).plan.summary.total;
+      issuesAfter = (await planRound(workRoot, known, options.scan)).plan.summary.total;
     }
     const patch = options.mode === "propose" ? makePatch(options.projectRoot, workRoot, [...touched]) : "";
     return buildResult(options.mode, { outcomes, decisions, skipped, patch, error, issuesBefore, issuesAfter });
@@ -189,10 +194,10 @@ interface RoundPlan {
 }
 
 /** The plan of the working tree: ranked from `known` issues when the caller can vouch for them, otherwise from a fresh audit. */
-async function planRound(workRoot: string, known: AgentIssue[] | undefined): Promise<RoundPlan> {
+async function planRound(workRoot: string, known: AgentIssue[] | undefined, scan?: ScanFlags): Promise<RoundPlan> {
   if (known !== undefined) return { plan: planFromIssues(workRoot, known), issues: known };
   let captured: AgentIssue[] | undefined;
-  const plan = await createPlan({ projectRoot: workRoot }, (issues) => {
+  const plan = await createPlan({ projectRoot: workRoot, osv: scan?.osv, docker: scan?.docker }, (issues) => {
     captured = issues;
   });
   return { plan, issues: captured };
@@ -202,9 +207,10 @@ async function planRound(workRoot: string, known: AgentIssue[] | undefined): Pro
  * Audit reuse is only sound in propose mode (the working tree is a temp copy, so it is audited under
  * the same conditions as verification's copy and nobody else edits it) and with the real audit.
  * Apply mode audits the real project, which has `.git` that a copy lacks, so it always re-audits.
+ * A plan made with the scan layer is not a baseline for the offline verification audits, so it is never reused.
  */
 function canReuseAudits(options: FixSessionOptions): boolean {
-  return options.reuseAudits !== false && options.mode === "propose" && options.verifyDeps?.collect === undefined;
+  return !scanRequested(options.scan) && options.reuseAudits !== false && options.mode === "propose" && options.verifyDeps?.collect === undefined;
 }
 
 /** A fix outcome plus, when the fix was applied to the working tree, the issues verification found on the fixed copy. */

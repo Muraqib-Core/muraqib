@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { findSecrets, type SecretType } from "../../../core/secret-detector.js";
 import { commentOnlyLines } from "../../../utils/source-code-mask.js";
 import { collectUsages, readDocumentedKeys } from "../../../core/env-docs-guard.js";
+import type { AgentIssue } from "../../../agent/types.js";
 import type { PlanStep } from "../../types.js";
 import { resolveInside } from "../project-copy.js";
 import type { FixContext, Fixer, FixerResult, ProposedFix } from "../types.js";
@@ -90,6 +91,9 @@ function warningsFor(history: HistoryState): string[] {
   return [...warnings, "process.env.NAME is string | undefined; adjust types if the code expects string"];
 }
 
+/** `SECRET_*` codes of the secret guard that are not a literal in source, so moving a literal cannot fix them. */
+const NOT_SOURCE_SECRET_CODES: ReadonlySet<string> = new Set(["SECRET_ENV_VALUE", "SECRET_SCAN_INCOMPLETE"]);
+
 /**
  * Fixer for `hardcoded-secret` (severity critical/warning). Replaces the quoted secret literal on
  * the reported line with `process.env.NAME` and documents `NAME=` (empty) in `.env.example`.
@@ -98,6 +102,10 @@ function warningsFor(history: HistoryState): string[] {
  */
 export class SecretsToEnvFixer implements Fixer {
   readonly fixClass = "hardcoded-secret" as const;
+
+  handles(issue: AgentIssue): boolean {
+    return issue.module === "secret-guard" && issue.code.startsWith("SECRET_") && !NOT_SOURCE_SECRET_CODES.has(issue.code);
+  }
 
   /**
    * Proposes replacing each hardcoded secret literal with a `process.env` lookup.

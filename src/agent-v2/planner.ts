@@ -2,32 +2,24 @@ import { runAuditForAgent } from "../agent/run-audit-for-agent.js";
 import type { AgentIssue, AgentSeverity } from "../agent/types.js";
 import { isNonProductionPath } from "../utils/non-production-path.js";
 import { redactText } from "./explain/redact.js";
+import { fixClassFor } from "./fix/registry.js";
 import {
   AGENT_PLAN_SCHEMA_VERSION,
   type AgentPlan,
   type FixClass,
   type PlanOptions,
   type PlanStep,
+  type ScanFlags,
 } from "./types.js";
 
+/** Module name of the v1 scan layer (OSV, Docker, env files). Its issues have no fixer and may have no file or line. */
+const SCAN_MODULE = "scan";
 const SEVERITY_RANK: Record<AgentSeverity, number> = { critical: 0, error: 1, warning: 2, info: 3 };
-const FLOATING_PROMISE_CODES: ReadonlySet<string> = new Set(["ASYNC_FLOATING_PROMISE", "ASYNC_MISSING_AWAIT"]);
 const FIX_CLASSES: readonly FixClass[] = ["floating-promise", "hardcoded-secret", "env-documentation", "manual"];
 
-const ENV_DOC_CODES: ReadonlySet<string> = new Set(["ENV_UNDOCUMENTED", "ENV_EXAMPLE_MISSING"]);
-/** `SECRET_*` codes of the secret guard that point at a literal in source; the other two are not fixable by moving a literal. */
-const NOT_SOURCE_SECRET_CODES: ReadonlySet<string> = new Set(["SECRET_ENV_VALUE", "SECRET_SCAN_INCOMPLETE"]);
-
-function isHardcodedSecretCode(code: string): boolean {
-  return code.startsWith("SECRET_") && !NOT_SOURCE_SECRET_CODES.has(code);
-}
-
-/** Maps a v1/agent-v2 issue to the fix class agent-v2 can repair it with. */
+/** Maps an issue to the fix class agent-v2 can repair it with: asks the registered fixers, `manual` when none handles it. */
 export function classifyIssue(issue: AgentIssue): FixClass {
-  if (issue.module === "async-guard" && FLOATING_PROMISE_CODES.has(issue.code)) return "floating-promise";
-  if (issue.module === "secret-guard" && isHardcodedSecretCode(issue.code)) return "hardcoded-secret";
-  if (ENV_DOC_CODES.has(issue.code)) return "env-documentation";
-  return "manual";
+  return fixClassFor(issue);
 }
 
 /** Paths in a plan always use `/`, so ranking and fixers behave the same on Windows and Linux. */
@@ -62,6 +54,7 @@ function toStep(issue: AgentIssue, fixClass: FixClass): PlanStep {
       tier === 0 ? "in src/" : tier === 2 ? "in tests/examples/docs" : "outside src/",
     ],
   };
+  if (issue.module === SCAN_MODULE && issue.recommendation !== undefined) step.recommendation = redactText(issue.recommendation);
   if (issue.file !== undefined) step.file = toPosix(issue.file);
   if (issue.line !== undefined) step.line = issue.line;
   return step;
@@ -105,9 +98,11 @@ export type CollectedIssues = { ok: true; issues: AgentIssue[] } | { ok: false; 
  * The v1 audit, unranked. Secrets and undocumented environment variables are v1 guards now
  * (`secret-guard`, `env-docs-guard`), and `.muraqibignore` is applied by the audit itself, so this
  * only unwraps the report. Every consumer (plan, fix, verify, pr-description, eval) goes through here.
+ *
+ * `scan` (`osv` / `docker`) is off unless a caller passes it. Fix verification never does: it stays offline.
  */
-export async function collectIssues(projectRoot: string, modules?: string[]): Promise<CollectedIssues> {
-  const report = await runAuditForAgent({ projectRoot, modules });
+export async function collectIssues(projectRoot: string, modules?: string[], scan?: ScanFlags): Promise<CollectedIssues> {
+  const report = await runAuditForAgent({ projectRoot, modules, osv: scan?.osv, docker: scan?.docker });
   if (!report.ok) return { ok: false, error: report.error ?? "audit failed" };
   return { ok: true, issues: report.issues };
 }
@@ -130,8 +125,9 @@ export function planFromIssues(projectRoot: string, issues: readonly AgentIssue[
 }
 
 /**
- * Builds the plan for a project: runs the v1 audit (`runAuditForAgent`), adds the agent-v2
- * secret and env detectors, then ranks everything with fixed rules. No network, no LLM.
+ * Builds the plan for a project: runs the v1 audit (`runAuditForAgent`, which already includes the
+ * secret and env guards) and ranks its issues with fixed rules. Offline and without an LLM, unless
+ * `options.osv` / `options.docker` ask for the scan layer (network).
  * Never throws: an audit failure comes back as `{ ok: false, error }`.
  *
  * @param options - Plan options
@@ -140,7 +136,7 @@ export function planFromIssues(projectRoot: string, issues: readonly AgentIssue[
  */
 export async function createPlan(options: PlanOptions = {}, onIssues?: (issues: AgentIssue[]) => void): Promise<AgentPlan> {
   const projectRoot = options.projectRoot ?? process.cwd();
-  const collected = await collectIssues(projectRoot, options.modules);
+  const collected = await collectIssues(projectRoot, options.modules, { osv: options.osv, docker: options.docker });
   if (!collected.ok) {
     return {
       schemaVersion: AGENT_PLAN_SCHEMA_VERSION,

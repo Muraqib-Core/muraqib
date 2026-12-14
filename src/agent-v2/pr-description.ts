@@ -2,7 +2,7 @@ import { createPlan } from "./planner.js";
 import { DEFAULT_FIXERS } from "./fix/registry.js";
 import { runFixSession, type FixOutcome, type FixSessionResult } from "./fix/session.js";
 import type { Fixer } from "./fix/types.js";
-import type { AgentPlan, FixClass, PlanStep } from "./types.js";
+import type { AgentPlan, FixClass, PlanStep, ScanFlags } from "./types.js";
 
 /** Output of {@link buildPrDescription}: a one-line title and a markdown body. */
 export interface PrDescription {
@@ -20,6 +20,8 @@ export interface PrDescriptionOptions {
   verifyCommands?: string[] | undefined;
   /** Time limit per verify command in milliseconds. */
   verifyTimeoutMs?: number | undefined;
+  /** Opt-in scan layer for the plan (same as `--osv` / `--docker`); verification stays offline. */
+  scan?: ScanFlags | undefined;
 }
 
 const MAX_LISTED = 10;
@@ -120,7 +122,7 @@ export function formatPrDescription(plan: AgentPlan, result: FixSessionResult): 
  * writes the PR description from its actual outcome.
  */
 export async function buildPrDescription(options: PrDescriptionOptions): Promise<PrDescription> {
-  const plan = await createPlan({ projectRoot: options.projectRoot });
-  const result = await runFixSession({ projectRoot: options.projectRoot, mode: "propose", choices: options.choices, fixers: options.fixers ?? DEFAULT_FIXERS, verifyCommands: options.verifyCommands, verifyTimeoutMs: options.verifyTimeoutMs });
+  const plan = await createPlan({ projectRoot: options.projectRoot, osv: options.scan?.osv, docker: options.scan?.docker });
+  const result = await runFixSession({ projectRoot: options.projectRoot, mode: "propose", choices: options.choices, fixers: options.fixers ?? DEFAULT_FIXERS, verifyCommands: options.verifyCommands, verifyTimeoutMs: options.verifyTimeoutMs, scan: options.scan });
   return formatPrDescription(plan, result);
 }

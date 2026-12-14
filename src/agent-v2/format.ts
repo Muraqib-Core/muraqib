@@ -20,6 +20,7 @@ export function formatPlanText(plan: AgentPlan): string {
     lines.push(`${step.rank}. [${step.severity}] ${step.code} - ${step.title}`);
     lines.push(`   ${location(step)} | ${step.fixClass}${step.autoFixable ? "" : " (manual)"}`);
     lines.push(`   why: ${step.reasons.join("; ")}`);
+    if (step.recommendation !== undefined) lines.push(`   advice: ${step.recommendation}`);
     if (step.explanation !== undefined) lines.push(`   explain: ${step.explanation}`);
   }
   if (plan.explainer !== undefined) {
