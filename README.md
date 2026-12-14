@@ -170,6 +170,7 @@ npx @muraqib/core audit
 - The async and dead-code rules read `.ts`, `.tsx`, `.mts`, `.cts` and `.jsx`; `.js`, `.mjs` and `.cjs` are not scanned by them yet, and `DEPRECATED_API` stays `.ts` only. Outside `.ts` their findings are warnings.
 - A name that appears only in JSX text still counts as a consumer of an export (`UNUSED_EXPORT`).
 - React checks are deliberately few: `react-guard` finds an `async` effect callback (`REACT_ASYNC_EFFECT`), and `secret-guard` finds secret-named `NEXT_PUBLIC_*` / `VITE_*` / `REACT_APP_*` variables. **Not detected:** `dangerouslySetInnerHTML` with a dynamic value, `async` JSX handlers without `try`/`catch`, stale closures and missing hook dependencies, `target="_blank"` without `rel`, and tokens in `localStorage`. An async function passed by name (`useEffect(load, [])`) is not seen either.
+- `REACT_PUBLIC_ENV_SECRET` reads the `.env*` files of the project root only: nested files such as `apps/web/.env` are not scanned (reads of such a variable in source are still reported).
 - `REACT_ASYNC_EFFECT` was verified on synthetic fixtures only: none of the 14 public projects tried had one.
 
 ## 📖 Documentation
