@@ -326,3 +326,17 @@ describe("which files are read", () => {
     expect(run({ "src/view.tsx": source })).toEqual([]);
   });
 });
+
+describe("the first element of a multi-line array is not a statement", () => {
+  it.each([
+    ["awaited Promise.all", "async function f() {\n  await Promise.all([\n    fetch('/a'),\n    fetch('/b'),\n  ]);\n}"],
+    ["a returned array", "function f() {\n  return [\n    fetch('/a'),\n    fetch('/b'),\n  ];\n}"],
+    ["an assigned array", "const list = [\n  fetch('/a'),\n  fetch('/b'),\n];"],
+  ])("%s", (_name, source) => {
+    expect(one(source)).toEqual([]);
+  });
+
+  it("a statement after a block that ends with an opening brace is still a statement", () => {
+    expect(one("function f() {\n  fetch('/a');\n}")).toEqual(["src/a.ts:2:ASYNC_FLOATING_PROMISE"]);
+  });
+});

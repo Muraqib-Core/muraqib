@@ -68,7 +68,7 @@ const SELF_SKIP = /(?:^|\/)core\/(?:async|security)-guard(?:\.|$)/;
 export type AsyncFinding = GuardFinding; // muraqib-ignore-dead: structured finding shape of AsyncAuditResult
 
 /** Previous line ends mid-expression, so the next line is not a statement of its own. */
-const CONTINUATION_END = /(?:[=(,?:|&+\-<>!]|\b(?:return|await|void|yield|else|typeof))$/;
+const CONTINUATION_END = /(?:[=(,?:|&+\-<>![]|\b(?:return|await|void|yield|else|typeof))$/;
 
 /** Statement that is a bare promise-returning call: `fetch(`, `axios(`, `axios.get(`, `window.fetch(`, `query(`. */
 const FLOATING_START = /^(?:(?:window|globalThis|self)\.)?(?:fetch|request|query)\s*\(|^axios(?:\.[A-Za-z_$][\w$]*)?\s*\(/;
@@ -316,8 +316,14 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
 }
 
 /**
- * Detects floating promises, missing `await`, and callback-hell patterns in source files.
- * Severity levels used: warning, error.
+ * Detects floating promises, missing `await`, and callback-hell patterns in TypeScript source files
+ * (`.ts`, `.tsx`, `.mts`, `.cts`; generated files are skipped).
+ *
+ * Severity levels used: warning, error. `error` is for a bare `fetch`/`axios`/`request`/`query` call and an
+ * unhandled `new Promise`; `warning` is for a dropped call to an async function (same file, `this.method()`,
+ * or a relative import) with or without arguments, a dropped `Promise.all/allSettled/race/any`, a `.then()`
+ * chain nobody receives without a `.catch()`, and callback nesting. Whether a call returns a promise is
+ * decided by declarations the guard can read, never by the name of an object's method.
  */
 export class AsyncGuard extends BaseGuard {
   private options: AsyncAuditOptions;

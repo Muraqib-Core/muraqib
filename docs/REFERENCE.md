@@ -70,7 +70,7 @@ Run `muraqib --help` for the description of each flag.
 
 | Guard | Source | Purpose |
 |-------|--------|---------|
-| `AsyncGuard` | `src/core/async-guard.ts` | Detects floating promises, missing `await`, and callback-hell patterns in source files. Severity levels used: warning, error. |
+| `AsyncGuard` | `src/core/async-guard.ts` | Detects floating promises, missing `await`, and callback-hell patterns in TypeScript source files (`.ts`, `.tsx`, `.mts`, `.cts`; generated files are skipped). |
 | `BundleBudgetGuard` | `src/rules/bundle-budget-guard.ts` | Checks source files against the 14 KB first-round-trip budget. Severity levels used: warning. A project with no measurable source files is reported as skipped, never as a pass. |
 | `CachePerformanceGuard` | `src/core/performance/cache-performance-guard.ts` | Checks the cache max-age and compression settings read from the environment. Severity levels used: warning. |
 | `CompatibilityGuard` | `src/core/compatibility-guard.ts` | Validates dependency compatibility: Node.js engine ranges, end-of-life runtimes and peer dependencies. Severity levels used: error. |
@@ -119,7 +119,7 @@ Run `muraqib --help` for the description of each flag.
 | Export | Description | Source |
 |--------|-------------|--------|
 | `ArktypeEngine` | ArkType Validation Engine - Unified validation interface for ArkType schemas | `src/guard/engines/arktype-engine.ts` |
-| `AsyncGuard` | Detects floating promises, missing `await`, and callback-hell patterns in source files. Severity levels used: warning, error. | `src/core/async-guard.ts` |
+| `AsyncGuard` | Detects floating promises, missing `await`, and callback-hell patterns in TypeScript source files (`.ts`, `.tsx`, `.mts`, `.cts`; generated files are skipped). | `src/core/async-guard.ts` |
 | `AuditOrchestrator` | Audit orchestrator class. | `src/core/orchestrator.ts` |
 | `BaseGuard` | Base guard class. Severity levels used: warning, error, critical, info. | `src/core/base-guard.ts` |
 | `BundleBudgetGuard` | Checks source files against the 14 KB first-round-trip budget. Severity levels used: warning. A project with no measurable source files is reported as skipped, never as a pass. | `src/rules/bundle-budget-guard.ts` |
