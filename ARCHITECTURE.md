@@ -575,7 +575,7 @@ Muraqib Core has two cooperating layers plus a bridge:
 ### Deliberately kept separate (genuinely different behaviour)
 - `src/guard/engines/*` vs `src/scan/guard/engines/*`: the first are the public wrappers around a caller-supplied schema (exported from `src/index.ts`); the second implement the scan `ValidationEngine` contract and build schemas from preset rules. They share no logic.
 - `src/config/presets.ts` vs `src/env/preset-map.ts`: the first is the package-upgrade preset catalogue (`PackageGroup`, remote fetch) used by the upgrade orchestrator; the second is per-platform env schemas (Vercel, Railway, ...). Different concerns that only share a name.
-- `src/ai/secret-detector.ts` vs `src/core/helpers/secret-detector.ts`: the first scans free text for known secret patterns and is public API; the second is a key-name/value heuristic (`isExposedEnvValue`, entropy, placeholder filtering) for env and package values. Different detection models, so they are not merged.
+- `src/ai/secret-detector.ts` and `src/core/helpers/secret-detector.ts` were merged into `src/core/secret-detector.ts`, which has a single table of token formats shared by text scanning and env/package value checks (see `CHANGELOG.md`).
 - `src/scan/core/parsers/env-parser.ts` vs `src/core/helpers/env-parser.ts`: `parseEnvFile` reads a file and reports per-line syntax findings; `parseEnvEntries` parses a string into key/value pairs including multi-line quoted values. Their line and quote semantics differ and `parseEnvFile` is covered by tests, so both stay.
 
 ### `src/core/helpers` status (all wired into `ConfigGuard`)
