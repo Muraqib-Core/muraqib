@@ -2,7 +2,7 @@
  * AsyncAudit: أداة فحص ذكية لمراقبة العمليات غير المتزامنة (Asynchronous Operations).
  * تعتمد على الـ file-scanner المشترك لضمان معمارية نظيفة وخالية من التكرار.
  */
-import { maskLiteralsAndComments } from "../utils/code-mask.js";
+import { AsyncExportIndex } from "../utils/async-export-index.js";
 import { bareCallAt, findClosingParen } from "../utils/bare-call.js";
 import type { BareCall } from "../utils/bare-call.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
@@ -130,6 +130,8 @@ interface LineContext {
   following: () => string;
   content: string;
   callables: DeclaredCallables;
+  /** Local names bound by a relative import to an async function exported by another project file. */
+  imported: ReadonlySet<string>;
   /** The call that is this whole statement (`save(1);`, `Promise.all([...]);`), if the line starts one. */
   bareCall: () => BareCall | undefined;
 }
@@ -170,6 +172,18 @@ const ASYNC_RULES: readonly AsyncRule[] = [
       const declaredAsync = (isMethod ? callables.async.methods : callables.async.functions).has(name);
       const declaredSync = (isMethod ? callables.sync.methods : callables.sync.functions).has(name);
       return declaredAsync && !declaredSync ? `Missing await for async call: ${relativePath}:${lineNum} — ${name}() returns a Promise` : undefined;
+    },
+  },
+  {
+    // `load(1);` where `load` was imported with a relative import of an `export async function` (or an exported
+    // async arrow const) of another project file. A name that this file also declares itself is not an import.
+    code: "ASYNC_MISSING_AWAIT",
+    severity: "warning",
+    bucket: "missingAwait",
+    check: ({ bareCall, callables, imported, relativePath, lineNum }) => {
+      const name = bareCall()?.callee;
+      if (name === undefined || !imported.has(name) || callables.async.functions.has(name) || callables.sync.functions.has(name)) return undefined;
+      return `Missing await for async call: ${relativePath}:${lineNum} — ${name}() returns a Promise (imported)`;
     },
   },
   {
@@ -234,15 +248,18 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
   };
 
   // Only scan TypeScript sources to avoid false-positives from compiled JS artifacts.
-  for (const scannedFile of scanProjectFiles(targetPath, ["ts"])) {
+  const scannedFiles = scanProjectFiles(targetPath, ["ts"]);
+  const index = new AsyncExportIndex(scannedFiles);
+  for (const scannedFile of scannedFiles) {
     const { relativePath } = scannedFile;
     // Skip scanning the guard and related guards themselves to avoid self-matching callback patterns
     if (SELF_SKIP.test(relativePath.replace(/\\/g, "/"))) continue;
     // Strings, template text and comments are data, not executed code (e.g. a browser script
     // embedded in a template literal); mask them so only real statements are inspected.
-    const content = maskLiteralsAndComments(scannedFile.content);
+    const content = index.maskedSource(relativePath);
     const lines = content.split("\n");
     const callables = collectCallables(content);
+    const imported = index.importedAsyncNames(relativePath);
     let lineStart = 0;
     let previous = "";
 
@@ -268,6 +285,7 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
         following: () => lines.slice(i + 1).find((candidate) => candidate.trim().length > 0)?.trim() ?? "",
         content,
         callables,
+        imported,
         bareCall: () => {
           if (isContinuation) return undefined;
           bare ??= { value: bareCallAt(content, offset) };

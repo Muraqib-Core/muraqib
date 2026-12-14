@@ -209,3 +209,83 @@ describe("this.name(...) for an async method declared in the same file", () => {
     expect(one("class A {\n  async save(x: number) {}\n}\nclass B {\n  save(x: number): void {}\n  run(): void {\n    this.save(1);\n  }\n}\n")).toEqual([]);
   });
 });
+
+describe("async functions imported with a relative import", () => {
+  const MISSING = "ASYNC_MISSING_AWAIT";
+  const lib = "export async function load(id: number): Promise<void> {}\nexport function plain(id: number): void {}\nexport const make = async (id: number): Promise<void> => {};\nexport const tick = (id: number): void => {};\nexport default async function main(): Promise<void> {}\n";
+  const importing = (importLine: string, body: string): Record<string, string> => ({
+    "src/lib.ts": lib,
+    "src/use.ts": `${importLine}\nfunction run(): void {\n${body}\n}\n`,
+  });
+
+  it.each([
+    ["a named import", "import { load } from './lib';", "  load(1);"],
+    ["a named import with the .js extension", "import { load } from './lib.js';", "  load(1);"],
+    ["an alias", "import { load as fetchAll } from './lib';", "  fetchAll(1);"],
+    ["an exported async arrow const", "import { make } from './lib';", "  make(1);"],
+    ["a default import", "import main from './lib';", "  main();"],
+    ["a default and a named import", "import main, { load } from './lib';", "  load(1);"],
+    ["a multi-line import clause", "import {\n  plain,\n  load,\n} from './lib';", "  load(1);"],
+    ["a multi-line call", "import { load } from './lib';", "  load(\n    1,\n  );"],
+  ])("reports a call to %s", (_name, importLine, body) => {
+    const found = run(importing(importLine, body));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(new RegExp(`^src/use\\.ts:\\d+:${MISSING}$`));
+  });
+
+  it("resolves ../ paths and folders with an index file", () => {
+    const found = run({
+      "src/util/index.ts": "export async function sync(a: number): Promise<void> {}\n",
+      "src/deep/er/use.ts": "import { sync } from '../../util';\nfunction run(): void {\n  sync(1);\n}\n",
+    });
+    expect(found).toEqual([`src/deep/er/use.ts:3:${MISSING}`]);
+  });
+
+  it("the message says the function is imported", () => {
+    run(importing("import { load } from './lib';", "  load(1);"));
+    expect(performAsyncAudit(dir).findings[0]?.message).toContain("load() returns a Promise (imported)");
+  });
+
+  it.each([
+    ["a synchronous export", "import { plain } from './lib';", "  plain(1);"],
+    ["a synchronous arrow export", "import { tick } from './lib';", "  tick(1);"],
+    ["an awaited call", "import { load } from './lib';", "  void load(1);"],
+    ["a returned call", "import { load } from './lib';", "  return load(1);"],
+    ["an assigned call", "import { load } from './lib';", "  const p = load(1);\n  void p;"],
+    ["a call with .catch", "import { load } from './lib';", "  load(1).catch(report);"],
+    ["a call inside Promise.all", "import { load } from './lib';", "  void Promise.all([load(1)]);"],
+    ["a type-only import", "import type { load } from './lib';", "  load(1);"],
+    ["a package import", "import { load } from 'some-package';", "  load(1);"],
+    ["an absolute-looking import", "import { load } from '@scope/lib';", "  load(1);"],
+    ["a name that is not exported", "import { missing } from './lib';", "  missing(1);"],
+    ["a file that does not exist", "import { load } from './nowhere';", "  load(1);"],
+    ["a namespace import", "import * as lib from './lib';", "  lib.load(1);"],
+    ["a method named like the import", "import { load } from './lib';", "  repo.load(1);\n  this.load(1);"],
+    ["the import in a comment", "// import { load } from './lib';", "  load(1);"],
+  ])("does not report %s", (_name, importLine, body) => {
+    expect(run(importing(importLine, body)).filter((f) => f.endsWith(MISSING))).toEqual([]);
+  });
+
+  it("does not follow a barrel re-export", () => {
+    const found = run({
+      "src/lib.ts": "export async function load(id: number): Promise<void> {}\n",
+      "src/barrel.ts": "export { load } from './lib';\n",
+      "src/use.ts": "import { load } from './barrel';\nfunction run(): void {\n  load(1);\n}\n",
+    });
+    expect(found).toEqual([]);
+  });
+
+  it("a name the importing file declares itself as a synchronous function is not the import", () => {
+    const found = run({
+      "src/lib.ts": lib,
+      "src/use.ts": "import { load } from './lib';\nfunction other(): void {\n  function load(a: number): void {}\n  load(1);\n}\n",
+    });
+    expect(found).toEqual([]);
+  });
+
+  it("a file that is imported by many is analysed once and the result does not change", () => {
+    const files: Record<string, string> = { "src/lib.ts": lib };
+    for (let i = 0; i < 30; i++) files[`src/user${i}.ts`] = `import { load } from './lib';\nfunction run(): void {\n  load(${i});\n}\n`;
+    expect(run(files)).toHaveLength(30);
+  });
+});
