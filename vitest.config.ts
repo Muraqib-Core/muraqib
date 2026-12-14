@@ -24,6 +24,6 @@ export default defineConfig({
         "**/*.test.ts",
       ],
     },
-    include: ["tests/**/*.spec.ts"],
+    include: ["tests/**/*.spec.ts", "src/**/*.spec.ts"],
   },
 });
