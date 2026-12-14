@@ -5,7 +5,7 @@ import type { ScanAuditMetadata } from "../core/types.js";
  * (Claude Code, Cursor, MCP clients, custom pipelines) can parse without scraping terminal text.
  */
 
-export const AGENT_REPORT_SCHEMA_VERSION = "1.0" as const;
+export const AGENT_REPORT_SCHEMA_VERSION = "1.1" as const;
 
 export type AgentSeverity = "critical" | "error" | "warning" | "info";
 
@@ -45,6 +45,8 @@ export interface AgentReport {
   issues: AgentIssue[];
   /** Number of issues dropped by `maxIssues`; 0 when nothing was truncated. */
   truncated: number;
+  /** Present only when `.muraqibignore` hid something: issues dropped and distinct files they were in. */
+  ignored?: { issues: number; files: number };
   aiAdvisory?: string;
   error?: string;
 }

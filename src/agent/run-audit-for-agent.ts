@@ -53,7 +53,8 @@ export function buildAgentReport(
   projectRoot: string,
   results: AuditResult[],
   options: Pick<AgentAuditOptions, "failOnWarning" | "maxIssues"> = {},
-  aiAdvisory: string | null = null
+  aiAdvisory: string | null = null,
+  ignored?: { issues: number; files: number }
 ): AgentReport {
   const all = results.flatMap((r) => r.issues.map((i) => toAgentIssue(r.module, i))).sort(compareIssues);
   const summary = { total: all.length, critical: 0, error: 0, warning: 0, info: 0 };
@@ -75,6 +76,7 @@ export function buildAgentReport(
     issues: all.slice(0, limit),
     truncated: Math.max(0, all.length - limit),
   };
+  if (ignored !== undefined && ignored.issues > 0) report.ignored = ignored;
   if (aiAdvisory) report.aiAdvisory = aiAdvisory;
   return report;
 }
@@ -92,14 +94,14 @@ export function buildAgentReport(
 export async function runAuditForAgent(options: AgentAuditOptions = {}): Promise<AgentReport> {
   const projectRoot = options.projectRoot ?? process.cwd();
   try {
-    const { results, aiAdvisory } = await collectAuditResults({
+    const { results, aiAdvisory, ignored } = await collectAuditResults({
       projectRoot,
       modules: options.modules,
       securityUrl: options.securityUrl,
       scan: Boolean(options.osv || options.docker || options.aiAdvisory),
       aiAdvisory: options.aiAdvisory,
     });
-    return buildAgentReport(projectRoot, results, options, aiAdvisory);
+    return buildAgentReport(projectRoot, results, options, aiAdvisory, ignored);
   } catch (error) {
     return {
       schemaVersion: AGENT_REPORT_SCHEMA_VERSION,

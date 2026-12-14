@@ -4,6 +4,7 @@
  */
 import { AuditOrchestrator } from "../core/orchestrator.js";
 import { buildAuditContext } from "../core/audit-context.js";
+import { applyMuraqibIgnore, type IgnoredSummary } from "./apply-ignore.js";
 import { runScanAudit } from "../scan/bridge.js";
 import type { AuditResult } from "../core/types.js";
 import type { ValidationEngineName } from "../scan/guard/core/engine-detector.js";
@@ -27,10 +28,13 @@ export interface CollectedResults {
   results: AuditResult[];
   /** AI advisory text, only when the scan layer ran with AI enabled. */
   aiAdvisory: string | null;
+  /** Issues hidden because their file is listed in `.muraqibignore`. */
+  ignored: IgnoredSummary;
 }
 
 /**
- * Runs the selected guards (and the scan layer when requested) against a project.
+ * Runs the selected guards (and the scan layer when requested) against a project, then hides the
+ * issues whose file is listed in `.muraqibignore` (applied once, here, for every module).
  *
  * @param options - Project root, module filter and scan-layer settings
  * @returns The per-module results and, when the scan layer ran with AI, its advisory text
@@ -67,5 +71,6 @@ export async function collectAuditResults(options: CollectOptions): Promise<Coll
     results.push(outcome.result);
     aiAdvisory = outcome.report.aiAdvisory;
   }
-  return { results, aiAdvisory };
+  const filtered = applyMuraqibIgnore(root, results);
+  return { results: filtered.results, aiAdvisory, ignored: filtered.ignored };
 }

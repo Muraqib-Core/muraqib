@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
   configs: [] as unknown[],
-  results: [] as Array<{ module: string }>,
+  results: [] as Array<{ module: string; issues: unknown[] }>,
   scan: vi.fn(),
 }));
 
@@ -24,9 +24,9 @@ import { collectAuditResults } from "../../../src/orchestrator/collect-results.j
 describe("collectAuditResults", () => {
   beforeEach(() => {
     state.configs = [];
-    state.results = [{ module: "security-guard" }, { module: "dead-code-guard" }];
+    state.results = [{ module: "security-guard", issues: [] }, { module: "dead-code-guard", issues: [] }];
     state.scan.mockReset();
-    state.scan.mockResolvedValue({ result: { module: "scan" }, report: { aiAdvisory: null } });
+    state.scan.mockResolvedValue({ result: { module: "scan", issues: [] }, report: { aiAdvisory: null } });
   });
 
   it("hands the module filter to the orchestrator so unselected guards never run", async () => {

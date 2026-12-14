@@ -81,6 +81,9 @@ export function formatText(report: AuditReport): string {
   lines.push(`  🟠 Error:      ${report.summary.error}`);
   lines.push(`  🟡 Warning:    ${report.summary.warning}`);
   lines.push(`  🔵 Info:       ${report.summary.info}`);
+  if (report.ignored !== undefined && report.ignored.issues > 0) {
+    lines.push(`  ${report.ignored.issues} issue(s) hidden by .muraqibignore`);
+  }
   lines.push("");
 
   // Module breakdown

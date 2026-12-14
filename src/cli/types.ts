@@ -24,6 +24,8 @@ export interface AuditReport {
     info: number;
   };
   modules: Record<string, unknown>;
+  /** Present only when `.muraqibignore` hid something from this report. */
+  ignored?: { issues: number; files: number };
   /** Effective policy outcome; 3 means a scanner failed. */
   exitCode?: 0 | 1 | 3;
 }
