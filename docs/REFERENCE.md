@@ -208,7 +208,7 @@ Run `muraqib --help` for the description of each flag.
 | `gradeFor` | Letter grade for a 0-100 score. | `src/core/scorecard.ts` |
 | `installHooks` | Install the Muraqib hooks (idempotent). | `src/hooks/install.ts` |
 | `isLocalHostname` | Whether a hostname (as produced by `new URL().hostname`, brackets allowed) is a loopback host: `localhost`, `*.localhost`, `::1` / `[::1]` and the whole `127.0.0.0/8` block. | `src/core/security-guard.ts` |
-| `isScannableFile` | Whether a file's content is worth scanning (lockfiles, minified bundles and binaries are not). | `src/core/secret-guard.ts` |
+| `isScannableFile` | Whether a file's content is worth scanning (lockfiles, minified bundles and binaries are not). Backslash paths work like POSIX ones. | `src/core/secret-guard.ts` |
 | `isSensitiveKey` | Is sensitive key. | `src/ai/safe-metadata.ts` |
 | `isSensitiveValue` | Is sensitive value. | `src/ai/safe-metadata.ts` |
 | `loadEnv` | Load env. | `src/env/loaders.ts` |
