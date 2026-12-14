@@ -10,6 +10,8 @@ export interface CliOptions {
   output?: string | undefined;
   verbose: boolean;
   modules?: string[];
+  /** Modules to leave out (`--skip-modules`), matched like `modules`. */
+  skipModules?: string[];
   failOnWarning: boolean;
 }
 

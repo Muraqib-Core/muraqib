@@ -55,6 +55,8 @@ export interface AgentAuditOptions {
   projectRoot?: string | undefined;
   /** Module-name filters, e.g. ["security", "memory"]. */
   modules?: string[] | undefined;
+  /** Module-name filters to leave out, e.g. ["secret-guard"]. */
+  skipModules?: string[] | undefined;
   securityUrl?: string | undefined;
   /** Include the scan layer: OSV vulnerabilities, Docker, compatibility, env files. */
   osv?: boolean | undefined;

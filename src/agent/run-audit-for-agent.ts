@@ -97,6 +97,7 @@ export async function runAuditForAgent(options: AgentAuditOptions = {}): Promise
     const { results, aiAdvisory, ignored } = await collectAuditResults({
       projectRoot,
       modules: options.modules,
+      skipModules: options.skipModules,
       securityUrl: options.securityUrl,
       scan: Boolean(options.osv || options.docker || options.aiAdvisory),
       aiAdvisory: options.aiAdvisory,

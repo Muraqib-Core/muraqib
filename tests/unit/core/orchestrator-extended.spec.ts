@@ -56,6 +56,14 @@ describe("AuditOrchestrator", () => {
     expect(r.results).toHaveLength(2);
   });
 
+  it("skips the guards matching skipModules", async () => {
+    const ran: string[] = [];
+    const guard = (name: string): G => new G(name, async (g) => { ran.push(name); return g.res([]); });
+    state.guards = [guard("security-guard"), guard("dead-code-guard"), guard("Async-Guard")];
+    await AuditOrchestrator.create(ctx, { skipModules: [" DEAD ", ""] }).execute();
+    expect(ran.sort()).toEqual(["Async-Guard", "security-guard"]);
+  });
+
   it("runs every guard when moduleFilter is empty", async () => {
     state.guards = [new G("a-guard", async (g) => g.res([])), new G("b-guard", async (g) => g.res([]))];
     const r = await AuditOrchestrator.create(ctx, { moduleFilter: [] }).execute();

@@ -52,6 +52,7 @@ OPTIONS:
   -o, --output <path>        Output file path (default: stdout)
   -v, --verbose              Enable verbose logging
   -m, --modules <list>       Specific modules to run (comma-separated)
+      --skip-modules <list>  Modules to leave out, e.g. secret-guard,env-docs-guard (comma-separated)
       --fail-on-warning      Exit with code 1 if warnings found
       --osv                  Enable OSV vulnerability scanning
       -e, --env <build|prod> Blocking policy mode for the scan layer (implies the scan layer)

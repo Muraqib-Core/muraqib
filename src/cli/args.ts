@@ -115,6 +115,7 @@ const FLAG_HANDLERS: ReadonlyMap<string, FlagHandler> = new Map<string, FlagHand
   ["-p", valueFlag((o, value) => { o.projectRoot = nonEmpty(value, process.cwd()); })],
   ["--modules", valueFlag((o, value) => { o.modules = value?.split(",") ?? []; })],
   ["-m", valueFlag((o, value) => { o.modules = value?.split(",") ?? []; })],
+  ["--skip-modules", valueFlag((o, value) => { o.skipModules = value?.split(",") ?? []; })],
   ["--security-url", valueFlag((o, value) => { o.securityUrl = value; })],
   ["--env", valueFlag(setEnvMode)],
   ["-e", valueFlag(setEnvMode)],

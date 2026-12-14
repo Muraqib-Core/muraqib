@@ -15,6 +15,8 @@ export interface OrchestratorConfig extends GuardConfig {
   sortOrder?: "asc" | "desc";
   /** Case-insensitive substrings of guard module names; when set, only matching guards are run. */
   moduleFilter?: string[] | undefined;
+  /** Case-insensitive substrings of guard module names; guards that match any of them are not run. */
+  skipModules?: string[] | undefined;
 }
 
 const SEVERITY_LEVELS: Record<string, number> = {
@@ -96,12 +98,15 @@ export class AuditOrchestrator {
   }
 
   /**
-   * Keep only the guards whose module name matches the configured filter (all guards when none is set)
+   * Keep only the guards whose module name matches the configured filter (all guards when none is set), minus the skipped ones
    */
   private selectGuards(guards: BaseGuard[]): BaseGuard[] {
     const wanted = (this.config.moduleFilter ?? []).map((m) => m.trim().toLowerCase()).filter(Boolean);
-    if (wanted.length === 0) return guards;
-    return guards.filter((guard) => wanted.some((w) => guard.getModule().toLowerCase().includes(w)));
+    const skipped = (this.config.skipModules ?? []).map((m) => m.trim().toLowerCase()).filter(Boolean);
+    return guards.filter((guard) => {
+      const name = guard.getModule().toLowerCase();
+      return (wanted.length === 0 || wanted.some((w) => name.includes(w))) && !skipped.some((s) => name.includes(s));
+    });
   }
 
   /**

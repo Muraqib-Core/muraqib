@@ -26,6 +26,7 @@ export async function createAuditReport(
   const { results: scanned, aiAdvisory: aiText, ignored } = await collectAuditResults({
     projectRoot: root,
     modules: options.modules,
+    skipModules: options.skipModules,
     securityUrl: options.securityUrl,
     scan: options.scan,
     aiAdvisory: options.aiAdvisory,
