@@ -34,6 +34,7 @@ import type { AuditContext, AuditIssue, AuditResult } from "./types.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
 import { blankMarkedLines } from "../utils/muraqib-ignore.js";
 import { isNonProductionPath, isTestPath } from "../utils/non-production-path.js";
+import { blankJsxText, mayContainJsx } from "../utils/jsx-text.js";
 import { commentOnlyLines } from "../utils/source-code-mask.js";
 
 /** One added line of a file, with its 1-based line number in the new version. */
@@ -156,7 +157,8 @@ export class SecretGuard extends BaseGuard {
       const relative = file.relativePath.split("\\").join("/");
       if (scope.includeTests === false && isTestPath(relative)) continue;
       const content = blankMarkedLines(file.content, SECRET_IGNORE_MARKER);
-      const comments = commentOnlyLines(content);
+      // JSX text (an apostrophe, `//`, `/*`) is not code: blank it so it cannot hide or invent comment lines.
+      const comments = commentOnlyLines(mayContainJsx(relative) ? blankJsxText(content) : content);
       const lines = content.split("\n");
       const nonProduction = isNonProductionPath(relative);
       for (const match of findSecrets(content, { file: relative, includeHeuristics: false, ignorePlaceholders: true })) {

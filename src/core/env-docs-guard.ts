@@ -18,6 +18,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { scanProjectFiles } from "../utils/file-scanner.js";
+import { blankJsxText, mayContainJsx } from "../utils/jsx-text.js";
 import { isNonProductionPath } from "../utils/non-production-path.js";
 import { ENV_MARKER, loadIgnoreMatcher } from "../utils/muraqib-ignore.js";
 import { classifyCode, KIND_CODE } from "../utils/source-code-mask.js";
@@ -114,17 +115,21 @@ export function collectUsages(projectRoot: string): Map<string, EnvUsage> {
   files.forEach((file) => {
     const relative = file.relativePath.split("\\").join("/");
     if (isIgnored?.(relative) === true || isNonProductionPath(relative)) return;
-    const kinds = classifyCode(file.content);
-    file.content.split("\n").reduce((offset, rawLine, index) => {
-      const text = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
-      if (!text.includes(ENV_MARKER)) {
+    // JSX text (`<p>set process.env.X first</p>`) is not code: blank it, keeping length and lines.
+    const scanned = mayContainJsx(relative) ? blankJsxText(file.content) : file.content;
+    const kinds = classifyCode(scanned);
+    const rawLines = file.content.split("\n");
+    scanned.split("\n").reduce((offset, scannedLine, index) => {
+      const rawLine = rawLines[index] ?? "";
+      const text = scannedLine.endsWith("\r") ? scannedLine.slice(0, -1) : scannedLine;
+      if (!rawLine.includes(ENV_MARKER)) {
         namesOnLine(text)
           .filter((usage) => kinds[offset + usage.column] === KIND_CODE)
           .forEach(({ name }) => {
             if (!isPlatformVariable(name) && !usages.has(name)) usages.set(name, { file: relative, line: index + 1 });
           });
       }
-      return offset + rawLine.length + 1;
+      return offset + scannedLine.length + 1;
     }, 0);
   });
   return usages;
