@@ -20,15 +20,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `muraqib-agent plan`, `fix` and `pr-description` accept `--osv` and `--docker` (off by default). They switch on the v1 scan layer for the plan only: its issues are `manual` steps (no file or line needed) that carry the scan layer's advice in a new optional `recommendation` field of the plan step (set only for scan issues; plan `schemaVersion` stays `"1.0"`). The re-audit that verifies a fix never receives them, so verification stays offline, and a plan made with them is not reused as a verification baseline.
 - Each fixer now declares the issues it handles (`Fixer.handles(issue)`); the planner's `classifyIssue` asks the registered fixers, so there is one place per fix class. The classification is unchanged. **Custom `Fixer` implementations must add `handles`.**
+- `muraqib-agent` keeps a Bearer-token finding and any secret found in a test, example, benchmark or documentation file as a `manual` step (they were `hardcoded-secret`): replacing `"Bearer <token>"` with `process.env.NAME` would drop the `Bearer ` prefix, and a fixture needs its sample value. The evaluation has 23 planted problems (was 20): 15 fixed, 0 wrong, 8 left alone.
 - The roles are documented: `src/agent` is the read-only audit API for external AI agents, `src/agent-v2` is the planner and the verified fixers and detects nothing itself.
 
 ### Fixed
 
+- `secret-guard` now finds `Authorization: "Bearer <token>"` when a quote, a backtick, `)`, `,` or `;` directly follows the token (the rule required a space or the end of the line). A Bearer token needs at least 20 characters, so prose such as `"Missing Bearer token"` is not matched; a shorter token followed by a space is no longer reported either.
+- `secret-guard` scanned `*.test.ts` but not `*.spec.ts` or `tests/`. It now scans all test files by default, under the existing non-production rules (a weak match is skipped, a strong one is a `warning`, never `critical`), so tests cannot fail an audit. Pass `includeTests: false` to `SecretGuard.forProject` to leave them out.
+- The file scanner left out `tests/` only at the project root; a nested `packages/x/tests/` was scanned as source by the other guards. It is now left out at any depth.
+- In an env file (`.env`, ...) an exposed value stays one critical issue even when an advisory secret match is on the same line.
 - `runGuardAudit()` (library API) now runs the same guards as `muraqib audit`, including `secret-guard` and `env-docs-guard`, and hides the issues of files listed in `.muraqibignore` (`issues` and `summary` are counted after the filter). Library users can therefore see new `SECRET_*` and `ENV_*` issues. The public types did not change.
 - `muraqib audit --skip-modules ...` was routed to the legacy 13-module workflow (any flag starting with `--skip-` was). Only the exact legacy flags (`--skip-env`, `--skip-network`, `--skip-memory`, `--skip-security`, `--skip-dead-code`, `--skip-dependencies`, `--skip-async`, `--skip-config`, `--skip-performance`, `--skip-optimizer`, `--skip-render-blocking`) go there now.
 
 ### Added
 
+- `secret-guard` reports a secret-named key (`apiKey`, `secret`, `clientSecret`, `accessToken`, `"api_key"`, ...) assigned a random-looking quoted value of at least 32 characters as a `warning` (`SECRET_API_KEY`; never `critical`, never blocking). Placeholders, sample words (`example`, `dummy`, `test`, `fake`, `mock`), URLs, paths, interpolations, empty values and `process.env` reads are not reported, and a secret that another rule already reported is reported once. `muraqib-agent fix` moves such a value to `process.env.NAME` and the verification gate accepts it only when the issue is gone and nothing new appears.
 - `--skip-modules <list>` for `muraqib audit` and `muraqib agent`: leaves out the modules whose name contains one of the given strings (comma-separated, case-insensitive, same matching as `--modules`).
 - `SecretGuard` has a project scope (`SecretGuard.forProject`) next to the added-lines scope used by the git hook (unchanged). New `EnvDocsGuard` compares the environment variables the source reads with `.env.example`.
 
