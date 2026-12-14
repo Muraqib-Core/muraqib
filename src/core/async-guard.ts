@@ -72,23 +72,45 @@ const FLOATING_START = /^(?:(?:window|globalThis|self)\.)?(?:fetch|request|query
 /** Method/function declaration header such as `query(sql: string): Row[] {`. */
 const DECLARATION_END = /\)\s*(?::\s*[^=;{]+)?\s*\{\s*$/;
 
-/** Names of async functions and of async methods/properties declared in (masked) `source`. */
-function collectAsyncNames(source: string): { functions: Set<string>; methods: Set<string> } {
-  const functions = new Set<string>();
-  const methods = new Set<string>();
-  for (const match of source.matchAll(/\basync\s+function\s*\*?\s*([A-Za-z_$][\w$]*)/g)) {
-    if (match[1] !== undefined) functions.add(match[1]);
+/** Names of functions and of methods/properties declared in (masked) `source`. */
+interface DeclaredNames {
+  functions: Set<string>;
+  methods: Set<string>;
+}
+
+/** What a file declares: which names are async and which are plainly synchronous (a name in both is ambiguous). */
+interface DeclaredCallables {
+  async: DeclaredNames;
+  sync: DeclaredNames;
+}
+
+/** Words that start a block (`if (x) {`) and are never a method name. */
+const NOT_A_METHOD = new Set(["if", "for", "while", "switch", "catch", "function", "return", "with", "else", "do", "try", "constructor"]);
+
+function addAll(target: Set<string>, matches: Iterable<RegExpMatchArray>, group = 1): void {
+  for (const match of matches) {
+    const name = match[group];
+    if (name !== undefined) target.add(name);
   }
-  for (const match of source.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*async\b/g)) {
-    if (match[1] !== undefined) functions.add(match[1]);
+}
+
+/** Names of async functions and methods/properties, and of synchronous ones, declared in (masked) `source`. */
+function collectCallables(source: string): DeclaredCallables {
+  const asyncNames: DeclaredNames = { functions: new Set(), methods: new Set() };
+  const syncNames: DeclaredNames = { functions: new Set(), methods: new Set() };
+  addAll(asyncNames.functions, source.matchAll(/\basync\s+function\s*\*?\s*([A-Za-z_$][\w$]*)/g));
+  addAll(asyncNames.functions, source.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*async\b/g));
+  addAll(asyncNames.methods, source.matchAll(/^[ \t]*(?:(?:public|private|protected|static|override|readonly)\s+)*async\s+([A-Za-z_$][\w$]*)\s*[(<]/gm));
+  asyncNames.methods.delete("function");
+  addAll(asyncNames.methods, source.matchAll(/^[ \t]*(?:(?:public|private|protected|static|override|readonly)\s+)*([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*async\b/gm));
+  addAll(syncNames.functions, source.matchAll(/(?<!\basync\s+)\bfunction\s+([A-Za-z_$][\w$]*)/g));
+  const method = /^[ \t]*(?:(?:public|private|protected|static|override|readonly|get|set)\s+)*([A-Za-z_$][\w$]*)\s*(?:<[^>\n]*>)?\s*\([^)\n]*\)\s*(?::[^={;\n]+)?\{/gm;
+  for (const match of source.matchAll(method)) {
+    const name = match[1];
+    if (name !== undefined && !NOT_A_METHOD.has(name)) syncNames.methods.add(name);
   }
-  for (const match of source.matchAll(/^[ \t]*(?:(?:public|private|protected|static|override|readonly)\s+)*async\s+([A-Za-z_$][\w$]*)\s*[(<]/gm)) {
-    if (match[1] !== undefined && match[1] !== "function") methods.add(match[1]);
-  }
-  for (const match of source.matchAll(/^[ \t]*(?:(?:public|private|protected|static|override|readonly)\s+)*([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*async\b/gm)) {
-    if (match[1] !== undefined) methods.add(match[1]);
-  }
-  return { functions, methods };
+  addAll(syncNames.methods, source.matchAll(/^[ \t]*(?:(?:public|private|protected|static|override|readonly)\s+)*([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=\s*(?!async\b)(?:\(|[A-Za-z_$][\w$]*\s*=>)/gm));
+  return { async: asyncNames, sync: syncNames };
 }
 
 /** Everything a rule may inspect about the line under examination. */
@@ -107,7 +129,7 @@ interface LineContext {
   /** Lines after this one. */
   following: () => string;
   content: string;
-  asyncNames: ReturnType<typeof collectAsyncNames>;
+  callables: DeclaredCallables;
   /** The call that is this whole statement (`save(1);`, `Promise.all([...]);`), if the line starts one. */
   bareCall: () => BareCall | undefined;
 }
@@ -134,18 +156,20 @@ const ASYNC_RULES: readonly AsyncRule[] = [
         : undefined,
   },
   {
-    // A statement that is only `name();` / `this.name();` for an async function declared in this file.
+    // A statement that is only `name(...)` / `this.name(...)` for an async function or method declared in this
+    // file, with any arguments and over any number of lines. A name that the file also declares as a plain
+    // synchronous function or method is ambiguous and is left alone; so is `obj.name(...)` (what `obj` is is unknown).
     code: "ASYNC_MISSING_AWAIT",
     severity: "warning",
     bucket: "missingAwait",
-    check: ({ trimmed, isContinuation, asyncNames, relativePath, lineNum }) => {
-      const callMatch = /^(this\.)?([A-Za-z_$][\w$]*)\s*\(\s*\)\s*;?$/.exec(trimmed);
-      const funcName = callMatch?.[2];
-      if (funcName === undefined || isContinuation) return undefined;
-      const known = callMatch?.[1] === undefined ? asyncNames.functions : asyncNames.methods;
-      return known.has(funcName)
-        ? `Missing await for async call: ${relativePath}:${lineNum} — ${funcName}() returns a Promise`
-        : undefined;
+    check: ({ bareCall, callables, relativePath, lineNum }) => {
+      const call = bareCall();
+      if (call === undefined || call.callee.startsWith("Promise.")) return undefined;
+      const isMethod = call.callee.startsWith("this.");
+      const name = isMethod ? call.callee.slice("this.".length) : call.callee;
+      const declaredAsync = (isMethod ? callables.async.methods : callables.async.functions).has(name);
+      const declaredSync = (isMethod ? callables.sync.methods : callables.sync.functions).has(name);
+      return declaredAsync && !declaredSync ? `Missing await for async call: ${relativePath}:${lineNum} — ${name}() returns a Promise` : undefined;
     },
   },
   {
@@ -218,7 +242,7 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
     // embedded in a template literal); mask them so only real statements are inspected.
     const content = maskLiteralsAndComments(scannedFile.content);
     const lines = content.split("\n");
-    const asyncNames = collectAsyncNames(content);
+    const callables = collectCallables(content);
     let lineStart = 0;
     let previous = "";
 
@@ -243,7 +267,7 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
         nextWindow: lines.slice(i, Math.min(i + 5, lines.length)).join(" "),
         following: () => lines.slice(i + 1).find((candidate) => candidate.trim().length > 0)?.trim() ?? "",
         content,
-        asyncNames,
+        callables,
         bareCall: () => {
           if (isContinuation) return undefined;
           bare ??= { value: bareCallAt(content, offset) };
