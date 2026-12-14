@@ -9,6 +9,8 @@
 export type SecretType =
   | "api_key"
   | "bearer_token"
+  | "basic_auth"
+  | "url_credential"
   | "password"
   | "private_key"
   | "db_credential"

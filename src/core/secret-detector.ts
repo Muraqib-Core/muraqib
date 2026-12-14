@@ -11,6 +11,7 @@
  * file, in an `.env` value and in a staged diff. Everything here is pure: no I/O, no globals.
  */
 
+import { decodeBasicCredentials, MIN_BASIC_TOKEN_LENGTH } from "./basic-credentials.js";
 import { TOKEN_FORMATS } from "./secret-formats.js";
 import type { DetectedSecret, FindSecretsOptions, SecretMatch, SecretType } from "./secret-formats.js";
 import { isExposedEnvValue, isPlaceholder, isSensitiveKey, safeDecode, shannonEntropy, tryParseUrl } from "./secret-values.js";
@@ -80,6 +81,21 @@ const MIN_BEARER_TOKEN_LENGTH = 20;
  */
 const BEARER_TOKEN = new RegExp(`Bearer\\s+[A-Za-z0-9\\-._~+/]{${MIN_BEARER_TOKEN_LENGTH},}=*(?=[\\s'"\`),;]|$)`, "g");
 
+/**
+ * `Basic <base64>` where the value ends at whitespace, the end of the text, a quote or backtick, or `)`, `,`, `;`.
+ * `Basic ${x}` never matches (`$` and `{` are not base64) and `"Basic " + x` has no value after the space.
+ */
+const BASIC_TOKEN = new RegExp(`\\bBasic\\s+([A-Za-z0-9+/]{${MIN_BASIC_TOKEN_LENGTH},}={0,2})(?=[\\s'"\`),;]|$)`, "g");
+
+/** The password of a Basic credential is a real one: not a placeholder and not a sample such as `password` or `admin`. */
+const isRealPassword = (password: string): boolean => !isPlaceholder(password) && !isSampleCredential(password);
+
+/** `Basic <base64>` whose decoded value is `user:password` with a real password. */
+const isBasicHeaderValue = (encoded: string): boolean => {
+  const pair = decodeBasicCredentials(encoded);
+  return pair !== undefined && isRealPassword(pair.password);
+};
+
 /** Shortest literal that counts as key material for a secret-named assignment: below it, words and short ids are far more common than keys. */
 const MIN_SECRET_LITERAL_LENGTH = 32;
 /** Shannon entropy (bits per character) below which a literal reads as words or repetition, not random key material. */
@@ -117,6 +133,10 @@ const ASSIGNMENT_RULES: readonly AssignmentRule[] = [
   {
     regex: /(['"]?)oauth_token\1\s*[=:]\s*(['"])([^'"]+)\2/gi, type: "oauth_token", confidence: 0.9,
     description: "OAuth access token", valueGroup: 3, blocking: isRealLookingValue,
+  },
+  {
+    regex: BASIC_TOKEN, type: "basic_auth", confidence: 0.7, description: "HTTP Basic authentication credential",
+    valueGroup: 1, skipWhenCovered: true, qualifies: isBasicHeaderValue,
   },
   { regex: /\b\d{1,5}[-.]?\d{1,5}[-.]?\d{1,5}[-.]?\d{1,5}\b(?![\d.-])/g, type: "pii", confidence: 0.5, description: "Potential IP address or SSN-like pattern", heuristic: true },
   {
