@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { isScannableFile } from "../../../src/core/secret-guard.js";
 import { isNonProductionPath, isTestPath } from "../../../src/utils/non-production-path.js";
 import { mayContainJsx } from "../../../src/utils/jsx-text.js";
+import { findAsyncEffects } from "../../../src/core/react-guard.js";
 import { SOURCE_SCAN_IGNORED_DIRS, STATIC_ASSET_DIR } from "../../../src/shared/constants.js";
 
 /** The same path written with POSIX separators and with Windows backslashes (and a drive letter). */
@@ -27,6 +28,16 @@ describe("Windows-style paths give the same answer as POSIX paths", () => {
 
   it.each(pairs)("mayContainJsx(%s)", (posix, win) => {
     expect(mayContainJsx(win)).toBe(mayContainJsx(posix));
+  });
+
+  it("react-guard reads the same lines in a CRLF file as in an LF file", () => {
+    const source = "export function A() {\n  useEffect(async () => { await a(); }, []);\n  return <p>Don't</p>;\n}\n";
+    expect(findAsyncEffects(source.replace(/\n/g, "\r\n"))).toEqual(findAsyncEffects(source));
+  });
+
+  it("react-guard skips a Windows-style test path like a POSIX one", () => {
+    expect(isNonProductionPath("src\\__tests__\\A.tsx")).toBe(true);
+    expect(isNonProductionPath("src\\components\\A.tsx")).toBe(false);
   });
 
   it("recognises test files written with backslashes", () => {

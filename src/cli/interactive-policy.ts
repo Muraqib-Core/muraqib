@@ -52,7 +52,7 @@ export const AUDIT_CATEGORIES: readonly AuditCategory[] = [
     hint: "config, compatibility, Docker",
     modules: ["config-guard", "compatibility-guard", "docker-guard"],
   },
-  { id: "code", label: "Code health", hint: "dependencies & dead code", modules: ["dependency-guard", "dead-code-guard"] },
+  { id: "code", label: "Code health", hint: "dependencies, dead code & React", modules: ["dependency-guard", "dead-code-guard", "react-guard"] },
 ];
 
 /** Module filter for the chosen categories; undefined means no filter (run everything). */

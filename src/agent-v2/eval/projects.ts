@@ -8,7 +8,7 @@
  * never adjusted to match what they do).
  */
 
-export type ProblemKind = "floating-promise" | "hardcoded-secret" | "env-documentation";
+export type ProblemKind = "floating-promise" | "hardcoded-secret" | "env-documentation" | "react-async-effect" | "public-env-secret";
 
 /** `fix`: the file must end up repaired. `decision`: the fixer must ask. `skip`: the fixer must leave it alone. */
 export type ExpectedOutcome = "fix" | "decision" | "skip";
@@ -336,10 +336,26 @@ function projectC(): EvalProject {
 /**
  * A React project (`.tsx` and `.jsx`): a floating fetch in an async helper is fixable, the same call inside a
  * hook callback or a JSX prop handler must stay manual, and the `.jsx` file must never receive TypeScript syntax.
+ * An async `useEffect` callback and a secret-named `NEXT_PUBLIC_` variable are reported by the audit but have no fixer: both must stay untouched.
  */
 function projectD(): EvalProject {
+  const publicSecret = fakeStripeKey("d1");
   const files = tree({
     "package.json": PACKAGE_JSON,
+    "src/Feed.tsx": [
+      'import { useEffect, useState } from "react";',
+      "",
+      "export function Feed({ id }: { id: string }): JSX.Element {",
+      "  const [items, setItems] = useState<string[]>([]);",
+      "  useEffect(async () => {",
+      "    const res = await fetch(`/api/feed/${id}`);",
+      "    setItems(await res.json());",
+      "  }, [id]);",
+      "  return <ul>{items.map((item) => <li key={item}>Here's {item}</li>)}</ul>;",
+      "}",
+      "",
+    ].join("\n"),
+    ".env.local": `NEXT_PUBLIC_STRIPE_SECRET_KEY=${publicSecret}\n`,
     "src/Profile.tsx": [
       "export async function refreshProfile(id: string): Promise<void> {",
       "  fetch(`/api/profile/${id}`);",
@@ -388,15 +404,17 @@ function projectD(): EvalProject {
   });
   return {
     id: "react-app",
-    description: "A React app: an await in an async helper, hook and handler callbacks left manual, and a .jsx file that must stay plain JavaScript",
+    description: "A React app: an await in an async helper, hook and handler callbacks left manual, an async effect and a public secret variable left manual, and a .jsx file that must stay plain JavaScript",
     files,
-    secrets: [],
+    secrets: [publicSecret],
     problems: [
       floatingFix("d-fp-tsx-async-helper", "src/Profile.tsx", "  fetch(`/api/profile/${id}`);", "floating fetch in an async helper of a .tsx file: add await"),
       unchanged("d-fp-use-effect", "floating-promise", "skip", "src/Tracker.tsx", "    fetch(`/api/track/${page}`);", "floating fetch in a useEffect callback: an effect must not become async, must stay manual"),
       unchanged("d-fp-jsx-handler", "floating-promise", "skip", "src/LikeButton.tsx", "        fetch(`/api/like/${id}`);", "floating fetch in a JSX prop handler: must stay manual"),
       floatingFix("d-fp-jsx-async", "src/sync.jsx", "  fetch(url);", "floating fetch in an async function of a .jsx file: add await, no TypeScript syntax"),
       unchanged("d-fp-jsx-plain", "floating-promise", "decision", "src/sync.jsx", "  fetch(`${url}/warm`);", "floating fetch in a plain function of a .jsx file: must ask (only the async choice is offered, a .catch fix needs TypeScript)"),
+      unchanged("d-react-async-effect", "react-async-effect", "skip", "src/Feed.tsx", "  useEffect(async () => {", "async useEffect callback: the agent has no fixer for it, must stay manual and untouched"),
+      unchanged("d-public-env-secret", "public-env-secret", "skip", ".env.local", `NEXT_PUBLIC_STRIPE_SECRET_KEY=${publicSecret}`, "secret-named NEXT_PUBLIC_ variable in .env.local: the value is public once bundled, must stay manual (the agent never rewrites an env file)"),
     ],
   };
 }

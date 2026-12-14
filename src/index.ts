@@ -143,6 +143,7 @@ export {
 } from "./core/secret-detector.js";
 /** Guard that scans added lines (for example the staged diff) for hardcoded secrets */
 export * from "./core/secret-guard.js";
+export * from "./core/react-guard.js";
 /** Git hooks: pre-commit secret scan and opt-in pre-push audit (what `muraqib hook install` manages) */
 export { installHooks, uninstallHooks, resolveHooksLocation, type HookOutcome, type HooksLocation, type InstallOptions } from "./hooks/install.js";
 /** AI-powered recommendations and issue advisory */
@@ -213,6 +214,7 @@ export async function runGuardAudit(options: { projectRoot?: string; securityUrl
     deadCodeTargetPath: root,
     secretsProjectRoot: root,
     envDocsProjectRoot: root,
+    reactProjectRoot: root,
     securityTargetUrl: options.securityUrl,
   });
   const unified = await orchestrator.execute();

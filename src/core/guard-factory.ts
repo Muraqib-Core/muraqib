@@ -20,6 +20,7 @@ import { CachePerformanceGuard } from "./performance/cache-performance-guard.js"
 import { EnvGuard, type EnvGuardOptions } from "./env-guard.js";
 import { EnvDocsGuard } from "./env-docs-guard.js";
 import { SecretGuard } from "./secret-guard.js";
+import { ReactGuard } from "./react-guard.js";
 import { DeadCodeGuard } from "../rules/dead-code-guard.js";
 import { BundleBudgetGuard } from "../rules/bundle-budget-guard.js";
 
@@ -37,6 +38,8 @@ export interface GuardConfig {
   secretsProjectRoot?: string;
   /** Project root whose environment variable reads are compared against `.env.example` ({@link EnvDocsGuard}). */
   envDocsProjectRoot?: string;
+  /** Project root whose `.tsx` / `.jsx` files are checked for React mistakes ({@link ReactGuard}). */
+  reactProjectRoot?: string;
   networkTargetUrl?: string;
   /** Opt-in guards: they are only created when their setting is present. */
   bundleTargetPath?: string;
@@ -190,6 +193,16 @@ export class GuardFactory {
   }
 
   /**
+   * Create the guard that finds common React mistakes in a project's `.tsx` / `.jsx` files.
+   *
+   * @param projectRoot - Project root to scan
+   * @returns A {@link ReactGuard}
+   */
+  createReactGuard(projectRoot: string): ReactGuard {
+    return new ReactGuard(projectRoot, this.context);
+  }
+
+  /**
    * Create the guard that finds hardcoded secrets in a project's source.
    *
    * @param projectRoot - Project root to scan
@@ -284,6 +297,7 @@ export class GuardFactory {
       ...(config.deadCodeTargetPath ? [this.createDeadCodeGuard(config.deadCodeTargetPath)] : []),
       ...(config.secretsProjectRoot ? [this.createSecretGuard(config.secretsProjectRoot)] : []),
       ...(config.envDocsProjectRoot ? [this.createEnvDocsGuard(config.envDocsProjectRoot)] : []),
+      ...(config.reactProjectRoot ? [this.createReactGuard(config.reactProjectRoot)] : []),
       ...(config.bundleTargetPath ? [this.createBundleBudgetGuard(config.bundleTargetPath)] : []),
       ...(config.renderBlockingTargetPath ? [this.createRenderBlockingGuard(config.renderBlockingTargetPath)] : []),
       ...(config.httpOptimizer ? [this.createHttpOptimizerGuard(config.httpOptimizer.targetPath, config.httpOptimizer.url)] : []),

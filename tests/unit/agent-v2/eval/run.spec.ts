@@ -51,11 +51,11 @@ describe("runEvaluation with the real fixers", () => {
       ["api-basic", 13, 13],
       ["worker-partial", 4, 4],
       ["tricky", 14, 1],
-      ["react-app", 5, 2],
+      ["react-app", 7, 2],
     ]);
-    expect(result.total.metrics.planted).toBe(36);
+    expect(result.total.metrics.planted).toBe(38);
     expect(result.total.metrics.expectedDecision).toBe(5);
-    expect(result.total.metrics.expectedSkip).toBe(11);
+    expect(result.total.metrics.expectedSkip).toBe(13);
   });
 
   test("never wrongly fixes anything", () => {
@@ -121,7 +121,7 @@ describe("secrets never leak", () => {
     inspected.forEach((info) => {
       const planted = projects.find((p) => p.id === info.projectId);
       const evaluated = project(info.projectId);
-      const unfixedFiles = new Set(evaluated.problems.filter((p) => p.kind === "hardcoded-secret" && p.observed !== "fixed").map((p) => p.file));
+      const unfixedFiles = new Set(evaluated.problems.filter((p) => (p.kind === "hardcoded-secret" || p.kind === "public-env-secret") && p.observed !== "fixed").map((p) => p.file));
       planted?.secrets.forEach((secret) => {
         [...info.files.entries()].filter(([, text]) => text.includes(secret)).forEach(([file]) => expect(unfixedFiles.has(file), `${info.projectId}:${file}`).toBe(true));
       });

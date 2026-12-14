@@ -22,7 +22,7 @@ describe("resolveCategoryModules", () => {
     expect(resolveCategoryModules(["security", "full"])).toBeUndefined();
   });
   test("merges and dedupes modules", () => {
-    expect(resolveCategoryModules(["code", "code"])).toEqual(["dependency-guard", "dead-code-guard"]);
+    expect(resolveCategoryModules(["code", "code"])).toEqual(["dependency-guard", "dead-code-guard", "react-guard"]);
     expect(AUDIT_CATEGORIES[0]?.id).toBe("full");
   });
 });

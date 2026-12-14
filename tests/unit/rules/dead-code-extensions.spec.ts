@@ -190,3 +190,34 @@ describe("EMPTY_FUNCTION in React files", () => {
     expect(audit({ "src/a.tsx": "export const A = () => <button onClick={() => {}}>x</button>;\n" }).emptyFunctions).toEqual([]);
   });
 });
+
+// A component whose JSX holds an apostrophe, a JSX comment, a lone backtick and a double slash: code after it must still be read as code.
+const JSX_BEFORE = [
+  "export function Banner({ name }: { name: string }) {",
+  "  return (",
+  "    <section>",
+  "      {/* don't remove */}",
+  "      <p>Don't panic, {name}: see http://example.com and press ` to close</p>",
+  "      <code>{`hello ${name}`}</code>",
+  "    </section>",
+  "  );",
+  "}",
+  "",
+].join("\n");
+
+describe("positive cases after real JSX in a .tsx file", () => {
+  it("EMPTY_FUNCTION: an empty function declared after a component with JSX text", () => {
+    const result = audit({ "src/Banner.tsx": `${JSX_BEFORE}export function cleanup() {}\n` });
+    expect(result.emptyFunctions.map((entry) => entry.replace(/^.*\(|\)$/g, ""))).toEqual(["cleanup"]);
+  });
+
+  it("UNREACHABLE_CODE: a statement after return in a function that follows JSX text", () => {
+    const result = audit({ "src/Banner.tsx": `${JSX_BEFORE}export function stop() {\n  return 1;\n  log('x');\n}\n` });
+    expect(result.unreachableBranches).toEqual(["src/Banner.tsx:12"]);
+  });
+
+  it("UNREACHABLE_CODE: a statement after return inside a component, after its JSX text", () => {
+    const source = ["export function Page() {", "  const view = <p>Don't stop</p>;", "  return view;", "  cleanup();", "}", ""].join("\n");
+    expect(audit({ "src/Page.tsx": source }).unreachableBranches).toEqual(["src/Page.tsx:4"]);
+  });
+});

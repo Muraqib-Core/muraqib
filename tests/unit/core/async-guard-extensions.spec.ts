@@ -221,3 +221,29 @@ describe("AsyncExportIndex with Windows paths and the new extensions", () => {
     expect([...index.importedAsyncNames("src/V.tsx")]).toEqual(["load"]);
   });
 });
+
+// A component whose JSX holds an apostrophe, a JSX comment, a lone backtick and a double slash: code after it must still be read as code.
+const JSX_BEFORE = [
+  "export function Banner({ name }: { name: string }) {",
+  "  return (",
+  "    <section>",
+  "      {/* don't remove */}",
+  "      <p>Don't panic, {name}: see http://example.com and press ` to close</p>",
+  "      <code>{`hello ${name}`}</code>",
+  "    </section>",
+  "  );",
+  "}",
+  "",
+].join("\n");
+
+describe("positive cases after real JSX in a .tsx file", () => {
+  it("ASYNC_UNHANDLED_PROMISE: a bare new Promise in a component helper that follows JSX text", () => {
+    const source = `${JSX_BEFORE}export function wait(run: Run) {\n  new Promise((resolve, reject) => {\n    run(resolve, reject);\n  });\n}\n`;
+    expect(codes({ "src/Banner.tsx": source })).toContain("ASYNC_UNHANDLED_PROMISE");
+  });
+
+  it("ASYNC_CALLBACK_HELL: a node-style callback pyramid in a function that follows JSX text", () => {
+    const source = `${JSX_BEFORE}export function load(callback: Callback) {\n  db.query(sql, (err, result) => { if (err) callback(err); else callback(null, g(h(result)))) });\n}\n`;
+    expect(codes({ "src/Banner.tsx": source })).toContain("ASYNC_CALLBACK_HELL");
+  });
+});

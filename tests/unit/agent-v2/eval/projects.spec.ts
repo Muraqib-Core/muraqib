@@ -89,7 +89,7 @@ describe("planted projects", () => {
 });
 
 describe("the react-app project", () => {
-  test("has a fixable .tsx case, two callbacks that stay manual and a .jsx pair", () => {
+  test("has a fixable .tsx case, two callbacks that stay manual, a .jsx pair, an async effect and a public secret that stay manual", () => {
     const react = buildEvalProjects().find((p) => p.id === "react-app");
     expect(react?.problems.map((p) => [p.id, p.expected])).toEqual([
       ["d-fp-tsx-async-helper", "fix"],
@@ -97,7 +97,9 @@ describe("the react-app project", () => {
       ["d-fp-jsx-handler", "skip"],
       ["d-fp-jsx-async", "fix"],
       ["d-fp-jsx-plain", "decision"],
+      ["d-react-async-effect", "skip"],
+      ["d-public-env-secret", "skip"],
     ]);
-    expect([...(react?.files.keys() ?? [])].filter((f) => /\.(?:tsx|jsx)$/.test(f)).sort()).toEqual(["src/LikeButton.tsx", "src/Profile.tsx", "src/Tracker.tsx", "src/sync.jsx"]);
+    expect([...(react?.files.keys() ?? [])].filter((f) => /\.(?:tsx|jsx)$/.test(f)).sort()).toEqual(["src/Feed.tsx", "src/LikeButton.tsx", "src/Profile.tsx", "src/Tracker.tsx", "src/sync.jsx"]);
   });
 });

@@ -55,6 +55,7 @@ export async function collectAuditResults(options: CollectOptions): Promise<Coll
     deadCodeTargetPath: root,
     secretsProjectRoot: root,
     envDocsProjectRoot: root,
+    reactProjectRoot: root,
     securityTargetUrl: options.securityUrl,
     moduleFilter: wanted,
     skipModules: skipped,
