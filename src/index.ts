@@ -46,6 +46,7 @@ export { GuardFactory } from "./core/guard-factory.js";
 import { AuditOrchestrator } from "./core/orchestrator.js";
 import { buildAuditContext } from "./core/audit-context.js";
 import { runAuditWorkflow } from "./cli/workflow.js";
+import { applyMuraqibIgnore } from "./orchestrator/apply-ignore.js";
 import type { AuditOptions, AuditResult as WorkflowAuditResult } from "./orchestrator/audit.js";
 export { AuditOrchestrator, buildAuditContext };
 
@@ -190,6 +191,9 @@ export async function runAudit(options: AuditOptions = {}): Promise<WorkflowAudi
 
 /**
  * Run the unified guard orchestrator (class-based guards) and return the aggregated result.
+ * It runs the same guards as `muraqib audit` (including the project-wide secret and env-docs
+ * guards) and hides the issues of files listed in `.muraqibignore`; `issues` and `summary` are
+ * counted after that filter.
  *
  * @example
  * ```typescript
@@ -207,9 +211,17 @@ export async function runGuardAudit(options: { projectRoot?: string; securityUrl
     dockerProjectRoot: root,
     imageTargetPath: root,
     deadCodeTargetPath: root,
+    secretsProjectRoot: root,
+    envDocsProjectRoot: root,
     securityTargetUrl: options.securityUrl,
   });
-  return orchestrator.execute();
+  const unified = await orchestrator.execute();
+  const { results } = applyMuraqibIgnore(root, unified.results);
+  const kept = new Set(results.flatMap((result) => result.issues));
+  const issues = unified.issues.filter((issue) => kept.has(issue));
+  const count = (severity: string): number => issues.filter((issue) => issue.severity === severity).length;
+  const summary = { ...unified.summary, totalIssues: issues.length, critical: count("critical"), errors: count("error"), warnings: count("warning"), info: count("info") };
+  return { ...unified, results, issues, summary };
 }
 
 // Environment Engine (createEnv / safeCreateEnv / loadEnv / createEnvWithPresets)
