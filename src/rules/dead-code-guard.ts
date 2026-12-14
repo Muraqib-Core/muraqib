@@ -4,6 +4,7 @@ import { BaseGuard } from "../core/base-guard.js";
 import type { AuditResult, AuditIssue, AuditContext } from "../core/types.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
 import { toPosix } from "../shared/paths.js";
+import { extensionsToScan, ruleAppliesTo } from "../utils/rule-extensions.js";
 
 /**
  * Result of a dead code audit
@@ -19,6 +20,15 @@ export interface DeadCodeAuditResult {
 
 /** Every source extension in which an export may be consumed: a name used in any of them keeps the export alive. */
 const CONSUMER_EXTENSIONS: string[] = ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"];
+/**
+ * File extensions each dead-code rule is enabled on (without the dot). A rule that is not listed, or whose
+ * list is `undefined`, runs on `.ts` files only until a trial on real projects shows it is safe elsewhere.
+ */
+const DEAD_CODE_RULE_EXTENSIONS: Readonly<Record<"EMPTY_FUNCTION" | "UNREACHABLE_CODE" | "UNUSED_EXPORT", readonly string[] | undefined>> = {
+  EMPTY_FUNCTION: undefined,
+  UNREACHABLE_CODE: undefined,
+  UNUSED_EXPORT: undefined,
+};
 const IDENTIFIER_REGEX = /[A-Za-z_$][\w$]*/g;
 const JUMP_STATEMENT_REGEX = /^(?:return|throw|break|continue)\b/;
 
@@ -333,16 +343,18 @@ function reportUnusedExports(
 function performDeadCodeAuditInternal(targetPath: string): DeadCodeAuditResult {
   const out: DeadCodeAuditResult = { isClean: true, reports: [], emptyFunctions: [], unreachableBranches: [], unusedExports: [] };
 
-  const scannedFiles = scanProjectFiles(targetPath, ["ts"]);
+  const scannedFiles = scanProjectFiles(targetPath, extensionsToScan(Object.values(DEAD_CODE_RULE_EXTENSIONS)));
   const identifiersByFile = indexIdentifiers(targetPath);
   const publicFiles = collectPublicFiles(targetPath, scannedFiles);
 
   for (const file of scannedFiles) {
     const suppressions = readSuppressions(file.content);
     if (suppressions.wholeFile) continue;
-    reportEmptyFunctions(file, suppressions.lines, out);
-    reportUnreachable(file, suppressions.lines, out);
-    reportUnusedExports(file, suppressions.lines, publicFiles, identifiersByFile, out);
+    if (ruleAppliesTo(DEAD_CODE_RULE_EXTENSIONS.EMPTY_FUNCTION, file.relativePath)) reportEmptyFunctions(file, suppressions.lines, out);
+    if (ruleAppliesTo(DEAD_CODE_RULE_EXTENSIONS.UNREACHABLE_CODE, file.relativePath)) reportUnreachable(file, suppressions.lines, out);
+    if (ruleAppliesTo(DEAD_CODE_RULE_EXTENSIONS.UNUSED_EXPORT, file.relativePath)) {
+      reportUnusedExports(file, suppressions.lines, publicFiles, identifiersByFile, out);
+    }
   }
 
   out.isClean = out.reports.length === 0;

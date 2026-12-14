@@ -9,6 +9,7 @@ import type { FileBindings } from "../utils/declared-bindings.js";
 import type { BareCall } from "../utils/bare-call.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
 import { chainIsConsumed } from "../utils/promise-chain-context.js";
+import { extensionsToScan, ruleAppliesTo } from "../utils/rule-extensions.js";
 import { BaseGuard } from "./base-guard.js";
 import type { AuditResult, AuditContext, GuardFinding } from "./types.js";
 
@@ -164,6 +165,8 @@ interface AsyncRule {
   severity: AsyncFinding["severity"];
   /** Result list that also receives `file:line` for this rule (kept for the legacy result shape). */
   bucket?: FindingBucket;
+  /** File extensions the rule is enabled on (without the dot). Omitted: `.ts` only, until a trial shows otherwise. */
+  extensions?: readonly string[];
   check: (ctx: LineContext) => string | undefined;
 }
 
@@ -277,8 +280,9 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
     floatingPromises: [],
   };
 
-  // Only scan TypeScript sources to avoid false-positives from compiled JS artifacts.
-  const scannedFiles = scanProjectFiles(targetPath, ["ts"]);
+  // Read only the extensions some rule is enabled on (`.ts` unless a rule lists more): compiled JS artifacts
+  // would otherwise produce false positives.
+  const scannedFiles = scanProjectFiles(targetPath, extensionsToScan(ASYNC_RULES.map((rule) => rule.extensions)));
   const index = new AsyncExportIndex(scannedFiles);
   for (const scannedFile of scannedFiles) {
     const { relativePath } = scannedFile;
@@ -326,6 +330,7 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
       };
 
       for (const rule of ASYNC_RULES) {
+        if (!ruleAppliesTo(rule.extensions, relativePath)) continue;
         const message = rule.check(ctx);
         if (message === undefined) continue;
         if (rule.bucket !== undefined) buckets[rule.bucket].push(`${relativePath}:${ctx.lineNum}`);
