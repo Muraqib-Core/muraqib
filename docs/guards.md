@@ -87,7 +87,7 @@ Generated from every class that `extends BaseGuard` (the purpose comes from its 
 <!-- AUTO:guards:start -->
 | Guard | Source | Purpose |
 |-------|--------|---------|
-| `AsyncGuard` | `src/core/async-guard.ts` | Detects floating promises, missing `await`, and callback-hell patterns in TypeScript source files (`.ts`, `.tsx`, `.mts`, `.cts`; generated files are skipped). |
+| `AsyncGuard` | `src/core/async-guard.ts` | Detects floating promises, missing `await`, and callback-hell patterns in TypeScript source files (`.ts`). |
 | `BundleBudgetGuard` | `src/rules/bundle-budget-guard.ts` | Checks source files against the 14 KB first-round-trip budget. Severity levels used: warning. A project with no measurable source files is reported as skipped, never as a pass. |
 | `CachePerformanceGuard` | `src/core/performance/cache-performance-guard.ts` | Checks the cache max-age and compression settings read from the environment. Severity levels used: warning. |
 | `CompatibilityGuard` | `src/core/compatibility-guard.ts` | Validates dependency compatibility: Node.js engine ranges, end-of-life runtimes and peer dependencies. Severity levels used: error. |

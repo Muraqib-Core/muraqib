@@ -108,7 +108,7 @@ What the audit sees was measured on small test files (2 November 2026; the secre
 | `db.query(...);` or any call on an object (`repo.save(x)`, `this.repo.save(x)`) | **no** (the type of the object is unknown; only `this.name()` of the same file is checked) |
 | `Promise.all([...]);`, `allSettled`, `race` or `any` as a statement, not awaited, returned, assigned, voided or handled | yes, as a `warning`; the fixer leaves it to you |
 | a `.then(...)` chain with no `.catch()` | yes, as a `warning`, unless the chain is returned, awaited, assigned or passed as an argument |
-| the same code in a `.js`, `.mjs` or `.cjs` file | **no** (v1 scans `.ts`, `.tsx`, `.mts` and `.cts` for this check; generated files are skipped) |
+| the same code in a `.js`, `.mjs` or `.cjs` file | **no** (v1 scans `.ts` files only) |
 | `process.env.NAME`, `process.env["NAME"]`, `import.meta.env.NAME` missing from `.env.example` (not when written inside a comment or a string literal) | yes |
 | `const { NAME } = process.env` on one line (renames and defaults included) | yes |
 | the same destructuring split over several lines | **no** |

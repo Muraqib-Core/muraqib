@@ -10,7 +10,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `async-guard` finds more dropped promises, all as `warning` (`ASYNC_MISSING_AWAIT`; the severity of the existing findings is unchanged): a call with arguments to an `async` function of the same file (`save(1);`, also over several lines), `this.save(x)` for an `async` method of the same file, a call to an `async` function imported with a relative import (`export async function`, an exported `async` arrow const, a default `async function` of another project file), and `Promise.all`, `allSettled`, `race` or `any` used as a statement. `obj.method()` is never guessed, a name that the file also declares as a synchronous function or method is skipped, and an import from a package, a barrel re-export or a namespace import is not followed.
-- `async-guard` now reads `.tsx`, `.mts` and `.cts` files too (not JavaScript), and skips generated files (a `sourceMappingURL` comment or a "generated" banner in the first lines). `.d.mts` and `.d.cts` declaration files are never scanned.
 
 ### Changed
 
