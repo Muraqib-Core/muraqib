@@ -19,7 +19,7 @@ export interface ScanOptions {
 }
 
 /** Ignored at any depth, so nested `node_modules` of a monorepo workspace are skipped too. */
-const ALWAYS_IGNORED = [...SOURCE_SCAN_IGNORED_DIRS.map((dir) => `**/${dir}/**`), "**/*.d.ts"];
+const ALWAYS_IGNORED = [...SOURCE_SCAN_IGNORED_DIRS.map((dir) => `**/${dir}/**`), "**/*.d.ts", "**/*.d.mts", "**/*.d.cts"];
 /** Same at every depth: `tests/` at the root and `packages/x/tests/` are both test folders. */
 const TEST_IGNORED = ["**/tests/**", "**/*.spec.ts"];
 

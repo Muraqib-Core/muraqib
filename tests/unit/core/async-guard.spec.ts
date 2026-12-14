@@ -757,7 +757,7 @@ db.query('SELECT', (err, result) => {
       expect(result.issues.length).toBeGreaterThanOrEqual(1);
     });
 
-    it("should skip TypeScript only scanning", () => {
+    it("should scan TypeScript sources only (.ts, .tsx, .mts, .cts)", () => {
       const guard = new AsyncGuard({ targetPath: "/project" });
 
       vi.mocked(fileScanner.scanProjectFiles).mockReturnValue([]);
@@ -766,10 +766,10 @@ db.query('SELECT', (err, result) => {
 
       guard.execute();
 
-      // Verify that scanning was called with TypeScript file type
+      // Verify that scanning was called with the TypeScript file types and no JavaScript
       expect(fileScanner.scanProjectFiles).toHaveBeenCalledWith(
         "/project",
-        ["ts"]
+        ["ts", "tsx", "mts", "cts"]
       );
     });
 

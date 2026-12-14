@@ -6,6 +6,7 @@ import { AsyncExportIndex } from "../utils/async-export-index.js";
 import { bareCallAt, findClosingParen } from "../utils/bare-call.js";
 import type { BareCall } from "../utils/bare-call.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
+import { isGeneratedSource } from "../utils/generated-file.js";
 import { chainIsConsumed } from "../utils/promise-chain-context.js";
 import { BaseGuard } from "./base-guard.js";
 import type { AuditResult, AuditContext, GuardFinding } from "./types.js";
@@ -56,6 +57,9 @@ function chainHandlesRejection(source: string, thenIndex: number): boolean {
     position = close + 1 + next[0].length;
   }
 }
+
+/** Extensions of the TypeScript sources the guard reads (JavaScript is not checked). */
+const TYPESCRIPT_EXTENSIONS: string[] = ["ts", "tsx", "mts", "cts"];
 
 /** Files that implement the audit itself: they quote the patterns they look for. */
 const SELF_SKIP = /(?:^|\/)core\/(?:async|security)-guard(?:\.|$)/;
@@ -247,8 +251,9 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
     floatingPromises: [],
   };
 
-  // Only scan TypeScript sources to avoid false-positives from compiled JS artifacts.
-  const scannedFiles = scanProjectFiles(targetPath, ["ts"]);
+  // Only scan TypeScript sources (`.ts`, `.tsx`, `.mts`, `.cts`) to avoid false positives from compiled JS artifacts;
+  // a generated file (source map comment or a "generated" banner) is skipped too.
+  const scannedFiles = scanProjectFiles(targetPath, TYPESCRIPT_EXTENSIONS).filter((file) => !isGeneratedSource(file.content));
   const index = new AsyncExportIndex(scannedFiles);
   for (const scannedFile of scannedFiles) {
     const { relativePath } = scannedFile;
