@@ -320,3 +320,97 @@ describe("the first element of a multi-line array is not a statement", () => {
     expect(one("function f() {\n  fetch('/a');\n}")).toEqual(["src/a.ts:2:ASYNC_FLOATING_PROMISE"]);
   });
 });
+
+describe("a name that is bound anywhere else in the file is not a known async function", () => {
+  const IMPORT = "import { update } from './render';\n";
+  const render = "export async function update(x: number): Promise<void> {}\n";
+  const SAME = "async function save(x: number): Promise<void> {}\n";
+  const MISSING = "ASYNC_MISSING_AWAIT";
+
+  it("the plain import is reported", () => {
+    expect(run({ "src/render.ts": render, "src/a.ts": `${IMPORT}function go(): void {\n  update(1);\n}\n` })).toEqual([`src/a.ts:3:${MISSING}`]);
+  });
+
+  it.each([
+    ["a local const arrow", "function go(): void {\n  const update = () => 1;\n  update(1);\n}"],
+    ["a local let", "function go(): void {\n  let update = noop;\n  update(1);\n}"],
+    ["a local var", "function go(): void {\n  var update = noop;\n  update(1);\n}"],
+    ["a later declarator of one statement", "function go(): void {\n  const a = 1, update = noop;\n  update(1);\n}"],
+    ["an object destructuring", "function go(h: H): void {\n  const { update } = h;\n  update(1);\n}"],
+    ["a renaming destructuring", "function go(h: H): void {\n  const { fn: update } = h;\n  update(1);\n}"],
+    ["an array destructuring", "function go(h: H[]): void {\n  const [update] = h;\n  update(1);\n}"],
+    ["a function parameter", "function go(update: (n: number) => void): void {\n  update(1);\n}"],
+    ["an arrow parameter in parentheses", "const go = (update: (n: number) => void): void => {\n  update(1);\n};"],
+    ["an arrow parameter without parentheses", "const go = update => {\n  update(1);\n};"],
+    ["a destructured parameter", "function go({ update }: H): void {\n  update(1);\n}"],
+    ["a catch parameter", "function go(): void {\n  try { a(); } catch (update) {\n    update(1);\n  }\n}"],
+    ["a nested function declaration", "function go(): void {\n  function update(n: number): void {}\n  update(1);\n}"],
+    ["a class declaration", "class update {}\nfunction go(): void {\n  update(1);\n}"],
+    ["a class property", "class A {\n  update = noop;\n  go(): void {\n    update(1);\n  }\n}"],
+    ["a class method", "class A {\n  update(n: number): void {}\n  go(): void {\n    update(1);\n  }\n}"],
+    ["a method parameter", "class A {\n  go(update: Fn): void {\n    update(1);\n  }\n}"],
+  ])("an imported name is skipped when it is also %s", (_name, body) => {
+    expect(run({ "src/render.ts": render, "src/a.ts": `${IMPORT}${body}\n` })).toEqual([]);
+  });
+
+  it("an imported name that is imported twice is skipped", () => {
+    expect(run({ "src/render.ts": render, "src/a.ts": `${IMPORT}import { update } from './render';\nfunction go(): void {\n  update(1);\n}\n` })).toEqual([]);
+  });
+
+  it("the hono hooks/index.ts case: an imported async update and a local sync update in the same file", () => {
+    const source = lines(
+      "import { update } from './render';",
+      "export const useSyncExternalStore = (subscribe: Sub): number => {",
+      "  const update = () => setVersion((version) => version + 1);",
+      "  subscribe(update);",
+      "  update();",
+      "  return 1;",
+      "};",
+      "export const rerender = (node: Node): void => {",
+      "  update([0, false], node);",
+      "};",
+    );
+    expect(run({ "src/render.ts": render, "src/a.ts": source })).toEqual([]);
+  });
+
+  it("an imported name next to calls that are not bindings is still reported", () => {
+    const source = lines(
+      "import { update } from './render';",
+      "function go(items: number[]): void {",
+      "  if (items.length) {",
+      "    update(items);",
+      "  }",
+      "  for (const item of items) {",
+      "    update(item);",
+      "  }",
+      "}",
+    );
+    expect(run({ "src/render.ts": render, "src/a.ts": source })).toEqual([`src/a.ts:4:${MISSING}`, `src/a.ts:7:${MISSING}`]);
+  });
+
+  it("a same-file async function with a single binding is reported", () => {
+    expect(one(`${SAME}function go(): void {\n  save(1);\n}\n`)).toEqual([`src/a.ts:3:${MISSING}`]);
+  });
+
+  it.each([
+    ["a parameter of the same name", "function go(save: Fn): void {\n  save(1);\n}"],
+    ["a local const of the same name", "function go(): void {\n  const save = noop;\n  save(1);\n}"],
+    ["a destructured name", "function go(h: H): void {\n  const { save } = h;\n  save(1);\n}"],
+    ["a class member of the same name", "class A {\n  save(n: number): void {}\n  go(): void {\n    save(1);\n  }\n}"],
+    ["a sync function of the same name", "function save(n: number): void {}"],
+    ["a sync arrow of the same name", "const save = (n: number): void => {};"],
+    ["a catch parameter", "function go(): void {\n  try { a(); } catch (save) {\n    save(1);\n  }\n}"],
+  ])("a same-file async function is skipped when the name is also %s", (_name, body) => {
+    expect(one(`${SAME}${body}\nfunction run(): void {\n  save(1);\n}\n`)).toEqual([]);
+  });
+
+  it("a name declared async twice (overloads in two scopes) is still reported", () => {
+    const source = lines(
+      "async function save(x: number): Promise<void> {}",
+      "function run(): void {",
+      "  save(1);",
+      "}",
+    );
+    expect(one(source)).toEqual([`src/a.ts:3:${MISSING}`]);
+  });
+});

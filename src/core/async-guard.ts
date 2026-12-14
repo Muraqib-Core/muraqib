@@ -4,6 +4,8 @@
  */
 import { AsyncExportIndex } from "../utils/async-export-index.js";
 import { bareCallAt, findClosingParen } from "../utils/bare-call.js";
+import { collectBindings } from "../utils/declared-bindings.js";
+import type { FileBindings } from "../utils/declared-bindings.js";
 import type { BareCall } from "../utils/bare-call.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
 import { chainIsConsumed } from "../utils/promise-chain-context.js";
@@ -113,6 +115,19 @@ function collectCallables(source: string): DeclaredCallables {
   return { async: asyncNames, sync: syncNames };
 }
 
+/**
+ * True when the only things that bind `name` in the file are its own async declarations: any other binding
+ * (a parameter, a `const`, a destructured name, a class member, a sync function of the same name) makes a call
+ * to `name` ambiguous.
+ */
+function soleAsyncBinding(source: string, bindings: FileBindings, name: string): boolean {
+  const escaped = name.replace(/\$/g, "\\$");
+  const asyncDeclarations =
+    (source.match(new RegExp(`\\basync\\s+function\\s*\\*?\\s*${escaped}(?![\\w$])`, "g"))?.length ?? 0) +
+    (source.match(new RegExp(`\\b(?:const|let|var)\\s+${escaped}\\s*(?::[^=]+)?=\\s*async\\b`, "g"))?.length ?? 0);
+  return (bindings.declared.get(name) ?? 0) === asyncDeclarations && !bindings.imported.has(name);
+}
+
 /** Everything a rule may inspect about the line under examination. */
 interface LineContext {
   relativePath: string;
@@ -130,6 +145,8 @@ interface LineContext {
   following: () => string;
   content: string;
   callables: DeclaredCallables;
+  /** Every binding of every name in the file (computed on first use). */
+  bindings: () => FileBindings;
   /** Local names bound by a relative import to an async function exported by another project file. */
   imported: ReadonlySet<string>;
   /** The call that is this whole statement (`save(1);`, `Promise.all([...]);`), if the line starts one. */
@@ -164,13 +181,14 @@ const ASYNC_RULES: readonly AsyncRule[] = [
     code: "ASYNC_MISSING_AWAIT",
     severity: "warning",
     bucket: "missingAwait",
-    check: ({ bareCall, callables, relativePath, lineNum }) => {
+    check: ({ bareCall, callables, bindings, content, relativePath, lineNum }) => {
       const call = bareCall();
       if (call === undefined || call.callee.startsWith("Promise.")) return undefined;
       const isMethod = call.callee.startsWith("this.");
       const name = isMethod ? call.callee.slice("this.".length) : call.callee;
       const declaredAsync = (isMethod ? callables.async.methods : callables.async.functions).has(name);
       const declaredSync = (isMethod ? callables.sync.methods : callables.sync.functions).has(name);
+      if (declaredAsync && !isMethod && !soleAsyncBinding(content, bindings(), name)) return undefined;
       return declaredAsync && !declaredSync ? `Missing await for async call: ${relativePath}:${lineNum} — ${name}() returns a Promise` : undefined;
     },
   },
@@ -180,9 +198,12 @@ const ASYNC_RULES: readonly AsyncRule[] = [
     code: "ASYNC_MISSING_AWAIT",
     severity: "warning",
     bucket: "missingAwait",
-    check: ({ bareCall, callables, imported, relativePath, lineNum }) => {
+    check: ({ bareCall, callables, bindings, imported, relativePath, lineNum }) => {
       const name = bareCall()?.callee;
       if (name === undefined || !imported.has(name) || callables.async.functions.has(name) || callables.sync.functions.has(name)) return undefined;
+      // The import is the only binding of the name: a parameter, a local `const`, a class member or a nested
+      // function of the same name means the call may be to something else.
+      if (bindings().declared.has(name) || (bindings().imported.get(name) ?? 0) !== 1) return undefined;
       return `Missing await for async call: ${relativePath}:${lineNum} — ${name}() returns a Promise (imported)`;
     },
   },
@@ -260,6 +281,7 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
     const lines = content.split("\n");
     const callables = collectCallables(content);
     const imported = index.importedAsyncNames(relativePath);
+    let bindingsCache: FileBindings | undefined;
     let lineStart = 0;
     let previous = "";
 
@@ -285,6 +307,7 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
         following: () => lines.slice(i + 1).find((candidate) => candidate.trim().length > 0)?.trim() ?? "",
         content,
         callables,
+        bindings: () => (bindingsCache ??= collectBindings(content)),
         imported,
         bareCall: () => {
           if (isContinuation) return undefined;
@@ -311,8 +334,7 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
 }
 
 /**
- * Detects floating promises, missing `await`, and callback-hell patterns in TypeScript source files
- * (`.ts`, `.tsx`, `.mts`, `.cts`; generated files are skipped).
+ * Detects floating promises, missing `await`, and callback-hell patterns in TypeScript source files (`.ts`).
  *
  * Severity levels used: warning, error. `error` is for a bare `fetch`/`axios`/`request`/`query` call and an
  * unhandled `new Promise`; `warning` is for a dropped call to an async function (same file, `this.method()`,
