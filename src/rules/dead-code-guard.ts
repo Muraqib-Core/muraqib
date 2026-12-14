@@ -17,6 +17,8 @@ export interface DeadCodeAuditResult {
   unusedExports: string[];
 }
 
+/** Every source extension in which an export may be consumed: a name used in any of them keeps the export alive. */
+const CONSUMER_EXTENSIONS: string[] = ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"];
 const IDENTIFIER_REGEX = /[A-Za-z_$][\w$]*/g;
 const JUMP_STATEMENT_REGEX = /^(?:return|throw|break|continue)\b/;
 
@@ -96,20 +98,20 @@ function findStringEnd(line: string, open: number, quote: string): number {
 }
 
 /**
- * Cuts the line at the first `//` and collapses string literals to `""`.
+ * Cuts the line at the first `//` that is outside a string and collapses string literals to `""`
+ * (so `"https://x"` keeps its `//`: it is text, not a comment).
  * Single linear pass: an unterminated quote of one kind cannot be closed by any later quote of the
  * same kind, so it is remembered and never rescanned.
  */
 export function stripStringsAndComments(line: string): string {
-  const commentAt = line.indexOf("//");
-  const code = commentAt === -1 ? line : line.slice(0, commentAt);
   const unterminated = new Set<string>();
   let out = "";
   let i = 0;
-  while (i < code.length) {
-    const ch = code[i] ?? "";
+  while (i < line.length) {
+    const ch = line[i] ?? "";
+    if (ch === "/" && line[i + 1] === "/") break;
     if ((ch === '"' || ch === "'" || ch === "`") && !unterminated.has(ch)) {
-      const end = findStringEnd(code, i, ch);
+      const end = findStringEnd(line, i, ch);
       if (end === -1) {
         unterminated.add(ch);
       } else {
@@ -232,7 +234,7 @@ const lineOf = (content: string, index: number): number => content.slice(0, inde
  */
 function indexIdentifiers(targetPath: string): Map<string, Set<string>> {
   const identifiersByFile = new Map<string, Set<string>>();
-  for (const consumer of scanProjectFiles(targetPath, ["ts", "tsx", "js", "mjs", "cjs"], { includeTests: true })) {
+  for (const consumer of scanProjectFiles(targetPath, CONSUMER_EXTENSIONS, { includeTests: true })) {
     identifiersByFile.set(consumer.path, new Set(consumer.content.match(IDENTIFIER_REGEX) ?? []));
   }
   return identifiersByFile;

@@ -95,7 +95,7 @@ describe("AsyncGuard", () => {
     });
 
     it("still flags a promise whose executor can reject", async () => {
-      const result = await run('const p = new Promise((resolve, reject) => { reject(new Error("x")); });');
+      const result = await run('new Promise((resolve, reject) => { reject(new Error("x")); });');
       expect(result.issues).toHaveLength(1);
       expect(result.issues[0]?.message).toContain("Unhandled Promise");
     });
@@ -219,7 +219,7 @@ describe("AsyncGuard", () => {
       vi.mocked(fileScanner.scanProjectFiles).mockReturnValue([
         {
           relativePath: "src/index.ts",
-          content: `const p = new Promise((resolve, reject) => {
+          content: `new Promise((resolve, reject) => {
   resolve();
 });`,
         },

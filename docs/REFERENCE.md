@@ -242,7 +242,7 @@ Run `muraqib --help` for the description of each flag.
 | `scorecardFromReport` | Build the scorecard and the data behind it from a CLI audit report. | `src/cli/scorecard-markdown.ts` |
 | `scoreDomainOf` | Attribute an issue to a domain. Precedence: package/image advisories, then the scan category, then the producing module, then a `security`/`dependencies` tag; everything else is code quality. | `src/core/scorecard.ts` |
 | `scoreSeverityOf` | Map an issue to a score severity. The scan layer's five-level `level` wins when present; otherwise the guard severity maps `error` to high and `warning` to medium. | `src/core/scorecard.ts` |
-| `stripStringsAndComments` | Cuts the line at the first `//` and collapses string literals to `""`. Single linear pass: an unterminated quote of one kind cannot be closed by any later quote of the same kind, so it is remembered and never rescanned. | `src/rules/dead-code-guard.ts` |
+| `stripStringsAndComments` | Cuts the line at the first `//` that is outside a string and collapses string literals to `""` (so `"https://x"` keeps its `//`: it is text, not a comment). Single linear pass: an unterminated quote of one kind cannot be closed by any later quote of the same kind, so it is remembered and never rescanned. | `src/rules/dead-code-guard.ts` |
 | `uninstallHooks` | Remove the Muraqib hooks. Every managed hook is removed unless `prePush` is the only one asked for. The default `.git/hooks` directory is checked too, so blocks left from before `core.hooksPath` was set are cleaned up. | `src/hooks/install.ts` |
 
 ### Interface (77)

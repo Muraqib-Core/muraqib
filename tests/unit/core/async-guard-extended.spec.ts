@@ -108,7 +108,7 @@ describe("async-guard patterns", () => {
 
   describe("promises, callbacks and chains", () => {
     it("flags new Promise that can reject, with file and line", () => {
-      const result = audit("const p = new Promise((resolve, reject) => {\n  reject(1);\n});\n");
+      const result = audit("new Promise((resolve, reject) => {\n  reject(1);\n});\n");
       expect(result.findings).toHaveLength(1);
       expect(result.findings[0]).toMatchObject({ code: "ASYNC_UNHANDLED_PROMISE", severity: "error", file: "src/a.ts", line: 1 });
       expect(result.unhandledPromises).toEqual(["src/a.ts:1"]);
