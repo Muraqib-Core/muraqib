@@ -112,7 +112,7 @@ Run `muraqib --help` for the description of each flag.
 - **Generated Docs** (`docs-check`)
 - **Security Scan** (`security-scan`)
 
-## Public API (`src/index.ts`, 211 exports)
+## Public API (`src/index.ts`, 212 exports)
 
 ### Class (23)
 
@@ -159,7 +159,7 @@ Run `muraqib --help` for the description of each flag.
 | `SECRET_IGNORE_MARKER` | Inline marker that suppresses findings on its line. | `src/core/secret-guard.ts` |
 | `SEVERITY_PENALTY` | Points removed from 100 per finding of each severity. | `src/core/scorecard.ts` |
 
-### Function (81)
+### Function (82)
 
 | Export | Description | Source |
 |--------|-------------|--------|
@@ -207,6 +207,7 @@ Run `muraqib --help` for the description of each flag.
 | `getWebviewHtml` | Complete HTML for the Muraqib documentation page, ready to assign to the html property of a VS Code webview. Pass the nonce your extension also puts in the webview's CSP; the page's inline style and script carry it. No `vscode` dependency is involved. | `src/webview/index.ts` |
 | `gradeFor` | Letter grade for a 0-100 score. | `src/core/scorecard.ts` |
 | `installHooks` | Install the Muraqib hooks (idempotent). | `src/hooks/install.ts` |
+| `isFrameworkEntry` | Whether a file is loaded by a framework convention rather than imported (backslash paths work too). | `src/rules/dead-code-guard.ts` |
 | `isLocalHostname` | Whether a hostname (as produced by `new URL().hostname`, brackets allowed) is a loopback host: `localhost`, `*.localhost`, `::1` / `[::1]` and the whole `127.0.0.0/8` block. | `src/core/security-guard.ts` |
 | `isScannableFile` | Whether a file's content is worth scanning (lockfiles, minified bundles and binaries are not). Backslash paths work like POSIX ones. | `src/core/secret-guard.ts` |
 | `isSensitiveKey` | Is sensitive key. | `src/ai/safe-metadata.ts` |

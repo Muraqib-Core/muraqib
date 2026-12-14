@@ -4,6 +4,8 @@ import { BaseGuard } from "../core/base-guard.js";
 import type { AuditResult, AuditIssue, AuditContext } from "../core/types.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
 import { toPosix } from "../shared/paths.js";
+import { maskLiteralsAndComments } from "../utils/code-mask.js";
+import { blankJsxText, mayContainJsx } from "../utils/jsx-text.js";
 import { extensionsToScan, ruleAppliesTo } from "../utils/rule-extensions.js";
 
 /**
@@ -18,16 +20,25 @@ export interface DeadCodeAuditResult {
   unusedExports: string[];
 }
 
-/** Every source extension in which an export may be consumed: a name used in any of them keeps the export alive. */
-const CONSUMER_EXTENSIONS: string[] = ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"];
+/**
+ * Every source extension in which an export may be consumed: a name used in any of them keeps the export alive.
+ * MDX pages, Astro, Vue and Svelte templates import and render components too.
+ */
+const CONSUMER_EXTENSIONS: string[] = ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs", "mdx", "astro", "vue", "svelte"];
+/** `.ts` plus `.tsx`, `.mts`, `.cts` and `.jsx`: the extensions the dead-code rules passed the trial on. */
+const DEAD_CODE_EXTENSIONS: readonly string[] = ["ts", "tsx", "mts", "cts", "jsx"];
+
 /**
  * File extensions each dead-code rule is enabled on (without the dot). A rule that is not listed, or whose
  * list is `undefined`, runs on `.ts` files only until a trial on real projects shows it is safe elsewhere.
+ * Trial on 14 projects (about 6,000 `.tsx` files): UNUSED_EXPORT 42 findings, 2 of them doubtful; EMPTY_FUNCTION
+ * and UNREACHABLE_CODE had no finding left once deliberate no-ops and template text were skipped.
+ * `.js`, `.mjs` and `.cjs` are not on the list yet.
  */
 const DEAD_CODE_RULE_EXTENSIONS: Readonly<Record<"EMPTY_FUNCTION" | "UNREACHABLE_CODE" | "UNUSED_EXPORT", readonly string[] | undefined>> = {
-  EMPTY_FUNCTION: undefined,
-  UNREACHABLE_CODE: undefined,
-  UNUSED_EXPORT: undefined,
+  EMPTY_FUNCTION: DEAD_CODE_EXTENSIONS,
+  UNREACHABLE_CODE: DEAD_CODE_EXTENSIONS,
+  UNUSED_EXPORT: DEAD_CODE_EXTENSIONS,
 };
 const IDENTIFIER_REGEX = /[A-Za-z_$][\w$]*/g;
 const JUMP_STATEMENT_REGEX = /^(?:return|throw|break|continue)\b/;
@@ -36,6 +47,20 @@ const JUMP_STATEMENT_REGEX = /^(?:return|throw|break|continue)\b/;
 function isEntryOrBarrel(relativePath: string): boolean {
   const normalized = relativePath.replace(/\\/g, "/");
   return normalized.startsWith("src/index") || /(^|\/)index\.[cm]?[jt]sx?$/.test(normalized) || normalized.startsWith("src/core/");
+}
+
+/**
+ * Files a framework loads by convention, so their exports (`default`, `metadata`, `generateStaticParams`,
+ * `getServerSideProps`, `dynamic`, `runtime`, `loader`, `action`, story `Default`, `useMDXComponents`) are consumed
+ * without an import: Next.js `app/` routes and special files, everything under `pages/` or `routes/`,
+ * `middleware`, `instrumentation`, `mdx-components`, and Storybook `*.stories.*` files.
+ */
+const FRAMEWORK_ENTRY =
+  /(?:^|\/)(?:pages|routes)\/|(?:^|\/)app\/(?:.*\/)?(?:page|layout|route|loading|error|global-error|not-found|template|default|opengraph-image|twitter-image|icon|apple-icon|sitemap|robots|manifest)\.[cm]?[jt]sx?$|(?:^|\/)(?:src\/)?(?:middleware|instrumentation|instrumentation-client|mdx-components)\.[cm]?[jt]sx?$|\.stories\.[cm]?[jt]sx?$/;
+
+/** Whether a file is loaded by a framework convention rather than imported (backslash paths work too). */
+export function isFrameworkEntry(relativePath: string): boolean {
+  return FRAMEWORK_ENTRY.test(relativePath.replace(/\\/g, "/"));
 }
 
 /** Maps a built path from package.json (`./dist/foo.js`) back to its source file (`src/foo.ts`). */
@@ -71,6 +96,9 @@ function readPackageEntrypoints(targetPath: string): Set<string> {
   return entries;
 }
 
+/** What `./x` in `export * from "./x"` can resolve to: a file of any extension a rule reads, or a folder's index. */
+const STAR_RE_EXPORT_SUFFIXES: readonly string[] = [".ts", ".tsx", ".mts", ".cts", ".jsx", "/index.ts", "/index.tsx", "/index.mts", "/index.cts", "/index.jsx"];
+
 /** Resolves `export * from "./x"` re-exports of a barrel to the relative source paths they publish. */
 function resolveStarReExports(barrelPath: string, content: string, knownFiles: Set<string>): string[] {
   const resolved: string[] = [];
@@ -78,7 +106,7 @@ function resolveStarReExports(barrelPath: string, content: string, knownFiles: S
   let m: RegExpExecArray | null;
   while ((m = starRegex.exec(content)) !== null) {
     const base = path.posix.join(path.posix.dirname(barrelPath), (m[1] ?? "").replace(/\.[cm]?js$/, ""));
-    for (const candidate of [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`]) {
+    for (const candidate of STAR_RE_EXPORT_SUFFIXES.map((suffix) => `${base}${suffix}`)) {
       if (knownFiles.has(candidate)) resolved.push(candidate);
     }
   }
@@ -212,7 +240,12 @@ export function findUnreachableLines(lines: string[]): number[] {
   return found;
 }
 
-type ScannedFile = ReturnType<typeof scanProjectFiles>[number];
+/**
+ * A project file as the dead-code rules read it: `content` (JSX text blanked) for the suppression comments, and
+ * `code` (strings, template text and comments masked as well) for everything that looks at statements, so a
+ * `return` or an `export` inside a template literal or a comment is not code.
+ */
+type ScannedFile = ReturnType<typeof scanProjectFiles>[number] & { code: string };
 
 const SUPPRESSION_MARKER = /\/\/\s*muraqib-(?:ignore-dead|unreachable)\b/;
 
@@ -280,25 +313,27 @@ const HANDLER_NAME = /^(?:on|handle)[A-Z_]/;
  * (`{ onClose = () => {} }`, `(cb = () => {})`), which is how optional callbacks are written, or a `let` / `var`
  * that is reassigned later (`let unsubscribe = () => {}`).
  *
- * @param content - The file's source
+ * @param code - The file's masked source
  * @param index - Offset of the match
  * @param name - The name the function is bound to
  * @param isArrow - Whether it is an arrow assigned to `name` (a `function name() {}` declaration is never a default value)
  * @returns `true` when the function is meant to do nothing
  */
-function isIntentionalNoop(content: string, index: number, name: string, isArrow: boolean): boolean {
+function isIntentionalNoop(code: string, index: number, name: string, isArrow: boolean): boolean {
   if (PLACEHOLDER_NAME.test(name) || HANDLER_NAME.test(name)) return true;
   if (!isArrow) return false;
-  const before = content.slice(0, index).trimEnd();
+  const before = code.slice(0, index).trimEnd();
   return before.endsWith("{") || before.endsWith(",") || before.endsWith("(") || /(?:^|[^\w$])(?:let|var)$/.test(before);
 }
 
-function reportEmptyFunctions({ relativePath, content }: ScannedFile, suppressed: Set<number>, out: DeadCodeAuditResult): void {
+function reportEmptyFunctions({ relativePath, content, code }: ScannedFile, suppressed: Set<number>, out: DeadCodeAuditResult): void {
   const emptyFuncRegex = new RegExp(EMPTY_FUNCTION_REGEX.source, "g");
   let match: RegExpExecArray | null;
-  while ((match = emptyFuncRegex.exec(content)) !== null) {
+  while ((match = emptyFuncRegex.exec(code)) !== null) {
     const name = match[1] || match[2] || "anonymous";
-    if (isIntentionalNoop(content, match.index, name, match[1] === undefined)) continue;
+    if (isIntentionalNoop(code, match.index, name, match[1] === undefined)) continue;
+    // A comment in the body (`() => { /* noop */ }`) says the emptiness is deliberate; it is blanked in `code`.
+    if (!/\{\s*\}$/.test(content.slice(match.index, match.index + match[0].length))) continue;
     const lineNum = lineOf(content, match.index);
     if (suppressed.has(lineNum)) continue;
     out.emptyFunctions.push(`${relativePath}:${lineNum} (${name})`);
@@ -306,8 +341,8 @@ function reportEmptyFunctions({ relativePath, content }: ScannedFile, suppressed
   }
 }
 
-function reportUnreachable({ relativePath, content }: ScannedFile, suppressed: Set<number>, out: DeadCodeAuditResult): void {
-  for (const lineNum of findUnreachableLines(content.split("\n"))) {
+function reportUnreachable({ relativePath, code }: ScannedFile, suppressed: Set<number>, out: DeadCodeAuditResult): void {
+  for (const lineNum of findUnreachableLines(code.split("\n"))) {
     if (suppressed.has(lineNum)) continue;
     out.unreachableBranches.push(`${relativePath}:${lineNum}`);
     out.reports.push(`Unreachable code: ${relativePath}:${lineNum} — statement follows return/throw/break/continue in the same block`);
@@ -341,7 +376,7 @@ function findUnusedExports(
   const unused: Array<{ name: string; line: number }> = [];
   const exportRegex = /export\s+(?:async\s+)?(function|class|const|interface|type)\s+([A-Za-z_$][\w$]*)/g;
   let match: RegExpExecArray | null;
-  while ((match = exportRegex.exec(file.content)) !== null) {
+  while ((match = exportRegex.exec(file.code)) !== null) {
     const exportedName = match[2];
     if (!exportedName || exportedName === "default") continue;
     if (!isExportUsed(file, match[1], exportedName, identifiersByFile)) {
@@ -360,7 +395,7 @@ function reportUnusedExports(
   out: DeadCodeAuditResult
 ): void {
   const { relativePath } = file;
-  if (isEntryOrBarrel(relativePath) || publicFiles.has(toPosix(relativePath))) return;
+  if (isEntryOrBarrel(relativePath) || isFrameworkEntry(relativePath) || publicFiles.has(toPosix(relativePath))) return;
   const unusedInFile = findUnusedExports(file, identifiersByFile).filter((e) => !suppressed.has(e.line));
   const [first] = unusedInFile;
   if (!first) return;
@@ -374,7 +409,11 @@ function reportUnusedExports(
 function performDeadCodeAuditInternal(targetPath: string): DeadCodeAuditResult {
   const out: DeadCodeAuditResult = { isClean: true, reports: [], emptyFunctions: [], unreachableBranches: [], unusedExports: [] };
 
-  const scannedFiles = scanProjectFiles(targetPath, extensionsToScan(Object.values(DEAD_CODE_RULE_EXTENSIONS)));
+  // JSX text (`<p>return to the list</p>`, an apostrophe, `//`) is not code: blank it, keeping lines and offsets.
+  const scannedFiles: ScannedFile[] = scanProjectFiles(targetPath, extensionsToScan(Object.values(DEAD_CODE_RULE_EXTENSIONS))).map((file) => {
+    const content = mayContainJsx(file.relativePath) ? blankJsxText(file.content) : file.content;
+    return { ...file, content, code: maskLiteralsAndComments(content) };
+  });
   const identifiersByFile = indexIdentifiers(targetPath);
   const publicFiles = collectPublicFiles(targetPath, scannedFiles);
 
