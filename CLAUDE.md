@@ -32,7 +32,7 @@
 ### Pull Requests & Merging
 - قبل الـ PR: **تأكد من نجاح CI/CD محلياً** و100% من الاختبارات تمر.
 - وصف الـ PR يجب أن يشرح **المشكلة** و**الحل** و**الاختبار** المتبع.
-- بعد الـ PR approval و CI/CD green: **استخدم "Squash & Merge"** لتبسيط التاريخ.
+- بعد الـ PR approval و CI/CD green: **استخدم merge commit عادي** (قرار صاحب المشروع، ينطبق على كل الـ PRs).
 - الـ main branch هو **production-ready دائماً** — لا تدمج إلا ما هو مكتمل و مختبر.
 
 ---

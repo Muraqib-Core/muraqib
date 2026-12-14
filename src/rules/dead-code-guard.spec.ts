@@ -1,5 +1,6 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import fs from "fs";
+import os from "os";
 import path from "path";
 import { DeadCodeGuard, performDeadCodeAudit } from "./dead-code-guard";
 
@@ -7,10 +8,7 @@ describe("performDeadCodeAudit", () => {
   let testDir: string;
 
   beforeEach(() => {
-    testDir = path.join(process.cwd(), ".test-dead-code-audit");
-    if (!fs.existsSync(testDir)) {
-      fs.mkdirSync(testDir, { recursive: true });
-    }
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), "muraqib-dead-code-"));
   });
 
   afterEach(() => {

@@ -41,8 +41,14 @@ describe("Config Guard", () => {
   });
 
   it("keeps other missing critical configs at error severity", async () => {
+    writeFileSync(join(tempDir, "package.json"), JSON.stringify({ name: "ts-project", devDependencies: { typescript: "^5.0.0" } }));
     const result = await new ConfigGuard({ projectRoot: tempDir }).execute();
     expect(result.issues.find((i) => i.title.includes("tsconfig.json"))?.severity).toBe("error");
+  });
+
+  it("reports a missing tsconfig.json as info when there are no TypeScript signals", async () => {
+    const result = await new ConfigGuard({ projectRoot: tempDir }).execute();
+    expect(result.issues.find((i) => i.title.includes("tsconfig.json"))?.severity).toBe("info");
   });
 
   it.each(["eslint.config.js", "eslint.config.mjs", "eslint.config.cjs", "eslint.config.ts"])(
