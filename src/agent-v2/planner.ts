@@ -2,7 +2,7 @@ import { runAuditForAgent } from "../agent/run-audit-for-agent.js";
 import type { AgentIssue, AgentSeverity } from "../agent/types.js";
 import { redactText } from "./explain/redact.js";
 import { detectUndocumentedEnv, ENV_MODULE } from "./detectors/env.js";
-import { filterIgnoredIssues } from "../utils/muraqib-ignore.js";
+import { filterIgnored } from "../utils/muraqib-ignore.js";
 import { detectHardcodedSecrets, SECRETS_MODULE } from "./detectors/secrets.js";
 import {
   AGENT_PLAN_SCHEMA_VERSION,
@@ -103,7 +103,7 @@ export async function collectIssues(projectRoot: string, modules?: string[]): Pr
   const report = await runAuditForAgent({ projectRoot, modules });
   if (!report.ok) return { ok: false, error: report.error ?? "audit failed" };
   const all = [...report.issues, ...detectHardcodedSecrets(projectRoot), ...detectUndocumentedEnv(projectRoot)];
-  return { ok: true, issues: filterIgnoredIssues(projectRoot, all) };
+  return { ok: true, issues: filterIgnored(projectRoot, all, (issue) => issue.file) };
 }
 
 /**
