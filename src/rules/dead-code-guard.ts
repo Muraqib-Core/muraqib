@@ -56,11 +56,19 @@ function isEntryOrBarrel(relativePath: string): boolean {
  * `middleware`, `instrumentation`, `mdx-components`, and Storybook `*.stories.*` files.
  */
 const FRAMEWORK_ENTRY =
-  /(?:^|\/)(?:pages|routes)\/|(?:^|\/)app\/(?:[^/]+\/)*(?:page|layout|route|loading|error|global-error|not-found|template|default|opengraph-image|twitter-image|icon|apple-icon|sitemap|robots|manifest)\.[cm]?[jt]sx?$|(?:^|\/)(?:src\/)?(?:middleware|instrumentation|instrumentation-client|mdx-components)\.[cm]?[jt]sx?$|\.stories\.[cm]?[jt]sx?$/;
+  /(?:^|\/)(?:pages|routes)\/|(?:^|\/)(?:src\/)?(?:middleware|instrumentation|instrumentation-client|mdx-components)\.[cm]?[jt]sx?$|\.stories\.[cm]?[jt]sx?$/;
+
+/** Next.js `app/` special files (`page`, `layout`, `route`, ...), checked by path segments rather than a regex. */
+const APP_SPECIAL_FILE =
+  /^(?:page|layout|route|loading|error|global-error|not-found|template|default|opengraph-image|twitter-image|icon|apple-icon|sitemap|robots|manifest)\.[cm]?[jt]sx?$/;
 
 /** Whether a file is loaded by a framework convention rather than imported (backslash paths work too). */
 export function isFrameworkEntry(relativePath: string): boolean {
-  return FRAMEWORK_ENTRY.test(relativePath.replace(/\\/g, "/"));
+  const normalized = relativePath.replace(/\\/g, "/");
+  if (FRAMEWORK_ENTRY.test(normalized)) return true;
+  const segments = normalized.split("/");
+  const file = segments[segments.length - 1] ?? "";
+  return segments.slice(0, -1).includes("app") && APP_SPECIAL_FILE.test(file);
 }
 
 /** Maps a built path from package.json (`./dist/foo.js`) back to its source file (`src/foo.ts`). */
