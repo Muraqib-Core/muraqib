@@ -125,8 +125,9 @@ export function planFromIssues(projectRoot: string, issues: readonly AgentIssue[
 }
 
 /**
- * Builds the plan for a project: runs the v1 audit (`runAuditForAgent`), adds the agent-v2
- * secret and env detectors, then ranks everything with fixed rules. No network, no LLM.
+ * Builds the plan for a project: runs the v1 audit (`runAuditForAgent`, which already includes the
+ * secret and env guards) and ranks its issues with fixed rules. Offline and without an LLM, unless
+ * `options.osv` / `options.docker` ask for the scan layer (network).
  * Never throws: an audit failure comes back as `{ ok: false, error }`.
  *
  * @param options - Plan options
