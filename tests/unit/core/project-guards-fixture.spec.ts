@@ -46,10 +46,14 @@ function fixture(): string {
 }
 
 describe("project guards on a fixture project", () => {
-  test("secrets: reports the key and the key in a comment, not the weak example, certificate, marked, ignored or test files", async () => {
-    const found = await secretFindings(fixture());
-    expect(found.map((f) => f.split(":").slice(0, 2).join(":"))).toEqual(["src/config.ts:1", "src/doc.ts:4"]);
+  test("secrets: reports the key and the key in a comment, and a test file's key as a warning, not the weak example, certificate, marked or ignored files", async () => {
+    const root = fixture();
+    const found = await secretFindings(root);
+    expect(found.map((f) => f.split(":").slice(0, 2).join(":"))).toEqual(["src/config.ts:1", "src/doc.ts:4", "tests/a.spec.ts:1"]);
     expect(found.every((f) => f.split(":")[2]?.startsWith("SECRET_"))).toBe(true);
+    const issues = (await SecretGuard.forProject({ projectRoot: root }).execute()).issues;
+    expect(issues.filter((issue) => issue.location?.file === "tests/a.spec.ts").map((issue) => issue.severity)).toEqual(["warning"]);
+    expect(issues.filter((issue) => issue.location?.file === "src/config.ts").map((issue) => issue.severity)).toEqual(["critical"]);
   });
 
   test("env: reports undocumented variables at their first read, not marked, ignored or test usages", async () => {

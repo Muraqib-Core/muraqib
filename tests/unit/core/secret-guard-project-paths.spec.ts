@@ -87,9 +87,44 @@ describe("real shapes are still reported in production code", () => {
     expect(issues.some((i) => i.severity === "critical" && i.location?.file === "src/key.ts")).toBe(true);
   });
 
+  test("a bearer token closed by a quote or a backtick is reported as a warning; prose is not", async () => {
+    const token = ["abcDEF123456", "ghiJKL789012"].join("");
+    const issues = await scan(
+      project({
+        "src/quoted.ts": `export const headers = { Authorization: "Bearer ${token}" };\nexport const other = \`Bearer ${token}Z9\`;\n`,
+        "src/prose.ts": `export const a = "Missing Bearer token";\nexport const b = "Expected Bearer token";\n`,
+      })
+    );
+    expect(where(issues)).toEqual(["src/quoted.ts:1:SECRET_BEARER_TOKEN:warning", "src/quoted.ts:2:SECRET_BEARER_TOKEN:warning"]);
+  });
+
   test("a bearer token on its own is still reported", async () => {
     const issues = await scan(project({ "src/http.ts": `export const header = "Authorization: Bearer ${jwt()}";\n` }));
     expect(issues.length).toBeGreaterThan(0);
+  });
+});
+
+describe("secret-named assignments", () => {
+  const random = (): string => ["Zk3nQ8vT1xLp", "R7bW5mYc2HdE", "9sUaJf4GoN6iVt0q"].join("");
+
+  test("production code: one warning per secret, never critical", async () => {
+    const issues = await scan(project({ "src/config.ts": `export const config = {\n  apiKey: "${random()}",\n  secret: "${random()}Z",\n};\n` }));
+    expect(where(issues)).toEqual(["src/config.ts:2:SECRET_API_KEY:warning", "src/config.ts:3:SECRET_API_KEY:warning"]);
+  });
+
+  test("a value that is also a known token format is one critical issue, not two", async () => {
+    const issues = await scan(project({ "src/pay.ts": `export const apiKey = "sk_live_${"aB3".repeat(8)}";\n` }));
+    expect(where(issues)).toEqual(["src/pay.ts:1:SECRET_API_KEY:critical"]);
+  });
+
+  test("tests and comments: an advisory match is skipped", async () => {
+    const issues = await scan(project({ "src/a.test.ts": `export const apiKey = "${random()}";\n`, "src/b.ts": `// apiKey: "${random()}"\n` }));
+    expect(issues).toEqual([]);
+  });
+
+  test("environment reads and placeholders are not reported", async () => {
+    const issues = await scan(project({ "src/c.ts": `export const a = { apiKey: process.env.API_KEY, secret: "your-secret-key-here-0123456789abcdef", token: "" };\n` }));
+    expect(issues).toEqual([]);
   });
 });
 

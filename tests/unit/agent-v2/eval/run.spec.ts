@@ -47,13 +47,13 @@ const project = (id: string): EvaluationResult["projects"][number] => {
 describe("runEvaluation with the real fixers", () => {
   test("reports the planted counts", () => {
     expect(result.projects.map((p) => [p.id, p.metrics.planted, p.metrics.expectedFix])).toEqual([
-      ["api-basic", 9, 9],
+      ["api-basic", 10, 10],
       ["worker-partial", 4, 4],
-      ["tricky", 7, 1],
+      ["tricky", 9, 1],
     ]);
-    expect(result.total.metrics.planted).toBe(20);
+    expect(result.total.metrics.planted).toBe(23);
     expect(result.total.metrics.expectedDecision).toBe(3);
-    expect(result.total.metrics.expectedSkip).toBe(3);
+    expect(result.total.metrics.expectedSkip).toBe(5);
   });
 
   test("never wrongly fixes anything", () => {
@@ -75,7 +75,7 @@ describe("runEvaluation with the real fixers", () => {
 
   test("the tricky project is asked or left alone, with one easy fix", () => {
     const c = project("tricky");
-    expect(c.metrics.correctlyAsked).toBe(6);
+    expect(c.metrics.correctlyAsked).toBe(8);
     expect(c.metrics.notAsked).toBe(0);
     expect(c.problems.find((p) => p.id === "c-fp-easy")?.observed).toBe("fixed");
     expect(c.decisionsReported).toBe(3);
@@ -177,7 +177,7 @@ describe("the wronglyFixed metric is not vacuous", () => {
   test("an empty fixer list fixes nothing and everything expected is missed", async () => {
     const api = buildEvalProjects().filter((p) => p.id === "api-basic");
     const none = await runEvaluation({ projects: api, fixers: [] });
-    expect(none.projects[0]?.metrics.missed).toBe(9);
+    expect(none.projects[0]?.metrics.missed).toBe(10);
     expect(none.total.metrics.wronglyFixed).toBe(0);
   }, TIMEOUT);
 });

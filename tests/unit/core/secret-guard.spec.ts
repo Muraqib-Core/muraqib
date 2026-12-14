@@ -59,7 +59,7 @@ describe("SecretGuard", () => {
   });
 
   test("a secret matching several rules is reported once, as the strongest", async () => {
-    const result = await scan(target("a.ts", `DB_PASSWORD = "Zq8rT2vLmN4xPw"`));
+    const result = await scan(target("a.ts", `DB_PASSWORD = "Zq8rT2vLmN4xPw"`)); // muraqib-ignore-secret
     expect(result.issues.map((i) => i.code)).toEqual(["SECRET_DB_CREDENTIAL"]);
   });
 
@@ -118,5 +118,27 @@ describe("SecretGuard", () => {
     const findings = result.issues.map(classifyIssue);
     expect(findings).toEqual([{ severity: "critical", domain: "security" }]);
     expect(calculateScorecard(findings).score).toBe(59);
+  });
+});
+
+describe("SecretGuard secret-named assignments", () => {
+  const RANDOM = ["Zk3nQ8vT1xLp", "R7bW5mYc2HdE", "9sUaJf4GoN6iVt0q"].join("");
+
+  test("an added line with a secret-named literal is one non-blocking warning", async () => {
+    const result = await scan(target("src/config.ts", `export const config = { apiKey: "${RANDOM}" };`));
+    expect(result.issues).toHaveLength(1);
+    expect(result.issues[0]).toMatchObject({ code: "SECRET_API_KEY", severity: "warning" });
+    expect(result.status).not.toBe("error");
+    expect(JSON.stringify(result)).not.toContain(RANDOM);
+  });
+
+  test("an env file line keeps its single critical issue when the key is secret-named", async () => {
+    const result = await scan(target(".env", `API_KEY="${RANDOM}"`));
+    expect(result.issues.map((issue) => `${issue.code}:${issue.severity}`)).toEqual(["SECRET_ENV_VALUE:critical"]);
+  });
+
+  test("the ignore marker silences it", async () => {
+    const result = await scan(target("src/config.ts", `apiKey: "${RANDOM}", // ${SECRET_IGNORE_MARKER}`));
+    expect(result.issues).toEqual([]);
   });
 });

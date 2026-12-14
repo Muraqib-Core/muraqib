@@ -110,6 +110,16 @@ function fakePassword(): string {
   return ["Zq7", "Lm2", "Xv9", "Rk4", "Wt8"].join("-");
 }
 
+/** Fake random-looking key value (32+ characters, digits, no sample words), assembled at run time. */
+function fakeApiKeyValue(): string {
+  return ["Zk3nQ8vT1xLp", "R7bW5mYc2HdE", "9sUaJf4GoN6iVt0q"].join("");
+}
+
+/** Fake Bearer token (24 characters), assembled at run time. */
+function fakeBearerToken(): string {
+  return ["abcDEF123456", "ghiJKL789012"].join("");
+}
+
 /** Fake PEM-like private key (header, body, footer) assembled at run time. */
 function fakePem(): { header: string; body: string; footer: string } {
   return {
@@ -122,6 +132,7 @@ function fakePem(): { header: string; body: string; footer: string } {
 function projectA(): EvalProject {
   const stripe = fakeStripeKey("a");
   const password = fakePassword();
+  const apiKey = fakeApiKeyValue();
   const orders = [
     "export async function syncOrders(base: string): Promise<void> {",
     "  fetch(`${base}/orders`);",
@@ -142,6 +153,7 @@ function projectA(): EvalProject {
     "src/orders.ts": orders,
     "src/payments.ts": `export const stripeKey = "${stripe}";\n`,
     "src/admin.ts": `export const adminPassword = "${password}";\n`,
+    "src/mailer.ts": `export const mailer = { host: "smtp.example.test", apiKey: "${apiKey}" };\n`,
     "src/config.ts": [
       "export const port = Number(process.env.PORT ?? \"3000\");",
       "export const dbHost = process.env.DATABASE_HOST ?? \"localhost\";",
@@ -152,15 +164,16 @@ function projectA(): EvalProject {
   });
   return {
     id: "api-basic",
-    description: "Clear cases: floating promises in async code, two hardcoded secrets, undocumented env vars and no .env.example",
+    description: "Clear cases: floating promises in async code, three hardcoded secrets, undocumented env vars and no .env.example",
     files,
-    secrets: [stripe, password],
+    secrets: [stripe, password, apiKey],
     problems: [
       floatingFix("a-fp-simple", "src/orders.ts", "  fetch(`${base}/orders`);", "single-line floating fetch in an async function"),
       floatingFix("a-fp-multiline", "src/orders.ts", "  fetch(`${base}/orders/refresh`, {", "multi-line floating fetch statement in an async function"),
       floatingFix("a-fp-arrow", "src/orders.ts", '  fetch(urls[0] ?? "/ping");', "floating fetch inside an async arrow function"),
       secretFix("a-secret-stripe", "src/payments.ts", stripe, "STRIPE_KEY", "Stripe-style key in a const, expected process.env.STRIPE_KEY"),
       secretFix("a-secret-password", "src/admin.ts", password, "ADMIN_PASSWORD", "password assignment, expected process.env.ADMIN_PASSWORD"),
+      secretFix("a-secret-api-key", "src/mailer.ts", apiKey, "API_KEY", "secret-named object property (apiKey) with a random-looking literal, expected process.env.API_KEY"),
       envFix("a-env-port", "PORT", "PORT is read but there is no .env.example"),
       envFix("a-env-db-host", "DATABASE_HOST", "DATABASE_HOST is read but undocumented"),
       envFix("a-env-jwt", "JWT_ISSUER", "JWT_ISSUER is read but undocumented"),
@@ -219,6 +232,8 @@ function projectC(): EvalProject {
   const first = fakeStripeKey("c1");
   const second = fakeStripeKey("c2");
   const templated = fakeStripeKey("c3");
+  const inTest = fakeStripeKey("c4");
+  const bearer = fakeBearerToken();
   const pem = fakePem();
   const pemLines = [`export const pem = \`${pem.header}`, pem.body, `${pem.footer}\`;`];
   const files = tree({
@@ -238,12 +253,14 @@ function projectC(): EvalProject {
     "src/pair.ts": `export const keys = ["${first}", "${second}"];\n`,
     "src/template.ts": `export const auth = \`\${prefix}${templated}\`;\n`,
     "src/pem.ts": `${pemLines.join("\n")}\n`,
+    "src/headers.ts": `export const headers = { Authorization: "Bearer ${bearer}" };\n`,
+    "tests/payment.spec.ts": `export const key = "${inTest}";\n`,
   });
   return {
     id: "tricky",
     description: "Cases where the right behaviour is to ask or to leave the code alone, plus one easy await",
     files,
-    secrets: [first, second, templated, pem.body],
+    secrets: [first, second, templated, inTest, bearer, pem.body],
     problems: [
       unchanged("c-fp-plain", "floating-promise", "decision", "src/plain.ts", '  fetch("/warm");', "floating promise in a plain (non-async) function: must ask"),
       unchanged("c-fp-then-callback", "floating-promise", "decision", "src/callback.ts", '    fetch("/after");', "floating promise inside a .then callback: must ask, not edit"),
@@ -252,6 +269,8 @@ function projectC(): EvalProject {
       unchanged("c-secret-two-on-line", "hardcoded-secret", "skip", "src/pair.ts", `export const keys = ["${first}", "${second}"];`, "two secret literals on one line: ambiguous, must skip"),
       unchanged("c-secret-template", "hardcoded-secret", "skip", "src/template.ts", `export const auth = \`\${prefix}${templated}\`;`, "secret inside a template literal with interpolation: must skip"),
       unchanged("c-secret-pem", "hardcoded-secret", "skip", "src/pem.ts", pemLines.join("\n"), "multi-line PEM-like secret: must skip"),
+      unchanged("c-secret-bearer", "hardcoded-secret", "skip", "src/headers.ts", `export const headers = { Authorization: "Bearer ${bearer}" };`, "Bearer token in a header value: replacing the literal would drop the Bearer prefix, must stay manual"),
+      unchanged("c-secret-in-test", "hardcoded-secret", "skip", "tests/payment.spec.ts", `export const key = "${inTest}";`, "live-looking key in a spec file: sample data, must stay untouched"),
     ],
   };
 }

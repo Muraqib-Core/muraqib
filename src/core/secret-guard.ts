@@ -8,8 +8,9 @@
  * Severity levels:
  * - `critical`: almost certainly a real credential (live API token, private key, exposed `.env` value);
  *   these block a commit.
- * - `warning`: ambiguous or public-by-design (publishable keys, JWTs, `password = "..."`); reported
- *   but never blocking.
+ * - `warning`: ambiguous or public-by-design (publishable keys, JWTs, `password = "..."`, a secret-named
+ *   key such as `apiKey: "..."` holding a random-looking value, a Bearer token not tied to a known
+ *   format); reported but never blocking.
  *
  * A line containing `muraqib-ignore-secret` is skipped, so a false positive can be acknowledged
  * in the code that triggers it.
@@ -17,9 +18,11 @@
  * Two scopes share one detector:
  * - added-lines scope (`targets`): the git pre-commit hook; unchanged behaviour.
  * - project scope (`project`, see {@link SecretGuard.forProject}): walks the `.ts` / `.js` source of
- *   a project for `muraqib audit`. It skips tests, public certificates and PII matches, and reports a
- *   weak (warning) match on a comment-only line as nothing, since a doc comment such as
- *   `password = "..."` is an example, not a credential.
+ *   a project for `muraqib audit`. Tests (`tests/`, `*.test.*`, `*.spec.*`) are scanned like any file but
+ *   follow the non-production rules: a weak match there is skipped and a strong one is a `warning`, never
+ *   `critical`. Public certificates and PII matches are skipped, and a weak (warning) match on a
+ *   comment-only line is reported as nothing, since a doc comment such as `password = "..."` is an
+ *   example, not a credential.
  */
 import path from "path";
 import { BaseGuard } from "./base-guard.js";
@@ -29,7 +32,7 @@ import type { SecretMatch } from "./secret-detector.js";
 import type { AuditContext, AuditIssue, AuditResult } from "./types.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
 import { blankMarkedLines } from "../utils/muraqib-ignore.js";
-import { isNonProductionPath } from "../utils/non-production-path.js";
+import { isNonProductionPath, isTestPath } from "../utils/non-production-path.js";
 import { commentOnlyLines } from "../utils/source-code-mask.js";
 
 /** One added line of a file, with its 1-based line number in the new version. */
@@ -51,7 +54,7 @@ export interface ProjectSecretScope {
   projectRoot: string;
   /** Source extensions to scan, without the dot (default `ts` and `js`). */
   extensions?: readonly string[];
-  /** Also scan spec files and the `tests/` folder (default false). */
+  /** Scan spec files and the `tests/` folder too, under the non-production rules (default true; pass false to leave them out). */
   includeTests?: boolean;
   /** Match types that are never reported (default `pii` and `certificate`). */
   ignoredTypes?: readonly string[];
@@ -146,10 +149,11 @@ export class SecretGuard extends BaseGuard {
 
   private scanProject(scope: ProjectSecretScope): AuditIssue[] {
     const ignoredTypes = new Set(scope.ignoredTypes ?? DEFAULT_IGNORED_TYPES);
-    const files = scanProjectFiles(scope.projectRoot, [...(scope.extensions ?? DEFAULT_EXTENSIONS)], { includeTests: scope.includeTests ?? false });
+    const files = scanProjectFiles(scope.projectRoot, [...(scope.extensions ?? DEFAULT_EXTENSIONS)], { includeTests: true });
     const issues: AuditIssue[] = [];
     for (const file of files) {
       const relative = file.relativePath.split("\\").join("/");
+      if (scope.includeTests === false && isTestPath(relative)) continue;
       const content = blankMarkedLines(file.content, SECRET_IGNORE_MARKER);
       const comments = commentOnlyLines(content);
       const lines = content.split("\n");
@@ -228,8 +232,12 @@ export class SecretGuard extends BaseGuard {
     for (const { line, text } of target.lines) {
       if (text.length > maxLength || text.includes(SECRET_IGNORE_MARKER)) continue;
       const matches = reportable(findSecrets(text, { file: target.file, line, includeHeuristics: false, ignorePlaceholders: true }));
+      // In an env file a value that is exposed is one critical issue; the advisory matches of the same line would only repeat it.
+      if (envFile && !matches.some((match) => match.blocking) && this.hasExposedEnvValue(text)) {
+        issues.push(this.envIssue(target.file, line));
+        continue;
+      }
       issues.push(...matches.map((match) => this.matchIssue(match, target.file, line)));
-      if (envFile && matches.length === 0 && this.hasExposedEnvValue(text)) issues.push(this.envIssue(target.file, line));
     }
     return issues;
   }

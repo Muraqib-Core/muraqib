@@ -13,7 +13,7 @@
 
 import { TOKEN_FORMATS } from "./secret-formats.js";
 import type { DetectedSecret, FindSecretsOptions, SecretMatch, SecretType } from "./secret-formats.js";
-import { isExposedEnvValue, isPlaceholder, safeDecode, tryParseUrl } from "./secret-values.js";
+import { isExposedEnvValue, isPlaceholder, isSensitiveKey, safeDecode, shannonEntropy, tryParseUrl } from "./secret-values.js";
 
 export type { DetectedSecret, FindSecretsOptions, SecretMatch, SecretType } from "./secret-formats.js";
 export {
@@ -45,6 +45,10 @@ interface AssignmentRule {
   heuristic?: boolean;
   /** Decides whether a match is strong enough to block; defaults to advisory. */
   blocking?: (value: string, match: RegExpMatchArray) => boolean;
+  /** Drops a match whose value or key does not qualify (the rule's own definition of "looks like a secret"). */
+  qualifies?: (value: string, match: RegExpMatchArray) => boolean;
+  /** Drops the match when an earlier rule already reported text that contains its value, so one secret yields one match. */
+  skipWhenCovered?: boolean;
 }
 
 
@@ -68,8 +72,42 @@ const isSampleCredential = (value: string): boolean => {
 /** A quoted assignment is blocking when its value is long, not a placeholder and not a sample. */
 const isRealLookingValue = (value: string): boolean => value.length >= 16 && !isPlaceholder(value) && !isSampleCredential(value);
 
+/** Shortest token that counts after `Bearer`: real tokens are far longer, prose such as `Missing Bearer token` is not. */
+const MIN_BEARER_TOKEN_LENGTH = 20;
+/**
+ * `Bearer <token>` where the token ends at whitespace, the end of the text, a closing quote or backtick
+ * (`"Bearer abc..."`), or `)`, `,`, `;`. A `${...}` interpolation is not a token character, so it never matches.
+ */
+const BEARER_TOKEN = new RegExp(`Bearer\\s+[A-Za-z0-9\\-._~+/]{${MIN_BEARER_TOKEN_LENGTH},}=*(?=[\\s'"\`),;]|$)`, "g");
+
+/** Shortest literal that counts as key material for a secret-named assignment: below it, words and short ids are far more common than keys. */
+const MIN_SECRET_LITERAL_LENGTH = 32;
+/** Shannon entropy (bits per character) below which a literal reads as words or repetition, not random key material. */
+const MIN_SECRET_LITERAL_ENTROPY = 3.5;
+/** Words that mark a value as sample data, wherever they sit in it (`your-api-key-here`, `dummy_secret_...`). */
+const SAMPLE_VALUE_WORDS = /your|example|dummy|test|fake|mock|sample|placeholder|change-?me|xxx/i;
+
+/**
+ * A value that reads as random key material: long, one token, mixed characters with a digit,
+ * high entropy, and neither a placeholder, a sample, a URL, a path nor an interpolation.
+ */
+function looksLikeSecretLiteral(value: string): boolean {
+  if (value.length < MIN_SECRET_LITERAL_LENGTH || /\s/.test(value) || value.includes("${")) return false;
+  if (isPlaceholder(value) || isSampleCredential(value) || SAMPLE_VALUE_WORDS.test(value)) return false;
+  if (value.includes("://") || /^(?:[A-Za-z]:)?[\\/~.]/.test(value)) return false;
+  const classes = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((re) => re.test(value)).length;
+  return classes >= 2 && /\d/.test(value) && shannonEntropy(value) >= MIN_SECRET_LITERAL_ENTROPY;
+}
+
+/**
+ * Key (optionally quoted, optionally with a TS type annotation) followed by `=` or `:` and a quoted literal.
+ * Groups: 1 key, 2 closing quote of a quoted key, 3 opening quote of the value, 4 value. The lookbehind starts a
+ * match only at the beginning of a word, so a long run of word characters is scanned once, not once per position.
+ */
+const SECRET_NAMED_ASSIGNMENT = /(?<![\w$-])([A-Za-z_$][\w$-]*)(['"]?)\s*(?::\s*[A-Za-z_$][\w$.<>[\]|]*\s*)?[=:]\s*(['"])([^'"\n]+)\3/g;
+
 const ASSIGNMENT_RULES: readonly AssignmentRule[] = [
-  { regex: /Bearer\s+[A-Za-z0-9\-._~+/]+=*(?=\s|$)/g, type: "bearer_token", confidence: 0.75, description: "Bearer authentication token" },
+  { regex: BEARER_TOKEN, type: "bearer_token", confidence: 0.75, description: "Bearer authentication token" },
   { regex: /(password|passwd|pwd)\s*[=:]\s*(['"])([^'"]+)\2/gi, type: "password", confidence: 0.7, description: "Password assignment", valueGroup: 3 },
   {
     regex: /(DATABASE_URL|DB_PASSWORD|DATABASE_PASSWORD)\s*[=:]\s*(['"])([^'"]+)\2/gi,
@@ -85,6 +123,11 @@ const ASSIGNMENT_RULES: readonly AssignmentRule[] = [
     regex: /webhook_secret\s*[=:]\s*(['"])([^'"]+)\1/gi, type: "webhook_secret", confidence: 0.9,
     description: "Webhook secret key", valueGroup: 2, blocking: isRealLookingValue,
   },
+  {
+    regex: SECRET_NAMED_ASSIGNMENT, type: "api_key", confidence: 0.6,
+    description: "Secret-named key assigned a random-looking literal", valueGroup: 4, skipWhenCovered: true,
+    qualifies: (value, match) => isSensitiveKey(match[1] ?? "", new Set()) && looksLikeSecretLiteral(value),
+  },
 ];
 
 interface TextRule {
@@ -96,6 +139,8 @@ interface TextRule {
   valueGroup?: number | undefined;
   heuristic: boolean;
   verify?: ((match: string) => boolean) | undefined;
+  qualifies?: ((value: string, match: RegExpMatchArray) => boolean) | undefined;
+  skipWhenCovered?: boolean | undefined;
 }
 
 /** Token formats first (most specific), then assignments, in a stable order. */
@@ -117,6 +162,8 @@ const TEXT_RULES: readonly TextRule[] = [
     blocking: rule.blocking ?? (() => false),
     valueGroup: rule.valueGroup,
     heuristic: rule.heuristic ?? false,
+    qualifies: rule.qualifies,
+    skipWhenCovered: rule.skipWhenCovered,
   })),
 ];
 
@@ -162,14 +209,19 @@ function isDroppedPlaceholder(rule: TextRule, match: RegExpMatchArray, options: 
 export function findSecrets(content: string, options: FindSecretsOptions = {}): SecretMatch[] {
   const found: SecretMatch[] = [];
   const seen = new Set<string>();
+  const reportedText: string[] = [];
   for (const rule of TEXT_RULES) {
     if (rule.heuristic && options.includeHeuristics === false) continue;
     for (const match of content.matchAll(rule.regex)) {
       if (rule.verify && !rule.verify(match[0])) continue;
       if (isDroppedPlaceholder(rule, match, options)) continue;
+      const value = rule.valueGroup === undefined ? match[0] : (match[rule.valueGroup] ?? match[0]);
+      if (rule.qualifies && !rule.qualifies(value, match)) continue;
+      if (rule.skipWhenCovered && reportedText.some((text) => text.includes(value))) continue;
       const key = `${rule.type}:${match[0]}`;
       if (seen.has(key)) continue;
       seen.add(key);
+      reportedText.push(match[0]);
       found.push(toMatch(rule, match, content, options));
     }
   }

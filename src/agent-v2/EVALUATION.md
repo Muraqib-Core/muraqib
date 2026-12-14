@@ -4,7 +4,7 @@ Reproduce with `muraqib-agent eval` (add `--json` for raw numbers). No network a
 
 ## What is measured
 
-Only the fixers are measured. The issues they work on come from the v1 audit (agent-v2 has no detector), and the harness runs that audit offline: the optional `--osv` / `--docker` scan layer is never used here, and its issues are `manual`, so they have no fixer to evaluate. The numbers below were re-run on 14 December 2026 with the guards as they are today and are unchanged (20 planted, 14 fixed, 0 wrong, 6 asked, 53 → 42 issues).
+Only the fixers are measured. The issues they work on come from the v1 audit (agent-v2 has no detector), and the harness runs that audit offline: the optional `--osv` / `--docker` scan layer is never used here, and its issues are `manual`, so they have no fixer to evaluate. The numbers below were re-run on 14 December 2026 with the guards as they are today (23 planted, 15 fixed, 0 wrong, 8 asked, 58 → 46 issues). Three planted problems were added when the secret scan learned secret-named keys, quoted Bearer tokens and test files: an `apiKey` property that must be fixed, and a Bearer header and a key in a spec file that must be left untouched. The 14 earlier ones are all still fixed.
 
 Three synthetic projects are created in a temp folder, each with planted problems and a ground truth written *before* running the fixers. The fixers run in apply mode (every fix approved), then each planted problem is checked against the final files:
 
@@ -16,10 +16,10 @@ Three synthetic projects are created in a temp folder, each with planted problem
 
 | project | planted | expected fix | fixed correctly | wrongly fixed | asked / kept | missed | issues before → after |
 |---|---|---|---|---|---|---|---|
-| api-basic | 9 | 9 | 9 | 0 | 0 | 0 | 17 → 11 |
+| api-basic | 10 | 10 | 10 | 0 | 0 | 0 | 19 → 12 |
 | worker-partial | 4 | 4 | 4 | 0 | 0 | 0 | 15 → 11 |
-| tricky | 7 | 1 | 1 | 0 | 6 | 0 | 21 → 20 |
-| **total** | **20** | **14** | **14 (14/14)** | **0 (0/20)** | **6 (6/6)** | **0** | **53 → 42** |
+| tricky | 9 | 1 | 1 | 0 | 8 | 0 | 24 → 23 |
+| **total** | **23** | **15** | **15 (15/15)** | **0 (0/23)** | **8 (8/8)** | **0** | **58 → 46** |
 
 "Issues after" stays high because most of the remaining issues are ones agent-v2 does not fix (for example missing `package.json` fields, config files) or the cases in `tricky` that are deliberately left for a human.
 
@@ -37,7 +37,7 @@ Two runs of `muraqib-agent fix --verify-cmd "npx tsc --noEmit" --max-fixes 10` (
 
 - **`--verify-cmd` worked as intended.** The secret fixes that passed the audit but broke the type-check (`string | undefined` is not assignable to `string`) were rejected with the compiler output. With the audit alone they would have been accepted.
 - **What the first run found, and what changed.** The secret scan matched documentation comments (`password = "..."` in a JSDoc line) and a table of detector patterns (`-----BEGIN CERTIFICATE-----`), and the env detector counted `process.env.X` written inside strings and comments. Now `process.env.X` inside a comment or a string literal is not a usage (inside `${}` it still is), public certificates are not reported, a weak hit on a comment-only line is dropped (a known-format key in a comment is still reported), and the fixer never rewrites a line that is a comment: it asks you to delete the key and rotate it. The scanner behind this (`src/utils/source-code-mask.ts`) is a small tokenizer, not a parser; a wrong guess only affects the text around it.
-- **One false positive remains.** The English words "Bearer authentication token" in a description string match v1's bearer-token pattern. In this run `--verify-cmd` rejected that fix, but without it a person would have to say no at the `[y/N]` question. Fixes that remove a secret are never written to the patch file and are applied only with `--apply`.
+- **One false positive remains.** The English words "Bearer authentication token" in a description string match v1's bearer-token pattern. In this run `--verify-cmd` rejected that fix, but without it a person would have to say no at the `[y/N]` question. Fixes that remove a secret are never written to the patch file and are applied only with `--apply`. (Since this run the Bearer rule needs a token of at least 20 characters, so that description no longer matches.)
 
 ## With and without a Gemini key
 
@@ -47,6 +47,6 @@ Two runs of `muraqib-agent fix --verify-cmd "npx tsc --noEmit" --max-fixes 10` (
 
 ## How much to trust these numbers
 
-- The projects and the ground truth were written by the same team that wrote the fixers, 20 planted problems in total. This shows the fixers do what they were designed to do on known cases. It does not estimate how often they will be right on your code.
+- The projects and the ground truth were written by the same team that wrote the fixers, 23 planted problems in total. This shows the fixers do what they were designed to do on known cases. It does not estimate how often they will be right on your code.
 - The first run of this harness found one real miss (a password assignment, `adminPassword = "..."`), caused by the fixer's own probe value being read by the secret detector as a real password. It was fixed and a regression test was added; the table above is the run after that fix.
 - Fixes are verified by the Muraqib audit, not by a project's own tests or by a type-check.

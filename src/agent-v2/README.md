@@ -94,7 +94,7 @@ A model can be listed and still answer 404, so try one with a tiny request befor
 
 ## Known limits
 
-What the audit sees was measured on small test files (2 November 2026; the secret and environment rows re-checked on 14 December 2026), not guessed. `muraqib-agent` only fixes what the audit reports, so a miss here means no fix is proposed.
+What the audit sees was measured on small test files (2 November 2026; the secret and environment rows re-checked on 14 December 2026; the secret rows were updated for the stronger secret detection and covered by tests), not guessed. `muraqib-agent` only fixes what the audit reports, so a miss here means no fix is proposed.
 
 | Case | Seen? |
 |---|---|
@@ -112,9 +112,11 @@ What the audit sees was measured on small test files (2 November 2026; the secre
 | the same destructuring split over several lines | **no** |
 | `process.env[someVariable]` | **no** |
 | a secret in a known format (Stripe, GitHub, AWS, Slack, `sk-`, JWT, PEM) or `password = "..."` | yes |
-| a long random token with no known prefix, or `apiKey: "<random>"` | **no** |
-| `Authorization: "Bearer <token>"` where the token is followed by a quote | **no** (a bearer token is only seen before a space or the end of the line) |
-| a secret or an environment read in `tests/`, `bench/`, `examples/`, `docs/` or `*.test.*` | not as a blocking issue: weak matches and env reads are skipped, strong secrets are only a warning (`tests/` and `*.spec.ts` are not scanned at all) |
+| a secret-named key (`apiKey`, `secret`, `clientSecret`, `accessToken`, quoted or not) assigned a random-looking value of at least 32 characters (`apiKey: "<random>"`) | yes, as a `warning`; the fixer moves it to `process.env.NAME` |
+| a long random token with no known prefix that is not assigned to a secret-named key, or a value shorter than 32 characters, or without a digit | **no** |
+| `Authorization: "Bearer <token>"` (the token may be followed by a space, a quote, a backtick, `)`, `,` or `;`) | yes, as a `warning`; the fixer leaves it to you, because replacing the literal would drop the `Bearer ` prefix |
+| a Bearer token shorter than 20 characters | **no** (the minimum length keeps `"Missing Bearer token"` from matching) |
+| a secret or an environment read in `tests/` (at any depth), `bench/`, `examples/`, `docs/`, `*.test.*` or `*.spec.*` | not as a blocking issue: weak matches and env reads are skipped, strong secrets are only a warning, and the fixer does not touch them |
 | platform variables (`CI`, `GITHUB_ACTIONS`, `TERM`, `npm_config_*`, ...) | not reported (`PORT`, `HOST` and credential-like names still are) |
 | a PEM header with no key material after it (a template with `${key}`) | not reported |
 | a secret built from two strings (`"sk_live" + "..."`) | **no** |

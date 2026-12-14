@@ -92,10 +92,10 @@ describe("matchesSecretPattern", () => {
   it.each([
     "-----BEGIN RSA PRIVATE KEY-----",
     "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc_DEF-123",
-    "AKIAABCDEFGHIJKLMNOP",
+    "AKIAABCDEFGHIJKLMNOP", // muraqib-ignore-secret
     `ghp_${"a".repeat(36)}`,
     `sk-${"a".repeat(24)}`,
-    "xoxb-1234567890-abcdef",
+    "xoxb-1234567890-abcdef", // muraqib-ignore-secret
     `AIza${"a".repeat(35)}`,
     "mysql://root:toor@db/app",
   ])("matches %s", (v) => expect(matchesSecretPattern(v)).toBe(true));
@@ -171,7 +171,7 @@ describe("detectSecretsInText", () => {
   test("detects GitHub tokens, AWS key ids and private keys", () => {
     const text = [
       `token=ghp_${"b".repeat(36)}`,
-      "id=AKIAABCDEFGHIJKLMNOP",
+      "id=AKIAABCDEFGHIJKLMNOP", // muraqib-ignore-secret
       "-----BEGIN RSA PRIVATE KEY-----",
       "-----BEGIN CERTIFICATE-----",
     ].join("\n");
@@ -185,10 +185,10 @@ describe("detectSecretsInText", () => {
   test("detects password, database, oauth and webhook assignments", () => {
     const text = [
       `password = "hunter2hunter2"`,
-      `DATABASE_URL = "postgres://u:p@h/db"`,
+      `DATABASE_URL = "postgres://u:p@h/db"`, // muraqib-ignore-secret
       `oauth_token: "abc123"`,
       `webhook_secret = "whsec_123"`,
-      `Authorization: Bearer abc.def-ghi `,
+      `Authorization: Bearer abc.def-ghi-0123456789xyz `,
     ].join("\n");
     const types = detectSecretsInText(text).map((s) => s.type);
     expect(types).toContain("password");
@@ -288,8 +288,8 @@ describe("findSecrets blocking decisions", () => {
     ["Stripe secret key", fake("sk_live_", 24)],
     ["GitHub personal access token", fake("ghp_", 36)],
     ["GitHub fine-grained token", fake("github_pat_", 40)],
-    ["AWS access key ID", "AKIAABCDEFGHIJKLMNOP"],
-    ["Slack token", "xoxb-1234567890-abcdefghij"],
+    ["AWS access key ID", "AKIAABCDEFGHIJKLMNOP"], // muraqib-ignore-secret
+    ["Slack token", "xoxb-1234567890-abcdefghij"], // muraqib-ignore-secret
     ["API secret key (sk- prefix)", fake("sk-", 32)],
     ["Private key PEM block", "-----BEGIN OPENSSH PRIVATE KEY-----"],
   ])("%s is blocking", (description, text) => {
@@ -332,14 +332,14 @@ describe("findSecrets blocking decisions", () => {
 
   test("database credentials block only when they carry a real-looking password", () => {
     const blocking = (text: string): boolean | undefined => findSecrets(text).find((m) => m.type === "db_credential")?.blocking;
-    expect(blocking(`DATABASE_URL = "postgres://app:Zq8rT2vLmN4x@db.internal/app"`)).toBe(true);
-    expect(blocking(`DB_PASSWORD = "Zq8rT2vLmN4xPw"`)).toBe(true);
+    expect(blocking(`DATABASE_URL = "postgres://app:Zq8rT2vLmN4x@db.internal/app"`)).toBe(true); // muraqib-ignore-secret
+    expect(blocking(`DB_PASSWORD = "Zq8rT2vLmN4xPw"`)).toBe(true); // muraqib-ignore-secret
     expect(blocking(`DATABASE_URL = "postgres://user:password@localhost/db"`)).toBe(false);
     expect(blocking(`DB_PASSWORD = "postgres"`)).toBe(false);
   });
 
   test("a URL password with malformed percent-encoding is judged as written instead of throwing", () => {
-    const text = `DATABASE_URL = "postgres://u:%ZZq9@h/db"`;
+    const text = `DATABASE_URL = "postgres://u:%ZZq9@h/db"`; // muraqib-ignore-secret
     expect(() => findSecrets(text)).not.toThrow();
     expect(findSecrets(text).find((m) => m.type === "db_credential")?.blocking).toBe(true);
     expect(urlCarriesSecret(new URL("postgres://u:%ZZq9@h/db"))).toBe(true);
@@ -381,7 +381,7 @@ describe("one token table serves text scanning and whole-value checks", () => {
     fake("sk_live_", 24),
     fake("ghp_", 36),
     fake("github_pat_", 40),
-    "ASIAABCDEFGHIJKLMNOP",
+    "ASIAABCDEFGHIJKLMNOP", // muraqib-ignore-secret
     fake("sk-", 32),
     "-----BEGIN PRIVATE KEY-----",
   ])("%s is a secret both in text and as an env value", (token) => {
@@ -393,5 +393,108 @@ describe("one token table serves text scanning and whole-value checks", () => {
   test("public-by-design formats are not treated as exposed env values", () => {
     expect(matchesSecretPattern(fake("pk_live_", 24))).toBe(false);
     expect(matchesSecretPattern("-----BEGIN CERTIFICATE-----")).toBe(false);
+  });
+});
+
+describe("Bearer token rule", () => {
+  // Built from pieces so this file never contains a literal that looks like a credential.
+  const token = ["abcDEF123456", "ghiJKL789012"].join("");
+  const bearer = (text: string): string[] => findSecrets(text, { includeHeuristics: false }).filter((m) => m.type === "bearer_token").map((m) => m.type);
+
+  test.each([
+    ["followed by a space", `Authorization: Bearer ${token} extra`],
+    ["at the end of the text", `Authorization: Bearer ${token}`],
+    ["followed by a double quote", `headers: { Authorization: "Bearer ${token}" }`],
+    ["followed by a single quote", `headers: { Authorization: 'Bearer ${token}' }`],
+    ["followed by a backtick", `const h = \`Bearer ${token}\`;`],
+    ["followed by a closing parenthesis", `fetch(url, { headers: h("Bearer ${token}") })`],
+    ["followed by a comma", `["Bearer ${token}", other]`],
+    ["followed by a semicolon", `const h = Bearer ${token};`],
+    ["with a padded base64 token", `"Bearer ${token}=="`],
+  ])("is found when the token is %s", (_name, text) => {
+    expect(bearer(text)).toEqual(["bearer_token"]);
+  });
+
+  test.each([
+    ["an error message", `throw new Error("Missing Bearer token");`],
+    ["a log message", `console.log('Expected Bearer token in the header');`],
+    ["a title", `export const title = "Bearer Auth Middleware";`],
+    ["a template that builds the header", "const h = `Bearer ${token}`;"],
+    ["a concatenation", `const h = "Bearer " + token;`],
+    ["a token shorter than 20 characters", `Authorization: "Bearer abc.def-ghi"`],
+  ])("is not found in %s", (_name, text) => {
+    expect(bearer(text)).toEqual([]);
+  });
+
+  test("a token long enough ends the match at the quote, so the masked text has no quote", () => {
+    const [match] = findSecrets(`"Bearer ${token}"`, { includeHeuristics: false });
+    expect(match?.pattern.endsWith('"')).toBe(false);
+  });
+});
+
+describe("secret-named assignment rule", () => {
+  // Built from pieces so this file never contains a literal that looks like a credential.
+  const random = ["Zk3nQ8vT1xLp", "R7bW5mYc2HdE", "9sUaJf4GoN6iVt0q"].join("");
+  const hex = ["9f86d081884c7d65", "9a2feaa0c55ad015", "a3bf4f1b2b0b822c"].join("");
+  const jwt = ["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", "dBjftJeZ4CVPmB92K27uhbUJU1p1r_wW1gFWFOEjXk"].join(".");
+  const found = (text: string): string[] => findSecrets(text, { includeHeuristics: false, ignorePlaceholders: true }).map((m) => `${m.type}:${m.blocking}`);
+
+  test.each([
+    ["an object property", `apiKey: "${random}"`],
+    ["a const", `const secret = "${random}";`],
+    ["a quoted key", `"api_key": "${random}"`],
+    ["a member assignment with single quotes", `config.clientSecret = '${random}'`],
+    ["a typed declaration", `const apiKey: string = "${random}";`],
+    ["a hex value", `accessToken: "${hex}"`],
+    ["a snake_case key", `auth_token = "${random}"`],
+  ])("is reported as one advisory finding: %s", (_name, text) => {
+    expect(found(text)).toEqual(["api_key:false"]);
+  });
+
+  test.each([
+    ["a placeholder phrase", `apiKey: "your-api-key-here-0123456789abcdefghij"`],
+    ["changeme", `apiKey: "changeme"`],
+    ["an angle-bracket placeholder", `apiKey: "<${random}>"`],
+    ["repeated x", `apiKey: "${"x".repeat(40)}"`],
+    ["example as a substring", `apiKey: "${random}-example"`],
+    ["dummy as a substring", `apiKey: "dummy${random}"`],
+    ["test as a substring", `apiKey: "test${random}"`],
+    ["fake as a substring", `apiKey: "fake${random}"`],
+    ["mock as a substring", `apiKey: "mock${random}"`],
+    ["a process.env read", `apiKey: process.env.API_KEY`],
+    ["an import.meta.env read", `const apiKey = import.meta.env.VITE_API_KEY;`],
+    ["a template literal", "apiKey: `${prefix}${random}`"],
+    ["an interpolation written in a string", `apiKey: "\${${"a".repeat(40)}}"`],
+    ["an empty string", `apiKey: ""`],
+    ["a value with whitespace", `apiKey: "${random} ${random}"`],
+    ["a value shorter than 32 characters", `secret: "${random.slice(0, 31)}"`],
+    ["a key that is not secret-named", `title: "${random}"`],
+    ["a non-secret suffix (URL)", `tokenUrl: "${random}"`],
+    ["a non-secret suffix (name)", `secretName: "${random}"`],
+    ["a URL", `token: "https://api.service.io/v1/${random}"`],
+    ["a path", `secretFile: "/etc/ssl/private/${random}"`],
+    ["a camelCase identifier", `secret: "someVeryLongCamelCaseIdentifierNameHereForKey"`],
+    ["a low-entropy value", `apiKey: "${"a1".repeat(20)}"`],
+    ["a comparison", `if (apiKey === "${random}") {}`],
+  ])("is not reported: %s", (_name, text) => {
+    expect(found(text)).toEqual([]);
+  });
+
+  test("a password key yields one finding (the password rule), not two", () => {
+    expect(found(`password: "${random}"`)).toEqual(["password:false"]);
+  });
+
+  test("a known token format yields one finding, the strong one", () => {
+    expect(found(`apiKey: "sk_live_${"aB3".repeat(8)}"`)).toEqual(["api_key:true"]);
+  });
+
+  test("a JWT in a secret-named key yields one finding", () => {
+    expect(found(`token: "${jwt}"`)).toEqual(["oauth_token:false"]);
+  });
+
+  test("a long line of word characters is scanned in linear time", () => {
+    const started = Date.now();
+    findSecrets(`${"a".repeat(200_000)} = 1`, { includeHeuristics: false });
+    expect(Date.now() - started).toBeLessThan(1000);
   });
 });
