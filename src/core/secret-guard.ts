@@ -18,8 +18,8 @@
  *
  * Two scopes share one detector:
  * - added-lines scope (`targets`): the git pre-commit hook; unchanged behaviour.
- * - project scope (`project`, see {@link SecretGuard.forProject}): walks the `.ts` / `.js` source of
- *   a project for `muraqib audit`. Tests (`tests/`, `*.test.*`, `*.spec.*`) are scanned like any file but
+ * - project scope (`project`, see {@link SecretGuard.forProject}): walks the TypeScript and JavaScript source
+ *   (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`) of a project for `muraqib audit`. Tests (`tests/`, `*.test.*`, `*.spec.*`) are scanned like any file but
  *   follow the non-production rules: a weak match there is skipped and a strong one is a `warning`, never
  *   `critical`. Public certificates and PII matches are skipped, and a weak (warning) match on a
  *   comment-only line is reported as nothing, since a doc comment such as `password = "..."` is an
@@ -54,7 +54,7 @@ export interface SecretScanTarget {
 export interface ProjectSecretScope {
   /** Project root to walk. */
   projectRoot: string;
-  /** Source extensions to scan, without the dot (default `ts` and `js`). */
+  /** Source extensions to scan, without the dot (default: `ts`, `tsx`, `mts`, `cts`, `js`, `jsx`, `mjs` and `cjs`). */
   extensions?: readonly string[];
   /** Scan spec files and the `tests/` folder too, under the non-production rules (default true; pass false to leave them out). */
   includeTests?: boolean;
@@ -85,7 +85,7 @@ const BASE64_RUN = new RegExp(`[A-Za-z0-9+/]{${MIN_KEY_BODY_RUN},}`);
 /** Lines after a PEM header that are searched for key material. */
 const KEY_BODY_WINDOW_LINES = 100;
 const PEM_PRIVATE_KEY_HEADER = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/;
-const DEFAULT_EXTENSIONS: readonly string[] = ["ts", "js"];
+const DEFAULT_EXTENSIONS: readonly string[] = ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"];
 const DEFAULT_IGNORED_TYPES: readonly string[] = ["pii", "certificate"];
 const DEFAULT_MAX_LINE_LENGTH = 2000;
 const DEFAULT_MAX_SCAN_CHARS = 4 * 1024 * 1024;

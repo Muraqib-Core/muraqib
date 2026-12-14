@@ -50,3 +50,79 @@ describe("JSX text does not change what the project scan sees", () => {
     expect([...collectUsages(root).keys()]).toEqual([]);
   });
 });
+
+describe("SecretGuard reads every TypeScript and JavaScript extension", () => {
+  const stripe = ["sk", "live", "A1b2C3d4E5f6G7h8I9j0K1l2"].join("_");
+  const line = `export const key = "${stripe}";\n`;
+  const codes = async (root: string): Promise<string[]> => (await scan(root)).map((i) => `${i.location?.file}:${i.code}:${i.severity}`);
+
+  test.each(["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"])("a live key in a .%s file is a critical finding", async (ext) => {
+    const root = project();
+    writeProjectFile(root, `src/a.${ext}`, line);
+    expect(await codes(root)).toEqual([`src/a.${ext}:SECRET_API_KEY:critical`]);
+  });
+
+  test.each(["json", "md", "css", "vue", "d.ts"])("a .%s file is not read", async (ext) => {
+    const root = project();
+    writeProjectFile(root, `src/a.${ext}`, line);
+    expect(await codes(root)).toEqual([]);
+  });
+
+  test.each(["tests/a.tsx", "src/a.test.tsx", "src/a.spec.jsx", "src/a.test.mjs", "src/__tests__/a.cjs"])("a key in the test file %s is only a warning", async (file) => {
+    const root = project();
+    writeProjectFile(root, file, line);
+    expect(await codes(root)).toEqual([`${file}:SECRET_API_KEY:warning`]);
+  });
+
+  test("a secret in a JSX attribute is found", async () => {
+    const root = project();
+    writeProjectFile(root, "src/View.tsx", `export const View = () => <Client apiKey="${stripe}" label="Don't" />;\n`);
+    expect(await codes(root)).toEqual(["src/View.tsx:SECRET_API_KEY:critical"]);
+  });
+
+  test("a secret in a JSX expression container is found", async () => {
+    const root = project();
+    writeProjectFile(root, "src/View.jsx", `export const View = () => <Client token={"${stripe}"}>it's</Client>;\n`);
+    expect(await codes(root)).toEqual(["src/View.jsx:SECRET_API_KEY:critical"]);
+  });
+
+  test("a secret in a template literal inside JSX is found", async () => {
+    const root = project();
+    writeProjectFile(root, "src/View.tsx", `export const View = () => <img src={\`https://x.io/?k=\${"${stripe}"}\`} alt="don't" />;\n`);
+    expect(await codes(root)).toEqual(["src/View.tsx:SECRET_API_KEY:critical"]);
+  });
+
+  test("a secret that sits in JSX text is still found: text is not code, but a key in a page is a leak", async () => {
+    const root = project();
+    writeProjectFile(root, "src/View.tsx", `export const View = () => <pre>${stripe}</pre>;\n`);
+    expect(await codes(root)).toEqual(["src/View.tsx:SECRET_API_KEY:critical"]);
+  });
+
+  test("a weak password after JSX text with an apostrophe, a url and a backtick is found in .tsx", async () => {
+    const root = project();
+    writeProjectFile(root, "src/View.tsx", `export const View = () => (\n  <p>Don't see http://x.io or press \`</p>\n);\n${assign}\n`);
+    expect((await codes(root)).map((c) => c.replace(/:\d+$/, ""))).toEqual(["src/View.tsx:SECRET_PASSWORD:warning"]);
+  });
+
+  test("a Basic credential and a URL password are found in a .tsx file too", async () => {
+    const root = project();
+    const header = Buffer.from(`svc:${PASSWORD}`).toString("base64");
+    writeProjectFile(root, "src/View.tsx", `export const h = { Authorization: "Basic ${header}" };\nexport const u = "https://svc:${PASSWORD}@host.io";\n`);
+    expect(await codes(root)).toEqual(["src/View.tsx:SECRET_BASIC_AUTH:warning", "src/View.tsx:SECRET_URL_CREDENTIAL:warning"]);
+  });
+
+  test("generated and minified files are not read", async () => {
+    const root = project();
+    writeProjectFile(root, "src/a.min.js", line);
+    writeProjectFile(root, "src/gen.tsx", `// @generated\n${line}`);
+    writeProjectFile(root, "public/vendor.js", line);
+    writeProjectFile(root, "build/out.js", line);
+    expect(await codes(root)).toEqual([]);
+  });
+
+  test("a secret in a .env-style file is not part of this scan", async () => {
+    const root = project();
+    writeProjectFile(root, "src/a.env", `KEY=${stripe}\n`);
+    expect(await codes(root)).toEqual([]);
+  });
+});
