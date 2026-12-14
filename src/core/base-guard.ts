@@ -41,6 +41,15 @@ const STATUS_BY_SEVERITY: ReadonlyArray<readonly [AuditIssue["severity"], AuditR
   ["warning", "warning"],
 ];
 
+/**
+ * Result status implied by a list of issues: the most severe one wins (`info` alone stays `ok`).
+ * @param issues - Issues of one result
+ * @returns The status a guard would report for them
+ */
+export function statusForIssues(issues: readonly AuditIssue[]): AuditResult["status"] {
+  return STATUS_BY_SEVERITY.find(([severity]) => issues.some((i) => i.severity === severity))?.[1] ?? "ok";
+}
+
 /** Issue code of the info issue a guard reports when it could not measure anything. */
 export const SKIPPED_ISSUE_CODE = "CHECK_SKIPPED";
 
@@ -158,7 +167,7 @@ export abstract class BaseGuard {
    * @returns AuditResult with appropriate status and issues
    */
   protected issues(issues: AuditIssue[], message?: string): AuditResult {
-    const status = STATUS_BY_SEVERITY.find(([severity]) => issues.some((i) => i.severity === severity))?.[1] ?? "ok";
+    const status = statusForIssues(issues);
     const fallback = issues.length === 0 ? "No issues found" : `Found ${issues.length} issue(s)`;
 
     return this.createResult(status, issues, message ?? fallback);

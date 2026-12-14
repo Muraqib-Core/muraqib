@@ -12,7 +12,7 @@ verified_at: f39b88d
 
 > Part of the [Muraqib documentation](../README.md). See also [ai.md](ai.md) and [cli.md](cli.md).
 
-`muraqib-agent` is a separate command (v1 is unchanged). It turns the audit into an ordered plan and, for three problem types, into fixes that are proven by re-running the audit. See [`src/agent-v2/README.md`](../src/agent-v2/README.md) for details and [`EVALUATION.md`](../src/agent-v2/EVALUATION.md) for measured results.
+`muraqib-agent` is a separate command (v1 is unchanged). It turns the audit into an ordered plan and, for three problem types, into fixes that are proven by re-running the audit. Hardcoded secrets and undocumented environment variables are found by the v1 audit itself (`secret-guard`, `env-docs-guard`), which also reads `.muraqibignore`; the agent only plans and fixes them. See [`src/agent-v2/README.md`](../src/agent-v2/README.md) for details and [`EVALUATION.md`](../src/agent-v2/EVALUATION.md) for measured results.
 
 ```bash
 muraqib-agent plan                       # ranked list of what to fix first; offline, no LLM

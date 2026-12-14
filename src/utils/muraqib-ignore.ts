@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 import ignore from "ignore";
-import type { AgentIssue } from "../agent/types.js";
 
 /** Name of the project-root file that lists paths agent-v2 must not report or touch. */
 export const IGNORE_FILE = ".muraqibignore" as const;
@@ -58,17 +57,21 @@ function relativeToRoot(projectRoot: string, file: string): string {
 }
 
 /**
- * Drops the issues whose file is excluded by `.muraqibignore`. Issues without a file are kept.
+ * Drops the items whose file is excluded by `.muraqibignore`. Items without a file are kept.
  * Order is preserved. With no ignore file the list is returned unchanged.
  *
  * @param projectRoot - Project root folder holding `.muraqibignore`
- * @param issues - Issues from any module
- * @returns The issues that are not ignored
+ * @param items - Issues (or any records) from any module
+ * @param getFile - Reads the file path (absolute or project-relative) of an item, if it has one
+ * @returns The items that are not ignored
  */
-export function filterIgnoredIssues(projectRoot: string, issues: readonly AgentIssue[]): AgentIssue[] {
+export function filterIgnored<T>(projectRoot: string, items: readonly T[], getFile: (item: T) => string | undefined): T[] {
   const matcher = loadIgnoreMatcher(projectRoot);
-  if (matcher === undefined) return [...issues];
-  return issues.filter((issue) => issue.file === undefined || !matcher(relativeToRoot(projectRoot, issue.file)));
+  if (matcher === undefined) return [...items];
+  return items.filter((item) => {
+    const file = getFile(item);
+    return file === undefined || !matcher(relativeToRoot(projectRoot, file));
+  });
 }
 
 /** Blanks every line containing `marker` (line numbers are preserved) so detectors never see it. */

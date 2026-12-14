@@ -4,6 +4,7 @@
  */
 import { AuditOrchestrator } from "../core/orchestrator.js";
 import { buildAuditContext } from "../core/audit-context.js";
+import { applyMuraqibIgnore, type IgnoredSummary } from "./apply-ignore.js";
 import { runScanAudit } from "../scan/bridge.js";
 import type { AuditResult } from "../core/types.js";
 import type { ValidationEngineName } from "../scan/guard/core/engine-detector.js";
@@ -12,6 +13,8 @@ export interface CollectOptions {
   projectRoot: string;
   /** Substring filters on module names (case-insensitive). */
   modules?: string[] | undefined;
+  /** Substring filters on module names (case-insensitive); matching modules are not run. */
+  skipModules?: string[] | undefined;
   securityUrl?: string | undefined;
   /** Include the scan layer (OSV, Docker, compatibility, env files). */
   scan?: boolean | undefined;
@@ -27,10 +30,13 @@ export interface CollectedResults {
   results: AuditResult[];
   /** AI advisory text, only when the scan layer ran with AI enabled. */
   aiAdvisory: string | null;
+  /** Issues hidden because their file is listed in `.muraqibignore`. */
+  ignored: IgnoredSummary;
 }
 
 /**
- * Runs the selected guards (and the scan layer when requested) against a project.
+ * Runs the selected guards (and the scan layer when requested) against a project, then hides the
+ * issues whose file is listed in `.muraqibignore` (applied once, here, for every module).
  *
  * @param options - Project root, module filter and scan-layer settings
  * @returns The per-module results and, when the scan layer ran with AI, its advisory text
@@ -38,6 +44,7 @@ export interface CollectedResults {
 export async function collectAuditResults(options: CollectOptions): Promise<CollectedResults> {
   const root = options.projectRoot;
   const wanted = options.modules?.map((m) => m.trim().toLowerCase()).filter(Boolean) ?? [];
+  const skipped = options.skipModules?.map((m) => m.trim().toLowerCase()).filter(Boolean) ?? [];
   const orchestrator = new AuditOrchestrator(buildAuditContext(root), {
     projectRoot: root,
     asyncTargetPath: root,
@@ -46,14 +53,18 @@ export async function collectAuditResults(options: CollectOptions): Promise<Coll
     dockerProjectRoot: root,
     imageTargetPath: root,
     deadCodeTargetPath: root,
+    secretsProjectRoot: root,
+    envDocsProjectRoot: root,
     securityTargetUrl: options.securityUrl,
     moduleFilter: wanted,
+    skipModules: skipped,
   });
 
   const unified = await orchestrator.execute();
-  const results = wanted.length
-    ? unified.results.filter((r) => wanted.some((w) => r.module.toLowerCase().includes(w)))
-    : [...unified.results];
+  const results = unified.results.filter((r) => {
+    const name = r.module.toLowerCase();
+    return (wanted.length === 0 || wanted.some((w) => name.includes(w))) && !skipped.some((s) => name.includes(s));
+  });
 
   let aiAdvisory: string | null = null;
   // `scan` is an explicit opt-in flag, so a module filter narrows the guards but never drops the scan layer.
@@ -67,5 +78,6 @@ export async function collectAuditResults(options: CollectOptions): Promise<Coll
     results.push(outcome.result);
     aiAdvisory = outcome.report.aiAdvisory;
   }
-  return { results, aiAdvisory };
+  const filtered = applyMuraqibIgnore(root, results);
+  return { results: filtered.results, aiAdvisory, ignored: filtered.ignored };
 }

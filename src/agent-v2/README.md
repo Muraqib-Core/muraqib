@@ -93,7 +93,7 @@ A model can be listed and still answer 404, so try one with a tiny request befor
 
 ## Known limits
 
-What the detectors see was measured on small test files (2 November 2026), not guessed. `muraqib-agent` only fixes what the audit reports, so a miss here means no fix is proposed.
+What the audit sees was measured on small test files (2 November 2026), not guessed. `muraqib-agent` only fixes what the audit reports, so a miss here means no fix is proposed.
 
 | Case | Seen? |
 |---|---|
@@ -132,14 +132,13 @@ Before the audit results were reused, the same runs took 2.2 s, 10 s and 70-80 s
 
 - The fixers are conservative: when a line is ambiguous (two literals, a template with `${}`, a multi-line key) they skip it.
 - By default fixes are checked by the Muraqib audit only, not by your tests or a type-check (a moved secret is typed `string | undefined` and can break a strict build). Add `--verify-cmd "npm run type-check"` (see above) to reject such fixes, and run your own checks before merging.
-- agent-v2 reads v1 code (the audit, the secret detector, the file scanner, the Gemini helpers) but never changes it. `tests/unit/agent-v2/v1-contract.spec.ts` fails with a clear message if v1 changes one of those surfaces.
+- agent-v2 reads v1 code (the audit with its `secret-guard` and `env-docs-guard`, the file scanner, the Gemini helpers) but never changes it. `tests/unit/agent-v2/v1-contract.spec.ts` fails with a clear message if v1 changes one of those surfaces.
 
 ## Layout
 
 ```
 src/agent-v2/
   planner.ts            rank issues with fixed rules
-  detectors/            secrets and env detectors (read-only, reuse v1 helpers)
   explain/              optional Gemini explainer, redaction, cache, built-in text
   fix/                  verification loop, session (propose/apply), patch, fixers/
   eval/                 evaluation projects and metrics
@@ -153,8 +152,8 @@ src/agent-v2/
 
 **Inline markers** (same convention as the v1 commit hook):
 
-- A line containing `muraqib-ignore-secret` is skipped by the secrets detector.
-- A line containing `muraqib-ignore-env` is skipped by the env-usage detector. A variable whose every usage is on such lines is not reported; if it is also used on other lines it is still reported, at its first unmarked usage.
+- A line containing `muraqib-ignore-secret` is skipped by `secret-guard`.
+- A line containing `muraqib-ignore-env` is skipped by `env-docs-guard`. A variable whose every usage is on such lines is not reported; if it is also used on other lines it is still reported, at its first unmarked usage.
 
 **`.muraqibignore`** at the project root uses gitignore syntax (`#` comments, blank lines, `dir/`, `**` globs, `!negation`; CRLF line endings and a UTF-8 BOM are accepted). Paths are matched relative to the project root with `/` separators, so it behaves the same on Windows. Example for this repository:
 
@@ -166,4 +165,4 @@ src/core/secret-guard.ts
 src/agent-v2/eval/projects.ts
 ```
 
-Every plan issue whose file matches is dropped, so no fixer ever receives a step for it and verification (which re-audits temp copies) sees the same list. v1 audit modules such as `async-guard` still run on those files; their issues are filtered by file after they run. As in gitignore, a file inside an ignored directory cannot be re-included with `!`; ignore the files (`dir/*`) instead. A missing or unreadable `.muraqibignore` is treated as empty. The v1 `muraqib` command does not read `.muraqibignore`.
+`.muraqibignore` is applied by the v1 audit itself (`collectAuditResults`), once, after every guard ran, so `muraqib audit`, `muraqib agent` and `muraqib-agent` all read it. Every issue whose file matches is dropped, so no fixer ever receives a step for it and verification (which re-audits temp copies) sees the same list. Guards such as `async-guard` still run on those files; their issues are filtered by file after they run. The audit JSON and the agent report carry an optional `ignored: { issues, files }` (only when something was hidden), and the text report prints `N issue(s) hidden by .muraqibignore`. As in gitignore, a file inside an ignored directory cannot be re-included with `!`; ignore the files (`dir/*`) instead. A missing or unreadable `.muraqibignore` is treated as empty.

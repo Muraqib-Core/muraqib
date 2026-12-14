@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { filterIgnoredIssues, IGNORE_FILE, loadIgnoreMatcher, toPosixPath } from "../../../src/utils/muraqib-ignore.js";
+import { filterIgnored, IGNORE_FILE, loadIgnoreMatcher, toPosixPath } from "../../../src/utils/muraqib-ignore.js";
 import type { AgentIssue } from "../../../src/agent/types.js";
 import { makeTmpProject, removeProject, writeProjectFile } from "../agent-v2/support.js";
 
@@ -77,19 +77,19 @@ describe(".muraqibignore semantics", () => {
     writeProjectFile(root, `${IGNORE_FILE}/inner`, "x"); // a directory where the file should be
     expect(loadIgnoreMatcher(root)).toBeUndefined();
     const issues = [issue("1", "src/a.ts")];
-    expect(filterIgnoredIssues(root, issues)).toEqual(issues);
+    expect(filterIgnored(root, issues, (i) => i.file)).toEqual(issues);
   });
 });
 
-describe("filterIgnoredIssues", () => {
+describe("filterIgnored", () => {
   test("filters by file, keeps issues without a file and keeps order", () => {
     const root = project("src/skip/\n");
     const issues = [issue("1", "src/keep.ts"), issue("2", "src/skip/a.ts"), issue("3"), issue("4", "src\\skip\\b.ts")];
-    expect(filterIgnoredIssues(root, issues).map((i) => i.id)).toEqual(["1", "3"]);
+    expect(filterIgnored(root, issues, (i) => i.file).map((i) => i.id)).toEqual(["1", "3"]);
   });
 
   test("absolute issue files inside the project are matched relative to the root", () => {
     const root = project("src/skip/\n");
-    expect(filterIgnoredIssues(root, [issue("1", `${root}/src/skip/a.ts`)])).toEqual([]);
+    expect(filterIgnored(root, [issue("1", `${root}/src/skip/a.ts`)], (i) => i.file)).toEqual([]);
   });
 });

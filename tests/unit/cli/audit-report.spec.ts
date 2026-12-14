@@ -41,6 +41,18 @@ describe("CLI wiring", () => {
     expect(Object.keys(report.modules)).toEqual(["memory-guard"]);
   });
 
+  it("skipModules leaves the matching modules out, and combines with modules", async () => {
+    const root = tmpProject();
+    const base = { projectRoot: root, format: "json", verbose: false, failOnWarning: false } as const;
+    const all = Object.keys((await createAuditReport(base)).modules);
+    expect(all).toEqual(expect.arrayContaining(["memory-guard", "secret-guard", "env-docs-guard"]));
+    const skipped = Object.keys((await createAuditReport({ ...base, skipModules: [" Secret ", "env-docs"] })).modules);
+    expect(skipped).not.toContain("secret-guard");
+    expect(skipped).not.toContain("env-docs-guard");
+    expect(skipped).toContain("memory-guard");
+    expect(Object.keys((await createAuditReport({ ...base, modules: ["guard"], skipModules: ["memory"] })).modules)).not.toContain("memory-guard");
+  });
+
   it("runGuardAudit returns a unified result", async () => {
     const result = await runGuardAudit({ projectRoot: tmpProject() });
     expect(result.success).toBe(true);

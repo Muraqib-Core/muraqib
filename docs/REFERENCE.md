@@ -78,13 +78,14 @@ Run `muraqib --help` for the description of each flag.
 | `DeadCodeGuard` | `src/rules/dead-code-guard.ts` | Dead code guard class. Detects empty functions, unreachable branches and unused exports. Severity levels used: warning. |
 | `DependencyGuard` | `src/core/dependency-guard.ts` | Analyses dependencies for circular imports, duplicate and outdated packages, and deprecated APIs. Severity levels used: warning, error. |
 | `DockerGuard` | `src/core/docker-guard.ts` | Guard-layer adapter over the scan layer's DockerScanner (Dockerfile, compose, .dockerignore rules). Replaces the earlier naive string-matching implementation. |
+| `EnvDocsGuard` | `src/core/env-docs-guard.ts` | Guard that reports environment variables read in source but missing from `.env.example`. |
 | `EnvGuard` | `src/core/env-guard.ts` | Validates the process environment (DATABASE_URL, PORT, cache settings and any presets) with the env engine. Severity levels used: error. |
 | `HttpOptimizerGuard` | `src/core/performance/http-optimizer-guard.ts` | Probes a live URL for its HTTP protocol and cookie size and weighs them against the project's resource count. Severity levels used: warning (an unreachable URL is reported as an error, never as a pass). |
 | `ImageGuard` | `src/core/performance/image-guard.ts` | Audits image assets for oversized files and non-optimal formats. Severity levels used: warning. |
 | `MemoryGuard` | `src/core/memory-guard.ts` | Inspects heap, RSS and external memory usage and flags leak risk against configurable thresholds. Severity levels used: warning, critical, error. |
 | `NetworkLatencyGuard` | `src/core/performance/network-latency-advisor.ts` | NetworkLatencyGuard - measures real response latency and first-payload size of a URL. |
 | `RenderBlockingGuard` | `src/core/performance/render-blocking-guard.ts` | Checks the project's root index.html for scripts and stylesheets in `<head>` that block rendering. Severity levels used: error (synchronous script), warning (stylesheet). No index.html means skipped. |
-| `SecretGuard` | `src/core/secret-guard.ts` | Detects secrets in added lines and reports them as {@link AuditIssue}s (see the file header). |
+| `SecretGuard` | `src/core/secret-guard.ts` | Detects hardcoded secrets, in the added lines of a change or in a whole project, and reports them as {@link AuditIssue}s (see the file header). |
 | `SecurityGuard` | `src/core/security-guard.ts` | Probes a target URL for missing HTTP security headers and common web vulnerabilities. Severity levels used: error, warning, critical. |
 
 ## CI/CD workflows
@@ -111,7 +112,7 @@ Run `muraqib --help` for the description of each flag.
 - **Generated Docs** (`docs-check`)
 - **Security Scan** (`security-scan`)
 
-## Public API (`src/index.ts`, 210 exports)
+## Public API (`src/index.ts`, 211 exports)
 
 ### Class (23)
 
@@ -136,7 +137,7 @@ Run `muraqib --help` for the description of each flag.
 | `MemoryGuard` | Inspects heap, RSS and external memory usage and flags leak risk against configurable thresholds. Severity levels used: warning, critical, error. | `src/core/memory-guard.ts` |
 | `NetworkLatencyGuard` | NetworkLatencyGuard - measures real response latency and first-payload size of a URL. | `src/core/performance/network-latency-advisor.ts` |
 | `RenderBlockingGuard` | Checks the project's root index.html for scripts and stylesheets in `<head>` that block rendering. Severity levels used: error (synchronous script), warning (stylesheet). No index.html means skipped. | `src/core/performance/render-blocking-guard.ts` |
-| `SecretGuard` | Detects secrets in added lines and reports them as {@link AuditIssue}s (see the file header). | `src/core/secret-guard.ts` |
+| `SecretGuard` | Detects hardcoded secrets, in the added lines of a change or in a whole project, and reports them as {@link AuditIssue}s (see the file header). | `src/core/secret-guard.ts` |
 | `SecurityGuard` | Probes a target URL for missing HTTP security headers and common web vulnerabilities. Severity levels used: error, warning, critical. | `src/core/security-guard.ts` |
 | `ValibotEngine` | Valibot Validation Engine - Unified validation interface for Valibot schemas | `src/guard/engines/valibot-engine.ts` |
 | `ZodEngine` | Zod Validation Engine - Unified validation interface for Zod schemas | `src/guard/engines/zod-engine.ts` |
@@ -244,7 +245,7 @@ Run `muraqib --help` for the description of each flag.
 | `stripStringsAndComments` | Cuts the line at the first `//` and collapses string literals to `""`. Single linear pass: an unterminated quote of one kind cannot be closed by any later quote of the same kind, so it is remembered and never rescanned. | `src/rules/dead-code-guard.ts` |
 | `uninstallHooks` | Remove the Muraqib hooks. Every managed hook is removed unless `prePush` is the only one asked for. The default `.git/hooks` directory is checked too, so blocks left from before `core.hooksPath` was set are cleaned up. | `src/hooks/install.ts` |
 
-### Interface (76)
+### Interface (77)
 
 | Export | Description | Source |
 |--------|-------------|--------|
@@ -299,6 +300,7 @@ Run `muraqib --help` for the description of each flag.
 | `PackageInfo` | The subset of `package.json` the documentation page is built from. | `src/webview/package-info.ts` |
 | `PageContent` | - | `src/webview/content/types.ts` |
 | `PerformanceAuditResult` | - | `src/core/performance/auditor.ts` |
+| `ProjectSecretScope` | Settings of the project scope of {@link SecretGuard}. | `src/core/secret-guard.ts` |
 | `RenderBlockingAuditResult` | - | `src/core/performance/render-blocking.ts` |
 | `RenderBlockingIssue` | Render-Blocking Resource Detector Identifies resources that block initial page rendering (CSS, JS in head) | `src/core/performance/render-blocking.ts` |
 | `ReportFinding` | A finding that lowers the score, with enough context to act on it. | `src/cli/scorecard-markdown.ts` |

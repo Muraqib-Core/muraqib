@@ -10,6 +10,8 @@ export interface CliOptions {
   output?: string | undefined;
   verbose: boolean;
   modules?: string[];
+  /** Modules to leave out (`--skip-modules`), matched like `modules`. */
+  skipModules?: string[];
   failOnWarning: boolean;
 }
 
@@ -24,6 +26,8 @@ export interface AuditReport {
     info: number;
   };
   modules: Record<string, unknown>;
+  /** Present only when `.muraqibignore` hid something from this report. */
+  ignored?: { issues: number; files: number };
   /** Effective policy outcome; 3 means a scanner failed. */
   exitCode?: 0 | 1 | 3;
 }

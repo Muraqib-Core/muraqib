@@ -1,9 +1,6 @@
 import { runAuditForAgent } from "../agent/run-audit-for-agent.js";
 import type { AgentIssue, AgentSeverity } from "../agent/types.js";
 import { redactText } from "./explain/redact.js";
-import { detectUndocumentedEnv, ENV_MODULE } from "./detectors/env.js";
-import { filterIgnoredIssues } from "../utils/muraqib-ignore.js";
-import { detectHardcodedSecrets, SECRETS_MODULE } from "./detectors/secrets.js";
 import {
   AGENT_PLAN_SCHEMA_VERSION,
   type AgentPlan,
@@ -16,11 +13,19 @@ const SEVERITY_RANK: Record<AgentSeverity, number> = { critical: 0, error: 1, wa
 const FLOATING_PROMISE_CODES: ReadonlySet<string> = new Set(["ASYNC_FLOATING_PROMISE", "ASYNC_MISSING_AWAIT"]);
 const FIX_CLASSES: readonly FixClass[] = ["floating-promise", "hardcoded-secret", "env-documentation", "manual"];
 
+const ENV_DOC_CODES: ReadonlySet<string> = new Set(["ENV_UNDOCUMENTED", "ENV_EXAMPLE_MISSING"]);
+/** `SECRET_*` codes of the secret guard that point at a literal in source; the other two are not fixable by moving a literal. */
+const NOT_SOURCE_SECRET_CODES: ReadonlySet<string> = new Set(["SECRET_ENV_VALUE", "SECRET_SCAN_INCOMPLETE"]);
+
+function isHardcodedSecretCode(code: string): boolean {
+  return code.startsWith("SECRET_") && !NOT_SOURCE_SECRET_CODES.has(code);
+}
+
 /** Maps a v1/agent-v2 issue to the fix class agent-v2 can repair it with. */
 export function classifyIssue(issue: AgentIssue): FixClass {
   if (issue.module === "async-guard" && FLOATING_PROMISE_CODES.has(issue.code)) return "floating-promise";
-  if (issue.module === SECRETS_MODULE) return "hardcoded-secret";
-  if (issue.module === ENV_MODULE) return "env-documentation";
+  if (issue.module === "secret-guard" && isHardcodedSecretCode(issue.code)) return "hardcoded-secret";
+  if (ENV_DOC_CODES.has(issue.code)) return "env-documentation";
   return "manual";
 }
 
@@ -96,14 +101,14 @@ function summarize(steps: readonly PlanStep[]): AgentPlan["summary"] {
 export type CollectedIssues = { ok: true; issues: AgentIssue[] } | { ok: false; error: string };
 
 /**
- * v1 audit plus the agent-v2 secret and env detectors, unranked, minus the issues whose file is
- * listed in `.muraqibignore`. Every consumer (plan, fix, verify, pr-description, eval) goes through here.
+ * The v1 audit, unranked. Secrets and undocumented environment variables are v1 guards now
+ * (`secret-guard`, `env-docs-guard`), and `.muraqibignore` is applied by the audit itself, so this
+ * only unwraps the report. Every consumer (plan, fix, verify, pr-description, eval) goes through here.
  */
 export async function collectIssues(projectRoot: string, modules?: string[]): Promise<CollectedIssues> {
   const report = await runAuditForAgent({ projectRoot, modules });
   if (!report.ok) return { ok: false, error: report.error ?? "audit failed" };
-  const all = [...report.issues, ...detectHardcodedSecrets(projectRoot), ...detectUndocumentedEnv(projectRoot)];
-  return { ok: true, issues: filterIgnoredIssues(projectRoot, all) };
+  return { ok: true, issues: report.issues };
 }
 
 /**

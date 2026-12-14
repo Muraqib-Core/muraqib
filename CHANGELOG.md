@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`muraqib audit` now reports hardcoded secrets and undocumented environment variables by default** (new modules `secret-guard` and `env-docs-guard`). A critical secret finding (a live API token, a private key) now makes `muraqib audit` exit with code 1, so **CI pipelines that run `muraqib audit` can start failing** until the secret is removed (or its line is marked `muraqib-ignore-secret`, or its file is listed in `.muraqibignore`). Environment findings are warnings and only fail with `--fail-on-warning`. To keep the old behavior use `--skip-modules secret-guard,env-docs-guard`. Severities are unchanged: critical for a known-format credential, warning for ambiguous ones and for `.env.example` gaps.
+- `.muraqibignore` is now read by `muraqib audit` and `muraqib agent`, not only by `muraqib-agent`. It is applied once after all guards ran. The JSON report gets an optional `ignored: { issues, files }` (present only when something was hidden) and the text report prints `N issue(s) hidden by .muraqibignore`.
+- The agent report `schemaVersion` is now `"1.1"` (the only change is the optional `ignored` field).
+- `muraqib-agent` no longer has its own secret and env detectors; it plans from the audit. Issues of these kinds now have the module names `secret-guard` and `env-docs-guard` instead of `agent-v2-secrets` and `agent-v2-env`, so their issue ids changed too. Codes (`SECRET_*`, `ENV_UNDOCUMENTED`, `ENV_EXAMPLE_MISSING`) are unchanged. The plan JSON shape is unchanged (plan `schemaVersion` stays `"1.0"`). Because these checks are audit modules, `--modules async` no longer adds secret or env steps to a plan.
+
+### Added
+
+- `--skip-modules <list>` for `muraqib audit` and `muraqib agent`: leaves out the modules whose name contains one of the given strings (comma-separated, case-insensitive, same matching as `--modules`).
+- `SecretGuard` has a project scope (`SecretGuard.forProject`) next to the added-lines scope used by the git hook (unchanged). New `EnvDocsGuard` compares the environment variables the source reads with `.env.example`.
+
 ## [1.2.0] - 2026-11-03
 
 ### Added

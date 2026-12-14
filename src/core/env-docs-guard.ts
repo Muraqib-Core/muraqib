@@ -1,14 +1,27 @@
-import { createHash } from "node:crypto";
+/**
+ * EnvDocsGuard - compares the environment variables the source reads against `.env.example`.
+ *
+ * It walks the `.ts` / `.js` source (tests excluded) and reports, by variable name only (values are
+ * never read):
+ * - `ENV_EXAMPLE_MISSING` (warning): the source reads variables but `.env.example` does not exist;
+ *   reported once, listing the names.
+ * - `ENV_UNDOCUMENTED` (warning): one issue per variable that `.env.example` does not mention
+ *   (`KEY=` or `# KEY=` counts as documented), located at its first read.
+ *
+ * `NODE_ENV` and `CI` are never reported. A line containing `muraqib-ignore-env`, files listed in
+ * `.muraqibignore`, and text inside comments or string literals do not count as a read.
+ *
+ * Not to be confused with `EnvGuard`, which validates the values of an environment (`ENV_INVALID`).
+ */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AgentIssue } from "../../agent/types.js";
-import { scanProjectFiles } from "../../utils/file-scanner.js";
-import { ENV_MARKER, loadIgnoreMatcher } from "../../utils/muraqib-ignore.js";
-import { classifyCode, KIND_CODE } from "../../utils/source-code-mask.js";
+import { scanProjectFiles } from "../utils/file-scanner.js";
+import { ENV_MARKER, loadIgnoreMatcher } from "../utils/muraqib-ignore.js";
+import { classifyCode, KIND_CODE } from "../utils/source-code-mask.js";
+import { BaseGuard } from "./base-guard.js";
+import type { AuditContext, AuditIssue, AuditResult } from "./types.js";
 
-/** Module name under which agent-v2 reports environment-variable documentation gaps. */
-export const ENV_MODULE = "agent-v2-env" as const;
-
+/** Name of the template file that documents the variables a project reads. */
 const ENV_EXAMPLE = ".env.example";
 /** Variables every runtime provides; documenting them is noise. */
 const BUILTIN_VARS: ReadonlySet<string> = new Set(["NODE_ENV", "CI"]);
@@ -18,13 +31,10 @@ const ENV_USAGE = /(?:process\.env|import\.meta\.env)(?:\.([A-Za-z_][A-Za-z0-9_]
 const ENV_DESTRUCTURE = /\b(?:const|let|var)\s*\{([^{}]*)\}\s*=\s*(?:process\.env|import\.meta\.env)\b/g;
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-interface EnvUsage {
+/** Where an environment variable is first read. */
+export interface EnvUsage {
   file: string;
   line: number;
-}
-
-function makeId(code: string, file: string, key: string): string {
-  return createHash("sha1").update([ENV_MODULE, code, file, key].join("\u0000")).digest("hex").slice(0, 12);
 }
 
 /** Variable names declared in `.env.example` (a `KEY=` or `# KEY=` line counts as documented). */
@@ -96,52 +106,58 @@ export function collectUsages(projectRoot: string): Map<string, EnvUsage> {
   return usages;
 }
 
-/**
- * Compares the environment variables the source reads against `.env.example`.
- * Reports `ENV_EXAMPLE_MISSING` (once) when the file does not exist, otherwise one
- * `ENV_UNDOCUMENTED` per variable the file does not mention. Reads names only, never values.
- *
- * @param projectRoot - Project root to scan
- * @returns Issues in variable-name order
- */
-export function detectUndocumentedEnv(projectRoot: string): AgentIssue[] {
-  const usages = collectUsages(projectRoot);
-  if (usages.size === 0) return [];
-  const documented = readDocumentedKeys(projectRoot);
-  const names = [...usages.keys()].sort();
+/** Guard that reports environment variables read in source but missing from `.env.example`. */
+export class EnvDocsGuard extends BaseGuard {
+  private readonly projectRoot: string;
 
-  if (documented === undefined) {
-    return [
-      {
-        id: makeId("ENV_EXAMPLE_MISSING", ENV_EXAMPLE, ""),
-        module: ENV_MODULE,
-        code: "ENV_EXAMPLE_MISSING",
-        severity: "warning",
-        title: "Missing .env.example",
-        message: `Source reads ${names.length} environment variable(s) (${names.join(", ")}) but ${ENV_EXAMPLE} does not exist`,
-        file: ENV_EXAMPLE,
-        recommendation: `Create ${ENV_EXAMPLE} listing every variable with a placeholder value`,
-        tags: ["env", "agent-v2"],
-      },
-    ];
+  /**
+   * @param projectRoot - Project root to scan
+   * @param context - Optional audit context
+   */
+  constructor(projectRoot: string, context?: AuditContext) {
+    super("env-docs-guard", context);
+    this.projectRoot = projectRoot;
   }
 
-  const issues: AgentIssue[] = [];
-  for (const name of names) {
-    const usage = usages.get(name);
-    if (usage === undefined || documented.has(name)) continue;
-    issues.push({
-      id: makeId("ENV_UNDOCUMENTED", usage.file, name),
-      module: ENV_MODULE,
-      code: "ENV_UNDOCUMENTED",
-      severity: "warning",
-      title: "Undocumented environment variable",
-      message: `${name} is read in ${usage.file}:${usage.line} but missing from ${ENV_EXAMPLE}`,
-      file: usage.file,
-      line: usage.line,
-      recommendation: `Add ${name}= with a placeholder to ${ENV_EXAMPLE}`,
-      tags: ["env", "agent-v2"],
-    });
+  async execute(): Promise<AuditResult> {
+    const usages = collectUsages(this.projectRoot);
+    if (usages.size === 0) return this.ok("No environment variables read in source");
+    const documented = readDocumentedKeys(this.projectRoot);
+    const names = [...usages.keys()].sort();
+
+    if (documented === undefined) {
+      return this.issues(
+        [
+          this.createIssue(
+            "ENV_EXAMPLE_MISSING",
+            "warning",
+            "Missing .env.example",
+            `Source reads ${names.length} environment variable(s) (${names.join(", ")}) but ${ENV_EXAMPLE} does not exist`,
+            { file: ENV_EXAMPLE },
+            `Create ${ENV_EXAMPLE} listing every variable with a placeholder value`,
+            ["env"]
+          ),
+        ],
+        `${ENV_EXAMPLE} is missing`
+      );
+    }
+
+    const issues: AuditIssue[] = [];
+    for (const name of names) {
+      const usage = usages.get(name);
+      if (usage === undefined || documented.has(name)) continue;
+      issues.push(
+        this.createIssue(
+          "ENV_UNDOCUMENTED",
+          "warning",
+          "Undocumented environment variable",
+          `${name} is read in ${usage.file}:${usage.line} but missing from ${ENV_EXAMPLE}`,
+          { file: usage.file, line: usage.line },
+          `Add ${name}= with a placeholder to ${ENV_EXAMPLE}`,
+          ["env"]
+        )
+      );
+    }
+    return issues.length === 0 ? this.ok("Every environment variable read in source is documented") : this.issues(issues, `${issues.length} undocumented environment variable(s)`);
   }
-  return issues;
 }

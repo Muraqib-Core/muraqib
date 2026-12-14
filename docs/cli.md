@@ -45,6 +45,7 @@ muraqib audit --report -o "$GITHUB_STEP_SUMMARY"  # Markdown security scorecard
 | `--report` | Shorthand for `--format md`: the security scorecard and compliance report |
 | `-o, --output <path>` | Write the report to a file instead of stdout |
 | `-m, --modules <list>` | Comma-separated module name filter |
+| `--skip-modules <list>` | Comma-separated module names to leave out (same matching as `--modules`) |
 | `--fail-on-warning` | Treat warnings as failures |
 | `-i`, `--interactive` | Guided mode: choose what to audit, review colour-coded results, then fixes / AI hand-off / HTML report (terminal only) |
 | `--no-interactive` | Disable the spinner and prompts in a terminal |

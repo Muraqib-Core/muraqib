@@ -30,6 +30,7 @@ async function runAgentCommand(options: ExtendedCliOptions): Promise<number> {
   const report = await runAuditForAgent({
     projectRoot: options.projectRoot,
     modules: options.modules,
+    skipModules: options.skipModules,
     securityUrl: options.securityUrl,
     osv: options.osv,
     docker: options.docker,

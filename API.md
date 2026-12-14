@@ -259,6 +259,16 @@ const result = performCacheAudit(projectRoot);
 
 ---
 
+### Secret Guard
+
+Finds hardcoded secrets (known-format API tokens, private keys, `password = "..."`) in `.ts` / `.js` source and reports them as `SECRET_*` issues (critical for almost certain credentials, warning for ambiguous ones). Runs by default in `muraqib audit` as module `secret-guard`. A line containing `muraqib-ignore-secret` is skipped; a file listed in `.muraqibignore` is hidden from the report. The same class also scans the added lines of a commit for the git hook.
+
+### Env Docs Guard
+
+Compares the environment variables the source reads (`process.env.X`, `import.meta.env.X`, one-line destructuring) with `.env.example`. Reports `ENV_UNDOCUMENTED` (one per variable) or a single `ENV_EXAMPLE_MISSING`, both warnings. Runs by default as module `env-docs-guard`. A line containing `muraqib-ignore-env` is skipped.
+
+---
+
 ## AI Integration
 
 ### Secret Detector
@@ -344,6 +354,7 @@ muraqib --verbose
 -o, --output <path>        Output file path
 -v, --verbose              Enable verbose logging
 -m, --modules <list>       Specific modules to run
+    --skip-modules <list>  Modules to leave out (comma-separated)
     --fail-on-warning      Exit with code 1 if warnings found
 -h, --help                 Show help message
     --version              Show version

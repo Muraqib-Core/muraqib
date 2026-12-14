@@ -55,7 +55,7 @@ describe("planner integration", () => {
     const root = project({ "src/s.ts": `const k = "${fakeSecret()}";\n`, ".muraqibignore": "src/s.ts\n" });
     const first = await createPlan({ projectRoot: root });
     expect(await createPlan({ projectRoot: root })).toEqual(first);
-    expect(first.steps.some((s) => s.file === "src/s.ts" || s.module === "agent-v2-secrets")).toBe(false);
+    expect(first.steps.some((s) => s.file === "src/s.ts" || s.module === "secret-guard")).toBe(false);
   });
 
   test("missing and unreadable ignore files do not change the plan or throw", async () => {

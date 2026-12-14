@@ -34,7 +34,7 @@ export function makeReport(overrides: Partial<AgentReport> = {}): AgentReport {
     makeIssue({ id: "i4", severity: "info", module: "memory", code: "MEM2", file: "lib/b.ts", line: 9 }),
   ];
   return {
-    schemaVersion: "1.0",
+    schemaVersion: "1.1",
     ok: true,
     verdict: "fail",
     exitCode: 1,
