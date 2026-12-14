@@ -13,6 +13,13 @@
  *
  * A line containing `muraqib-ignore-secret` is skipped, so a false positive can be acknowledged
  * in the code that triggers it.
+ *
+ * Two scopes share one detector:
+ * - added-lines scope (`targets`): the git pre-commit hook; unchanged behaviour.
+ * - project scope (`project`, see {@link SecretGuard.forProject}): walks the `.ts` / `.js` source of
+ *   a project for `muraqib audit`. It skips tests, public certificates and PII matches, and reports a
+ *   weak (warning) match on a comment-only line as nothing, since a doc comment such as
+ *   `password = "..."` is an example, not a credential.
  */
 import path from "path";
 import { BaseGuard } from "./base-guard.js";
@@ -20,6 +27,9 @@ import { ENV_FILE_PATTERN, ENV_TEMPLATE_PATTERN, parseEnvEntries } from "./helpe
 import { findSecrets, isExposedEnvValue } from "./secret-detector.js";
 import type { SecretMatch } from "./secret-detector.js";
 import type { AuditContext, AuditIssue, AuditResult } from "./types.js";
+import { scanProjectFiles } from "../utils/file-scanner.js";
+import { blankMarkedLines } from "../utils/muraqib-ignore.js";
+import { commentOnlyLines } from "../utils/source-code-mask.js";
 
 /** One added line of a file, with its 1-based line number in the new version. */
 export interface ScannedLine {
@@ -34,9 +44,24 @@ export interface SecretScanTarget {
   lines: readonly ScannedLine[];
 }
 
+/** Settings of the project scope of {@link SecretGuard}. */
+export interface ProjectSecretScope {
+  /** Project root to walk. */
+  projectRoot: string;
+  /** Source extensions to scan, without the dot (default `ts` and `js`). */
+  extensions?: readonly string[];
+  /** Also scan spec files and the `tests/` folder (default false). */
+  includeTests?: boolean;
+  /** Match types that are never reported (default `pii` and `certificate`). */
+  ignoredTypes?: readonly string[];
+}
+
 /** Options accepted by {@link SecretGuard}. */
 export interface SecretGuardOptions {
+  /** Added lines to scan (hook scope). Pass `[]` together with `project`. */
   targets: readonly SecretScanTarget[];
+  /** When set, the guard also walks the project's source files (project scope). */
+  project?: ProjectSecretScope;
   /** Lines longer than this are skipped as generated or minified code (default 2000). */
   maxLineLength?: number;
   /** Stop scanning after this many characters of added text (default 4 MiB). */
@@ -46,6 +71,8 @@ export interface SecretGuardOptions {
 /** Inline marker that suppresses findings on its line. */
 export const SECRET_IGNORE_MARKER = "muraqib-ignore-secret";
 
+const DEFAULT_EXTENSIONS: readonly string[] = ["ts", "js"];
+const DEFAULT_IGNORED_TYPES: readonly string[] = ["pii", "certificate"];
 const DEFAULT_MAX_LINE_LENGTH = 2000;
 const DEFAULT_MAX_SCAN_CHARS = 4 * 1024 * 1024;
 
@@ -80,8 +107,19 @@ export class SecretGuard extends BaseGuard {
     this.options = options;
   }
 
+  /**
+   * Creates a guard that scans a whole project instead of a list of added lines.
+   *
+   * @param project - Project scope settings
+   * @param context - Optional audit context
+   * @returns A guard whose `execute()` walks the project's source files
+   */
+  static forProject(project: ProjectSecretScope, context?: AuditContext): SecretGuard {
+    return new SecretGuard({ targets: [], project }, context);
+  }
+
   async execute(): Promise<AuditResult> {
-    const issues: AuditIssue[] = [];
+    const issues: AuditIssue[] = this.options.project === undefined ? [] : this.scanProject(this.options.project);
     let budget = this.options.maxScanChars ?? DEFAULT_MAX_SCAN_CHARS;
     let skipped = 0;
     for (const target of this.options.targets) {
@@ -95,6 +133,37 @@ export class SecretGuard extends BaseGuard {
     }
     if (skipped > 0) issues.push(this.incompleteScanIssue(skipped));
     return this.issues(issues, this.summarize(issues));
+  }
+
+  private scanProject(scope: ProjectSecretScope): AuditIssue[] {
+    const ignoredTypes = new Set(scope.ignoredTypes ?? DEFAULT_IGNORED_TYPES);
+    const files = scanProjectFiles(scope.projectRoot, [...(scope.extensions ?? DEFAULT_EXTENSIONS)], { includeTests: scope.includeTests ?? false });
+    const issues: AuditIssue[] = [];
+    for (const file of files) {
+      const relative = file.relativePath.split("\\").join("/");
+      const content = blankMarkedLines(file.content, SECRET_IGNORE_MARKER);
+      const comments = commentOnlyLines(content);
+      for (const match of findSecrets(content, { file: relative, includeHeuristics: false, ignorePlaceholders: true })) {
+        if (ignoredTypes.has(match.type)) continue;
+        if (!match.blocking && match.line !== undefined && comments.has(match.line)) continue;
+        issues.push(this.projectMatchIssue(match, relative));
+      }
+    }
+    return issues.sort((a, b) => (a.location?.file ?? "").localeCompare(b.location?.file ?? "") || (a.location?.line ?? 0) - (b.location?.line ?? 0) || a.code.localeCompare(b.code));
+  }
+
+  private projectMatchIssue(match: SecretMatch, file: string): AuditIssue {
+    const blocking = match.blocking;
+    const where = match.line === undefined ? file : `${file}:${match.line}`;
+    return this.createIssue(
+      `SECRET_${match.type.toUpperCase()}`,
+      blocking ? "critical" : "warning",
+      blocking ? "Hardcoded secret" : "Possible secret",
+      `${match.description} (${match.pattern}) at ${where}`,
+      match.line === undefined ? { file } : { file, line: match.line },
+      RECOMMENDATION,
+      ["security", "secrets", match.type]
+    );
   }
 
   private incompleteScanIssue(skipped: number): AuditIssue {
