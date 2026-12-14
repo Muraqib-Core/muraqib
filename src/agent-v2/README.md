@@ -117,6 +117,10 @@ What the audit sees was measured on small test files (2 November 2026; the secre
 | a secret-named key (`apiKey`, `secret`, `clientSecret`, `accessToken`, quoted or not) assigned a random-looking value of at least 32 characters (`apiKey: "<random>"`) | yes, as a `warning`; the fixer moves it to `process.env.NAME` |
 | a long random token with no known prefix that is not assigned to a secret-named key, or a value shorter than 32 characters, or without a digit | **no** |
 | `Authorization: "Bearer <token>"` (the token may be followed by a space, a quote, a backtick, `)`, `,` or `;`) | yes, as a `warning`; the fixer leaves it to you, because replacing the literal would drop the `Bearer ` prefix |
+| `Authorization: "Basic <base64>"` whose value decodes to `user:password` (printable, a real password) | yes, as a `warning` (`SECRET_BASIC_AUTH`); the fixer leaves it to you, because replacing the literal would drop the `Basic ` prefix |
+| `Buffer.from("user:password").toString("base64")` or `btoa("user:password")` with plain quoted text | yes, as a `warning` (`SECRET_BASIC_AUTH`); left to you |
+| `scheme://user:password@host` in a string | yes, as a `warning` (`SECRET_URL_CREDENTIAL`); left to you |
+| `Basic ${token}`, `"Basic " + token`, `Basic` followed by words, a value that does not decode to `user:password`, a sample password (`password`, `admin`, `changeme`, the user name repeated) or a password shorter than 6 characters in `Buffer.from` or `btoa` | **no** |
 | a Bearer token shorter than 20 characters | **no** (the minimum length keeps `"Missing Bearer token"` from matching) |
 | a secret or an environment read in `tests/` (at any depth), `bench/`, `examples/`, `docs/`, `*.test.*` or `*.spec.*` | not as a blocking issue: weak matches and env reads are skipped, strong secrets are only a warning, and the fixer does not touch them |
 | platform variables (`CI`, `GITHUB_ACTIONS`, `TERM`, `npm_config_*`, ...) | not reported (`PORT`, `HOST` and credential-like names still are) |

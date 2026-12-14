@@ -99,11 +99,16 @@ function warningsFor(history: HistoryState): string[] {
 const NOT_SOURCE_SECRET_CODES: ReadonlySet<string> = new Set(["SECRET_ENV_VALUE", "SECRET_SCAN_INCOMPLETE"]);
 
 /**
- * A Bearer token sits inside a header value (`"Bearer <token>"`). Replacing the quoted literal with
- * `process.env.NAME` would drop the `Bearer ` prefix and break the request while the audit looks clean,
- * so the verification gate would accept a wrong fix. A person rebuilds the header by hand.
+ * These codes are only a part of a larger expression, so replacing the quoted literal with `process.env.NAME`
+ * would break the code while the audit looks clean (the verification gate would accept a wrong fix):
+ * - a Bearer token or a Basic credential sits inside a header value (`"Bearer <token>"`, `"Basic <base64>"`) and the
+ *   prefix would be lost;
+ * - `Buffer.from("user:password")` and `btoa(...)` build the Basic header, and the environment would have to hold
+ *   the pair in a shape the code does not read;
+ * - `scheme://user:password@host` is a URL a person may want to split into a base URL and a credential.
+ * A person rebuilds each by hand.
  */
-const MANUAL_SECRET_CODES: ReadonlySet<string> = new Set(["SECRET_BEARER_TOKEN"]);
+const MANUAL_SECRET_CODES: ReadonlySet<string> = new Set(["SECRET_BEARER_TOKEN", "SECRET_BASIC_AUTH", "SECRET_URL_CREDENTIAL"]);
 
 /**
  * Fixer for `hardcoded-secret` (severity critical/warning). Replaces the quoted secret literal on
@@ -111,7 +116,7 @@ const MANUAL_SECRET_CODES: ReadonlySet<string> = new Set(["SECRET_BEARER_TOKEN"]
  * It never guesses: a line with several candidate literals, a template with `${}` or a multi-line
  * value is skipped. It does not handle a finding in a test, example, benchmark or documentation file
  * (the value there is sample data, and rewriting a fixture to read the environment would break it) nor
- * a Bearer token (see {@link MANUAL_SECRET_CODES}); both stay `manual`. The secret value is only ever held in memory and never appears in a fix.
+ * a Bearer token, a Basic credential or a URL with credentials (see {@link MANUAL_SECRET_CODES}); all stay `manual`. The secret value is only ever held in memory and never appears in a fix.
  */
 export class SecretsToEnvFixer implements Fixer {
   readonly fixClass = "hardcoded-secret" as const;

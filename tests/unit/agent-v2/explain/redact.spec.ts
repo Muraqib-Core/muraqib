@@ -13,6 +13,9 @@ const FORMATS: ReadonlyArray<readonly [string, string]> = [
   ["google api", j("AI", "za", "SyA1b2C3d4E5f6G7h8I9j0K1l2M3n4")],
   ["jwt", j("ey", "J", "hbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abc123def456")],
   ["url credentials", j("postgres", "://", "admin", ":", "hunter2pass", "@", "db.example.com/app")],
+  ["basic header", j("Ba", "sic ", "YWRtaW46UzNjcmV0UGFzc3cwcmQh")],
+  ["buffer basic credential", j("Buffer", ".from(", "\"admin", ":S3cretPassw0rd!", "\"", ")")],
+  ["btoa basic credential", j("bt", "oa(", "'admin", ":S3cretPassw0rd!", "'", ")")],
   ["private key", j("-----BEGIN ", "RSA PRIVATE KEY-----\nMIIEabc123\n-----END ", "RSA PRIVATE KEY-----")],
 ];
 
@@ -67,5 +70,20 @@ describe("redactText bearer tokens", () => {
     const out = redactText(`{"header":"Bearer ${token}"}`);
     expect(out).not.toContain(token);
     expect(containsSecret(out)).toBe(false);
+  });
+});
+
+describe("redactText Basic credentials", () => {
+  const encoded = ["YWRtaW46", "UzNjcmV0UGFzc3cwcmQh"].join("");
+
+  test("removes a Basic header value and nothing else", () => {
+    const out = redactText(`Authorization: "Basic ${encoded}" for host`);
+    expect(out).not.toContain(encoded);
+    expect(out).toContain("for host");
+    expect(containsSecret(out)).toBe(false);
+  });
+
+  test("the guard's detector sees the header, so the explainer would skip the network call", () => {
+    expect(containsSecret(`Authorization: "Basic ${encoded}"`)).toBe(true);
   });
 });

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `secret-guard` finds three more hardcoded credentials, all as a non-blocking `warning` (skipped in tests and examples, like the Bearer rule): `Authorization: "Basic <base64>"` (`SECRET_BASIC_AUTH`; the value is decoded and must be a printable `user:password` with a real password, so prose such as `Basic Authentication` and `Basic ${token}` is never reported), `Buffer.from("user:password").toString("base64")` and `btoa("user:password")` (`SECRET_BASIC_AUTH`), and `scheme://user:password@host` (`SECRET_URL_CREDENTIAL`). Sample and placeholder passwords are ignored, and a `DATABASE_URL` stays one issue. `muraqib-agent fix` leaves all three to you, and the explainer and the AI requests redact them.
 - `async-guard` finds more dropped promises, all as `warning` (`ASYNC_MISSING_AWAIT`; the severity of the existing findings is unchanged): a call with arguments to an `async` function of the same file (`save(1);`, also over several lines), `this.save(x)` for an `async` method of the same file, a call to an `async` function imported with a relative import (`export async function`, an exported `async` arrow const, a default `async function` of another project file), and `Promise.all`, `allSettled`, `race` or `any` used as a statement. `obj.method()` is never guessed, a name that the file also declares as a synchronous function or method is skipped, and an import from a package, a barrel re-export or a namespace import is not followed.
 
 ### Changed

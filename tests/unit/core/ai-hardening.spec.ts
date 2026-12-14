@@ -37,6 +37,15 @@ describe("secret redaction", () => {
     expect(out).not.toContain("abc123");
     expect(out).not.toContain("abc.def");
   });
+  it("redacts Basic headers and the user:password given to Buffer.from or btoa", () => {
+    const header = ["Ba", "sic ", "YWRtaW46UzNjcmV0UGFzc3cwcmQh"].join("");
+    const buffer = ["Buffer", ".from(", "\"admin:S3cretPassw0rd!\"", ")"].join("");
+    const out = redactSecretsInText(`h ${header} b ${buffer} t btoa('svc:Zq8vK2mNx9')`);
+    expect(out).not.toContain("YWRtaW46");
+    expect(out).not.toContain("S3cretPassw0rd");
+    expect(out).not.toContain("Zq8vK2mNx9");
+    expect(out).toContain("[REDACTED]");
+  });
   it("extractSafeMetadata never returns the value", () => {
     const m = extractSafeMetadata("API_SECRET", "hunter2");
     expect(JSON.stringify(m)).not.toContain("hunter2");

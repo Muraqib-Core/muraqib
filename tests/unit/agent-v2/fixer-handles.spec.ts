@@ -9,11 +9,11 @@ const mk = (module: string, code: string): AgentIssue => ({ id: `${module}|${cod
 
 /**
  * The classification as it was written in the planner before the fixers declared it; the oracle for "no behavior change".
- * Two deliberate departures, tested below: a Bearer token and a finding in a non-production path are `manual`.
+ * Two deliberate departures, tested below: a Bearer token, a Basic credential, a URL with credentials and a finding in a non-production path are `manual`.
  */
 function legacyClassify(issue: AgentIssue): FixClass {
   if (issue.module === "async-guard" && ["ASYNC_FLOATING_PROMISE", "ASYNC_MISSING_AWAIT"].includes(issue.code)) return "floating-promise";
-  if (issue.module === "secret-guard" && issue.code.startsWith("SECRET_") && !["SECRET_ENV_VALUE", "SECRET_SCAN_INCOMPLETE", "SECRET_BEARER_TOKEN"].includes(issue.code)) return "hardcoded-secret";
+  if (issue.module === "secret-guard" && issue.code.startsWith("SECRET_") && !["SECRET_ENV_VALUE", "SECRET_SCAN_INCOMPLETE", "SECRET_BEARER_TOKEN", "SECRET_BASIC_AUTH", "SECRET_URL_CREDENTIAL"].includes(issue.code)) return "hardcoded-secret";
   if (["ENV_UNDOCUMENTED", "ENV_EXAMPLE_MISSING"].includes(issue.code)) return "env-documentation";
   return "manual";
 }
@@ -21,7 +21,7 @@ function legacyClassify(issue: AgentIssue): FixClass {
 const MODULES = ["async-guard", "secret-guard", "env-docs-guard", "env-guard", "config-guard", "scan", "other-guard", ""];
 const CODES = [
   "ASYNC_FLOATING_PROMISE", "ASYNC_MISSING_AWAIT", "ASYNC_OTHER", "SECRET_API_KEY", "SECRET_PASSWORD", "SECRET_PRIVATE_KEY", "SECRET_OAUTH_TOKEN",
-  "SECRET_BEARER_TOKEN", "SECRET_ENV_VALUE", "SECRET_SCAN_INCOMPLETE", "SECRET", "secret_api_key", "ENV_UNDOCUMENTED", "ENV_EXAMPLE_MISSING", "ENV_INVALID", "OSV_VULNERABLE_DEPENDENCY", "",
+  "SECRET_BEARER_TOKEN", "SECRET_BASIC_AUTH", "SECRET_URL_CREDENTIAL", "SECRET_ENV_VALUE", "SECRET_SCAN_INCOMPLETE", "SECRET", "secret_api_key", "ENV_UNDOCUMENTED", "ENV_EXAMPLE_MISSING", "ENV_INVALID", "OSV_VULNERABLE_DEPENDENCY", "",
 ];
 
 describe("fixers declare what they handle", () => {
@@ -48,6 +48,11 @@ describe("secret findings the fixer leaves to a person", () => {
   test("a Bearer token is manual, in any path", () => {
     expect(classifyIssue(secret("SECRET_BEARER_TOKEN", "src/http.ts"))).toBe("manual");
     expect(classifyIssue(secret("SECRET_BEARER_TOKEN"))).toBe("manual");
+  });
+
+  test.each(["SECRET_BASIC_AUTH", "SECRET_URL_CREDENTIAL"])("%s is manual, in any path", (code) => {
+    expect(classifyIssue(secret(code, "src/http.ts"))).toBe("manual");
+    expect(classifyIssue(secret(code))).toBe("manual");
   });
 
   test.each(["tests/a.ts", "src/a.test.ts", "src/a.spec.ts", "packages/x/tests/a.ts", "examples/app/a.ts", "bench/a.ts", "docs/a.ts", "src/__mocks__/a.ts", "tests\\a.ts"])(

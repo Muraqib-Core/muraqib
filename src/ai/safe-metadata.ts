@@ -120,6 +120,8 @@ const REDACTION_PATTERNS: RegExp[] = [
   /[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^@/\s:]+:[^@/\s]+@/g,
   /\bey[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_.+/=-]*/g,
   /Bearer\s+[A-Za-z0-9._~+/-]+=*/gi,
+  /\bBasic\s+[A-Za-z0-9+/]{8,}={0,2}/gi,
+  /\b(?:Buffer\.from|btoa)\(\s*(['"])[^'"\n:]*:[^'"\n]+\1/g,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
   /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g,
   /\b(?:ghp|gho|ghs|github_pat)_[A-Za-z0-9_]{20,}\b/g,

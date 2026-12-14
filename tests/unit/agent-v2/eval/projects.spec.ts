@@ -32,10 +32,10 @@ describe("planted projects", () => {
     expect(b.files.has(".env.example")).toBe(true);
 
     const c = find("tricky");
-    expect(c.problems).toHaveLength(11);
+    expect(c.problems).toHaveLength(14);
     expect(count(c, { expected: "fix" })).toBe(1);
     expect(count(c, { expected: "decision" })).toBe(4);
-    expect(count(c, { expected: "skip" })).toBe(6);
+    expect(count(c, { expected: "skip" })).toBe(9);
   });
 
   test("problem ids are unique and every file a problem points to exists", () => {
