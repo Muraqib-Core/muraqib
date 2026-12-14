@@ -228,8 +228,12 @@ export class SecretGuard extends BaseGuard {
     for (const { line, text } of target.lines) {
       if (text.length > maxLength || text.includes(SECRET_IGNORE_MARKER)) continue;
       const matches = reportable(findSecrets(text, { file: target.file, line, includeHeuristics: false, ignorePlaceholders: true }));
+      // In an env file a value that is exposed is one critical issue; the advisory matches of the same line would only repeat it.
+      if (envFile && !matches.some((match) => match.blocking) && this.hasExposedEnvValue(text)) {
+        issues.push(this.envIssue(target.file, line));
+        continue;
+      }
       issues.push(...matches.map((match) => this.matchIssue(match, target.file, line)));
-      if (envFile && matches.length === 0 && this.hasExposedEnvValue(text)) issues.push(this.envIssue(target.file, line));
     }
     return issues;
   }

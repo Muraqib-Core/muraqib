@@ -431,3 +431,70 @@ describe("Bearer token rule", () => {
     expect(match?.pattern.endsWith('"')).toBe(false);
   });
 });
+
+describe("secret-named assignment rule", () => {
+  // Built from pieces so this file never contains a literal that looks like a credential.
+  const random = ["Zk3nQ8vT1xLp", "R7bW5mYc2HdE", "9sUaJf4GoN6iVt0q"].join("");
+  const hex = ["9f86d081884c7d65", "9a2feaa0c55ad015", "a3bf4f1b2b0b822c"].join("");
+  const jwt = ["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", "dBjftJeZ4CVPmB92K27uhbUJU1p1r_wW1gFWFOEjXk"].join(".");
+  const found = (text: string): string[] => findSecrets(text, { includeHeuristics: false, ignorePlaceholders: true }).map((m) => `${m.type}:${m.blocking}`);
+
+  test.each([
+    ["an object property", `apiKey: "${random}"`],
+    ["a const", `const secret = "${random}";`],
+    ["a quoted key", `"api_key": "${random}"`],
+    ["a member assignment with single quotes", `config.clientSecret = '${random}'`],
+    ["a typed declaration", `const apiKey: string = "${random}";`],
+    ["a hex value", `accessToken: "${hex}"`],
+    ["a snake_case key", `auth_token = "${random}"`],
+  ])("is reported as one advisory finding: %s", (_name, text) => {
+    expect(found(text)).toEqual(["api_key:false"]);
+  });
+
+  test.each([
+    ["a placeholder phrase", `apiKey: "your-api-key-here-0123456789abcdefghij"`],
+    ["changeme", `apiKey: "changeme"`],
+    ["an angle-bracket placeholder", `apiKey: "<${random}>"`],
+    ["repeated x", `apiKey: "${"x".repeat(40)}"`],
+    ["example as a substring", `apiKey: "${random}-example"`],
+    ["dummy as a substring", `apiKey: "dummy${random}"`],
+    ["test as a substring", `apiKey: "test${random}"`],
+    ["fake as a substring", `apiKey: "fake${random}"`],
+    ["mock as a substring", `apiKey: "mock${random}"`],
+    ["a process.env read", `apiKey: process.env.API_KEY`],
+    ["an import.meta.env read", `const apiKey = import.meta.env.VITE_API_KEY;`],
+    ["a template literal", "apiKey: `${prefix}${random}`"],
+    ["an interpolation written in a string", `apiKey: "\${${"a".repeat(40)}}"`],
+    ["an empty string", `apiKey: ""`],
+    ["a value with whitespace", `apiKey: "${random} ${random}"`],
+    ["a value shorter than 32 characters", `secret: "${random.slice(0, 31)}"`],
+    ["a key that is not secret-named", `title: "${random}"`],
+    ["a non-secret suffix (URL)", `tokenUrl: "${random}"`],
+    ["a non-secret suffix (name)", `secretName: "${random}"`],
+    ["a URL", `token: "https://api.service.io/v1/${random}"`],
+    ["a path", `secretFile: "/etc/ssl/private/${random}"`],
+    ["a camelCase identifier", `secret: "someVeryLongCamelCaseIdentifierNameHereForKey"`],
+    ["a low-entropy value", `apiKey: "${"a1".repeat(20)}"`],
+    ["a comparison", `if (apiKey === "${random}") {}`],
+  ])("is not reported: %s", (_name, text) => {
+    expect(found(text)).toEqual([]);
+  });
+
+  test("a password key yields one finding (the password rule), not two", () => {
+    expect(found(`password: "${random}"`)).toEqual(["password:false"]);
+  });
+
+  test("a known token format yields one finding, the strong one", () => {
+    expect(found(`apiKey: "sk_live_${"aB3".repeat(8)}"`)).toEqual(["api_key:true"]);
+  });
+
+  test("a JWT in a secret-named key yields one finding", () => {
+    expect(found(`token: "${jwt}"`)).toEqual(["oauth_token:false"]);
+  });
+
+  test("a long line of word characters is scanned in linear time", () => {
+    const started = Date.now();
+    findSecrets(`${"a".repeat(200_000)} = 1`, { includeHeuristics: false });
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+});
