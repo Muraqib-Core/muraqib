@@ -413,4 +413,9 @@ describe("a name that is bound anywhere else in the file is not a known async fu
     );
     expect(one(source)).toEqual([`src/a.ts:3:${MISSING}`]);
   });
+
+  it("a name with a dollar sign is matched literally", () => {
+    const source = lines("async function $save(x: number): Promise<void> {}", "function run(): void {", "  $save(1);", "}");
+    expect(one(source)).toEqual([`src/a.ts:3:${MISSING}`]);
+  });
 });

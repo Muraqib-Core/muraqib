@@ -121,7 +121,7 @@ function collectCallables(source: string): DeclaredCallables {
  * to `name` ambiguous.
  */
 function soleAsyncBinding(source: string, bindings: FileBindings, name: string): boolean {
-  const escaped = name.replace(/\$/g, "\\$");
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const asyncDeclarations =
     (source.match(new RegExp(`\\basync\\s+function\\s*\\*?\\s*${escaped}(?![\\w$])`, "g"))?.length ?? 0) +
     (source.match(new RegExp(`\\b(?:const|let|var)\\s+${escaped}\\s*(?::[^=]+)?=\\s*async\\b`, "g"))?.length ?? 0);

@@ -57,13 +57,13 @@ describe("the fixer on the widened async findings", () => {
   test("a dropped Promise.all stays a manual step, even inside an async function", async () => {
     const root = project({ "src/app.ts": "export async function run(): Promise<void> {\n  Promise.all([\n    fetch('/a'),\n    fetch('/b'),\n  ]);\n}\n" });
     const steps = await stepsOf(root);
-    const combinator = steps.find((s) => s.detail.includes("Promise.all"));
+    const combinator = steps.find((s) => s.detail?.includes("Promise.all"));
     expect(combinator).toMatchObject({ code: "ASYNC_MISSING_AWAIT", fixClass: "manual", autoFixable: false });
   });
 
   test("the fixer itself skips a Promise.all step it is handed", async () => {
     const root = project({ "src/app.ts": "export async function run(): Promise<void> {\n  Promise.allSettled([fetch('/a')]);\n}\n" });
-    const step = (await stepsOf(root)).find((s) => s.detail.includes("Promise.allSettled"));
+    const step = (await stepsOf(root)).find((s) => s.detail?.includes("Promise.allSettled"));
     expect(step).toBeDefined();
     if (step === undefined) return;
     const result = new FloatingPromiseFixer().propose([{ ...step, fixClass: "floating-promise", autoFixable: true }], { projectRoot: root, choices: new Map() })[0];
