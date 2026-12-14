@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { findSecrets, type SecretType } from "../../../core/secret-detector.js";
+import { isNonProductionPath } from "../../../utils/non-production-path.js";
 import { commentOnlyLines } from "../../../utils/source-code-mask.js";
 import { collectUsages, readDocumentedKeys } from "../../../core/env-docs-guard.js";
 import type { AgentIssue } from "../../../agent/types.js";
@@ -14,8 +15,8 @@ const GIT_MAX_BUFFER = 512 * 1024 * 1024;
 const MIN_IDENTIFIER_LENGTH = 2;
 // A quoted string literal on one line: 'a', "b" or `c` (escapes allowed).
 const LITERAL = /'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g;
-// Identifier directly before the literal: `const a = `, `a: string = `, `a: `.
-const IDENT_BEFORE = /([A-Za-z_$][\w$]*)\s*(?::\s*[\w$.<>[\]| ]+?\s*=|[:=])\s*$/;
+// Identifier directly before the literal: `const a = `, `a: string = `, `a: `, `"a": `.
+const IDENT_BEFORE = /([A-Za-z_$][\w$]*)['"]?\s*(?::\s*[\w$.<>[\]| ]+?\s*=|[:=])\s*$/;
 
 const WARN_ROTATE = "Rotate this credential: it was written in source code";
 const WARN_HISTORY = "This secret exists in git history: rewriting history is not enough, you MUST rotate it";
@@ -28,10 +29,13 @@ interface Literal {
   inner: string;
 }
 
-/** Finds the quoted literals of one line; template literals with `${}` are not candidates. */
+/** A literal followed by `:` is a property key (`"apiKey": "..."`), never the value to replace. */
+const OBJECT_KEY_AFTER = /^\s*:/;
+
+/** Finds the quoted literals of one line; template literals with `${}` and object keys are not candidates. */
 function literalsOf(line: string): Literal[] {
   return [...line.matchAll(LITERAL)]
-    .filter((m) => !(m[0].startsWith("`") && m[0].includes("${")))
+    .filter((m) => !(m[0].startsWith("`") && m[0].includes("${")) && !OBJECT_KEY_AFTER.test(line.slice(m.index + m[0].length)))
     .map((m) => ({ start: m.index, end: m.index + m[0].length, inner: m[0].slice(1, -1) }));
 }
 
@@ -95,16 +99,31 @@ function warningsFor(history: HistoryState): string[] {
 const NOT_SOURCE_SECRET_CODES: ReadonlySet<string> = new Set(["SECRET_ENV_VALUE", "SECRET_SCAN_INCOMPLETE"]);
 
 /**
+ * A Bearer token sits inside a header value (`"Bearer <token>"`). Replacing the quoted literal with
+ * `process.env.NAME` would drop the `Bearer ` prefix and break the request while the audit looks clean,
+ * so the verification gate would accept a wrong fix. A person rebuilds the header by hand.
+ */
+const MANUAL_SECRET_CODES: ReadonlySet<string> = new Set(["SECRET_BEARER_TOKEN"]);
+
+/**
  * Fixer for `hardcoded-secret` (severity critical/warning). Replaces the quoted secret literal on
  * the reported line with `process.env.NAME` and documents `NAME=` (empty) in `.env.example`.
  * It never guesses: a line with several candidate literals, a template with `${}` or a multi-line
- * value is skipped. The secret value is only ever held in memory and never appears in a fix.
+ * value is skipped. It does not handle a finding in a test, example, benchmark or documentation file
+ * (the value there is sample data, and rewriting a fixture to read the environment would break it) nor
+ * a Bearer token (see {@link MANUAL_SECRET_CODES}); both stay `manual`. The secret value is only ever held in memory and never appears in a fix.
  */
 export class SecretsToEnvFixer implements Fixer {
   readonly fixClass = "hardcoded-secret" as const;
 
   handles(issue: AgentIssue): boolean {
-    return issue.module === "secret-guard" && issue.code.startsWith("SECRET_") && !NOT_SOURCE_SECRET_CODES.has(issue.code);
+    return (
+      issue.module === "secret-guard" &&
+      issue.code.startsWith("SECRET_") &&
+      !NOT_SOURCE_SECRET_CODES.has(issue.code) &&
+      !MANUAL_SECRET_CODES.has(issue.code) &&
+      !(issue.file !== undefined && isNonProductionPath(issue.file))
+    );
   }
 
   /**

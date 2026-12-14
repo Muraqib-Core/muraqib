@@ -7,10 +7,13 @@ import type { FixClass } from "../../../src/agent-v2/types.js";
 
 const mk = (module: string, code: string): AgentIssue => ({ id: `${module}|${code}`, module, code, severity: "warning", title: "t", message: "m", tags: [] });
 
-/** The classification as it was written in the planner before the fixers declared it; the oracle for "no behavior change". */
+/**
+ * The classification as it was written in the planner before the fixers declared it; the oracle for "no behavior change".
+ * Two deliberate departures, tested below: a Bearer token and a finding in a non-production path are `manual`.
+ */
 function legacyClassify(issue: AgentIssue): FixClass {
   if (issue.module === "async-guard" && ["ASYNC_FLOATING_PROMISE", "ASYNC_MISSING_AWAIT"].includes(issue.code)) return "floating-promise";
-  if (issue.module === "secret-guard" && issue.code.startsWith("SECRET_") && !["SECRET_ENV_VALUE", "SECRET_SCAN_INCOMPLETE"].includes(issue.code)) return "hardcoded-secret";
+  if (issue.module === "secret-guard" && issue.code.startsWith("SECRET_") && !["SECRET_ENV_VALUE", "SECRET_SCAN_INCOMPLETE", "SECRET_BEARER_TOKEN"].includes(issue.code)) return "hardcoded-secret";
   if (["ENV_UNDOCUMENTED", "ENV_EXAMPLE_MISSING"].includes(issue.code)) return "env-documentation";
   return "manual";
 }
@@ -36,6 +39,27 @@ describe("fixers declare what they handle", () => {
 
   test("classifyIssue gives the same class as the old hard-coded rules for every module/code pair", () => {
     for (const module of MODULES) for (const code of CODES) expect(classifyIssue(mk(module, code)), `${module}/${code}`).toBe(legacyClassify(mk(module, code)));
+  });
+});
+
+describe("secret findings the fixer leaves to a person", () => {
+  const secret = (code: string, file?: string): AgentIssue => ({ ...mk("secret-guard", code), ...(file === undefined ? {} : { file }) });
+
+  test("a Bearer token is manual, in any path", () => {
+    expect(classifyIssue(secret("SECRET_BEARER_TOKEN", "src/http.ts"))).toBe("manual");
+    expect(classifyIssue(secret("SECRET_BEARER_TOKEN"))).toBe("manual");
+  });
+
+  test.each(["tests/a.ts", "src/a.test.ts", "src/a.spec.ts", "packages/x/tests/a.ts", "examples/app/a.ts", "bench/a.ts", "docs/a.ts", "src/__mocks__/a.ts", "tests\\a.ts"])(
+    "a secret in %s is manual",
+    (file) => {
+      expect(classifyIssue(secret("SECRET_API_KEY", file))).toBe("manual");
+    }
+  );
+
+  test.each(["src/a.ts", "lib/config.ts", "packages/x/src/a.ts", "src/testing.ts"])("a secret in %s is still hardcoded-secret", (file) => {
+    expect(classifyIssue(secret("SECRET_API_KEY", file))).toBe("hardcoded-secret");
+    expect(classifyIssue(secret("SECRET_PASSWORD", file))).toBe("hardcoded-secret");
   });
 });
 
