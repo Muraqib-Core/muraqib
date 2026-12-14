@@ -9,12 +9,12 @@ const EXPRESSION_OPEN = 2;
 /*
  * One token of source text that is not plain code, tried left to right: a `// ...` or block
  * comment, a "double" or 'single' quoted one-line literal, a `template` literal (may span lines),
- * or a regex literal (only where a slash cannot be a division: not after a word character, ")" or "]").
+ * or a regex literal (only where a slash cannot be a division or the start of a closing tag: not after a word character, ")", "]" or "<").
  * Matches:  "// note"   "x = /ab[/]c/g"   "'it\\'s'"   "`x ${y}`"
  * Rejects:  "a / b / c" (division)   "\"unterminated"
  * Tester:   https://regex101.com/?regex=%5C%2F%5C%2F%5B%5E%5Cn%5D%2A%7C%5C%2F%5C%2A%5B%5Cs%5CS%5D%2A%3F%5C%2A%5C%2F%7C%22%28%3F%3A%5B%5E%22%5C%5C%5Cn%5D%7C%5C%5C.%29%2A%22%7C%27%28%3F%3A%5B%5E%27%5C%5C%5Cn%5D%7C%5C%5C.%29%2A%27%7C%60%28%3F%3A%5B%5E%60%5C%5C%5D%7C%5C%5C%5B%5Cs%5CS%5D%29%2A%60%7C%28%3F%3C%21%5B%5Cw%29%5C%5D%5D%5Cs%2A%29%5C%2F%28%3F%21%5B%2A%2F%5D%29%28%3F%3A%5B%5E%2F%5C%5C%5Cn%5B%5D%7C%5C%5C.%7C%5C%5B%28%3F%3A%5B%5E%5C%5D%5C%5C%5Cn%5D%7C%5C%5C.%29%2A%5C%5D%29%2B%5C%2F%5Ba-z%5D%2A&flags=g&flavor=javascript&testString=%2F%2F%20note%0Ax%20%3D%20%2Fab%5B%2F%5Dc%2Fg%0As%20%3D%20%22a%20b%22%20%2B%20%27it%5C%27s%27%20%2B%20%60x%20%24%7By%7D%60%0Ar%20%3D%20a%20%2F%20b%20%2F%20c%0A
  */
-const TOKEN = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\[\s\S])*`|(?<![\w)\]]\s*)\/(?![*/])(?:[^/\\\n[]|\\.|\[(?:[^\]\\\n]|\\.)*\])+\/[a-z]*/g;
+const TOKEN = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\[\s\S])*`|(?<![\w)\]<]\s*)\/(?![*/])(?:[^/\\\n[]|\\.|\[(?:[^\]\\\n]|\\.)*\])+\/[a-z]*/g;
 
 /*
  * A `${ expression }` inside a template literal; the expression has no braces of its own.

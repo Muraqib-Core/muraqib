@@ -18,8 +18,8 @@
  *
  * Two scopes share one detector:
  * - added-lines scope (`targets`): the git pre-commit hook; unchanged behaviour.
- * - project scope (`project`, see {@link SecretGuard.forProject}): walks the `.ts` / `.js` source of
- *   a project for `muraqib audit`. Tests (`tests/`, `*.test.*`, `*.spec.*`) are scanned like any file but
+ * - project scope (`project`, see {@link SecretGuard.forProject}): walks the TypeScript and JavaScript source
+ *   (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`) of a project for `muraqib audit`. Tests (`tests/`, `*.test.*`, `*.spec.*`) are scanned like any file but
  *   follow the non-production rules: a weak match there is skipped and a strong one is a `warning`, never
  *   `critical`. Public certificates and PII matches are skipped, and a weak (warning) match on a
  *   comment-only line is reported as nothing, since a doc comment such as `password = "..."` is an
@@ -34,6 +34,7 @@ import type { AuditContext, AuditIssue, AuditResult } from "./types.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
 import { blankMarkedLines } from "../utils/muraqib-ignore.js";
 import { isNonProductionPath, isTestPath } from "../utils/non-production-path.js";
+import { blankJsxText, mayContainJsx } from "../utils/jsx-text.js";
 import { commentOnlyLines } from "../utils/source-code-mask.js";
 
 /** One added line of a file, with its 1-based line number in the new version. */
@@ -53,7 +54,7 @@ export interface SecretScanTarget {
 export interface ProjectSecretScope {
   /** Project root to walk. */
   projectRoot: string;
-  /** Source extensions to scan, without the dot (default `ts` and `js`). */
+  /** Source extensions to scan, without the dot (default: `ts`, `tsx`, `mts`, `cts`, `js`, `jsx`, `mjs` and `cjs`). */
   extensions?: readonly string[];
   /** Scan spec files and the `tests/` folder too, under the non-production rules (default true; pass false to leave them out). */
   includeTests?: boolean;
@@ -84,7 +85,7 @@ const BASE64_RUN = new RegExp(`[A-Za-z0-9+/]{${MIN_KEY_BODY_RUN},}`);
 /** Lines after a PEM header that are searched for key material. */
 const KEY_BODY_WINDOW_LINES = 100;
 const PEM_PRIVATE_KEY_HEADER = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/;
-const DEFAULT_EXTENSIONS: readonly string[] = ["ts", "js"];
+const DEFAULT_EXTENSIONS: readonly string[] = ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"];
 const DEFAULT_IGNORED_TYPES: readonly string[] = ["pii", "certificate"];
 const DEFAULT_MAX_LINE_LENGTH = 2000;
 const DEFAULT_MAX_SCAN_CHARS = 4 * 1024 * 1024;
@@ -96,9 +97,9 @@ const RECOMMENDATION =
   `Remove the secret from the change and load it from the environment instead. If it was ever pushed, rotate it. ` +
   `For a false positive, add \`${SECRET_IGNORE_MARKER}\` to the line.`;
 
-/** Whether a file's content is worth scanning (lockfiles, minified bundles and binaries are not). */
+/** Whether a file's content is worth scanning (lockfiles, minified bundles and binaries are not). Backslash paths work like POSIX ones. */
 export function isScannableFile(file: string): boolean {
-  return !SKIPPED_BASENAMES.has(path.posix.basename(file)) && !SKIPPED_FILE_PATTERN.test(file);
+  return !SKIPPED_BASENAMES.has(path.posix.basename(file.split("\\").join("/"))) && !SKIPPED_FILE_PATTERN.test(file);
 }
 
 /** One secret can match several rules (`DB_PASSWORD="..."` is both a password and a database credential); keep the strongest. */
@@ -156,7 +157,8 @@ export class SecretGuard extends BaseGuard {
       const relative = file.relativePath.split("\\").join("/");
       if (scope.includeTests === false && isTestPath(relative)) continue;
       const content = blankMarkedLines(file.content, SECRET_IGNORE_MARKER);
-      const comments = commentOnlyLines(content);
+      // JSX text (an apostrophe, `//`, `/*`) is not code: blank it so it cannot hide or invent comment lines.
+      const comments = commentOnlyLines(mayContainJsx(relative) ? blankJsxText(content) : content);
       const lines = content.split("\n");
       const nonProduction = isNonProductionPath(relative);
       for (const match of findSecrets(content, { file: relative, includeHeuristics: false, ignorePlaceholders: true })) {

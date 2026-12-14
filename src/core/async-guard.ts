@@ -27,6 +27,9 @@ interface AsyncAuditOptions {
   targetPath: string;
 }
 
+/** `callback` or `cb` passed as an argument (`(callback, ...`, `, cb)`) or called with arguments (`callback(null, result)`); not `callback.mock` and not a bare `cb()`. */
+const CALLBACK_ARGUMENT = /[(,]\s*(?:callback|cb)\s*(?=[,)])|\b(?:callback|cb)\s*\(\s*[^)\s]/;
+
 /** `new Promise((resolve) => ...)`: an executor without a `reject` parameter can only fulfil. */
 const FULFIL_ONLY_EXECUTOR = /new\s+Promise\s*\(\s*(?:async\s+)?(?:\(\s*\w+\s*\)|\w+)\s*=>|new\s+Promise\s*\(\s*(?:async\s+)?function\s*\w*\s*\(\s*\w+\s*\)/;
 
@@ -169,10 +172,14 @@ const ASYNC_RULES: readonly AsyncRule[] = [
     code: "ASYNC_UNHANDLED_PROMISE",
     severity: "error",
     bucket: "unhandledPromises",
-    check: ({ trimmed, nextWindow, relativePath, lineNum }) =>
-      /new\s+Promise\s*\(/.test(trimmed) && !FULFIL_ONLY_EXECUTOR.test(trimmed) && !nextWindow.includes(".catch(")
-        ? `Unhandled Promise at ${relativePath}:${lineNum} — add .catch() or try/catch`
-        : undefined,
+    // `new Promise((resolve, reject) => ...)` whose rejection nobody can see: a bare statement. A promise that is
+    // awaited, returned, assigned or passed on is somebody else's to handle, so it is not reported.
+    check: ({ line, trimmed, nextWindow, content, offset, relativePath, lineNum }) => {
+      const created = /new\s+Promise\s*\(/.exec(line);
+      if (created === null || FULFIL_ONLY_EXECUTOR.test(trimmed) || nextWindow.includes(".catch(")) return undefined;
+      if (chainIsConsumed(content, offset + created.index)) return undefined;
+      return `Unhandled Promise at ${relativePath}:${lineNum} — add .catch() or try/catch`;
+    },
   },
   {
     // A statement that is only `name(...)` / `this.name(...)` for an async function or method declared in this
@@ -223,9 +230,11 @@ const ASYNC_RULES: readonly AsyncRule[] = [
     code: "ASYNC_CALLBACK_HELL",
     severity: "warning",
     bucket: "callbackHell",
+    // Three or more closing parentheses and a `callback` / `cb` handed on (`run(callback, ...)`) or called with
+    // arguments (`callback(null, result)`). `callback.mock`, `callbacks` and a bare `cb()` are not a nested callback.
     check: ({ trimmed, relativePath, lineNum }) => {
       const callbackDepth = (trimmed.match(/\)/g) ?? []).length;
-      return callbackDepth >= 3 && (trimmed.includes("callback") || /\bcb\b/.test(trimmed))
+      return callbackDepth >= 3 && CALLBACK_ARGUMENT.test(trimmed)
         ? `Potential callback hell: ${relativePath}:${lineNum} — consider async/await`
         : undefined;
     },

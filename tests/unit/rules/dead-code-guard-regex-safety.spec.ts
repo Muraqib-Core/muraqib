@@ -37,7 +37,13 @@ describe("stripStringsAndComments", () => {
     expect(stripStringsAndComments(`it's "ok"`)).toBe(`it's ""`);
   });
 
-  it("matches legacy behavior on a corpus", () => {
+  it("keeps a // that is inside a string and cuts a real comment after it", () => {
+    expect(stripStringsAndComments(`url = "http://x.y"`)).toBe('url = ""');
+    expect(stripStringsAndComments("u = `https://x/${a}`; // note (")).toBe('u = ""; ');
+    expect(stripStringsAndComments("a = 1 // \"")).toBe("a = 1 ");
+  });
+
+  it("matches legacy behavior on a corpus without a // inside a string", () => {
     const legacy = (l: string): string =>
       l.replace(/\/\/.*$/, "").replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`/g, '""');
     const corpus = [
@@ -48,7 +54,6 @@ describe("stripStringsAndComments", () => {
       `"unterminated \\" still`,
       `'x' "y`,
       `"a" // "b"`,
-      `url = "http://x.y"`,
       `a'b"c'd"e`,
       `"\\`,
       `"""'''\`\`\``,

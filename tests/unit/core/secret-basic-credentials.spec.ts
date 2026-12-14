@@ -248,7 +248,9 @@ describe("credentials embedded in a URL", () => {
   });
 
   test("a DATABASE_URL with a real password is one critical match from the database rule", () => {
-    const found = findSecrets(`const DATABASE_URL = "postgres://app:Zq8vK2mNx9@db.internal:5432/app";`, { includeHeuristics: false, ignorePlaceholders: true });
+    // Assembled at runtime so this fixture is not itself a literal credential in the repo.
+    const password = ["Zq8vK2", "mNx9"].join("");
+    const found = findSecrets(`const DATABASE_URL = "postgres://app:${password}@db.internal:5432/app";`, { includeHeuristics: false, ignorePlaceholders: true });
     expect(found.map((m) => `${m.type}:${m.blocking}`)).toEqual(["db_credential:true"]);
   });
 

@@ -14,10 +14,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Behavior change (fewer findings in test files):** every rule that skips tests (`includeTests=false`: `async-guard`, `dead-code-guard`, `dependency-guard`, `env-docs-guard`) now excludes test files of every extension through one shared check: `*.test.*`, `*.spec.*`, and anything under `test/`, `tests/` or `__tests__/`. Findings in such files (for example `.js` helpers under `test/`) disappear.
+- `secret-guard` also scans `.tsx`, `.jsx`, `.mjs`, `.cjs`, `.mts` and `.cts` files (before: `.ts` and `.js`). Secrets in JSX attributes, `{expression}` containers and template literals are found. The other rules still scan the same extensions as before.
+- All source scans skip `build/`, `out/`, `.next/`, `storybook-static/` and `public/` (as well as `node_modules/`, `dist/` and `coverage/`), `*.min.js`, `*.d.mts`, `*.d.cts`, files over 1 MB, files with a single line over 2000 characters, and files whose header says generated / `@generated` / `DO NOT EDIT` / `eslint-disable`, or that end with a `sourceMappingURL` comment.
+- Text inside JSX (`Don't`, `http://...`, `/*`, a lone backtick, `</b>...</i>`) is blanked before the line-based masking, so it can no longer hide or invent a comment, string or regex.
 - `muraqib-agent fix` adds `await` for the new findings only inside an `async` function; a dropped `Promise.all` (and its siblings) stays a manual step, and a call outside an `async` function is asked about as before. The evaluation has 28 planted problems: 18 fixed, 0 wrong, 10 left alone.
 
 ### Fixed
 
+- `ASYNC_UNHANDLED_PROMISE` no longer reports a `new Promise(...)` that is awaited, returned, assigned, passed as an argument or yielded.
+- `ASYNC_CALLBACK_HELL` needs a real callback argument (`callback`/`cb` passed or called with arguments); `callbacks.push(...)`, `callback.mock` and a bare `cb()` no longer count.
+- `UNREACHABLE_CODE` no longer treats `//` inside a string or template literal (such as `https://...`) as a comment.
+- `UNUSED_EXPORT` counts `.mts`, `.cts`, `.tsx`, `.jsx`, `.mjs` and `.cjs` files as consumers of an export.
 - `ASYNC_THEN_WITHOUT_CATCH` no longer reports a `.then(...)` chain whose promise is returned, awaited, assigned, voided or passed as an argument (`return load().then(a)`, `const p = load().then(a)`, `register(load().then(a))`, an object property value): the receiver handles the rejection.
 - `ASYNC_FLOATING_PROMISE` no longer reports `fetch(...)` as the first element of a multi-line array (`await Promise.all([\n fetch("/a"),\n ...])`).
 
