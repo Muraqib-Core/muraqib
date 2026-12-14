@@ -52,7 +52,14 @@ export const BUILD_OUTPUT_DIRS: readonly string[] = ["dist", "build", "out", "co
 export const SKIPPED_DIR_NAMES: ReadonlySet<string> = new Set([DEPENDENCY_DIR, VCS_DIR, ...BUILD_OUTPUT_DIRS]);
 
 /**
- * Folders excluded from source discovery by glob (any depth): dependencies, build output, coverage reports and
- * `public/` (static assets and vendored scripts such as a generated service worker).
+ * Folders excluded from source discovery by glob (any depth): dependencies, build output and coverage reports.
+ * `public/` is not listed: it is static assets only beside a `package.json` (see `STATIC_ASSET_DIR`), while
+ * `src/pages/public/` in a Next.js project is a route folder full of source.
  */
-export const SOURCE_SCAN_IGNORED_DIRS: readonly string[] = [DEPENDENCY_DIR, "dist", "coverage", "build", "out", ".next", "storybook-static", "public"];
+export const SOURCE_SCAN_IGNORED_DIRS: readonly string[] = [DEPENDENCY_DIR, "dist", "coverage", "build", "out", ".next", "storybook-static"];
+
+/**
+ * Static assets and vendored scripts (a generated service worker) live in a `public/` folder next to a
+ * `package.json`; the folder is skipped there and kept anywhere else.
+ */
+export const STATIC_ASSET_DIR = "public";

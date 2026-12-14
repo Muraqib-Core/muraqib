@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { isScannableFile } from "../../../src/core/secret-guard.js";
 import { isNonProductionPath, isTestPath } from "../../../src/utils/non-production-path.js";
 import { mayContainJsx } from "../../../src/utils/jsx-text.js";
-import { SOURCE_SCAN_IGNORED_DIRS } from "../../../src/shared/constants.js";
+import { SOURCE_SCAN_IGNORED_DIRS, STATIC_ASSET_DIR } from "../../../src/shared/constants.js";
 
 /** The same path written with POSIX separators and with Windows backslashes (and a drive letter). */
 const pairs: ReadonlyArray<readonly [string, string]> = [
@@ -44,7 +44,8 @@ describe("Windows-style paths give the same answer as POSIX paths", () => {
   });
 
   it("keeps the default excluded folders as plain names, so a `**/<dir>/**` glob matches at any depth", () => {
-    for (const dir of ["public", "build", "out", ".next", "storybook-static"]) {
+    expect(STATIC_ASSET_DIR).toBe("public");
+    for (const dir of ["build", "out", ".next", "storybook-static"]) {
       expect(SOURCE_SCAN_IGNORED_DIRS).toContain(dir);
       expect(dir).not.toMatch(/[\\/]/);
     }

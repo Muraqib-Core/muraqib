@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { SKIPPED_DIR_NAMES, SOURCE_SCAN_IGNORED_DIRS } from "../../../src/shared/constants.js";
+import { SKIPPED_DIR_NAMES, SOURCE_SCAN_IGNORED_DIRS, STATIC_ASSET_DIR } from "../../../src/shared/constants.js";
 import { readDirEntries, readJsonFile } from "../../../src/shared/fs-safe.js";
 import { isWithinRoot, toPosix } from "../../../src/shared/paths.js";
 
@@ -25,7 +25,8 @@ describe("shared constants", () => {
   });
 
   it("keeps the glob ignore list narrower than the walker skip list", () => {
-    expect(SOURCE_SCAN_IGNORED_DIRS).toEqual(["node_modules", "dist", "coverage", "build", "out", ".next", "storybook-static", "public"]);
+    expect(SOURCE_SCAN_IGNORED_DIRS).toEqual(["node_modules", "dist", "coverage", "build", "out", ".next", "storybook-static"]);
+    expect(STATIC_ASSET_DIR).toBe("public");
   });
 });
 
