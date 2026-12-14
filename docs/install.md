@@ -43,7 +43,7 @@ Generated from `package.json` (`peerDependencies`):
 | Package | Range | Kind | Install |
 |---------|-------|------|---------|
 | `@google/genai` | `^3.3.0` | optional | `npm i @google/genai` |
-| `arktype` | `^2.2.0` | optional | `npm i arktype` |
+| `arktype` | `^3.0.6` | optional | `npm i arktype` |
 | `valibot` | `^1.4.0` | optional | `npm i valibot` |
 <!-- AUTO:peer-deps:end -->
 

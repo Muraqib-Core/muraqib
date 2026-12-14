@@ -49,7 +49,7 @@ export class ArkTypeValidationEngine implements ValidationEngine {
     const result = schema(runtimeEnv);
 
     if (result instanceof type.errors) {
-      result.forEach((err) => {
+      result.issues.forEach((err) => {
         const field = String(err.path[0]);
         errors.push({
           path: [field],

@@ -10,6 +10,7 @@
  * contract. The two sets share no logic, so they are not merged.
  */
 
+import { type } from "arktype";
 import type { Type } from "arktype";
 import { nonEmpty } from "../../utils/defaults.js";
 
@@ -47,7 +48,13 @@ export class ArktypeEngine {
     try {
       const result = this.schema(data);
 
-      if (typeof result === "string" || (result && typeof result === "object" && "message" in result)) {
+      // ArkType 3 returns an ArkErrors instance (no `message`); older builds and
+      // custom schemas may return a bare string or an object with a message.
+      if (
+        typeof result === "string" ||
+        result instanceof type.errors ||
+        (result && typeof result === "object" && "message" in result)
+      ) {
         return {
           success: false,
           errors: this.parseArktypeError(result),
