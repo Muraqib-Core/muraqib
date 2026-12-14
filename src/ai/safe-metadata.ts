@@ -127,7 +127,9 @@ const REDACTION_PATTERNS: RegExp[] = [
   /\b(?:ghp|gho|ghs|github_pat)_[A-Za-z0-9_]{20,}\b/g,
   /\bsk-[A-Za-z0-9_-]{20,}\b/g,
   /\bAIza[0-9A-Za-z_-]{30,}\b/g,
-  /\b(?:password|passwd|secret|token|api[_-]?key)\s*[=:]\s*\S+/gi,
+  /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{10,}/g,
+  // `ADMIN_PASSWORD=...` and `STRIPE_SECRET_KEY=...`: an underscore before the word must not hide it (`\b` does not break at `_`).
+  /(?<![A-Za-z0-9])(?:password|passwd|secret|token|api[_-]?key)(?:[_-]key)?\s*[=:]\s*\S+/gi,
 ];
 
 /**
