@@ -3,8 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AgentIssue } from "../../agent/types.js";
 import { scanProjectFiles } from "../../utils/file-scanner.js";
-import { ENV_MARKER, loadIgnoreMatcher } from "../ignore.js";
-import { classifyCode, KIND_CODE } from "./code-mask.js";
+import { ENV_MARKER, loadIgnoreMatcher } from "../../utils/muraqib-ignore.js";
+import { classifyCode, KIND_CODE } from "../../utils/source-code-mask.js";
 
 /** Module name under which agent-v2 reports environment-variable documentation gaps. */
 export const ENV_MODULE = "agent-v2-env" as const;

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { detectUndocumentedEnv } from "../../../src/agent-v2/detectors/env.js";
 import { detectHardcodedSecrets } from "../../../src/agent-v2/detectors/secrets.js";
-import { ENV_MARKER, SECRET_MARKER } from "../../../src/agent-v2/ignore.js";
-import { fakeSecret, makeTmpProject, removeProject, writeProjectFile } from "./support.js";
+import { ENV_MARKER, SECRET_MARKER } from "../../../src/utils/muraqib-ignore.js";
+import { fakeSecret, makeTmpProject, removeProject, writeProjectFile } from "../agent-v2/support.js";
 
 const roots: string[] = [];
 afterEach(() => {

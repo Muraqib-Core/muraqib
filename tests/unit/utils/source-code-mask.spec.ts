@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { classifyCode, commentOnlyLines, KIND_CODE, KIND_COMMENT, KIND_STRING } from "../../../src/agent-v2/detectors/code-mask.js";
+import { classifyCode, commentOnlyLines, KIND_CODE, KIND_COMMENT, KIND_STRING } from "../../../src/utils/source-code-mask.js";
 
 function kindOf(source: string, needle: string): number | undefined {
   return classifyCode(source)[source.indexOf(needle)];
