@@ -87,6 +87,17 @@ describe("real shapes are still reported in production code", () => {
     expect(issues.some((i) => i.severity === "critical" && i.location?.file === "src/key.ts")).toBe(true);
   });
 
+  test("a bearer token closed by a quote or a backtick is reported as a warning; prose is not", async () => {
+    const token = ["abcDEF123456", "ghiJKL789012"].join("");
+    const issues = await scan(
+      project({
+        "src/quoted.ts": `export const headers = { Authorization: "Bearer ${token}" };\nexport const other = \`Bearer ${token}Z9\`;\n`,
+        "src/prose.ts": `export const a = "Missing Bearer token";\nexport const b = "Expected Bearer token";\n`,
+      })
+    );
+    expect(where(issues)).toEqual(["src/quoted.ts:1:SECRET_BEARER_TOKEN:warning", "src/quoted.ts:2:SECRET_BEARER_TOKEN:warning"]);
+  });
+
   test("a bearer token on its own is still reported", async () => {
     const issues = await scan(project({ "src/http.ts": `export const header = "Authorization: Bearer ${jwt()}";\n` }));
     expect(issues.length).toBeGreaterThan(0);

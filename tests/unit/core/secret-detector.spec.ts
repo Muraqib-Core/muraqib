@@ -188,7 +188,7 @@ describe("detectSecretsInText", () => {
       `DATABASE_URL = "postgres://u:p@h/db"`,
       `oauth_token: "abc123"`,
       `webhook_secret = "whsec_123"`,
-      `Authorization: Bearer abc.def-ghi `,
+      `Authorization: Bearer abc.def-ghi-0123456789xyz `,
     ].join("\n");
     const types = detectSecretsInText(text).map((s) => s.type);
     expect(types).toContain("password");
@@ -393,5 +393,41 @@ describe("one token table serves text scanning and whole-value checks", () => {
   test("public-by-design formats are not treated as exposed env values", () => {
     expect(matchesSecretPattern(fake("pk_live_", 24))).toBe(false);
     expect(matchesSecretPattern("-----BEGIN CERTIFICATE-----")).toBe(false);
+  });
+});
+
+describe("Bearer token rule", () => {
+  // Built from pieces so this file never contains a literal that looks like a credential.
+  const token = ["abcDEF123456", "ghiJKL789012"].join("");
+  const bearer = (text: string): string[] => findSecrets(text, { includeHeuristics: false }).filter((m) => m.type === "bearer_token").map((m) => m.type);
+
+  test.each([
+    ["followed by a space", `Authorization: Bearer ${token} extra`],
+    ["at the end of the text", `Authorization: Bearer ${token}`],
+    ["followed by a double quote", `headers: { Authorization: "Bearer ${token}" }`],
+    ["followed by a single quote", `headers: { Authorization: 'Bearer ${token}' }`],
+    ["followed by a backtick", `const h = \`Bearer ${token}\`;`],
+    ["followed by a closing parenthesis", `fetch(url, { headers: h("Bearer ${token}") })`],
+    ["followed by a comma", `["Bearer ${token}", other]`],
+    ["followed by a semicolon", `const h = Bearer ${token};`],
+    ["with a padded base64 token", `"Bearer ${token}=="`],
+  ])("is found when the token is %s", (_name, text) => {
+    expect(bearer(text)).toEqual(["bearer_token"]);
+  });
+
+  test.each([
+    ["an error message", `throw new Error("Missing Bearer token");`],
+    ["a log message", `console.log('Expected Bearer token in the header');`],
+    ["a title", `export const title = "Bearer Auth Middleware";`],
+    ["a template that builds the header", "const h = `Bearer ${token}`;"],
+    ["a concatenation", `const h = "Bearer " + token;`],
+    ["a token shorter than 20 characters", `Authorization: "Bearer abc.def-ghi"`],
+  ])("is not found in %s", (_name, text) => {
+    expect(bearer(text)).toEqual([]);
+  });
+
+  test("a token long enough ends the match at the quote, so the masked text has no quote", () => {
+    const [match] = findSecrets(`"Bearer ${token}"`, { includeHeuristics: false });
+    expect(match?.pattern.endsWith('"')).toBe(false);
   });
 });

@@ -68,8 +68,16 @@ const isSampleCredential = (value: string): boolean => {
 /** A quoted assignment is blocking when its value is long, not a placeholder and not a sample. */
 const isRealLookingValue = (value: string): boolean => value.length >= 16 && !isPlaceholder(value) && !isSampleCredential(value);
 
+/** Shortest token that counts after `Bearer`: real tokens are far longer, prose such as `Missing Bearer token` is not. */
+const MIN_BEARER_TOKEN_LENGTH = 20;
+/**
+ * `Bearer <token>` where the token ends at whitespace, the end of the text, a closing quote or backtick
+ * (`"Bearer abc..."`), or `)`, `,`, `;`. A `${...}` interpolation is not a token character, so it never matches.
+ */
+const BEARER_TOKEN = new RegExp(`Bearer\\s+[A-Za-z0-9\\-._~+/]{${MIN_BEARER_TOKEN_LENGTH},}=*(?=[\\s'"\`),;]|$)`, "g");
+
 const ASSIGNMENT_RULES: readonly AssignmentRule[] = [
-  { regex: /Bearer\s+[A-Za-z0-9\-._~+/]+=*(?=\s|$)/g, type: "bearer_token", confidence: 0.75, description: "Bearer authentication token" },
+  { regex: BEARER_TOKEN, type: "bearer_token", confidence: 0.75, description: "Bearer authentication token" },
   { regex: /(password|passwd|pwd)\s*[=:]\s*(['"])([^'"]+)\2/gi, type: "password", confidence: 0.7, description: "Password assignment", valueGroup: 3 },
   {
     regex: /(DATABASE_URL|DB_PASSWORD|DATABASE_PASSWORD)\s*[=:]\s*(['"])([^'"]+)\2/gi,
