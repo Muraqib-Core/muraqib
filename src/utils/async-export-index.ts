@@ -6,6 +6,7 @@
  */
 import path from "node:path";
 import { maskLiteralsAndComments } from "./code-mask.js";
+import { blankJsxText, mayContainJsx } from "./jsx-text.js";
 
 /** A source file as the file scanner reads it. */
 interface IndexedFile {
@@ -21,7 +22,7 @@ interface AsyncExports {
 
 /** Larger files are not analysed (generated or bundled code); an import from one is not followed. */
 const MAX_INDEXED_CHARS = 1_000_000;
-const SOURCE_EXTENSIONS: readonly string[] = [".ts", ".tsx", ".mts", ".cts"];
+const SOURCE_EXTENSIONS: readonly string[] = [".ts", ".tsx", ".mts", ".cts", ".jsx"];
 const JS_EXTENSION = /\.(?:[cm]?js|jsx)$/;
 
 const EXPORT_ASYNC_FUNCTION = /\bexport\s+async\s+function\s+([A-Za-z_$][\w$]*)/g;
@@ -63,7 +64,9 @@ export class AsyncExportIndex {
     const key = relativePath.replace(/\\/g, "/");
     let cached = this.masked.get(key);
     if (cached === undefined) {
-      cached = maskLiteralsAndComments(this.byPath.get(key)?.content ?? "");
+      const content = this.byPath.get(key)?.content ?? "";
+      // JSX text (an apostrophe, `//`, a lone backtick) is not code: blank it so it cannot open a string or comment.
+      cached = maskLiteralsAndComments(mayContainJsx(key) ? blankJsxText(content) : content);
       this.masked.set(key, cached);
     }
     return cached;

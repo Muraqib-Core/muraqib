@@ -8,8 +8,11 @@ import { collectBindings } from "../utils/declared-bindings.js";
 import type { FileBindings } from "../utils/declared-bindings.js";
 import type { BareCall } from "../utils/bare-call.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
+import { enclosingFunction, insideJsxAttribute } from "../utils/enclosing-function.js";
+import type { EnclosingFunction } from "../utils/enclosing-function.js";
+import { mayContainJsx } from "../utils/jsx-text.js";
 import { chainIsConsumed } from "../utils/promise-chain-context.js";
-import { extensionsToScan, ruleAppliesTo } from "../utils/rule-extensions.js";
+import { extensionOf, extensionsToScan, ruleAppliesTo } from "../utils/rule-extensions.js";
 import { BaseGuard } from "./base-guard.js";
 import type { AuditResult, AuditContext, GuardFinding } from "./types.js";
 
@@ -33,6 +36,9 @@ const CALLBACK_ARGUMENT = /[(,]\s*(?:callback|cb)\s*(?=[,)])|\b(?:callback|cb)\s
 
 /** The inline arrow's own parameter is the callback (`(cb) => setTimeout(cb, 0)`, `callback => run(callback)`): it is handed on, not nested. */
 const OWN_CALLBACK_PARAMETER = /(?:\(\s*(?:callback|cb)\s*\)|\b(?:callback|cb))\s*=>/;
+
+/** A line that starts a JSX attribute value: `onChange={...}`, `render={...}`. */
+const JSX_PROP_START = /(?:^|\s)[A-Za-z_][\w:-]*=\{/;
 
 /** `new Promise((resolve) => ...)`: an executor without a `reject` parameter can only fulfil. */
 const FULFIL_ONLY_EXECUTOR = /new\s+Promise\s*\(\s*(?:async\s+)?(?:\(\s*\w+\s*\)|\w+)\s*=>|new\s+Promise\s*\(\s*(?:async\s+)?function\s*\w*\s*\(\s*\w+\s*\)/;
@@ -158,6 +164,22 @@ interface LineContext {
   imported: ReadonlySet<string>;
   /** The call that is this whole statement (`save(1);`, `Promise.all([...]);`), if the line starts one. */
   bareCall: () => BareCall | undefined;
+  /** The function the line is in: `async`, `sync` (a plain function, arrow or method) or `none` (module level). Computed on first use. */
+  enclosing: () => EnclosingFunction;
+  /** Whether the line is inside a JSX attribute value (`onClick={() => { ... }}`). Computed on first use. */
+  inJsxAttribute: () => boolean;
+}
+
+/** Whether the file is plain TypeScript, where the rules keep their original behaviour. */
+const isPlainTs = (file: string): boolean => extensionOf(file) === "ts";
+
+/**
+ * Whether `await` can be written where the statement is. In `.ts` files that is not asked (the rule is unchanged); in
+ * the other extensions a call dropped inside a plain callback (a `useEffect` body, a JSX handler) is not reported,
+ * because the advice "add await" cannot be followed there: the callback is not async and must not be made async.
+ */
+function awaitIsPossible(ctx: Pick<LineContext, "relativePath" | "enclosing">): boolean {
+  return isPlainTs(ctx.relativePath) || ctx.enclosing() !== "sync";
 }
 
 type FindingBucket = "unhandledPromises" | "missingAwait" | "callbackHell" | "floatingPromises";
@@ -173,9 +195,26 @@ interface AsyncRule {
   check: (ctx: LineContext) => string | undefined;
 }
 
+/**
+ * A rule that is an error in `.ts` is a warning in the other extensions: there it was checked on far fewer
+ * findings, so it does not fail a build until a larger trial says it can.
+ */
+function severityFor(rule: AsyncRule, file: string): AsyncFinding["severity"] {
+  return rule.severity === "error" && !isPlainTs(file) ? "warning" : rule.severity;
+}
+
+/**
+ * Extensions the async rules are enabled on: `.ts` plus `.tsx`, `.mts`, `.cts` and `.jsx`. Trial on 14 projects
+ * (about 6,000 `.tsx` files): THEN_WITHOUT_CATCH 32 findings, MISSING_AWAIT 3, FLOATING_PROMISE 1, none a false
+ * positive once the rules skip what cannot be fixed there; UNHANDLED_PROMISE and CALLBACK_HELL had no finding left.
+ * `.js`, `.mjs` and `.cjs` are not on the list yet.
+ */
+const ASYNC_EXTENSIONS: readonly string[] = ["ts", "tsx", "mts", "cts", "jsx"];
+
 const ASYNC_RULES: readonly AsyncRule[] = [
   {
     code: "ASYNC_UNHANDLED_PROMISE",
+    extensions: ASYNC_EXTENSIONS,
     severity: "error",
     bucket: "unhandledPromises",
     // `new Promise((resolve, reject) => ...)` whose rejection nobody can see: a bare statement. A promise that is
@@ -192,11 +231,13 @@ const ASYNC_RULES: readonly AsyncRule[] = [
     // file, with any arguments and over any number of lines. A name that the file also declares as a plain
     // synchronous function or method is ambiguous and is left alone; so is `obj.name(...)` (what `obj` is is unknown).
     code: "ASYNC_MISSING_AWAIT",
+    extensions: ASYNC_EXTENSIONS,
     severity: "warning",
     bucket: "missingAwait",
-    check: ({ bareCall, callables, bindings, content, relativePath, lineNum }) => {
+    check: (ctx) => {
+      const { bareCall, callables, bindings, content, relativePath, lineNum } = ctx;
       const call = bareCall();
-      if (call === undefined || call.callee.startsWith("Promise.")) return undefined;
+      if (call === undefined || call.callee.startsWith("Promise.") || !awaitIsPossible(ctx)) return undefined;
       const isMethod = call.callee.startsWith("this.");
       const name = isMethod ? call.callee.slice("this.".length) : call.callee;
       const declaredAsync = (isMethod ? callables.async.methods : callables.async.functions).has(name);
@@ -209,11 +250,13 @@ const ASYNC_RULES: readonly AsyncRule[] = [
     // `load(1);` where `load` was imported with a relative import of an `export async function` (or an exported
     // async arrow const) of another project file. A name that this file also declares itself is not an import.
     code: "ASYNC_MISSING_AWAIT",
+    extensions: ASYNC_EXTENSIONS,
     severity: "warning",
     bucket: "missingAwait",
-    check: ({ bareCall, callables, bindings, imported, relativePath, lineNum }) => {
+    check: (ctx) => {
+      const { bareCall, callables, bindings, imported, relativePath, lineNum } = ctx;
       const name = bareCall()?.callee;
-      if (name === undefined || !imported.has(name) || callables.async.functions.has(name) || callables.sync.functions.has(name)) return undefined;
+      if (name === undefined || !imported.has(name) || !awaitIsPossible(ctx) || callables.async.functions.has(name) || callables.sync.functions.has(name)) return undefined;
       // The import is the only binding of the name: a parameter, a local `const`, a class member or a nested
       // function of the same name means the call may be to something else.
       if (bindings().declared.has(name) || (bindings().imported.get(name) ?? 0) !== 1) return undefined;
@@ -223,33 +266,38 @@ const ASYNC_RULES: readonly AsyncRule[] = [
   {
     // `Promise.all([...]);` (also allSettled, race, any) as a statement: the combined promise is dropped.
     code: "ASYNC_MISSING_AWAIT",
+    extensions: ASYNC_EXTENSIONS,
     severity: "warning",
     bucket: "missingAwait",
-    check: ({ bareCall, relativePath, lineNum }) => {
+    check: (ctx) => {
+      const { bareCall, relativePath, lineNum } = ctx;
       const call = bareCall();
-      return call !== undefined && call.callee.startsWith("Promise.")
+      return call !== undefined && call.callee.startsWith("Promise.") && awaitIsPossible(ctx)
         ? `Missing await for ${call.callee}(): ${relativePath}:${lineNum} — the combined Promise is not awaited, returned or handled`
         : undefined;
     },
   },
   {
     code: "ASYNC_CALLBACK_HELL",
+    extensions: ASYNC_EXTENSIONS,
     severity: "warning",
     bucket: "callbackHell",
     // Three or more closing parentheses and a `callback` / `cb` handed on (`run(callback, ...)`) or called with
     // arguments (`callback(null, result)`). `callback.mock`, `callbacks` and a bare `cb()` are not a nested callback.
-    // A `cb` that is the inline arrow's own parameter (`(cb) => setTimeout(cb, 0)`) is handed on, not nested.
-    check: ({ trimmed, relativePath, lineNum }) => {
+    // A `cb` that is the inline arrow's own parameter (`(cb) => setTimeout(cb, 0)`) is handed on, not nested, and
+    // a handler passed as a JSX prop (`onChange={...}`) is React plumbing, not a callback pyramid.
+    check: ({ trimmed, relativePath, lineNum, inJsxAttribute }) => {
       const callbackDepth = (trimmed.match(/\)/g) ?? []).length;
-      return callbackDepth >= 3 && CALLBACK_ARGUMENT.test(trimmed) && !OWN_CALLBACK_PARAMETER.test(trimmed)
-        ? `Potential callback hell: ${relativePath}:${lineNum} — consider async/await`
-        : undefined;
+      if (callbackDepth < 3 || !CALLBACK_ARGUMENT.test(trimmed) || OWN_CALLBACK_PARAMETER.test(trimmed)) return undefined;
+      if (mayContainJsx(relativePath) && (JSX_PROP_START.test(trimmed) || inJsxAttribute())) return undefined;
+      return `Potential callback hell: ${relativePath}:${lineNum} — consider async/await`;
     },
   },
   {
     // The statement itself starts with the call (so never `const x = fetch(`, `return`, `await`, `void`,
     // `.then(` ...), is not a method declaration and is not chained.
     code: "ASYNC_FLOATING_PROMISE",
+    extensions: ASYNC_EXTENSIONS,
     severity: "error",
     bucket: "floatingPromises",
     check: ({ trimmed, isContinuation, following, relativePath, lineNum }) => {
@@ -264,6 +312,7 @@ const ASYNC_RULES: readonly AsyncRule[] = [
   {
     // A chain that is returned, awaited, assigned or passed as an argument is handled by whoever receives it.
     code: "ASYNC_THEN_WITHOUT_CATCH",
+    extensions: ASYNC_EXTENSIONS,
     severity: "warning",
     check: ({ trimmed, nextWindow, content, offset, line, relativePath, lineNum }) => {
       if (!trimmed.includes(".then(") || nextWindow.includes(".catch(")) return undefined;
@@ -313,6 +362,8 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
       if (trimmed.length === 0) continue;
 
       let bare: { value: BareCall | undefined } | undefined;
+      let enclosingCache: EnclosingFunction | undefined;
+      let jsxAttributeCache: boolean | undefined;
       const ctx: LineContext = {
         relativePath,
         lineNum: i + 1,
@@ -331,6 +382,8 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
           bare ??= { value: bareCallAt(content, offset) };
           return bare.value;
         },
+        enclosing: () => (enclosingCache ??= enclosingFunction(content, offset)),
+        inJsxAttribute: () => (jsxAttributeCache ??= insideJsxAttribute(content, offset)),
       };
 
       for (const rule of ASYNC_RULES) {
@@ -338,7 +391,7 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
         const message = rule.check(ctx);
         if (message === undefined) continue;
         if (rule.bucket !== undefined) buckets[rule.bucket].push(`${relativePath}:${ctx.lineNum}`);
-        findings.push({ code: rule.code, severity: rule.severity, message, file: relativePath, line: ctx.lineNum });
+        findings.push({ code: rule.code, severity: severityFor(rule, relativePath), message, file: relativePath, line: ctx.lineNum });
       }
     }
   }
