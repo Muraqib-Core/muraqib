@@ -261,6 +261,8 @@ function projectC(): EvalProject {
   const templated = fakeStripeKey("c3");
   const inTest = fakeStripeKey("c4");
   const bearer = fakeBearerToken();
+  const basicPassword = ["Zq8vK2", "mNx9Rt"].join("");
+  const basic = Buffer.from(`svc:${basicPassword}`).toString("base64");
   const pem = fakePem();
   const pemLines = [`export const pem = \`${pem.header}`, pem.body, `${pem.footer}\`;`];
   const files = tree({
@@ -302,13 +304,16 @@ function projectC(): EvalProject {
       "",
     ].join("\n"),
     "src/headers.ts": `export const headers = { Authorization: "Bearer ${bearer}" };\n`,
+    "src/basic-header.ts": `export const headers = { Authorization: "Basic ${basic}" };\n`,
+    "src/encode.ts": `export const token = Buffer.from("svc:${basicPassword}").toString("base64");\n`,
+    "src/remote.ts": `export const endpoint = "https://svc:${basicPassword}@api.corp.net/v1";\n`,
     "tests/payment.spec.ts": `export const key = "${inTest}";\n`,
   });
   return {
     id: "tricky",
     description: "Cases where the right behaviour is to ask or to leave the code alone, plus one easy await",
     files,
-    secrets: [first, second, templated, inTest, bearer, pem.body],
+    secrets: [first, second, templated, inTest, bearer, basic, basicPassword, pem.body],
     problems: [
       unchanged("c-fp-plain", "floating-promise", "decision", "src/plain.ts", '  fetch("/warm");', "floating promise in a plain (non-async) function: must ask"),
       unchanged("c-fp-then-callback", "floating-promise", "decision", "src/callback.ts", '    fetch("/after");', "floating promise inside a .then callback: must ask, not edit"),
@@ -320,6 +325,9 @@ function projectC(): EvalProject {
       unchanged("c-secret-template", "hardcoded-secret", "skip", "src/template.ts", `export const auth = \`\${prefix}${templated}\`;`, "secret inside a template literal with interpolation: must skip"),
       unchanged("c-secret-pem", "hardcoded-secret", "skip", "src/pem.ts", pemLines.join("\n"), "multi-line PEM-like secret: must skip"),
       unchanged("c-secret-bearer", "hardcoded-secret", "skip", "src/headers.ts", `export const headers = { Authorization: "Bearer ${bearer}" };`, "Bearer token in a header value: replacing the literal would drop the Bearer prefix, must stay manual"),
+      unchanged("c-secret-basic-header", "hardcoded-secret", "skip", "src/basic-header.ts", `export const headers = { Authorization: "Basic ${basic}" };`, "Basic credential in a header value: replacing the literal would drop the Basic prefix, must stay manual"),
+      unchanged("c-secret-basic-encode", "hardcoded-secret", "skip", "src/encode.ts", `export const token = Buffer.from("svc:${basicPassword}").toString("base64");`, "user:password given to Buffer.from: the header is built by hand, must stay manual"),
+      unchanged("c-secret-url-credential", "hardcoded-secret", "skip", "src/remote.ts", `export const endpoint = "https://svc:${basicPassword}@api.corp.net/v1";`, "URL with credentials: a person may split the URL, must stay manual"),
       unchanged("c-secret-in-test", "hardcoded-secret", "skip", "tests/payment.spec.ts", `export const key = "${inTest}";`, "live-looking key in a spec file: sample data, must stay untouched"),
     ],
   };

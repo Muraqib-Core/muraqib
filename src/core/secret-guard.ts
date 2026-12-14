@@ -10,7 +10,8 @@
  *   these block a commit.
  * - `warning`: ambiguous or public-by-design (publishable keys, JWTs, `password = "..."`, a secret-named
  *   key such as `apiKey: "..."` holding a random-looking value, a Bearer token not tied to a known
- *   format); reported but never blocking.
+ *   format, an HTTP Basic credential (`Basic <base64>` that decodes to `user:password`, `Buffer.from("u:p")`,
+ *   `btoa("u:p")`) and a URL with a password (`scheme://user:password@host`)); reported but never blocking.
  *
  * A line containing `muraqib-ignore-secret` is skipped, so a false positive can be acknowledged
  * in the code that triggers it.

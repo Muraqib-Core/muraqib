@@ -50,11 +50,11 @@ describe("runEvaluation with the real fixers", () => {
     expect(result.projects.map((p) => [p.id, p.metrics.planted, p.metrics.expectedFix])).toEqual([
       ["api-basic", 13, 13],
       ["worker-partial", 4, 4],
-      ["tricky", 11, 1],
+      ["tricky", 14, 1],
     ]);
-    expect(result.total.metrics.planted).toBe(28);
+    expect(result.total.metrics.planted).toBe(31);
     expect(result.total.metrics.expectedDecision).toBe(4);
-    expect(result.total.metrics.expectedSkip).toBe(6);
+    expect(result.total.metrics.expectedSkip).toBe(9);
   });
 
   test("never wrongly fixes anything", () => {
@@ -76,7 +76,7 @@ describe("runEvaluation with the real fixers", () => {
 
   test("the tricky project is asked or left alone, with one easy fix", () => {
     const c = project("tricky");
-    expect(c.metrics.correctlyAsked).toBe(10);
+    expect(c.metrics.correctlyAsked).toBe(13);
     expect(c.metrics.notAsked).toBe(0);
     expect(c.problems.find((p) => p.id === "c-fp-easy")?.observed).toBe("fixed");
     expect(c.decisionsReported).toBe(4);
