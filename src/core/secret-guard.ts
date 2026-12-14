@@ -17,9 +17,11 @@
  * Two scopes share one detector:
  * - added-lines scope (`targets`): the git pre-commit hook; unchanged behaviour.
  * - project scope (`project`, see {@link SecretGuard.forProject}): walks the `.ts` / `.js` source of
- *   a project for `muraqib audit`. It skips tests, public certificates and PII matches, and reports a
- *   weak (warning) match on a comment-only line as nothing, since a doc comment such as
- *   `password = "..."` is an example, not a credential.
+ *   a project for `muraqib audit`. Tests (`tests/`, `*.test.*`, `*.spec.*`) are scanned like any file but
+ *   follow the non-production rules: a weak match there is skipped and a strong one is a `warning`, never
+ *   `critical`. Public certificates and PII matches are skipped, and a weak (warning) match on a
+ *   comment-only line is reported as nothing, since a doc comment such as `password = "..."` is an
+ *   example, not a credential.
  */
 import path from "path";
 import { BaseGuard } from "./base-guard.js";
@@ -29,7 +31,7 @@ import type { SecretMatch } from "./secret-detector.js";
 import type { AuditContext, AuditIssue, AuditResult } from "./types.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
 import { blankMarkedLines } from "../utils/muraqib-ignore.js";
-import { isNonProductionPath } from "../utils/non-production-path.js";
+import { isNonProductionPath, isTestPath } from "../utils/non-production-path.js";
 import { commentOnlyLines } from "../utils/source-code-mask.js";
 
 /** One added line of a file, with its 1-based line number in the new version. */
@@ -51,7 +53,7 @@ export interface ProjectSecretScope {
   projectRoot: string;
   /** Source extensions to scan, without the dot (default `ts` and `js`). */
   extensions?: readonly string[];
-  /** Also scan spec files and the `tests/` folder (default false). */
+  /** Scan spec files and the `tests/` folder too, under the non-production rules (default true; pass false to leave them out). */
   includeTests?: boolean;
   /** Match types that are never reported (default `pii` and `certificate`). */
   ignoredTypes?: readonly string[];
@@ -146,10 +148,11 @@ export class SecretGuard extends BaseGuard {
 
   private scanProject(scope: ProjectSecretScope): AuditIssue[] {
     const ignoredTypes = new Set(scope.ignoredTypes ?? DEFAULT_IGNORED_TYPES);
-    const files = scanProjectFiles(scope.projectRoot, [...(scope.extensions ?? DEFAULT_EXTENSIONS)], { includeTests: scope.includeTests ?? false });
+    const files = scanProjectFiles(scope.projectRoot, [...(scope.extensions ?? DEFAULT_EXTENSIONS)], { includeTests: true });
     const issues: AuditIssue[] = [];
     for (const file of files) {
       const relative = file.relativePath.split("\\").join("/");
+      if (scope.includeTests === false && isTestPath(relative)) continue;
       const content = blankMarkedLines(file.content, SECRET_IGNORE_MARKER);
       const comments = commentOnlyLines(content);
       const lines = content.split("\n");

@@ -43,6 +43,16 @@ describe("scanProjectFiles", () => {
     expect(names(scanProjectFiles(root, ["ts"], { includeTests: true }))).toEqual(["src/a.spec.ts", "src/a.ts", "tests/b.ts"]);
   });
 
+  it("treats a nested tests folder like the root one", () => {
+    write("src/a.ts");
+    write("tests/b.ts");
+    write("packages/web/tests/c.ts");
+    write("packages/web/src/d.ts");
+
+    expect(names(scanProjectFiles(root, ["ts"]))).toEqual(["packages/web/src/d.ts", "src/a.ts"]);
+    expect(names(scanProjectFiles(root, ["ts"], { includeTests: true }))).toEqual(["packages/web/src/d.ts", "packages/web/tests/c.ts", "src/a.ts", "tests/b.ts"]);
+  });
+
   it.skipIf(!canSymlink)("skips an unreadable file instead of throwing", () => {
     write("src/ok.ts");
     fs.symlinkSync(path.join(root, "missing-target.ts"), path.join(root, "src/broken.ts"));

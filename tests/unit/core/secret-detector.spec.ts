@@ -92,10 +92,10 @@ describe("matchesSecretPattern", () => {
   it.each([
     "-----BEGIN RSA PRIVATE KEY-----",
     "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc_DEF-123",
-    "AKIAABCDEFGHIJKLMNOP",
+    "AKIAABCDEFGHIJKLMNOP", // muraqib-ignore-secret
     `ghp_${"a".repeat(36)}`,
     `sk-${"a".repeat(24)}`,
-    "xoxb-1234567890-abcdef",
+    "xoxb-1234567890-abcdef", // muraqib-ignore-secret
     `AIza${"a".repeat(35)}`,
     "mysql://root:toor@db/app",
   ])("matches %s", (v) => expect(matchesSecretPattern(v)).toBe(true));
@@ -171,7 +171,7 @@ describe("detectSecretsInText", () => {
   test("detects GitHub tokens, AWS key ids and private keys", () => {
     const text = [
       `token=ghp_${"b".repeat(36)}`,
-      "id=AKIAABCDEFGHIJKLMNOP",
+      "id=AKIAABCDEFGHIJKLMNOP", // muraqib-ignore-secret
       "-----BEGIN RSA PRIVATE KEY-----",
       "-----BEGIN CERTIFICATE-----",
     ].join("\n");
@@ -185,7 +185,7 @@ describe("detectSecretsInText", () => {
   test("detects password, database, oauth and webhook assignments", () => {
     const text = [
       `password = "hunter2hunter2"`,
-      `DATABASE_URL = "postgres://u:p@h/db"`,
+      `DATABASE_URL = "postgres://u:p@h/db"`, // muraqib-ignore-secret
       `oauth_token: "abc123"`,
       `webhook_secret = "whsec_123"`,
       `Authorization: Bearer abc.def-ghi-0123456789xyz `,
@@ -288,8 +288,8 @@ describe("findSecrets blocking decisions", () => {
     ["Stripe secret key", fake("sk_live_", 24)],
     ["GitHub personal access token", fake("ghp_", 36)],
     ["GitHub fine-grained token", fake("github_pat_", 40)],
-    ["AWS access key ID", "AKIAABCDEFGHIJKLMNOP"],
-    ["Slack token", "xoxb-1234567890-abcdefghij"],
+    ["AWS access key ID", "AKIAABCDEFGHIJKLMNOP"], // muraqib-ignore-secret
+    ["Slack token", "xoxb-1234567890-abcdefghij"], // muraqib-ignore-secret
     ["API secret key (sk- prefix)", fake("sk-", 32)],
     ["Private key PEM block", "-----BEGIN OPENSSH PRIVATE KEY-----"],
   ])("%s is blocking", (description, text) => {
@@ -332,14 +332,14 @@ describe("findSecrets blocking decisions", () => {
 
   test("database credentials block only when they carry a real-looking password", () => {
     const blocking = (text: string): boolean | undefined => findSecrets(text).find((m) => m.type === "db_credential")?.blocking;
-    expect(blocking(`DATABASE_URL = "postgres://app:Zq8rT2vLmN4x@db.internal/app"`)).toBe(true);
-    expect(blocking(`DB_PASSWORD = "Zq8rT2vLmN4xPw"`)).toBe(true);
+    expect(blocking(`DATABASE_URL = "postgres://app:Zq8rT2vLmN4x@db.internal/app"`)).toBe(true); // muraqib-ignore-secret
+    expect(blocking(`DB_PASSWORD = "Zq8rT2vLmN4xPw"`)).toBe(true); // muraqib-ignore-secret
     expect(blocking(`DATABASE_URL = "postgres://user:password@localhost/db"`)).toBe(false);
     expect(blocking(`DB_PASSWORD = "postgres"`)).toBe(false);
   });
 
   test("a URL password with malformed percent-encoding is judged as written instead of throwing", () => {
-    const text = `DATABASE_URL = "postgres://u:%ZZq9@h/db"`;
+    const text = `DATABASE_URL = "postgres://u:%ZZq9@h/db"`; // muraqib-ignore-secret
     expect(() => findSecrets(text)).not.toThrow();
     expect(findSecrets(text).find((m) => m.type === "db_credential")?.blocking).toBe(true);
     expect(urlCarriesSecret(new URL("postgres://u:%ZZq9@h/db"))).toBe(true);
@@ -381,7 +381,7 @@ describe("one token table serves text scanning and whole-value checks", () => {
     fake("sk_live_", 24),
     fake("ghp_", 36),
     fake("github_pat_", 40),
-    "ASIAABCDEFGHIJKLMNOP",
+    "ASIAABCDEFGHIJKLMNOP", // muraqib-ignore-secret
     fake("sk-", 32),
     "-----BEGIN PRIVATE KEY-----",
   ])("%s is a secret both in text and as an env value", (token) => {

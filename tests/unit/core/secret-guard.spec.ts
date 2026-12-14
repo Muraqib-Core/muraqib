@@ -59,7 +59,7 @@ describe("SecretGuard", () => {
   });
 
   test("a secret matching several rules is reported once, as the strongest", async () => {
-    const result = await scan(target("a.ts", `DB_PASSWORD = "Zq8rT2vLmN4xPw"`));
+    const result = await scan(target("a.ts", `DB_PASSWORD = "Zq8rT2vLmN4xPw"`)); // muraqib-ignore-secret
     expect(result.issues.map((i) => i.code)).toEqual(["SECRET_DB_CREDENTIAL"]);
   });
 

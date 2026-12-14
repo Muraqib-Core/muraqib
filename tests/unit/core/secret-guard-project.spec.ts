@@ -58,13 +58,28 @@ describe("SecretGuard project scope", () => {
     expect(await scan(root)).toEqual([]);
   });
 
-  test("only .ts and .js are scanned by default, and tests are skipped", async () => {
+  test("only .ts and .js are scanned by default", async () => {
     const root = project();
     writeProjectFile(root, "notes.md", `key: ${fakeSecret()}\n`);
-    writeProjectFile(root, "tests/a.spec.ts", `export const k = "${fakeSecret()}";\n`);
-    expect(await scan(root)).toEqual([]);
-    expect(await scan(root, { includeTests: true })).toHaveLength(1);
+    writeProjectFile(root, "src/a.ts", `export const k = "${fakeSecret()}";\n`);
+    expect(await scan(root)).toHaveLength(1);
     expect(await scan(root, { extensions: ["md"] })).toHaveLength(1);
+  });
+
+  test("tests are scanned by default, as warnings, and left out with includeTests: false", async () => {
+    const root = project();
+    writeProjectFile(root, "tests/a.spec.ts", `export const k = "${fakeSecret()}";\n`);
+    writeProjectFile(root, "packages/x/tests/b.ts", `export const k = "${fakeSecret()}Z";\n`);
+    writeProjectFile(root, "src/c.spec.ts", `export const k = "${fakeSecret()}Y";\n`);
+    writeProjectFile(root, "src/d.test.ts", `export const k = "${fakeSecret()}X";\n`);
+    const issues = await scan(root);
+    expect(issues.map((i) => `${i.location?.file}:${i.severity}`)).toEqual([
+      "packages/x/tests/b.ts:warning",
+      "src/c.spec.ts:warning",
+      "src/d.test.ts:warning",
+      "tests/a.spec.ts:warning",
+    ]);
+    expect(await scan(root, { includeTests: false })).toEqual([]);
   });
 
   test("ignoredTypes can be overridden", async () => {
