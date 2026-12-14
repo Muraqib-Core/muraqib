@@ -1,0 +1,87 @@
+/**
+ * Where a `.then(` expression sits: is its promise handed on (returned, awaited, assigned, passed as an
+ * argument, used as an object property value) or is it a statement of its own that nobody handles?
+ * Works on source whose strings and comments are already masked (see `maskLiteralsAndComments`).
+ */
+
+/** How far back from `.then(` the statement start is searched; beyond it the chain is judged as a statement (the old behavior). */
+const MAX_LOOKBACK = 4000;
+
+const CLOSERS = ")]}";
+
+/** `return`, `await`, `yield`, `throw`, `void` or `export default` at the start of the statement: the promise is consumed or deliberately dropped. */
+const CONSUMING_KEYWORD = /^(?:return|await|yield|throw|void|export\s+default)\b/;
+
+/** `key:` or `"key":` at the start of the text after a `{`: an object literal property, so the value is passed on. */
+const PROPERTY_VALUE = /^(?:[A-Za-z_$][\w$]*|\[[^\]]*\])\s*:(?!:)|^(?:\.\.\.)/;
+
+function isAssignmentAt(text: string, index: number): boolean {
+  const next = text.charAt(index + 1);
+  const before = text.charAt(index - 1);
+  return next !== "=" && next !== ">" && !"=!<>".includes(before);
+}
+
+/** True when `text` has an assignment (`=`, `+=`, ...) outside brackets. */
+function hasTopLevelAssignment(text: string): boolean {
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charAt(i);
+    if ("([{".includes(ch)) depth++;
+    else if (CLOSERS.includes(ch)) depth--;
+    else if (depth === 0 && ch === "=" && isAssignmentAt(text, i)) return true;
+  }
+  return false;
+}
+
+/**
+ * Whether the promise produced by the chain that contains the `.then(` at `thenIndex` is consumed by
+ * the surrounding code, so a missing `.catch()` there is the caller's business, not this statement's.
+ *
+ * - inside the parentheses or brackets of another call or array: passed as an argument;
+ * - the statement starts with `return`, `await`, `yield`, `throw` or `void`;
+ * - the statement assigns it (`const p = load().then(a)`, `x = ...`, `export default ...`);
+ * - the value of an object property.
+ *
+ * @param masked - Source with strings and comments masked
+ * @param thenIndex - Index of the `.then(` in `masked`
+ * @returns `true` when the chain's promise is handed on
+ */
+export function chainIsConsumed(masked: string, thenIndex: number): boolean {
+  let depth = 0;
+  const limit = Math.max(0, thenIndex - MAX_LOOKBACK);
+  for (let i = thenIndex - 1; i >= limit; i--) {
+    const ch = masked.charAt(i);
+    if (CLOSERS.includes(ch)) {
+      depth++;
+    } else if (ch === "(" || ch === "[") {
+      if (depth === 0) return true;
+      depth--;
+    } else if (ch === "{") {
+      if (depth === 0) return startsConsumed(masked.slice(i + 1, thenIndex), true);
+      depth--;
+    } else if (ch === ";" && depth === 0) {
+      return startsConsumed(masked.slice(i + 1, thenIndex), false);
+    } else if (ch === "\n" && depth === 0 && isStatementBreak(masked, i, thenIndex)) {
+      return startsConsumed(masked.slice(i + 1, thenIndex), false);
+    }
+  }
+  return limit === 0 ? startsConsumed(masked.slice(0, thenIndex), false) : false;
+}
+
+/** The previous line ends in an operator, comma, opener or keyword: the expression goes on, so the newline is not a statement break. */
+const CONTINUES_AFTER = /(?:[=(,?:|&+\-<>!{[]|\b(?:return|await|void|yield|throw|else|typeof|new|in|of))$/;
+
+/** A newline outside brackets ends the statement (code without semicolons) unless the next line continues it (`.then(`, `?.`) or this one cannot end yet. */
+function isStatementBreak(masked: string, newline: number, thenIndex: number): boolean {
+  const next = masked.slice(newline + 1, thenIndex).trimStart();
+  if (next.length === 0 || next.startsWith(".") || next.startsWith("?.")) return false;
+  const lineBefore = masked.slice(Math.max(0, newline - 400), newline).trimEnd();
+  return lineBefore.length > 0 && !CONTINUES_AFTER.test(lineBefore);
+}
+
+function startsConsumed(prefix: string, afterBrace: boolean): boolean {
+  const text = prefix.trim();
+  if (CONSUMING_KEYWORD.test(text)) return true;
+  if (afterBrace && PROPERTY_VALUE.test(text)) return true;
+  return hasTopLevelAssignment(text);
+}

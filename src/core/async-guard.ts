@@ -4,6 +4,7 @@
  */
 import { maskLiteralsAndComments } from "../utils/code-mask.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
+import { chainIsConsumed } from "../utils/promise-chain-context.js";
 import { BaseGuard } from "./base-guard.js";
 import type { AuditResult, AuditContext, GuardFinding } from "./types.js";
 
@@ -181,12 +182,16 @@ const ASYNC_RULES: readonly AsyncRule[] = [
     },
   },
   {
+    // A chain that is returned, awaited, assigned or passed as an argument is handled by whoever receives it.
     code: "ASYNC_THEN_WITHOUT_CATCH",
     severity: "warning",
-    check: ({ trimmed, nextWindow, content, offset, line, relativePath, lineNum }) =>
-      trimmed.includes(".then(") && !nextWindow.includes(".catch(") && !chainHandlesRejection(content, offset + line.indexOf(".then("))
-        ? `Promise chain without .catch(): ${relativePath}:${lineNum}`
-        : undefined,
+    check: ({ trimmed, nextWindow, content, offset, line, relativePath, lineNum }) => {
+      if (!trimmed.includes(".then(") || nextWindow.includes(".catch(")) return undefined;
+      const thenIndex = offset + line.indexOf(".then(");
+      return chainHandlesRejection(content, thenIndex) || chainIsConsumed(content, thenIndex)
+        ? undefined
+        : `Promise chain without .catch(): ${relativePath}:${lineNum}`;
+    },
   },
 ];
 
