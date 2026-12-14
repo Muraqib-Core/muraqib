@@ -21,9 +21,11 @@ Options:
   --verify-cmd <command>   Also run this shell command on the fixed copy (repeatable, in order);
                            a fix is rejected if it passes before the fix and fails after it
   --verify-timeout <s>     Time limit per verify command in seconds (default 120)
+  --osv                    Also list dependency advisories (OSV, uses the network). Manual issues only
+  --docker                 Also list Docker findings from the scan layer. Manual issues only
 
 Every fix is verified by re-running the audit on a copy: it is kept only if the issue
-disappears and no new issue appears. Exit codes: 0 done, 2 usage error, 3 audit failed.
+disappears and no new issue appears. That verification is always offline, even with --osv / --docker. Exit codes: 0 done, 2 usage error, 3 audit failed.
 `;
 
 const MAX_TIMEOUT_SECONDS = 86_400;
@@ -36,6 +38,8 @@ interface FixArgs {
   maxFixes?: number;
   verifyCommands: string[];
   verifyTimeoutMs?: number;
+  osv: boolean;
+  docker: boolean;
 }
 
 /** Handles `--verify-cmd` / `--verify-timeout`; returns a usage error message or undefined when the value is fine. */
@@ -51,17 +55,26 @@ function applyVerifyFlag(parsed: FixArgs, flag: "--verify-cmd" | "--verify-timeo
   return undefined;
 }
 
+/** Handles the flags that take no value (`--dry-run`, `--apply`, `--osv`, `--docker`); false when `arg` is another flag. */
+function applySwitch(parsed: FixArgs, arg: string | undefined): boolean {
+  if (arg === "--dry-run") parsed.mode = "propose";
+  else if (arg === "--apply") parsed.mode = "apply";
+  else if (arg === "--osv") parsed.osv = true;
+  else if (arg === "--docker") parsed.docker = true;
+  else return false;
+  return true;
+}
+
 function parseFixArgs(args: readonly string[]): FixArgs | string {
-  const parsed: FixArgs = { project: process.cwd(), mode: "propose", out: "muraqib-agent.patch", choices: new Map(), verifyCommands: [] };
+  const parsed: FixArgs = { project: process.cwd(), mode: "propose", out: "muraqib-agent.patch", choices: new Map(), verifyCommands: [], osv: false, docker: false };
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     const next = (): string | undefined => {
       i += 1;
       return args[i];
     };
-    if (arg === "--dry-run") parsed.mode = "propose";
-    else if (arg === "--apply") parsed.mode = "apply";
-    else if (arg === "--project") {
+    if (applySwitch(parsed, arg)) continue;
+    if (arg === "--project") {
       const v = next();
       if (v === undefined) return "--project needs a path";
       parsed.project = resolve(v);
@@ -124,7 +137,7 @@ export async function runFixCli(args: readonly string[]): Promise<number> {
     }
     process.stderr.write(`Working on new branch ${branch.branch} (changes are not committed)\n`);
   }
-  const result = await runFixSession({ projectRoot: parsed.project, mode: parsed.mode, choices: parsed.choices, fixers: DEFAULT_FIXERS, approve: (fix) => askApproval(fix, parsed.project), maxFixes: parsed.maxFixes, verifyCommands: parsed.verifyCommands, verifyTimeoutMs: parsed.verifyTimeoutMs });
+  const result = await runFixSession({ projectRoot: parsed.project, mode: parsed.mode, choices: parsed.choices, fixers: DEFAULT_FIXERS, approve: (fix) => askApproval(fix, parsed.project), maxFixes: parsed.maxFixes, verifyCommands: parsed.verifyCommands, verifyTimeoutMs: parsed.verifyTimeoutMs, scan: { osv: parsed.osv, docker: parsed.docker } });
   let patchPath: string | undefined;
   if (parsed.mode === "propose" && result.patch !== "") {
     patchPath = resolve(parsed.out);

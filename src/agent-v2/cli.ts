@@ -20,6 +20,8 @@ Options:
   --explain          Add explanations (uses Gemini if GEMINI_API_KEY is set, built-in text otherwise)
   --lang <ar|en>     Language of the explanations (default: en)
   --explain-top <n>  Explain only the top n steps (default: 10)
+  --osv              Also list dependency advisories (OSV, uses the network). Manual steps only
+  --docker           Also list Docker findings from the scan layer. Manual steps only
   -h, --help         Show this help
 
 Exit codes: 0 plan produced, 2 usage error, 3 audit could not run.
@@ -33,10 +35,12 @@ interface ParsedArgs {
   lang: ExplainLang;
   explainTop?: number;
   modules: string[];
+  osv: boolean;
+  docker: boolean;
 }
 
 function parseArgs(args: readonly string[]): ParsedArgs | string {
-  const parsed: ParsedArgs = { project: process.cwd(), json: false, modules: [], explain: false, lang: DEFAULT_LANG };
+  const parsed: ParsedArgs = { project: process.cwd(), json: false, modules: [], explain: false, lang: DEFAULT_LANG, osv: false, docker: false };
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     const value = (): string | undefined => {
@@ -44,6 +48,8 @@ function parseArgs(args: readonly string[]): ParsedArgs | string {
       return args[i];
     };
     if (arg === "--json") parsed.json = true;
+    else if (arg === "--osv") parsed.osv = true;
+    else if (arg === "--docker") parsed.docker = true;
     else if (arg === "--explain") parsed.explain = true;
     else if (arg === "--lang") {
       const v = value();
@@ -97,6 +103,8 @@ export async function runAgentCli(args: readonly string[]): Promise<number> {
     projectRoot: parsed.project,
     modules: parsed.modules.length > 0 ? parsed.modules : undefined,
     maxSteps: parsed.maxSteps,
+    osv: parsed.osv,
+    docker: parsed.docker,
   });
   const finalPlan = parsed.explain && plan.ok ? await explainPlan(plan, { lang: parsed.lang, top: parsed.explainTop }) : plan;
   process.stdout.write(parsed.json ? formatPlanJson(finalPlan) : formatPlanText(finalPlan));

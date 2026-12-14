@@ -35,6 +35,8 @@ export interface PlanStep {
   reasons: string[];
   /** Redacted, secret-free description of the issue; this is the only issue text ever sent to an LLM. */
   detail?: string;
+  /** The scan layer's own advice (for example an upgrade target), redacted. Set only for `scan` module issues. */
+  recommendation?: string;
   /** Set only by `--explain`: LLM or built-in explanation of the step. */
   explanation?: string;
 }
@@ -65,8 +67,22 @@ export interface AgentPlan {
   explainer?: ExplainerInfo;
 }
 
+/**
+ * Opt-in network checks of the v1 scan layer (dependency advisories, Docker). Both are off by
+ * default. Either one switches the whole scan layer on; its issues are always `manual`.
+ */
+export interface ScanFlags {
+  osv?: boolean | undefined;
+  docker?: boolean | undefined;
+}
+
+/** True when any scan-layer check was requested. */
+export function scanRequested(scan: ScanFlags | undefined): boolean {
+  return scan?.osv === true || scan?.docker === true;
+}
+
 /** Options accepted by the planner. */
-export interface PlanOptions {
+export interface PlanOptions extends ScanFlags {
   projectRoot?: string | undefined;
   /** Module filters passed through to the v1 audit. */
   modules?: string[] | undefined;
