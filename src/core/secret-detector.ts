@@ -11,7 +11,7 @@
  * file, in an `.env` value and in a staged diff. Everything here is pure: no I/O, no globals.
  */
 
-import { decodeBasicCredentials, MIN_BASIC_TOKEN_LENGTH } from "./basic-credentials.js";
+import { decodeBasicCredentials, MIN_BASIC_TOKEN_LENGTH, parseCredentialPair } from "./basic-credentials.js";
 import { TOKEN_FORMATS } from "./secret-formats.js";
 import type { DetectedSecret, FindSecretsOptions, SecretMatch, SecretType } from "./secret-formats.js";
 import { isExposedEnvValue, isPlaceholder, isSensitiveKey, safeDecode, shannonEntropy, tryParseUrl } from "./secret-values.js";
@@ -88,13 +88,32 @@ const BEARER_TOKEN = new RegExp(`Bearer\\s+[A-Za-z0-9\\-._~+/]{${MIN_BEARER_TOKE
 const BASIC_TOKEN = new RegExp(`\\bBasic\\s+([A-Za-z0-9+/]{${MIN_BASIC_TOKEN_LENGTH},}={0,2})(?=[\\s'"\`),;]|$)`, "g");
 
 /** The password of a Basic credential is a real one: not a placeholder and not a sample such as `password` or `admin`. */
-const isRealPassword = (password: string): boolean => !isPlaceholder(password) && !isSampleCredential(password);
+const isRealPassword = (password: string, user: string): boolean =>
+  !isPlaceholder(password) && !isSampleCredential(password) && password.toLowerCase() !== user.toLowerCase();
 
 /** `Basic <base64>` whose decoded value is `user:password` with a real password. */
 const isBasicHeaderValue = (encoded: string): boolean => {
   const pair = decodeBasicCredentials(encoded);
-  return pair !== undefined && isRealPassword(pair.password);
+  return pair !== undefined && isRealPassword(pair.password, pair.user);
 };
+
+/** Shortest password that counts in a quoted `user:password`: a shorter one is mostly a time (`12:30`), a ratio or a label. */
+const MIN_QUOTED_PASSWORD_LENGTH = 6;
+
+/** Quoted `user:password` text that is a credential: both sides filled, a real password, nothing interpolated. */
+const isQuotedCredential = (text: string): boolean => {
+  if (text.includes("${")) return false;
+  const pair = parseCredentialPair(text);
+  return pair !== undefined && pair.password.length >= MIN_QUOTED_PASSWORD_LENGTH && isRealPassword(pair.password, pair.user);
+};
+
+/**
+ * `Buffer.from("user:password").toString("base64")`: a plain quoted text, no encoding argument other than utf8,
+ * and `.toString("base64")` in the same expression (hex and other encodings build something else).
+ */
+const BASIC_FROM_BUFFER = /\bBuffer\.from\(\s*(['"])([^'"\n]+)\1\s*(?:,\s*['"]utf-?8['"]\s*)?\)\s*\.toString\(\s*['"]base64['"]\s*\)/g;
+/** `btoa("user:password")`. */
+const BASIC_FROM_BTOA = /\bbtoa\(\s*(['"])([^'"\n]+)\1\s*\)/g;
 
 /** Shortest literal that counts as key material for a secret-named assignment: below it, words and short ids are far more common than keys. */
 const MIN_SECRET_LITERAL_LENGTH = 32;
@@ -137,6 +156,14 @@ const ASSIGNMENT_RULES: readonly AssignmentRule[] = [
   {
     regex: BASIC_TOKEN, type: "basic_auth", confidence: 0.7, description: "HTTP Basic authentication credential",
     valueGroup: 1, skipWhenCovered: true, qualifies: isBasicHeaderValue,
+  },
+  {
+    regex: BASIC_FROM_BUFFER, type: "basic_auth", confidence: 0.65, description: "HTTP Basic credential encoded in code",
+    valueGroup: 2, skipWhenCovered: true, qualifies: isQuotedCredential,
+  },
+  {
+    regex: BASIC_FROM_BTOA, type: "basic_auth", confidence: 0.65, description: "HTTP Basic credential encoded in code",
+    valueGroup: 2, skipWhenCovered: true, qualifies: isQuotedCredential,
   },
   { regex: /\b\d{1,5}[-.]?\d{1,5}[-.]?\d{1,5}[-.]?\d{1,5}\b(?![\d.-])/g, type: "pii", confidence: 0.5, description: "Potential IP address or SSN-like pattern", heuristic: true },
   {

@@ -80,6 +80,7 @@ describe("Basic <base64> in text", () => {
     ["the sample password 'admin'", `{ Authorization: "Basic ${b64("admin:admin")}" }`],
     ["a placeholder password", `{ Authorization: "Basic ${b64("user:changeme")}" }`],
     ["a repeated-character password", `{ Authorization: "Basic ${b64("user:xxxxxxxx")}" }`],
+    ["a password equal to the user", `{ Authorization: "Basic ${b64("deploy:Deploy")}" }`],
     ["a longer word run", `"Basic ${"a".repeat(600)}"`],
   ])("is not reported: %s", (_name, text) => {
     expect(basic(text)).toEqual([]);
@@ -147,5 +148,62 @@ describe("Basic credentials in SecretGuard", () => {
     const issues = (await guard.execute()).issues;
     expect(issues).toHaveLength(1);
     expect(issues[0]).toMatchObject({ code: "SECRET_BASIC_AUTH", severity: "warning", location: { file: "src/client.ts", line: 7 } });
+  });
+});
+
+describe("Buffer.from and btoa that build a Basic credential", () => {
+  test.each([
+    ["Buffer double quotes", `const t = Buffer.from("admin:S3cretPassw0rd!").toString("base64");`],
+    ["Buffer single quotes", `const t = Buffer.from('admin:S3cretPassw0rd!').toString('base64');`],
+    ["Buffer with utf8", `const t = Buffer.from("admin:S3cretPassw0rd!", "utf8").toString("base64");`],
+    ["Buffer with utf-8", `const t = Buffer.from('admin:S3cretPassw0rd!', 'utf-8').toString('base64');`],
+    ["Buffer inside a header", `const h = "Basic " + Buffer.from("admin:S3cretPassw0rd!").toString("base64");`],
+    ["Buffer spread over spaces", `Buffer.from( "admin:S3cretPassw0rd!" ).toString( "base64" )`],
+    ["btoa", `const t = btoa("admin:S3cretPassw0rd!");`],
+    ["btoa with single quotes", `const t = btoa('admin:S3cretPassw0rd!');`],
+    ["a password with colons", `btoa("svc:a:b:c1234")`],
+  ])("is reported: %s", (_name, text) => {
+    expect(basic(text)).toEqual(["basic_auth"]);
+  });
+
+  test.each([
+    ["variables", `Buffer.from(user + ":" + pass).toString("base64")`],
+    ["a template with interpolation", "Buffer.from(`${user}:${pass}`).toString('base64')"],
+    ["a template with a literal part only", "Buffer.from(`admin:S3cretPassw0rd!`).toString('base64')"],
+    ["a quoted literal with interpolation text", `Buffer.from("admin:\${pass}").toString("base64")`],
+    ["hex encoding", `Buffer.from("admin:S3cretPassw0rd!", "hex").toString("base64")`],
+    ["toString with another encoding", `Buffer.from("admin:S3cretPassw0rd!").toString("hex")`],
+    ["toString with no encoding", `Buffer.from("admin:S3cretPassw0rd!").toString()`],
+    ["no .toString at all", `Buffer.from("admin:S3cretPassw0rd!")`],
+    ["a text with no colon", `Buffer.from("justwords").toString("base64")`],
+    ["an empty password", `Buffer.from("admin:").toString("base64")`],
+    ["an empty user", `btoa(":S3cretPassw0rd!")`],
+    ["a short password (a time, a label)", `btoa("admin:ab12")`],
+    ["a password equal to the user", `btoa("deploy:deploy")`],
+    ["a sample password", `Buffer.from("user:password").toString("base64")`],
+    ["the wrong:wrong fixture", `Buffer.from("wrong:wrong").toString("base64")`],
+    ["btoa of a sample", `btoa("username:password")`],
+    ["btoa of a variable", `btoa(user + ":" + pass)`],
+    ["btoa of binary data", `btoa(String.fromCharCode(...bytes))`],
+    ["a time string", `Buffer.from("12:30").toString("base64")`],
+  ])("is not reported: %s", (_name, text) => {
+    expect(basic(text)).toEqual([]);
+  });
+
+  test("a Basic header that is built from the same literal on one line is one match", () => {
+    const text = `const h = "Basic " + Buffer.from("admin:S3cretPassw0rd!").toString("base64");`;
+    expect(findSecrets(text, { includeHeuristics: false, ignorePlaceholders: true })).toHaveLength(1);
+  });
+
+  test("a production file is a warning, a test file is skipped", async () => {
+    const root = makeTmpProject();
+    try {
+      writeProjectFile(root, "src/a.ts", `export const t = Buffer.from("admin:S3cretPassw0rd!").toString("base64");\n`);
+      writeProjectFile(root, "src/a.test.ts", `export const t = Buffer.from("admin:S3cretPassw0rd!").toString("base64");\n`);
+      const issues = (await SecretGuard.forProject({ projectRoot: root }).execute()).issues;
+      expect(issues.map((i) => `${i.location?.file}:${i.code}:${i.severity}`)).toEqual(["src/a.ts:SECRET_BASIC_AUTH:warning"]);
+    } finally {
+      removeProject(root);
+    }
   });
 });
