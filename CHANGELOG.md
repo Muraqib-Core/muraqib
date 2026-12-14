@@ -14,6 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The agent report `schemaVersion` is now `"1.1"` (the only change is the optional `ignored` field).
 - `muraqib-agent` no longer has its own secret and env detectors; it plans from the audit. Issues of these kinds now have the module names `secret-guard` and `env-docs-guard` instead of `agent-v2-secrets` and `agent-v2-env`, so their issue ids changed too. Codes (`SECRET_*`, `ENV_UNDOCUMENTED`, `ENV_EXAMPLE_MISSING`) are unchanged. The plan JSON shape is unchanged (plan `schemaVersion` stays `"1.0"`). Because these checks are audit modules, `--modules async` no longer adds secret or env steps to a plan.
 
+- `secret-guard` and `env-docs-guard` treat tests, benchmarks, fixtures, examples and docs (`*.test.*`, `*.spec.*`, `test/`, `tests/`, `__tests__/`, `__mocks__/`, `bench/`, `benchmark(s)/`, `fixture(s)/`, `example(s)/`, `doc(s)/`) as non-production: weak secret matches there are skipped, strong ones are reported as `warning` instead of `critical` (they cannot fail an audit), and environment reads there are not counted. A weak `password = "..."` whose quoted value contains spaces and a weak `Bearer` followed by more words are skipped in every path. Platform-provided variables (`CI`, `GITHUB_ACTIONS`, `CIRCLECI`, `GITLAB_CI`, `TERM`, `HOME`, `PATH`, `XDG_*`, `npm_config_*`, `npm_package_*`, `npm_lifecycle_*`, ...) are no longer reported; `PORT`, `HOST` and credential-like variables still are.
+- `secret-guard` reports a private key only when key material follows the PEM header (a base64 run of at least 40 characters on one line, which is below any real key line of 64 or 76). A header alone, in a comment, in a pattern table, or with a `${key}` interpolation (a key built at run time) is not reported, in any path.
+- The agent planner ranks code in `bench/`, `benchmark(s)/` and `__mocks__/` with tests and examples (the shared `isNonProductionPath` check).
+
+### Fixed
+
+- `muraqib audit --skip-modules ...` was routed to the legacy 13-module workflow (any flag starting with `--skip-` was). Only the exact legacy flags (`--skip-env`, `--skip-network`, `--skip-memory`, `--skip-security`, `--skip-dead-code`, `--skip-dependencies`, `--skip-async`, `--skip-config`, `--skip-performance`, `--skip-optimizer`, `--skip-render-blocking`) go there now.
+
 ### Added
 
 - `--skip-modules <list>` for `muraqib audit` and `muraqib agent`: leaves out the modules whose name contains one of the given strings (comma-separated, case-insensitive, same matching as `--modules`).

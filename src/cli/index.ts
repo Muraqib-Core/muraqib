@@ -5,6 +5,7 @@
 import { pathToFileURL } from "url";
 import { parseArgs, resolveProjectRoot } from "./args.js";
 import { runCommand, runScanLayer } from "./commands.js";
+import { CLI_FLAGS } from "../shared/constants.js";
 import type { InteractiveUi } from "./commands.js";
 
 export { formatReport } from "./formatters.js";
@@ -16,10 +17,24 @@ const loadInteractiveUi = (): Promise<InteractiveUi> => import("./interactive.js
 
 const SCAN_COMMANDS = new Set(["resolve", "image", "runtime"]);
 
-// Flags belonging to the 13-module workflow (--skip-*, --url, --upgrade, ...)
-const WORKFLOW_FLAGS = new Set(["--url", "--path", "--upgrade", "--safe", "--presets", "--schedule", "--silent"]);
+// Flags belonging to the 13-module workflow: its exact `--skip-<module>` names, --url, --upgrade, ...
+// Matched by exact name, so a newer `--skip-*` flag of the main CLI (`--skip-modules`) is not taken for one.
+const LEGACY_SKIP_FLAGS: readonly string[] = [
+  CLI_FLAGS.SKIP_ENV,
+  CLI_FLAGS.SKIP_NETWORK,
+  CLI_FLAGS.SKIP_MEMORY,
+  CLI_FLAGS.SKIP_SECURITY,
+  CLI_FLAGS.SKIP_DEAD_CODE,
+  CLI_FLAGS.SKIP_DEPENDENCIES,
+  CLI_FLAGS.SKIP_ASYNC,
+  CLI_FLAGS.SKIP_CONFIG,
+  CLI_FLAGS.SKIP_PERFORMANCE,
+  CLI_FLAGS.SKIP_OPTIMIZER,
+  CLI_FLAGS.SKIP_RENDER_BLOCKING,
+];
+const WORKFLOW_FLAGS = new Set(["--url", "--path", "--upgrade", "--safe", "--presets", "--schedule", "--silent", ...LEGACY_SKIP_FLAGS]);
 function usesWorkflowFlags(args: string[]): boolean {
-  return args.some((a) => a.startsWith("--skip-") || WORKFLOW_FLAGS.has(a));
+  return args.some((a) => WORKFLOW_FLAGS.has(a));
 }
 
 /**

@@ -115,3 +115,41 @@ describe("EnvDocsGuard extras", () => {
     expect(result.issues[0]).toMatchObject({ severity: "warning", location: { file: ".env.example" } });
   });
 });
+
+describe("EnvDocsGuard platform variables and non-production paths", () => {
+  const reads = (names: readonly string[]): string => names.map((name, index) => `export const v${index} = process.env.${name};\n`).join("");
+  const reported = async (root: string): Promise<string[]> => [...collectUsages(root).keys()].sort();
+
+  test.each([
+    "GITHUB_ACTIONS", "CIRCLECI", "GITLAB_CI", "TRAVIS", "BUILDKITE", "JENKINS_URL", "TF_BUILD", "TERM", "NO_COLOR", "FORCE_COLOR", "COLORTERM", "HOME", "USER", "SHELL", "TMPDIR", "PATH",
+    "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "npm_config_tag", "npm_package_name", "npm_lifecycle_event", "GITHUB_OUTPUT", "ACTIONS_ID_TOKEN_REQUEST_URL",
+  ])("%s is provided by the platform and not reported", async (name) => {
+    const root = project();
+    writeProjectFile(root, "src/a.ts", reads([name]));
+    expect(await reported(root)).toEqual([]);
+    expect(await detect(root)).toEqual([]);
+  });
+
+  test.each(["PORT", "HOST", "GITHUB_TOKEN", "NPM_ID_TOKEN", "STRIPE_API_KEY", "DATABASE_URL", "npm_custom_thing", "XDGX", "MY_HOME"])("%s is still reported", async (name) => {
+    const root = project();
+    writeProjectFile(root, "src/a.ts", reads([name]));
+    expect(await reported(root)).toEqual([name]);
+    expect((await detect(root)).map((issue) => issue.code)).toEqual(["ENV_EXAMPLE_MISSING"]);
+  });
+
+  test("reads in tests, benchmarks, fixtures, examples and docs do not count", async () => {
+    const root = project();
+    for (const file of ["src/a.test.ts", "test/a.ts", "tests/a.ts", "src/__tests__/a.ts", "bench/a.ts", "packages/bench/a.ts", "fixtures/a.ts", "examples/a.ts", "docs/a.ts"]) {
+      writeProjectFile(root, file, reads(["ONLY_IN_NON_PRODUCTION"]));
+    }
+    expect(await reported(root)).toEqual([]);
+  });
+
+  test("the same variable read in production code is reported at the production file", async () => {
+    const root = project();
+    writeProjectFile(root, ".env.example", "OTHER=1\n");
+    writeProjectFile(root, "test/a.ts", reads(["SHARED_VAR"]));
+    writeProjectFile(root, "src/b.ts", reads(["SHARED_VAR"]));
+    expect((await detect(root)).map((issue) => issue.location?.file)).toEqual(["src/b.ts"]);
+  });
+});

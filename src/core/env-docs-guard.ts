@@ -8,14 +8,17 @@
  * - `ENV_UNDOCUMENTED` (warning): one issue per variable that `.env.example` does not mention
  *   (`KEY=` or `# KEY=` counts as documented), located at its first read.
  *
- * `NODE_ENV` and `CI` are never reported. A line containing `muraqib-ignore-env`, files listed in
- * `.muraqibignore`, and text inside comments or string literals do not count as a read.
+ * Variables the platform provides (`CI`, `NODE_ENV`, CI provider detection variables, `TERM`, `HOME`, `PATH`,
+ * `XDG_*`, `npm_config_*`, ... see {@link PLATFORM_VARIABLES}) are never reported. Reads in non-production
+ * paths (tests, benchmarks, fixtures, examples, docs), on a line containing `muraqib-ignore-env`, in files
+ * listed in `.muraqibignore`, and text inside comments or string literals do not count.
  *
  * Not to be confused with `EnvGuard`, which validates the values of an environment (`ENV_INVALID`).
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { scanProjectFiles } from "../utils/file-scanner.js";
+import { isNonProductionPath } from "../utils/non-production-path.js";
 import { ENV_MARKER, loadIgnoreMatcher } from "../utils/muraqib-ignore.js";
 import { classifyCode, KIND_CODE } from "../utils/source-code-mask.js";
 import { BaseGuard } from "./base-guard.js";
@@ -23,8 +26,29 @@ import type { AuditContext, AuditIssue, AuditResult } from "./types.js";
 
 /** Name of the template file that documents the variables a project reads. */
 const ENV_EXAMPLE = ".env.example";
-/** Variables every runtime provides; documenting them is noise. */
-const BUILTIN_VARS: ReadonlySet<string> = new Set(["NODE_ENV", "CI"]);
+/**
+ * Variables the runtime, the shell or a CI provider sets: documenting them in `.env.example` is noise.
+ * Exact names only; `PORT`, `HOST` and credentials such as `GITHUB_TOKEN` or `*_KEY` are not here.
+ */
+export const PLATFORM_VARIABLES: ReadonlySet<string> = new Set([
+  // Runtime and tooling
+  "NODE_ENV", "CI",
+  // Terminal and shell
+  "TERM", "NO_COLOR", "FORCE_COLOR", "COLORTERM", "HOME", "USER", "SHELL", "TMPDIR", "PATH",
+  // CI provider detection
+  "GITHUB_ACTIONS", "CIRCLECI", "GITLAB_CI", "TRAVIS", "BUILDKITE", "JENKINS_URL", "TF_BUILD", "TEAMCITY_VERSION", "APPVEYOR", "CODEBUILD_BUILD_ID",
+  // Set by GitHub Actions for every job
+  "GITHUB_OUTPUT", "GITHUB_ENV", "GITHUB_PATH", "GITHUB_STATE", "GITHUB_STEP_SUMMARY", "GITHUB_WORKSPACE", "GITHUB_SHA", "GITHUB_REF", "GITHUB_REF_NAME",
+  "GITHUB_RUN_ID", "GITHUB_RUN_NUMBER", "GITHUB_EVENT_NAME", "GITHUB_REPOSITORY", "GITHUB_ACTOR",
+  "ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
+]);
+/** Prefixes of variables the platform sets: XDG base directories and the ones npm exports to scripts. */
+const PLATFORM_PREFIXES: readonly string[] = ["XDG_", "npm_config_", "npm_package_", "npm_lifecycle_"];
+
+/** Tells whether a variable is provided by the platform and so never needs a `.env.example` entry. */
+export function isPlatformVariable(name: string): boolean {
+  return PLATFORM_VARIABLES.has(name) || PLATFORM_PREFIXES.some((prefix) => name.startsWith(prefix));
+}
 const ENV_USAGE = /(?:process\.env|import\.meta\.env)(?:\.([A-Za-z_][A-Za-z0-9_]*)|\[\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*\])/g;
 
 /** `const { A, B: renamed, C = "x", ...rest } = process.env` on one line; group 1 is the text between the braces. */
@@ -89,7 +113,7 @@ export function collectUsages(projectRoot: string): Map<string, EnvUsage> {
   const isIgnored = loadIgnoreMatcher(projectRoot);
   files.forEach((file) => {
     const relative = file.relativePath.split("\\").join("/");
-    if (isIgnored?.(relative) === true) return;
+    if (isIgnored?.(relative) === true || isNonProductionPath(relative)) return;
     const kinds = classifyCode(file.content);
     file.content.split("\n").reduce((offset, rawLine, index) => {
       const text = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
@@ -97,7 +121,7 @@ export function collectUsages(projectRoot: string): Map<string, EnvUsage> {
         namesOnLine(text)
           .filter((usage) => kinds[offset + usage.column] === KIND_CODE)
           .forEach(({ name }) => {
-            if (!BUILTIN_VARS.has(name) && !usages.has(name)) usages.set(name, { file: relative, line: index + 1 });
+            if (!isPlatformVariable(name) && !usages.has(name)) usages.set(name, { file: relative, line: index + 1 });
           });
       }
       return offset + rawLine.length + 1;

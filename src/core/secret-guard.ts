@@ -29,6 +29,7 @@ import type { SecretMatch } from "./secret-detector.js";
 import type { AuditContext, AuditIssue, AuditResult } from "./types.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
 import { blankMarkedLines } from "../utils/muraqib-ignore.js";
+import { isNonProductionPath } from "../utils/non-production-path.js";
 import { commentOnlyLines } from "../utils/source-code-mask.js";
 
 /** One added line of a file, with its 1-based line number in the new version. */
@@ -71,6 +72,14 @@ export interface SecretGuardOptions {
 /** Inline marker that suppresses findings on its line. */
 export const SECRET_IGNORE_MARKER = "muraqib-ignore-secret";
 
+/** `Bearer Auth Middleware`: the word after `Bearer` is followed by more words, so it is prose, not a token. */
+const BEARER_IN_PROSE = /Bearer\s+[A-Za-z0-9\-._~+/]+=*\s+[A-Za-z]/;
+/** Shortest base64 run that counts as key material: below any real PEM body line (64 or 76 characters), above identifiers and `${...}`. */
+const MIN_KEY_BODY_RUN = 40;
+const BASE64_RUN = new RegExp(`[A-Za-z0-9+/]{${MIN_KEY_BODY_RUN},}`);
+/** Lines after a PEM header that are searched for key material. */
+const KEY_BODY_WINDOW_LINES = 100;
+const PEM_PRIVATE_KEY_HEADER = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/;
 const DEFAULT_EXTENSIONS: readonly string[] = ["ts", "js"];
 const DEFAULT_IGNORED_TYPES: readonly string[] = ["pii", "certificate"];
 const DEFAULT_MAX_LINE_LENGTH = 2000;
@@ -143,26 +152,54 @@ export class SecretGuard extends BaseGuard {
       const relative = file.relativePath.split("\\").join("/");
       const content = blankMarkedLines(file.content, SECRET_IGNORE_MARKER);
       const comments = commentOnlyLines(content);
+      const lines = content.split("\n");
+      const nonProduction = isNonProductionPath(relative);
       for (const match of findSecrets(content, { file: relative, includeHeuristics: false, ignorePlaceholders: true })) {
         if (ignoredTypes.has(match.type)) continue;
+        if (match.type === "private_key" && !this.hasKeyMaterial(match, lines)) continue;
         if (!match.blocking && match.line !== undefined && comments.has(match.line)) continue;
-        issues.push(this.projectMatchIssue(match, relative));
+        if (!match.blocking && (nonProduction || this.looksLikeProse(match, lines))) continue;
+        issues.push(this.projectMatchIssue(match, relative, nonProduction));
       }
     }
     return issues.sort((a, b) => (a.location?.file ?? "").localeCompare(b.location?.file ?? "") || (a.location?.line ?? 0) - (b.location?.line ?? 0) || a.code.localeCompare(b.code));
   }
 
-  private projectMatchIssue(match: SecretMatch, file: string): AuditIssue {
-    const blocking = match.blocking;
+  /**
+   * A PEM header only counts as a private key when key material follows it: a base64 run of at least
+   * {@link MIN_KEY_BODY_RUN} characters on one line (a real body line has 64 or 76; a one-line key with
+   * escaped `\\n` is split on them). A header followed by nothing, by a `${key}` interpolation or by prose
+   * (a comment, a pattern table, code that builds the PEM at run time) is not a leak.
+   */
+  private hasKeyMaterial(match: SecretMatch, lines: readonly string[]): boolean {
+    if (match.line === undefined) return true;
+    const window = lines.slice(match.line - 1, match.line - 1 + KEY_BODY_WINDOW_LINES).join("\n");
+    const header = PEM_PRIVATE_KEY_HEADER.exec(window);
+    if (header === null) return true;
+    const afterHeader = window.slice(header.index + header[0].length);
+    const end = afterHeader.indexOf("-----END");
+    const body = end < 0 ? afterHeader : afterHeader.slice(0, end);
+    return body.split(/\\[nr]|[\r\n]/).some((segment) => BASE64_RUN.test(segment));
+  }
+
+  /** A weak match whose "value" is a sentence: a quoted text with spaces, or `Bearer` followed by more words. */
+  private looksLikeProse(match: SecretMatch, lines: readonly string[]): boolean {
+    if (match.valueHasWhitespace === true) return true;
+    const text = match.line === undefined ? undefined : lines[match.line - 1];
+    return match.type === "bearer_token" && text !== undefined && BEARER_IN_PROSE.test(text);
+  }
+
+  private projectMatchIssue(match: SecretMatch, file: string, nonProduction: boolean): AuditIssue {
+    const blocking = match.blocking && !nonProduction;
     const where = match.line === undefined ? file : `${file}:${match.line}`;
     return this.createIssue(
       `SECRET_${match.type.toUpperCase()}`,
       blocking ? "critical" : "warning",
-      blocking ? "Hardcoded secret" : "Possible secret",
+      match.blocking ? "Hardcoded secret" : "Possible secret",
       `${match.description} (${match.pattern}) at ${where}`,
       match.line === undefined ? { file } : { file, line: match.line },
       RECOMMENDATION,
-      ["security", "secrets", match.type]
+      ["security", "secrets", match.type, ...(nonProduction ? ["non-production"] : [])]
     );
   }
 
