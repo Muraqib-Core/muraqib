@@ -1,5 +1,6 @@
 import { runAuditForAgent } from "../agent/run-audit-for-agent.js";
 import type { AgentIssue, AgentSeverity } from "../agent/types.js";
+import { isNonProductionPath } from "../utils/non-production-path.js";
 import { redactText } from "./explain/redact.js";
 import {
   AGENT_PLAN_SCHEMA_VERSION,
@@ -38,7 +39,7 @@ function toPosix(file: string): string {
 function locationTier(rawFile: string | undefined): number {
   if (rawFile === undefined) return 1;
   const file = toPosix(rawFile);
-  if (/(^|\/)(tests?|__tests__|examples?|docs?|fixtures?)\//.test(file) || /\.(spec|test)\.[jt]sx?$/.test(file)) return 2;
+  if (isNonProductionPath(file)) return 2;
   return file.startsWith("src/") ? 0 : 1;
 }
 
