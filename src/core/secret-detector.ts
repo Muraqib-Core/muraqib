@@ -142,6 +142,7 @@ function toMatch(rule: TextRule, match: RegExpMatchArray, content: string, optio
     confidence: rule.confidence,
     description: rule.description,
     blocking: rule.blocking(value, match),
+    ...(rule.valueGroup === undefined ? {} : { valueHasWhitespace: /\s/.test(value) }),
   };
 }
 

@@ -37,6 +37,8 @@ export interface DetectedSecret {
 export interface SecretMatch extends DetectedSecret {
   /** True for credentials that are almost certainly real; false for advisory or heuristic hits. */
   blocking: boolean;
+  /** Set for credential assignments (`password = "..."`): true when the quoted value contains whitespace, which sentences and error messages do and credentials do not. The value itself is never exposed. */
+  valueHasWhitespace?: boolean;
 }
 
 /** Options for {@link findSecrets}. */

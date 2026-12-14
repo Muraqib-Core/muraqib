@@ -29,6 +29,7 @@ import type { SecretMatch } from "./secret-detector.js";
 import type { AuditContext, AuditIssue, AuditResult } from "./types.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
 import { blankMarkedLines } from "../utils/muraqib-ignore.js";
+import { isNonProductionPath } from "../utils/non-production-path.js";
 import { commentOnlyLines } from "../utils/source-code-mask.js";
 
 /** One added line of a file, with its 1-based line number in the new version. */
@@ -71,6 +72,8 @@ export interface SecretGuardOptions {
 /** Inline marker that suppresses findings on its line. */
 export const SECRET_IGNORE_MARKER = "muraqib-ignore-secret";
 
+/** `Bearer Auth Middleware`: the word after `Bearer` is followed by more words, so it is prose, not a token. */
+const BEARER_IN_PROSE = /Bearer\s+[A-Za-z0-9\-._~+/]+=*\s+[A-Za-z]/;
 const DEFAULT_EXTENSIONS: readonly string[] = ["ts", "js"];
 const DEFAULT_IGNORED_TYPES: readonly string[] = ["pii", "certificate"];
 const DEFAULT_MAX_LINE_LENGTH = 2000;
@@ -143,26 +146,36 @@ export class SecretGuard extends BaseGuard {
       const relative = file.relativePath.split("\\").join("/");
       const content = blankMarkedLines(file.content, SECRET_IGNORE_MARKER);
       const comments = commentOnlyLines(content);
+      const lines = content.split("\n");
+      const nonProduction = isNonProductionPath(relative);
       for (const match of findSecrets(content, { file: relative, includeHeuristics: false, ignorePlaceholders: true })) {
         if (ignoredTypes.has(match.type)) continue;
         if (!match.blocking && match.line !== undefined && comments.has(match.line)) continue;
-        issues.push(this.projectMatchIssue(match, relative));
+        if (!match.blocking && (nonProduction || this.looksLikeProse(match, lines))) continue;
+        issues.push(this.projectMatchIssue(match, relative, nonProduction));
       }
     }
     return issues.sort((a, b) => (a.location?.file ?? "").localeCompare(b.location?.file ?? "") || (a.location?.line ?? 0) - (b.location?.line ?? 0) || a.code.localeCompare(b.code));
   }
 
-  private projectMatchIssue(match: SecretMatch, file: string): AuditIssue {
-    const blocking = match.blocking;
+  /** A weak match whose "value" is a sentence: a quoted text with spaces, or `Bearer` followed by more words. */
+  private looksLikeProse(match: SecretMatch, lines: readonly string[]): boolean {
+    if (match.valueHasWhitespace === true) return true;
+    const text = match.line === undefined ? undefined : lines[match.line - 1];
+    return match.type === "bearer_token" && text !== undefined && BEARER_IN_PROSE.test(text);
+  }
+
+  private projectMatchIssue(match: SecretMatch, file: string, nonProduction: boolean): AuditIssue {
+    const blocking = match.blocking && !nonProduction;
     const where = match.line === undefined ? file : `${file}:${match.line}`;
     return this.createIssue(
       `SECRET_${match.type.toUpperCase()}`,
       blocking ? "critical" : "warning",
-      blocking ? "Hardcoded secret" : "Possible secret",
+      match.blocking ? "Hardcoded secret" : "Possible secret",
       `${match.description} (${match.pattern}) at ${where}`,
       match.line === undefined ? { file } : { file, line: match.line },
       RECOMMENDATION,
-      ["security", "secrets", match.type]
+      ["security", "secrets", match.type, ...(nonProduction ? ["non-production"] : [])]
     );
   }
 
