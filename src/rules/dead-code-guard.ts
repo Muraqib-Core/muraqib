@@ -56,7 +56,7 @@ function isEntryOrBarrel(relativePath: string): boolean {
  * `middleware`, `instrumentation`, `mdx-components`, and Storybook `*.stories.*` files.
  */
 const FRAMEWORK_ENTRY =
-  /(?:^|\/)(?:pages|routes)\/|(?:^|\/)app\/(?:.*\/)?(?:page|layout|route|loading|error|global-error|not-found|template|default|opengraph-image|twitter-image|icon|apple-icon|sitemap|robots|manifest)\.[cm]?[jt]sx?$|(?:^|\/)(?:src\/)?(?:middleware|instrumentation|instrumentation-client|mdx-components)\.[cm]?[jt]sx?$|\.stories\.[cm]?[jt]sx?$/;
+  /(?:^|\/)(?:pages|routes)\/|(?:^|\/)app\/(?:[^/]+\/)*(?:page|layout|route|loading|error|global-error|not-found|template|default|opengraph-image|twitter-image|icon|apple-icon|sitemap|robots|manifest)\.[cm]?[jt]sx?$|(?:^|\/)(?:src\/)?(?:middleware|instrumentation|instrumentation-client|mdx-components)\.[cm]?[jt]sx?$|\.stories\.[cm]?[jt]sx?$/;
 
 /** Whether a file is loaded by a framework convention rather than imported (backslash paths work too). */
 export function isFrameworkEntry(relativePath: string): boolean {
