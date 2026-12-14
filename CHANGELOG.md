@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `async-guard` finds more dropped promises, all as `warning` (`ASYNC_MISSING_AWAIT`; the severity of the existing findings is unchanged): a call with arguments to an `async` function of the same file (`save(1);`, also over several lines), `this.save(x)` for an `async` method of the same file, a call to an `async` function imported with a relative import (`export async function`, an exported `async` arrow const, a default `async function` of another project file), and `Promise.all`, `allSettled`, `race` or `any` used as a statement. `obj.method()` is never guessed, a name that the file also declares as a synchronous function or method is skipped, and an import from a package, a barrel re-export or a namespace import is not followed.
+
+### Changed
+
+- `muraqib-agent fix` adds `await` for the new findings only inside an `async` function; a dropped `Promise.all` (and its siblings) stays a manual step, and a call outside an `async` function is asked about as before. The evaluation has 28 planted problems: 18 fixed, 0 wrong, 10 left alone.
+
+### Fixed
+
+- `ASYNC_THEN_WITHOUT_CATCH` no longer reports a `.then(...)` chain whose promise is returned, awaited, assigned, voided or passed as an argument (`return load().then(a)`, `const p = load().then(a)`, `register(load().then(a))`, an object property value): the receiver handles the rejection.
+- `ASYNC_FLOATING_PROMISE` no longer reports `fetch(...)` as the first element of a multi-line array (`await Promise.all([\n fetch("/a"),\n ...])`).
+
 ## [1.3.0] - 2026-12-14
 
 ### Upgrade note

@@ -123,9 +123,13 @@ function topLevelShape(text: string): { assignment: boolean; chain: boolean } {
   return { assignment, chain };
 }
 
+/** `Promise.all(...)`, `allSettled`, `race`, `any`: a combined promise, whose handling is a design decision. */
+const PROMISE_COMBINATOR = /^Promise\s*\.\s*(?:all|allSettled|race|any)\b/;
+
 /** Why the statement must not be touched, or undefined when it is a plain bare call. */
 function rejectReason(text: string): string | undefined {
   if (/^(?:await|return|void)\b/.test(text)) return "the statement already awaits, returns or voids the promise";
+  if (PROMISE_COMBINATOR.test(text)) return "Promise.all/allSettled/race/any combines several promises: whether to await them (and what a rejection should do) is for you to decide";
   if (!/^[A-Za-z_$]/.test(text)) return "the statement does not start with a plain call";
   const shape = topLevelShape(text);
   if (shape.assignment) return "the promise is part of an assignment";
@@ -408,8 +412,13 @@ function isResult(value: StepContext | FixerResult): value is FixerResult {
 /** Codes of `async-guard` that mean "a promise is created and neither awaited nor handled". */
 const FLOATING_PROMISE_CODES: ReadonlySet<string> = new Set(["ASYNC_FLOATING_PROMISE", "ASYNC_MISSING_AWAIT"]);
 
+/** The audit message of a dropped `Promise.all(...)` and its siblings; those findings stay manual (see {@link PROMISE_COMBINATOR}). */
+const PROMISE_COMBINATOR_FINDING = /^Missing await for Promise\./;
+
 /**
- * Repairs `ASYNC_FLOATING_PROMISE` and `ASYNC_MISSING_AWAIT` findings.
+ * Repairs `ASYNC_FLOATING_PROMISE` and `ASYNC_MISSING_AWAIT` findings: a bare call to `fetch`, to an async
+ * function of the same file or of a relative import, or to `this.method()`, with or without arguments.
+ * A dropped `Promise.all/allSettled/race/any` is not handled: it stays a manual step.
  *
  * - Statement inside an `async` function: inserts `await ` before the call.
  * - Anywhere else the fixer does not guess: it returns a decision (`async` makes the enclosing
@@ -422,7 +431,7 @@ export class FloatingPromiseFixer implements Fixer {
   readonly fixClass: FixClass = "floating-promise";
 
   handles(issue: AgentIssue): boolean {
-    return issue.module === "async-guard" && FLOATING_PROMISE_CODES.has(issue.code);
+    return issue.module === "async-guard" && FLOATING_PROMISE_CODES.has(issue.code) && !PROMISE_COMBINATOR_FINDING.test(issue.message);
   }
 
   /**

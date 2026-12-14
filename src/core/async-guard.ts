@@ -2,8 +2,13 @@
  * AsyncAudit: أداة فحص ذكية لمراقبة العمليات غير المتزامنة (Asynchronous Operations).
  * تعتمد على الـ file-scanner المشترك لضمان معمارية نظيفة وخالية من التكرار.
  */
-import { maskLiteralsAndComments } from "../utils/code-mask.js";
+import { AsyncExportIndex } from "../utils/async-export-index.js";
+import { bareCallAt, findClosingParen } from "../utils/bare-call.js";
+import { collectBindings } from "../utils/declared-bindings.js";
+import type { FileBindings } from "../utils/declared-bindings.js";
+import type { BareCall } from "../utils/bare-call.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
+import { chainIsConsumed } from "../utils/promise-chain-context.js";
 import { BaseGuard } from "./base-guard.js";
 import type { AuditResult, AuditContext, GuardFinding } from "./types.js";
 
@@ -24,17 +29,6 @@ interface AsyncAuditOptions {
 
 /** `new Promise((resolve) => ...)`: an executor without a `reject` parameter can only fulfil. */
 const FULFIL_ONLY_EXECUTOR = /new\s+Promise\s*\(\s*(?:async\s+)?(?:\(\s*\w+\s*\)|\w+)\s*=>|new\s+Promise\s*\(\s*(?:async\s+)?function\s*\w*\s*\(\s*\w+\s*\)/;
-
-/** Index of the `)` matching the `(` at `open`, or -1. Expects literals/comments already masked. */
-function findClosingParen(source: string, open: number): number {
-  let depth = 0;
-  for (let i = open; i < source.length; i++) {
-    const ch = source.charAt(i);
-    if (ch === "(") depth++;
-    else if (ch === ")" && --depth === 0) return i;
-  }
-  return -1;
-}
 
 /** True when `args` has a top-level comma, e.g. `onFulfilled, onRejected`. */
 function hasTopLevelComma(args: string): boolean {
@@ -72,7 +66,7 @@ const SELF_SKIP = /(?:^|\/)core\/(?:async|security)-guard(?:\.|$)/;
 export type AsyncFinding = GuardFinding; // muraqib-ignore-dead: structured finding shape of AsyncAuditResult
 
 /** Previous line ends mid-expression, so the next line is not a statement of its own. */
-const CONTINUATION_END = /(?:[=(,?:|&+\-<>!]|\b(?:return|await|void|yield|else|typeof))$/;
+const CONTINUATION_END = /(?:[=(,?:|&+\-<>![]|\b(?:return|await|void|yield|else|typeof))$/;
 
 /** Statement that is a bare promise-returning call: `fetch(`, `axios(`, `axios.get(`, `window.fetch(`, `query(`. */
 const FLOATING_START = /^(?:(?:window|globalThis|self)\.)?(?:fetch|request|query)\s*\(|^axios(?:\.[A-Za-z_$][\w$]*)?\s*\(/;
@@ -80,23 +74,58 @@ const FLOATING_START = /^(?:(?:window|globalThis|self)\.)?(?:fetch|request|query
 /** Method/function declaration header such as `query(sql: string): Row[] {`. */
 const DECLARATION_END = /\)\s*(?::\s*[^=;{]+)?\s*\{\s*$/;
 
-/** Names of async functions and of async methods/properties declared in (masked) `source`. */
-function collectAsyncNames(source: string): { functions: Set<string>; methods: Set<string> } {
-  const functions = new Set<string>();
-  const methods = new Set<string>();
-  for (const match of source.matchAll(/\basync\s+function\s*\*?\s*([A-Za-z_$][\w$]*)/g)) {
-    if (match[1] !== undefined) functions.add(match[1]);
+/** Names of functions and of methods/properties declared in (masked) `source`. */
+interface DeclaredNames {
+  functions: Set<string>;
+  methods: Set<string>;
+}
+
+/** What a file declares: which names are async and which are plainly synchronous (a name in both is ambiguous). */
+interface DeclaredCallables {
+  async: DeclaredNames;
+  sync: DeclaredNames;
+}
+
+/** Words that start a block (`if (x) {`) and are never a method name. */
+const NOT_A_METHOD = new Set(["if", "for", "while", "switch", "catch", "function", "return", "with", "else", "do", "try", "constructor"]);
+
+function addAll(target: Set<string>, matches: Iterable<RegExpMatchArray>, group = 1): void {
+  for (const match of matches) {
+    const name = match[group];
+    if (name !== undefined) target.add(name);
   }
-  for (const match of source.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*async\b/g)) {
-    if (match[1] !== undefined) functions.add(match[1]);
+}
+
+/** Names of async functions and methods/properties, and of synchronous ones, declared in (masked) `source`. */
+function collectCallables(source: string): DeclaredCallables {
+  const asyncNames: DeclaredNames = { functions: new Set(), methods: new Set() };
+  const syncNames: DeclaredNames = { functions: new Set(), methods: new Set() };
+  addAll(asyncNames.functions, source.matchAll(/\basync\s+function\s*\*?\s*([A-Za-z_$][\w$]*)/g));
+  addAll(asyncNames.functions, source.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*async\b/g));
+  addAll(asyncNames.methods, source.matchAll(/^[ \t]*(?:(?:public|private|protected|static|override|readonly)\s+)*async\s+([A-Za-z_$][\w$]*)\s*[(<]/gm));
+  asyncNames.methods.delete("function");
+  addAll(asyncNames.methods, source.matchAll(/^[ \t]*(?:(?:public|private|protected|static|override|readonly)\s+)*([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*async\b/gm));
+  addAll(syncNames.functions, source.matchAll(/(?<!\basync\s+)\bfunction\s+([A-Za-z_$][\w$]*)/g));
+  const method = /^[ \t]*(?:(?:public|private|protected|static|override|readonly|get|set)\s+)*([A-Za-z_$][\w$]*)\s*(?:<[^>\n]*>)?\s*\([^)\n]*\)\s*(?::[^={;\n]+)?\{/gm;
+  for (const match of source.matchAll(method)) {
+    const name = match[1];
+    if (name !== undefined && !NOT_A_METHOD.has(name)) syncNames.methods.add(name);
   }
-  for (const match of source.matchAll(/^[ \t]*(?:(?:public|private|protected|static|override|readonly)\s+)*async\s+([A-Za-z_$][\w$]*)\s*[(<]/gm)) {
-    if (match[1] !== undefined && match[1] !== "function") methods.add(match[1]);
-  }
-  for (const match of source.matchAll(/^[ \t]*(?:(?:public|private|protected|static|override|readonly)\s+)*([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*async\b/gm)) {
-    if (match[1] !== undefined) methods.add(match[1]);
-  }
-  return { functions, methods };
+  addAll(syncNames.methods, source.matchAll(/^[ \t]*(?:(?:public|private|protected|static|override|readonly)\s+)*([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=\s*(?!async\b)(?:\(|[A-Za-z_$][\w$]*\s*=>)/gm));
+  return { async: asyncNames, sync: syncNames };
+}
+
+/**
+ * True when the only things that bind `name` in the file are its own async declarations: any other binding
+ * (a parameter, a `const`, a destructured name, a class member, a sync function of the same name) makes a call
+ * to `name` ambiguous.
+ */
+function soleAsyncBinding(source: string, bindings: FileBindings, name: string): boolean {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const asyncDeclarations =
+    (source.match(new RegExp(`\\basync\\s+function\\s*\\*?\\s*${escaped}(?![\\w$])`, "g"))?.length ?? 0) +
+    (source.match(new RegExp(`\\b(?:const|let|var)\\s+${escaped}\\s*(?::[^=]+)?=\\s*async\\b`, "g"))?.length ?? 0);
+  return (bindings.declared.get(name) ?? 0) === asyncDeclarations && !bindings.imported.has(name);
 }
 
 /** Everything a rule may inspect about the line under examination. */
@@ -115,7 +144,13 @@ interface LineContext {
   /** Lines after this one. */
   following: () => string;
   content: string;
-  asyncNames: ReturnType<typeof collectAsyncNames>;
+  callables: DeclaredCallables;
+  /** Every binding of every name in the file (computed on first use). */
+  bindings: () => FileBindings;
+  /** Local names bound by a relative import to an async function exported by another project file. */
+  imported: ReadonlySet<string>;
+  /** The call that is this whole statement (`save(1);`, `Promise.all([...]);`), if the line starts one. */
+  bareCall: () => BareCall | undefined;
 }
 
 type FindingBucket = "unhandledPromises" | "missingAwait" | "callbackHell" | "floatingPromises";
@@ -140,17 +175,47 @@ const ASYNC_RULES: readonly AsyncRule[] = [
         : undefined,
   },
   {
-    // A statement that is only `name();` / `this.name();` for an async function declared in this file.
+    // A statement that is only `name(...)` / `this.name(...)` for an async function or method declared in this
+    // file, with any arguments and over any number of lines. A name that the file also declares as a plain
+    // synchronous function or method is ambiguous and is left alone; so is `obj.name(...)` (what `obj` is is unknown).
     code: "ASYNC_MISSING_AWAIT",
     severity: "warning",
     bucket: "missingAwait",
-    check: ({ trimmed, isContinuation, asyncNames, relativePath, lineNum }) => {
-      const callMatch = /^(this\.)?([A-Za-z_$][\w$]*)\s*\(\s*\)\s*;?$/.exec(trimmed);
-      const funcName = callMatch?.[2];
-      if (funcName === undefined || isContinuation) return undefined;
-      const known = callMatch?.[1] === undefined ? asyncNames.functions : asyncNames.methods;
-      return known.has(funcName)
-        ? `Missing await for async call: ${relativePath}:${lineNum} — ${funcName}() returns a Promise`
+    check: ({ bareCall, callables, bindings, content, relativePath, lineNum }) => {
+      const call = bareCall();
+      if (call === undefined || call.callee.startsWith("Promise.")) return undefined;
+      const isMethod = call.callee.startsWith("this.");
+      const name = isMethod ? call.callee.slice("this.".length) : call.callee;
+      const declaredAsync = (isMethod ? callables.async.methods : callables.async.functions).has(name);
+      const declaredSync = (isMethod ? callables.sync.methods : callables.sync.functions).has(name);
+      if (declaredAsync && !isMethod && !soleAsyncBinding(content, bindings(), name)) return undefined;
+      return declaredAsync && !declaredSync ? `Missing await for async call: ${relativePath}:${lineNum} — ${name}() returns a Promise` : undefined;
+    },
+  },
+  {
+    // `load(1);` where `load` was imported with a relative import of an `export async function` (or an exported
+    // async arrow const) of another project file. A name that this file also declares itself is not an import.
+    code: "ASYNC_MISSING_AWAIT",
+    severity: "warning",
+    bucket: "missingAwait",
+    check: ({ bareCall, callables, bindings, imported, relativePath, lineNum }) => {
+      const name = bareCall()?.callee;
+      if (name === undefined || !imported.has(name) || callables.async.functions.has(name) || callables.sync.functions.has(name)) return undefined;
+      // The import is the only binding of the name: a parameter, a local `const`, a class member or a nested
+      // function of the same name means the call may be to something else.
+      if (bindings().declared.has(name) || (bindings().imported.get(name) ?? 0) !== 1) return undefined;
+      return `Missing await for async call: ${relativePath}:${lineNum} — ${name}() returns a Promise (imported)`;
+    },
+  },
+  {
+    // `Promise.all([...]);` (also allSettled, race, any) as a statement: the combined promise is dropped.
+    code: "ASYNC_MISSING_AWAIT",
+    severity: "warning",
+    bucket: "missingAwait",
+    check: ({ bareCall, relativePath, lineNum }) => {
+      const call = bareCall();
+      return call !== undefined && call.callee.startsWith("Promise.")
+        ? `Missing await for ${call.callee}(): ${relativePath}:${lineNum} — the combined Promise is not awaited, returned or handled`
         : undefined;
     },
   },
@@ -181,12 +246,16 @@ const ASYNC_RULES: readonly AsyncRule[] = [
     },
   },
   {
+    // A chain that is returned, awaited, assigned or passed as an argument is handled by whoever receives it.
     code: "ASYNC_THEN_WITHOUT_CATCH",
     severity: "warning",
-    check: ({ trimmed, nextWindow, content, offset, line, relativePath, lineNum }) =>
-      trimmed.includes(".then(") && !nextWindow.includes(".catch(") && !chainHandlesRejection(content, offset + line.indexOf(".then("))
-        ? `Promise chain without .catch(): ${relativePath}:${lineNum}`
-        : undefined,
+    check: ({ trimmed, nextWindow, content, offset, line, relativePath, lineNum }) => {
+      if (!trimmed.includes(".then(") || nextWindow.includes(".catch(")) return undefined;
+      const thenIndex = offset + line.indexOf(".then(");
+      return chainHandlesRejection(content, thenIndex) || chainIsConsumed(content, thenIndex)
+        ? undefined
+        : `Promise chain without .catch(): ${relativePath}:${lineNum}`;
+    },
   },
 ];
 
@@ -200,15 +269,19 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
   };
 
   // Only scan TypeScript sources to avoid false-positives from compiled JS artifacts.
-  for (const scannedFile of scanProjectFiles(targetPath, ["ts"])) {
+  const scannedFiles = scanProjectFiles(targetPath, ["ts"]);
+  const index = new AsyncExportIndex(scannedFiles);
+  for (const scannedFile of scannedFiles) {
     const { relativePath } = scannedFile;
     // Skip scanning the guard and related guards themselves to avoid self-matching callback patterns
     if (SELF_SKIP.test(relativePath.replace(/\\/g, "/"))) continue;
     // Strings, template text and comments are data, not executed code (e.g. a browser script
     // embedded in a template literal); mask them so only real statements are inspected.
-    const content = maskLiteralsAndComments(scannedFile.content);
+    const content = index.maskedSource(relativePath);
     const lines = content.split("\n");
-    const asyncNames = collectAsyncNames(content);
+    const callables = collectCallables(content);
+    const imported = index.importedAsyncNames(relativePath);
+    let bindingsCache: FileBindings | undefined;
     let lineStart = 0;
     let previous = "";
 
@@ -222,6 +295,7 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
       if (trimmed.length > 0) previous = trimmed;
       if (trimmed.length === 0) continue;
 
+      let bare: { value: BareCall | undefined } | undefined;
       const ctx: LineContext = {
         relativePath,
         lineNum: i + 1,
@@ -232,7 +306,14 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
         nextWindow: lines.slice(i, Math.min(i + 5, lines.length)).join(" "),
         following: () => lines.slice(i + 1).find((candidate) => candidate.trim().length > 0)?.trim() ?? "",
         content,
-        asyncNames,
+        callables,
+        bindings: () => (bindingsCache ??= collectBindings(content)),
+        imported,
+        bareCall: () => {
+          if (isContinuation) return undefined;
+          bare ??= { value: bareCallAt(content, offset) };
+          return bare.value;
+        },
       };
 
       for (const rule of ASYNC_RULES) {
@@ -253,8 +334,13 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
 }
 
 /**
- * Detects floating promises, missing `await`, and callback-hell patterns in source files.
- * Severity levels used: warning, error.
+ * Detects floating promises, missing `await`, and callback-hell patterns in TypeScript source files (`.ts`).
+ *
+ * Severity levels used: warning, error. `error` is for a bare `fetch`/`axios`/`request`/`query` call and an
+ * unhandled `new Promise`; `warning` is for a dropped call to an async function (same file, `this.method()`,
+ * or a relative import) with or without arguments, a dropped `Promise.all/allSettled/race/any`, a `.then()`
+ * chain nobody receives without a `.catch()`, and callback nesting. Whether a call returns a promise is
+ * decided by declarations the guard can read, never by the name of an object's method.
  */
 export class AsyncGuard extends BaseGuard {
   private options: AsyncAuditOptions;

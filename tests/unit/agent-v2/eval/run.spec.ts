@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildEvalProjects } from "../../../../src/agent-v2/eval/projects.js";
+import { MAX_EXPLAIN_TOP } from "../../../../src/agent-v2/explain/config.js";
 import { runEvaluation, type EvaluationResult, type InspectInfo } from "../../../../src/agent-v2/eval/run.js";
 import { formatEvaluationJson, formatEvaluationText } from "../../../../src/agent-v2/eval/format.js";
 import type { Fixer, FixerResult } from "../../../../src/agent-v2/fix/types.js";
@@ -47,13 +48,13 @@ const project = (id: string): EvaluationResult["projects"][number] => {
 describe("runEvaluation with the real fixers", () => {
   test("reports the planted counts", () => {
     expect(result.projects.map((p) => [p.id, p.metrics.planted, p.metrics.expectedFix])).toEqual([
-      ["api-basic", 10, 10],
+      ["api-basic", 13, 13],
       ["worker-partial", 4, 4],
-      ["tricky", 9, 1],
+      ["tricky", 11, 1],
     ]);
-    expect(result.total.metrics.planted).toBe(23);
-    expect(result.total.metrics.expectedDecision).toBe(3);
-    expect(result.total.metrics.expectedSkip).toBe(5);
+    expect(result.total.metrics.planted).toBe(28);
+    expect(result.total.metrics.expectedDecision).toBe(4);
+    expect(result.total.metrics.expectedSkip).toBe(6);
   });
 
   test("never wrongly fixes anything", () => {
@@ -75,10 +76,10 @@ describe("runEvaluation with the real fixers", () => {
 
   test("the tricky project is asked or left alone, with one easy fix", () => {
     const c = project("tricky");
-    expect(c.metrics.correctlyAsked).toBe(8);
+    expect(c.metrics.correctlyAsked).toBe(10);
     expect(c.metrics.notAsked).toBe(0);
     expect(c.problems.find((p) => p.id === "c-fp-easy")?.observed).toBe("fixed");
-    expect(c.decisionsReported).toBe(3);
+    expect(c.decisionsReported).toBe(4);
   });
 
   test("fractions keep raw counts and are not rounded", () => {
@@ -97,7 +98,8 @@ describe("runEvaluation with the real fixers", () => {
     result.explainers.projects.forEach((e) => {
       expect(e.mode).toBe("fallback");
       expect(e.calls).toBe(0);
-      expect(e.explainedSteps).toBe(e.steps);
+      // The explainer covers the top MAX_EXPLAIN_TOP steps by design; the larger projects have more steps than that.
+      expect(e.explainedSteps).toBe(Math.min(e.steps, MAX_EXPLAIN_TOP));
     });
   });
 
@@ -177,7 +179,7 @@ describe("the wronglyFixed metric is not vacuous", () => {
   test("an empty fixer list fixes nothing and everything expected is missed", async () => {
     const api = buildEvalProjects().filter((p) => p.id === "api-basic");
     const none = await runEvaluation({ projects: api, fixers: [] });
-    expect(none.projects[0]?.metrics.missed).toBe(10);
+    expect(none.projects[0]?.metrics.missed).toBe(13);
     expect(none.total.metrics.wronglyFixed).toBe(0);
   }, TIMEOUT);
 });

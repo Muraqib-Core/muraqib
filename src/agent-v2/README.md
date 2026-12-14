@@ -100,13 +100,15 @@ What the audit sees was measured on small test files (2 November 2026; the secre
 |---|---|
 | `fetch("/x");`, `axios.get("/x");` or `request(...)` as a statement in a `.ts` file | yes |
 | the same call split over several lines | yes (reported on the first line) |
-| a call to an `async` function declared in the same file, with no arguments (`save();`) | yes |
-| the same call **with** arguments (`save(1);`) | **no** |
-| a call to an `async` function imported from another file | **no** |
+| a call to an `async` function declared in the same file, with or without arguments (`save();`, `save(1);`, also over several lines), and `this.save(1)` for an `async` method of the same file | yes, as a `warning`; the fixer adds `await` inside an `async` function and asks elsewhere |
+| a name that the same file also declares as a synchronous function or method | **no** (ambiguous, left alone) |
+| a call to an `async` function imported from another project file with a relative import (`export async function`, an exported `async` arrow const, a default `async function`) | yes, as a `warning` |
+| the same function imported from a package, through a barrel re-export (`export { a } from "./b"`) or as `ns.fn()` | **no** |
 | `const p = fetch(...)` that is never awaited | **no** |
-| `db.query(...);` or any call on an object | **no** |
-| `Promise.all([...]);` as a statement | **no** |
-| the same code in a `.js` file | **no** (v1 scans `.ts` for this check) |
+| `db.query(...);` or any call on an object (`repo.save(x)`, `this.repo.save(x)`) | **no** (the type of the object is unknown; only `this.name()` of the same file is checked) |
+| `Promise.all([...]);`, `allSettled`, `race` or `any` as a statement, not awaited, returned, assigned, voided or handled | yes, as a `warning`; the fixer leaves it to you |
+| a `.then(...)` chain with no `.catch()` | yes, as a `warning`, unless the chain is returned, awaited, assigned or passed as an argument |
+| the same code in a `.js`, `.mjs` or `.cjs` file | **no** (v1 scans `.ts` files only) |
 | `process.env.NAME`, `process.env["NAME"]`, `import.meta.env.NAME` missing from `.env.example` (not when written inside a comment or a string literal) | yes |
 | `const { NAME } = process.env` on one line (renames and defaults included) | yes |
 | the same destructuring split over several lines | **no** |
