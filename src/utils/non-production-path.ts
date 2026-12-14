@@ -2,8 +2,12 @@ import { toPosixPath } from "./muraqib-ignore.js";
 
 /** Folders that hold tests, mocks, benchmarks, fixtures, examples or documentation rather than shipped code. */
 const NON_PRODUCTION_DIR = /(^|\/)(?:tests?|__tests__|__mocks__|bench|benchmarks?|fixtures?|examples?|docs?)\//;
-/** Test files by name: `a.test.ts`, `a.spec.js`, `a.test.tsx`, ... */
-const NON_PRODUCTION_FILE = /\.(?:test|spec)\.[^/]+$/;
+
+/** Test files by name: `a.test.ts`, `a.spec.js`, `a.test.tsx`, ... (a `test` or `spec` part between two dots). Linear, no regex backtracking. */
+function isTestFileName(posix: string): boolean {
+  const parts = posix.slice(posix.lastIndexOf("/") + 1).split(".");
+  return parts.some((part, index) => index > 0 && index < parts.length - 1 && (part === "test" || part === "spec"));
+}
 
 /**
  * Tells whether a path is test, benchmark, fixture, example or documentation material instead of
@@ -15,5 +19,5 @@ const NON_PRODUCTION_FILE = /\.(?:test|spec)\.[^/]+$/;
  */
 export function isNonProductionPath(file: string): boolean {
   const posix = toPosixPath(file);
-  return NON_PRODUCTION_DIR.test(posix) || NON_PRODUCTION_FILE.test(posix);
+  return NON_PRODUCTION_DIR.test(posix) || isTestFileName(posix);
 }
