@@ -14,6 +14,10 @@ describe("GuardFactory", () => {
     expect(names).toContain("async-guard");
     expect(names).toContain("dead-code-guard");
   });
+  it("adds the secret and env-docs guards when their project roots are given", () => {
+    const names = f.createAllGuards({ secretsProjectRoot: "p", envDocsProjectRoot: "p" }).map((g) => g.getModule());
+    expect(names).toEqual(["memory-guard", "compatibility-guard", "secret-guard", "env-docs-guard"]);
+  });
   it("narrows untyped memory options to known numeric keys", async () => {
     const guard = f.createMemoryGuard({ heapWarnMb: 0, heapCriticalMb: 0, bogus: 1, rssWarnMb: "x" });
     const res = await guard.run();

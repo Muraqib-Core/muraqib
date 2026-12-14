@@ -22,9 +22,16 @@ describe("classifyIssue", () => {
   test("other async-guard codes are manual", () => {
     expect(classifyIssue(mk({ id: "a", module: "async-guard", code: "ASYNC_OTHER" }))).toBe("manual");
   });
-  test("maps secret and env modules", () => {
-    expect(classifyIssue(mk({ id: "a", module: "agent-v2-secrets" }))).toBe("hardcoded-secret");
-    expect(classifyIssue(mk({ id: "a", module: "agent-v2-env" }))).toBe("env-documentation");
+  test("maps secret and env issues by code", () => {
+    expect(classifyIssue(mk({ id: "a", module: "secret-guard", code: "SECRET_API_KEY" }))).toBe("hardcoded-secret");
+    expect(classifyIssue(mk({ id: "a", module: "env-docs-guard", code: "ENV_UNDOCUMENTED" }))).toBe("env-documentation");
+    expect(classifyIssue(mk({ id: "a", module: "env-docs-guard", code: "ENV_EXAMPLE_MISSING" }))).toBe("env-documentation");
+  });
+  test("secret findings that are not a literal in source stay manual", () => {
+    expect(classifyIssue(mk({ id: "a", module: "secret-guard", code: "SECRET_ENV_VALUE" }))).toBe("manual");
+    expect(classifyIssue(mk({ id: "a", module: "secret-guard", code: "SECRET_SCAN_INCOMPLETE" }))).toBe("manual");
+    expect(classifyIssue(mk({ id: "a", module: "other-guard", code: "SECRET_API_KEY" }))).toBe("manual");
+    expect(classifyIssue(mk({ id: "a", module: "env-guard", code: "ENV_INVALID" }))).toBe("manual");
   });
   test("unknown module is manual", () => {
     expect(classifyIssue(mk({ id: "a" }))).toBe("manual");
@@ -38,11 +45,11 @@ describe("rankIssues", () => {
   });
 
   test("autoFixable before manual at equal severity", () => {
-    expect(ids([mk({ id: "m" }), mk({ id: "f", module: "agent-v2-env" })])).toEqual(["f", "m"]);
+    expect(ids([mk({ id: "m" }), mk({ id: "f", module: "env-docs-guard", code: "ENV_UNDOCUMENTED" })])).toEqual(["f", "m"]);
   });
 
   test("severity beats autoFixable", () => {
-    expect(ids([mk({ id: "f", module: "agent-v2-env" }), mk({ id: "m", severity: "error" })])).toEqual(["m", "f"]);
+    expect(ids([mk({ id: "f", module: "env-docs-guard", code: "ENV_UNDOCUMENTED" }), mk({ id: "m", severity: "error" })])).toEqual(["m", "f"]);
   });
 
   test("location tier: src/ before other before tests/", () => {

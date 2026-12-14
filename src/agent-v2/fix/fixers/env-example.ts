@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { collectUsages, readDocumentedKeys } from "../../detectors/env.js";
+import { collectUsages, readDocumentedKeys } from "../../../core/env-docs-guard.js";
 import type { PlanStep } from "../../types.js";
 import { resolveInside } from "../project-copy.js";
 import type { FixContext, Fixer, FixerResult } from "../types.js";

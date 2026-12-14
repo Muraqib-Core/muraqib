@@ -50,6 +50,8 @@ export async function collectAuditResults(options: CollectOptions): Promise<Coll
     dockerProjectRoot: root,
     imageTargetPath: root,
     deadCodeTargetPath: root,
+    secretsProjectRoot: root,
+    envDocsProjectRoot: root,
     securityTargetUrl: options.securityUrl,
     moduleFilter: wanted,
   });

@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { findSecrets, type SecretType } from "../../../core/secret-detector.js";
 import { commentOnlyLines } from "../../../utils/source-code-mask.js";
-import { collectUsages, readDocumentedKeys } from "../../detectors/env.js";
+import { collectUsages, readDocumentedKeys } from "../../../core/env-docs-guard.js";
 import type { PlanStep } from "../../types.js";
 import { resolveInside } from "../project-copy.js";
 import type { FixContext, Fixer, FixerResult, ProposedFix } from "../types.js";
