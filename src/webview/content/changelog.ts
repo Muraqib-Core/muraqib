@@ -8,6 +8,42 @@ export interface ChangelogRelease {
 /** Newest first. Keep the top entry in sync with `package.json` (a unit test enforces it). */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: "1.3.0",
+    date: "2026-12-14",
+    groups: [
+      {
+        title: "Upgrade note",
+        items: [
+          "`muraqib audit` now reports hardcoded secrets and undocumented environment variables by default, and a critical secret exits with code 1. Keep the old behavior with `--skip-modules secret-guard,env-docs-guard`",
+        ],
+      },
+      {
+        title: "Added",
+        items: [
+          "Secret detection: a secret-named key (`apiKey`, `secret`, `accessToken`, ...) assigned a random-looking value of at least 32 characters is reported as a warning",
+          "`--skip-modules <list>` for `muraqib audit` and `muraqib agent`",
+          "`SecretGuard.forProject` and `EnvDocsGuard`: project-wide secret and environment checks",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "Test files (`tests/`, `*.test.*`, `*.spec.*`) are scanned for secrets under the non-production rules: weak matches are skipped, strong ones are warnings",
+          "`muraqib-agent` leaves Bearer tokens and secrets in test, example and documentation files as manual steps",
+          "`.muraqibignore` is read by `muraqib audit` and `muraqib agent`",
+        ],
+      },
+      {
+        title: "Fixed",
+        items: [
+          "`Authorization: \"Bearer <token>\"` is found when a quote, backtick, `)`, `,` or `;` follows the token. A Bearer token needs at least 20 characters",
+          "`runGuardAudit()` runs the same guards as `muraqib audit`",
+          "`muraqib audit --skip-modules` is no longer routed to the legacy workflow",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.2.0",
     date: "2026-11-03",
     groups: [
