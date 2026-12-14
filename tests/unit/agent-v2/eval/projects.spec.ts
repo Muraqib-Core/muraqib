@@ -13,9 +13,9 @@ function count(project: EvalProject, pick: { kind?: ProblemKind; expected?: Expe
 }
 
 describe("planted projects", () => {
-  test("there are three projects with the planted counts", () => {
+  test("there are four projects with the planted counts", () => {
     const projects = buildEvalProjects();
-    expect(projects.map((p) => p.id)).toEqual(["api-basic", "worker-partial", "tricky"]);
+    expect(projects.map((p) => p.id)).toEqual(["api-basic", "worker-partial", "tricky", "react-app"]);
 
     const a = find("api-basic");
     expect(a.problems).toHaveLength(13);
@@ -69,7 +69,9 @@ describe("planted projects", () => {
 
   test("every planted secret is generated at run time and is present in the files", () => {
     for (const project of buildEvalProjects()) {
-      expect(project.secrets.length).toBeGreaterThan(0);
+      // a project without secret problems (the React one) has no secrets
+      if (project.problems.every((p) => p.kind === "floating-promise")) expect(project.secrets).toEqual([]);
+      else expect(project.secrets.length).toBeGreaterThan(0);
       for (const secret of project.secrets) {
         expect([...project.files.values()].some((text) => text.includes(secret))).toBe(true);
       }
@@ -83,5 +85,19 @@ describe("planted projects", () => {
       expect(text).not.toMatch(/BEGIN [A-Z ]*PRIVATE KEY-----/);
       expect(text).not.toMatch(/AKIA[0-9A-Z]{16}/);
     }
+  });
+});
+
+describe("the react-app project", () => {
+  test("has a fixable .tsx case, two callbacks that stay manual and a .jsx pair", () => {
+    const react = buildEvalProjects().find((p) => p.id === "react-app");
+    expect(react?.problems.map((p) => [p.id, p.expected])).toEqual([
+      ["d-fp-tsx-async-helper", "fix"],
+      ["d-fp-use-effect", "skip"],
+      ["d-fp-jsx-handler", "skip"],
+      ["d-fp-jsx-async", "fix"],
+      ["d-fp-jsx-plain", "decision"],
+    ]);
+    expect([...(react?.files.keys() ?? [])].filter((f) => /\.(?:tsx|jsx)$/.test(f)).sort()).toEqual(["src/LikeButton.tsx", "src/Profile.tsx", "src/Tracker.tsx", "src/sync.jsx"]);
   });
 });

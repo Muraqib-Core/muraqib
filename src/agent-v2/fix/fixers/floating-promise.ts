@@ -1,4 +1,5 @@
 import { maskLiteralsAndComments } from "../../../utils/code-mask.js";
+import { extensionOf } from "../../../utils/rule-extensions.js";
 import type { AgentIssue } from "../../../agent/types.js";
 import type { FixClass, PlanStep } from "../../types.js";
 import { readIfExists } from "../project-copy.js";
@@ -336,6 +337,29 @@ interface StepContext {
   statement: Statement;
   text: string;
   fn: FunctionInfo | undefined;
+  /** Whether the fix may use TypeScript syntax: false in plain JavaScript files (`.jsx`, `.js`, `.mjs`, `.cjs`). */
+  typed: boolean;
+}
+
+/** Extensions in which TypeScript syntax (`(error: unknown)`, `Promise<T>`) is a syntax error. */
+const PLAIN_JAVASCRIPT: ReadonlySet<string> = new Set(["js", "jsx", "mjs", "cjs"]);
+
+/** A callback that React calls itself, so its body must not become async: `useEffect(() => { ... })`. */
+const HOOK_CALLBACK = /\buse[A-Z][\w$]*\s*\(\s*$/;
+/** A handler passed as a JSX prop: `onClick={() => { ... }}`. */
+const JSX_PROP_CALLBACK = /[A-Za-z_][\w:-]*\s*=\s*\{\s*$/;
+
+/**
+ * Why a call inside a React callback is left to the author, or undefined. Outside `.ts` files the fixer never makes
+ * a hook callback (`useEffect`, `useCallback`, ...) or a JSX prop handler async (React ignores an effect's promise
+ * and a handler's rejection goes nowhere) and does not guess a `.catch()` for it: those findings stay manual.
+ */
+function reactCallbackReason(sc: StepContext): string | undefined {
+  if (sc.fn === undefined || extensionOf(sc.file) === "ts") return undefined;
+  const before = sc.source.slice(Math.max(0, sc.fn.headerStart - 80), sc.fn.headerStart);
+  if (HOOK_CALLBACK.test(before)) return "the call is inside a React hook callback (useEffect, useCallback, ...), which must not be made async; handle the promise by hand";
+  if (JSX_PROP_CALLBACK.test(before)) return "the call is inside a JSX prop handler; make the handler async or add a .catch() by hand";
+  return undefined;
 }
 
 function makeDecision(sc: StepContext): FixerResult {
@@ -343,14 +367,14 @@ function makeDecision(sc: StepContext): FixerResult {
   const name = callName(sc.text);
   const options = [
     { key: "async", label: "Make the enclosing function async and await the call (callers then receive a Promise)" },
-    { key: "catch", label: "Keep the function synchronous and append .catch() that logs the error" },
+    ...(sc.typed ? [{ key: "catch", label: "Keep the function synchronous and append .catch() that logs the error" }] : []),
   ];
   const decision: FixDecision = {
     issueId: sc.step.issueId,
     question: topLevel
       ? `${name} at ${sc.file}:${sc.line} is at module top level. Top-level await needs an ES module, so how should the rejection be handled?`
       : `${name} at ${sc.file}:${sc.line} is not inside an async function. How should the promise be handled?`,
-    options: topLevel ? options.slice(1) : options,
+    options: topLevel ? options.filter((option) => option.key === "catch") : options,
   };
   return { kind: "decision", decision };
 }
@@ -382,7 +406,7 @@ function proposeSynchronous(sc: StepContext, choices: ReadonlyMap<string, string
   const choice = choices.get(sc.step.issueId);
   if (choice === undefined) return makeDecision(sc);
   if (choice === "async") return proposeAsyncChoice(sc);
-  if (choice === "catch") return proposeCatch(sc);
+  if (choice === "catch") return sc.typed ? proposeCatch(sc) : skip(sc.step, "the .catch() fix needs TypeScript syntax, which a plain JavaScript file cannot hold; add it by hand");
   return skip(sc.step, `unknown choice "${choice}" (valid: async, catch)`);
 }
 
@@ -402,7 +426,8 @@ function buildContext(step: PlanStep, projectRoot: string): StepContext | FixerR
   const text = masked.slice(statement.start, statement.end);
   const reason = rejectReason(text);
   if (reason !== undefined) return skip(step, reason);
-  return { step, file: step.file, line: step.line, source, statement, text, fn: findEnclosingFunction(masked, statement.start) };
+  const typed = !PLAIN_JAVASCRIPT.has(extensionOf(step.file));
+  return { step, file: step.file, line: step.line, source, statement, text, fn: findEnclosingFunction(masked, statement.start), typed };
 }
 
 function isResult(value: StepContext | FixerResult): value is FixerResult {
@@ -423,6 +448,10 @@ const PROMISE_COMBINATOR_FINDING = /^Missing await for Promise\./;
  * - Statement inside an `async` function: inserts `await ` before the call.
  * - Anywhere else the fixer does not guess: it returns a decision (`async` makes the enclosing
  *   declared function async and awaits; `catch` appends a logging `.catch()`).
+ * - In `.tsx`, `.mts` and `.cts` files the same applies, except that a call inside a React hook callback
+ *   (`useEffect`, `useCallback`, ...) or a JSX prop handler is never touched: it is a manual step.
+ * - In `.jsx` (plain JavaScript) the fixer emits no TypeScript syntax: `await` in an async function and
+ *   making a declared function async are possible, the `.catch((error: unknown) => ...)` fix is not (manual).
  * - Statements that already await/return/void, are assigned or are part of a promise chain are skipped.
  *
  * Every step is computed from the original file on its own; the fix session re-plans after each applied fix.
@@ -445,7 +474,11 @@ export class FloatingPromiseFixer implements Fixer {
     return steps.map((step) => {
       const sc = buildContext(step, context.projectRoot);
       if (isResult(sc)) return sc;
-      return sc.fn?.isAsync === true ? proposeAwait(sc) : proposeSynchronous(sc, context.choices);
+      if (sc.fn?.isAsync === true) return proposeAwait(sc);
+      const manual = reactCallbackReason(sc);
+      if (manual !== undefined) return skip(step, manual);
+      if (!sc.typed && sc.fn === undefined) return skip(step, "the call is at module top level and a .catch() fix needs TypeScript syntax; add it by hand");
+      return proposeSynchronous(sc, context.choices);
     });
   }
 }

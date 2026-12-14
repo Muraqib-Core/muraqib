@@ -20,7 +20,7 @@ muraqib-agent plan --explain --lang ar   # + a short explanation per step (Gemin
 muraqib-agent fix                        # writes muraqib-agent.patch with verified fixes; project untouched
 muraqib-agent fix --apply                # applies on a new branch, asking before each fix; no commit
 muraqib-agent pr-description             # PR text written from the real verification result
-muraqib-agent eval                       # fixer accuracy on three built-in projects with known problems
+muraqib-agent eval                       # fixer accuracy on four built-in projects with known problems
 muraqib-agent plan --osv --docker        # also list dependency advisories and Docker findings (network)
 ```
 
