@@ -263,11 +263,42 @@ function collectPublicFiles(targetPath: string, scannedFiles: ScannedFile[]): Se
   return publicFiles;
 }
 
+/**
+ * `function name() {}` and `name = () => {}`. The type annotation stays on one line (`name: Handler = () => {}`),
+ * so a generic that spans lines (`useForm<{ firstName: string }>({ ... }) => {}`) is not read as one, and it may
+ * hold an arrow type (`reset: () => void = () => {}`).
+ */
+const EMPTY_FUNCTION_REGEX = /(?:function\s+(\w+)\s*\([^)]*\)|(\w+)\s*(?::[^\n;{}]*?)?=\s*(?:async\s*)?\([^)]*\)\s*=>)\s*{\s*}/g;
+
+/** Names of a callback slot: an empty body there is how "do nothing" is written. */
+const PLACEHOLDER_NAME = /^(?:handler|callback|cb|listener)$/i;
+/** `onClick`, `onChange`, `handleSubmit`: an event handler or callback prop whose default is a no-op. */
+const HANDLER_NAME = /^(?:on|handle)[A-Z_]/;
+
+/**
+ * Whether an empty arrow function is a deliberate no-op: a placeholder or handler name, a default value
+ * (`{ onClose = () => {} }`, `(cb = () => {})`), which is how optional callbacks are written, or a `let` / `var`
+ * that is reassigned later (`let unsubscribe = () => {}`).
+ *
+ * @param content - The file's source
+ * @param index - Offset of the match
+ * @param name - The name the function is bound to
+ * @param isArrow - Whether it is an arrow assigned to `name` (a `function name() {}` declaration is never a default value)
+ * @returns `true` when the function is meant to do nothing
+ */
+function isIntentionalNoop(content: string, index: number, name: string, isArrow: boolean): boolean {
+  if (PLACEHOLDER_NAME.test(name) || HANDLER_NAME.test(name)) return true;
+  if (!isArrow) return false;
+  const before = content.slice(0, index).trimEnd();
+  return before.endsWith("{") || before.endsWith(",") || before.endsWith("(") || /(?:^|[^\w$])(?:let|var)$/.test(before);
+}
+
 function reportEmptyFunctions({ relativePath, content }: ScannedFile, suppressed: Set<number>, out: DeadCodeAuditResult): void {
-  const emptyFuncRegex = /(?:function\s+(\w+)\s*\([^)]*\)|(\w+)\s*(?::\s*[^=]+)?=\s*(?:async\s*)?\([^)]*\)\s*=>)\s*{\s*}/g;
+  const emptyFuncRegex = new RegExp(EMPTY_FUNCTION_REGEX.source, "g");
   let match: RegExpExecArray | null;
   while ((match = emptyFuncRegex.exec(content)) !== null) {
     const name = match[1] || match[2] || "anonymous";
+    if (isIntentionalNoop(content, match.index, name, match[1] === undefined)) continue;
     const lineNum = lineOf(content, match.index);
     if (suppressed.has(lineNum)) continue;
     out.emptyFunctions.push(`${relativePath}:${lineNum} (${name})`);

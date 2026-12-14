@@ -31,6 +31,9 @@ interface AsyncAuditOptions {
 /** `callback` or `cb` passed as an argument (`(callback, ...`, `, cb)`) or called with arguments (`callback(null, result)`); not `callback.mock` and not a bare `cb()`. */
 const CALLBACK_ARGUMENT = /[(,]\s*(?:callback|cb)\s*(?=[,)])|\b(?:callback|cb)\s*\(\s*[^)\s]/;
 
+/** The inline arrow's own parameter is the callback (`(cb) => setTimeout(cb, 0)`, `callback => run(callback)`): it is handed on, not nested. */
+const OWN_CALLBACK_PARAMETER = /(?:\(\s*(?:callback|cb)\s*\)|\b(?:callback|cb))\s*=>/;
+
 /** `new Promise((resolve) => ...)`: an executor without a `reject` parameter can only fulfil. */
 const FULFIL_ONLY_EXECUTOR = /new\s+Promise\s*\(\s*(?:async\s+)?(?:\(\s*\w+\s*\)|\w+)\s*=>|new\s+Promise\s*\(\s*(?:async\s+)?function\s*\w*\s*\(\s*\w+\s*\)/;
 
@@ -235,9 +238,10 @@ const ASYNC_RULES: readonly AsyncRule[] = [
     bucket: "callbackHell",
     // Three or more closing parentheses and a `callback` / `cb` handed on (`run(callback, ...)`) or called with
     // arguments (`callback(null, result)`). `callback.mock`, `callbacks` and a bare `cb()` are not a nested callback.
+    // A `cb` that is the inline arrow's own parameter (`(cb) => setTimeout(cb, 0)`) is handed on, not nested.
     check: ({ trimmed, relativePath, lineNum }) => {
       const callbackDepth = (trimmed.match(/\)/g) ?? []).length;
-      return callbackDepth >= 3 && CALLBACK_ARGUMENT.test(trimmed)
+      return callbackDepth >= 3 && CALLBACK_ARGUMENT.test(trimmed) && !OWN_CALLBACK_PARAMETER.test(trimmed)
         ? `Potential callback hell: ${relativePath}:${lineNum} — consider async/await`
         : undefined;
     },
