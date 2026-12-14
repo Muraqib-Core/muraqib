@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { detectUndocumentedEnv } from "../../../src/agent-v2/detectors/env.js";
-import { detectHardcodedSecrets } from "../../../src/agent-v2/detectors/secrets.js";
+import { EnvDocsGuard } from "../../../src/core/env-docs-guard.js";
+import { SecretGuard } from "../../../src/core/secret-guard.js";
+import type { AuditIssue } from "../../../src/core/types.js";
+import { collectAuditResults } from "../../../src/orchestrator/collect-results.js";
 import { ENV_MARKER, SECRET_MARKER } from "../../../src/utils/muraqib-ignore.js";
 import { fakeSecret, makeTmpProject, removeProject, writeProjectFile } from "../agent-v2/support.js";
 
@@ -15,62 +17,71 @@ function project(files: Record<string, string>): string {
   return root;
 }
 
+async function secrets(root: string): Promise<AuditIssue[]> {
+  return (await SecretGuard.forProject({ projectRoot: root }).execute()).issues;
+}
+async function envIssues(root: string): Promise<AuditIssue[]> {
+  return (await new EnvDocsGuard(root).execute()).issues;
+}
+
 describe("secret marker", () => {
-  test("a marked line is skipped, other lines are still reported with correct line numbers", () => {
+  test("a marked line is skipped, other lines are still reported with correct line numbers", async () => {
     const root = project({
       "src/a.ts": `const a = "${fakeSecret()}"; // ${SECRET_MARKER}\nconst b = "${fakeSecret()}";\n`,
     });
-    expect(detectHardcodedSecrets(root).map((i) => i.line)).toEqual([2]);
+    expect((await secrets(root)).map((i) => i.location?.line)).toEqual([2]);
   });
 
-  test("without the marker the secret is reported", () => {
+  test("without the marker the secret is reported", async () => {
     const root = project({ "src/a.ts": `const a = "${fakeSecret()}";\n` });
-    expect(detectHardcodedSecrets(root)).toHaveLength(1);
+    expect(await secrets(root)).toHaveLength(1);
   });
 
-  test("the secret detector skips files in .muraqibignore", () => {
+  test("files in .muraqibignore are hidden from the audit, and counted", async () => {
     const root = project({ "src/a.ts": `const a = "${fakeSecret()}";\n`, ".muraqibignore": "src/a.ts\n" });
-    expect(detectHardcodedSecrets(root)).toEqual([]);
+    const { results, ignored } = await collectAuditResults({ projectRoot: root, modules: ["secret"] });
+    expect(results.flatMap((r) => r.issues)).toEqual([]);
+    expect(ignored).toEqual({ issues: 1, files: 1 });
   });
 });
 
 describe("env marker", () => {
   const read = (name: string, marked = false): string => `const v = process.env.${name};${marked ? ` // ${ENV_MARKER}` : ""}\n`;
 
-  test("a variable used only on ignored lines is not reported", () => {
+  test("a variable used only on ignored lines is not reported", async () => {
     const root = project({ "src/a.ts": read("ONLY_HERE", true), ".env.example": "OTHER=1\n" });
-    expect(detectUndocumentedEnv(root)).toEqual([]);
+    expect(await envIssues(root)).toEqual([]);
   });
 
-  test("only ignored usages do not trigger ENV_EXAMPLE_MISSING", () => {
-    expect(detectUndocumentedEnv(project({ "src/a.ts": read("ONLY_HERE", true) }))).toEqual([]);
+  test("only ignored usages do not trigger ENV_EXAMPLE_MISSING", async () => {
+    expect(await envIssues(project({ "src/a.ts": read("ONLY_HERE", true) }))).toEqual([]);
   });
 
-  test("also used elsewhere: reported at the first non-ignored usage", () => {
+  test("also used elsewhere: reported at the first non-ignored usage", async () => {
     const root = project({
       "src/a.ts": read("SHARED", true),
       "src/b.ts": `\n${read("SHARED")}${read("SHARED")}`,
       ".env.example": "OTHER=1\n",
     });
-    const issues = detectUndocumentedEnv(root);
+    const issues = await envIssues(root);
     expect(issues).toHaveLength(1);
-    expect(issues[0]).toMatchObject({ file: "src/b.ts", line: 2, code: "ENV_UNDOCUMENTED" });
+    expect(issues[0]).toMatchObject({ location: { file: "src/b.ts", line: 2 }, code: "ENV_UNDOCUMENTED" });
   });
 
-  test("only the marked line is skipped inside one file", () => {
+  test("only the marked line is skipped inside one file", async () => {
     const root = project({ "src/a.ts": `${read("FIRST", true)}${read("SECOND")}`, ".env.example": "OTHER=1\n" });
-    const issues = detectUndocumentedEnv(root);
+    const issues = await envIssues(root);
     expect(issues.map((i) => i.message.split(" ")[0])).toEqual(["SECOND"]);
-    expect(issues[0]?.line).toBe(2);
+    expect(issues[0]?.location?.line).toBe(2);
   });
 
-  test("the env detector skips files in .muraqibignore, other files still count", () => {
+  test("the env guard skips files in .muraqibignore, other files still count", async () => {
     const root = project({
       "src/a.ts": read("IGN"),
       "src/b.ts": read("REAL"),
       ".env.example": "OTHER=1\n",
       ".muraqibignore": "src/a.ts\n",
     });
-    expect(detectUndocumentedEnv(root).map((i) => i.file)).toEqual(["src/b.ts"]);
+    expect((await envIssues(root)).map((i) => i.location?.file)).toEqual(["src/b.ts"]);
   });
 });
