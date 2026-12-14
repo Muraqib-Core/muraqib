@@ -98,7 +98,7 @@ function isEnvFile(file: string): boolean {
   return ENV_FILE_PATTERN.test(base) && !ENV_TEMPLATE_PATTERN.test(base);
 }
 
-/** Detects secrets in added lines and reports them as {@link AuditIssue}s (see the file header). */
+/** Detects hardcoded secrets, in the added lines of a change or in a whole project, and reports them as {@link AuditIssue}s (see the file header). */
 export class SecretGuard extends BaseGuard {
   private readonly options: SecretGuardOptions;
 
