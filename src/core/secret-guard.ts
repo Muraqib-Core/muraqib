@@ -24,7 +24,15 @@
  *   `critical`. Public certificates and PII matches are skipped, and a weak (warning) match on a
  *   comment-only line is reported as nothing, since a doc comment such as `password = "..."` is an
  *   example, not a credential.
+ *
+ * The project scope also reports `REACT_PUBLIC_ENV_SECRET` (`warning`): a variable with a browser-exposed prefix
+ * (`NEXT_PUBLIC_`, `VITE_`, `REACT_APP_`, `EXPO_PUBLIC_`, `GATSBY_`, `PUBLIC_`) whose NAME says secret
+ * (`NEXT_PUBLIC_API_SECRET`, `VITE_ADMIN_PASSWORD`), set to a real-looking value in a `.env*` file of the project
+ * root (read from disk, so a gitignored file or a folder without git counts) or read in source
+ * (`process.env.X`, `import.meta.env.X`). Names that are public by design (`..._ANON_KEY`, `..._PUBLISHABLE_KEY`,
+ * `..._SITE_KEY`, `..._DSN`) are never reported, and the message holds the variable name only, never the value.
  */
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "path";
 import { BaseGuard } from "./base-guard.js";
 import { ENV_FILE_PATTERN, ENV_TEMPLATE_PATTERN, parseEnvEntries } from "./helpers/env-parser.js";
@@ -36,6 +44,8 @@ import { blankMarkedLines } from "../utils/muraqib-ignore.js";
 import { isNonProductionPath, isTestPath } from "../utils/non-production-path.js";
 import { blankJsxText, mayContainJsx } from "../utils/jsx-text.js";
 import { commentOnlyLines } from "../utils/source-code-mask.js";
+import { publicEnvPrefix, publicEnvSecretReads, publicEnvSecretsInEnvFile } from "./public-env-secret.js";
+import type { PublicEnvSecret } from "./public-env-secret.js";
 
 /** One added line of a file, with its 1-based line number in the new version. */
 export interface ScannedLine {
@@ -97,6 +107,33 @@ const RECOMMENDATION =
   `Remove the secret from the change and load it from the environment instead. If it was ever pushed, rotate it. ` +
   `For a false positive, add \`${SECRET_IGNORE_MARKER}\` to the line.`;
 
+/** Largest `.env` file read for public-prefixed secrets. */
+const MAX_ENV_FILE_BYTES = 1024 * 1024;
+
+/**
+ * The `.env*` files in the project root (`.env`, `.env.local`, `.env.production`, `.env.example`, ...), found on disk
+ * whether or not git tracks them. Test environments (`.env.test`) and files over 1 MB are left out.
+ */
+function listEnvFiles(projectRoot: string): string[] {
+  let names: string[];
+  try {
+    names = readdirSync(projectRoot);
+  } catch {
+    return [];
+  }
+  return names
+    .filter((name) => ENV_FILE_PATTERN.test(name) && !name.split(".").includes("test"))
+    .filter((name) => {
+      try {
+        const stats = statSync(path.join(projectRoot, name));
+        return stats.isFile() && stats.size <= MAX_ENV_FILE_BYTES;
+      } catch {
+        return false;
+      }
+    })
+    .sort();
+}
+
 /** Whether a file's content is worth scanning (lockfiles, minified bundles and binaries are not). Backslash paths work like POSIX ones. */
 export function isScannableFile(file: string): boolean {
   return !SKIPPED_BASENAMES.has(path.posix.basename(file.split("\\").join("/"))) && !SKIPPED_FILE_PATTERN.test(file);
@@ -153,6 +190,8 @@ export class SecretGuard extends BaseGuard {
     const ignoredTypes = new Set(scope.ignoredTypes ?? DEFAULT_IGNORED_TYPES);
     const files = scanProjectFiles(scope.projectRoot, [...(scope.extensions ?? DEFAULT_EXTENSIONS)], { includeTests: true });
     const issues: AuditIssue[] = [];
+    const firstReads = new Map<string, { file: string; line: number }>();
+    files.sort((a, b) => a.relativePath.localeCompare(b.relativePath));
     for (const file of files) {
       const relative = file.relativePath.split("\\").join("/");
       if (scope.includeTests === false && isTestPath(relative)) continue;
@@ -161,6 +200,9 @@ export class SecretGuard extends BaseGuard {
       const comments = commentOnlyLines(mayContainJsx(relative) ? blankJsxText(content) : content);
       const lines = content.split("\n");
       const nonProduction = isNonProductionPath(relative);
+      if (!nonProduction) {
+        for (const read of publicEnvSecretReads(relative, content)) if (!firstReads.has(read.name)) firstReads.set(read.name, { file: relative, line: read.line });
+      }
       for (const match of findSecrets(content, { file: relative, includeHeuristics: false, ignorePlaceholders: true })) {
         if (ignoredTypes.has(match.type)) continue;
         if (match.type === "private_key" && !this.hasKeyMaterial(match, lines)) continue;
@@ -169,7 +211,43 @@ export class SecretGuard extends BaseGuard {
         issues.push(this.projectMatchIssue(match, relative, nonProduction));
       }
     }
+    issues.push(...this.publicEnvIssues(scope.projectRoot, firstReads));
     return issues.sort((a, b) => (a.location?.file ?? "").localeCompare(b.location?.file ?? "") || (a.location?.line ?? 0) - (b.location?.line ?? 0) || a.code.localeCompare(b.code));
+  }
+
+  /**
+   * Secret-named variables that carry a public prefix (`NEXT_PUBLIC_*`, `VITE_*`, ...): the bundler sends them to every
+   * browser. Reports each such entry the project's own `.env*` files set to a real-looking value (read from disk, so a
+   * gitignored file or a folder without git is covered) and the first read of each such name in source. Names only: the
+   * value never enters an issue. See the header of `public-env-secret.ts`.
+   */
+  private publicEnvIssues(projectRoot: string, firstReads: ReadonlyMap<string, { file: string; line: number }>): AuditIssue[] {
+    const issues: AuditIssue[] = [];
+    for (const name of listEnvFiles(projectRoot)) {
+      let text: string;
+      try {
+        text = readFileSync(path.join(projectRoot, name), "utf-8");
+      } catch {
+        continue;
+      }
+      const lines = text.split(/\r?\n/);
+      const suppressed = (line: number): boolean => (lines[line - 1] ?? "").includes(SECRET_IGNORE_MARKER);
+      for (const found of publicEnvSecretsInEnvFile(text, suppressed)) issues.push(this.publicEnvIssue(found, name, "is set in"));
+    }
+    for (const [variable, where] of firstReads) issues.push(this.publicEnvIssue({ name: variable, line: where.line }, where.file, "is read in"));
+    return issues;
+  }
+
+  private publicEnvIssue(found: PublicEnvSecret, file: string, verb: string): AuditIssue {
+    return this.createIssue(
+      "REACT_PUBLIC_ENV_SECRET",
+      "warning",
+      "Secret exposed to the browser",
+      `${found.name} ${verb} ${file}:${found.line}; its \`${publicEnvPrefix(found.name) ?? ""}\` prefix makes the bundler send it to every browser, so a secret kept there is public`,
+      { file, line: found.line },
+      `Rename it without the public prefix and read it only on the server (an API route or a server action), and rotate the value if it was ever deployed. If it is public by design, add \`${SECRET_IGNORE_MARKER}\` to the line.`,
+      ["security", "secrets", "env", "react"]
+    );
   }
 
   /**
