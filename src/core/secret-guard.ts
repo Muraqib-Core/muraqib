@@ -97,9 +97,9 @@ const RECOMMENDATION =
   `Remove the secret from the change and load it from the environment instead. If it was ever pushed, rotate it. ` +
   `For a false positive, add \`${SECRET_IGNORE_MARKER}\` to the line.`;
 
-/** Whether a file's content is worth scanning (lockfiles, minified bundles and binaries are not). */
+/** Whether a file's content is worth scanning (lockfiles, minified bundles and binaries are not). Backslash paths work like POSIX ones. */
 export function isScannableFile(file: string): boolean {
-  return !SKIPPED_BASENAMES.has(path.posix.basename(file)) && !SKIPPED_FILE_PATTERN.test(file);
+  return !SKIPPED_BASENAMES.has(path.posix.basename(file.split("\\").join("/"))) && !SKIPPED_FILE_PATTERN.test(file);
 }
 
 /** One secret can match several rules (`DB_PASSWORD="..."` is both a password and a database credential); keep the strongest. */
