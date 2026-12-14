@@ -84,6 +84,7 @@ Run `muraqib --help` for the description of each flag.
 | `ImageGuard` | `src/core/performance/image-guard.ts` | Audits image assets for oversized files and non-optimal formats. Severity levels used: warning. |
 | `MemoryGuard` | `src/core/memory-guard.ts` | Inspects heap, RSS and external memory usage and flags leak risk against configurable thresholds. Severity levels used: warning, critical, error. |
 | `NetworkLatencyGuard` | `src/core/performance/network-latency-advisor.ts` | NetworkLatencyGuard - measures real response latency and first-payload size of a URL. |
+| `ReactGuard` | `src/core/react-guard.ts` | Guard that reports React mistakes in `.tsx` and `.jsx` files: an `async` callback given to `useEffect`, `useLayoutEffect` or `useInsertionEffect` (code `REACT_ASYNC_EFFECT`). Severity levels used: warning. |
 | `RenderBlockingGuard` | `src/core/performance/render-blocking-guard.ts` | Checks the project's root index.html for scripts and stylesheets in `<head>` that block rendering. Severity levels used: error (synchronous script), warning (stylesheet). No index.html means skipped. |
 | `SecretGuard` | `src/core/secret-guard.ts` | Detects hardcoded secrets, in the added lines of a change or in a whole project, and reports them as {@link AuditIssue}s (see the file header). |
 | `SecurityGuard` | `src/core/security-guard.ts` | Probes a target URL for missing HTTP security headers and common web vulnerabilities. Severity levels used: error, warning, critical. |
@@ -112,9 +113,9 @@ Run `muraqib --help` for the description of each flag.
 - **Generated Docs** (`docs-check`)
 - **Security Scan** (`security-scan`)
 
-## Public API (`src/index.ts`, 212 exports)
+## Public API (`src/index.ts`, 216 exports)
 
-### Class (23)
+### Class (24)
 
 | Export | Description | Source |
 |--------|-------------|--------|
@@ -136,13 +137,14 @@ Run `muraqib --help` for the description of each flag.
 | `ImageGuard` | Audits image assets for oversized files and non-optimal formats. Severity levels used: warning. | `src/core/performance/image-guard.ts` |
 | `MemoryGuard` | Inspects heap, RSS and external memory usage and flags leak risk against configurable thresholds. Severity levels used: warning, critical, error. | `src/core/memory-guard.ts` |
 | `NetworkLatencyGuard` | NetworkLatencyGuard - measures real response latency and first-payload size of a URL. | `src/core/performance/network-latency-advisor.ts` |
+| `ReactGuard` | Guard that reports React mistakes in `.tsx` and `.jsx` files: an `async` callback given to `useEffect`, `useLayoutEffect` or `useInsertionEffect` (code `REACT_ASYNC_EFFECT`). Severity levels used: warning. | `src/core/react-guard.ts` |
 | `RenderBlockingGuard` | Checks the project's root index.html for scripts and stylesheets in `<head>` that block rendering. Severity levels used: error (synchronous script), warning (stylesheet). No index.html means skipped. | `src/core/performance/render-blocking-guard.ts` |
 | `SecretGuard` | Detects hardcoded secrets, in the added lines of a change or in a whole project, and reports them as {@link AuditIssue}s (see the file header). | `src/core/secret-guard.ts` |
 | `SecurityGuard` | Probes a target URL for missing HTTP security headers and common web vulnerabilities. Severity levels used: error, warning, critical. | `src/core/security-guard.ts` |
 | `ValibotEngine` | Valibot Validation Engine - Unified validation interface for Valibot schemas | `src/guard/engines/valibot-engine.ts` |
 | `ZodEngine` | Zod Validation Engine - Unified validation interface for Zod schemas | `src/guard/engines/zod-engine.ts` |
 
-### Const (12)
+### Const (13)
 
 | Export | Description | Source |
 |--------|-------------|--------|
@@ -153,13 +155,14 @@ Run `muraqib --help` for the description of each flag.
 | `commonValidators` | Common validators for reuse | `src/guard/engines/custom-validators.ts` |
 | `CRITICAL_SCORE_CAP` | Maximum overall (and per-domain) score while at least one critical finding exists. | `src/core/scorecard.ts` |
 | `FINDINGS_ADVISORY_LAYOUT` | Plain-text layout rules for the compliance advisory (terminal output). Appended to ADVISOR_SYSTEM_PROMPT by generateFindingsAdvisory only; the JSON suggestion flow keeps the base prompt. | `src/ai/advisor.ts` |
+| `REACT_ASYNC_EFFECT` | Stable code of the async-effect finding. | `src/core/react-guard.ts` |
 | `SCHEMA_MIGRATIONS_REGISTRY` | Known breaking-major schema migrations. | `src/core/upgrade-orchestrator.ts` |
 | `SCORE_DOMAINS` | Domains a finding is attributed to, in report order. | `src/core/scorecard.ts` |
 | `SCORE_SEVERITIES` | Severity levels that affect the score, most severe first. | `src/core/scorecard.ts` |
 | `SECRET_IGNORE_MARKER` | Inline marker that suppresses findings on its line. | `src/core/secret-guard.ts` |
 | `SEVERITY_PENALTY` | Points removed from 100 per finding of each severity. | `src/core/scorecard.ts` |
 
-### Function (82)
+### Function (83)
 
 | Export | Description | Source |
 |--------|-------------|--------|
@@ -191,6 +194,7 @@ Run `muraqib --help` for the description of each flag.
 | `detectSecretsInText` | Detect secrets in text content (every rule, placeholders included). | `src/core/secret-detector.ts` |
 | `executeAgentTool` | Execute a tool call by name. Unknown tools return an error object instead of throwing. | `src/agent/tool-definitions.ts` |
 | `extractSafeMetadata` | Extract safe metadata. | `src/ai/safe-metadata.ts` |
+| `findAsyncEffects` | Finds the effect hooks in one file whose callback is `async`. | `src/core/react-guard.ts` |
 | `findingsFromReport` | Extract and classify every finding in a CLI audit report. Modules that are not audit results (for example the AI advisory text) are ignored. | `src/cli/scorecard-markdown.ts` |
 | `findSecrets` | Find secrets in text, including whether each is strong enough to block a commit. | `src/core/secret-detector.ts` |
 | `findUnreachableLines` | Returns the 1-based line numbers of statements that sit directly after a complete `return`/`throw`/`break`/`continue` statement inside the same block. A closing brace, `case`, `default` or `else` after the jump is normal code, not dead code. | `src/rules/dead-code-guard.ts` |
@@ -246,7 +250,7 @@ Run `muraqib --help` for the description of each flag.
 | `stripStringsAndComments` | Cuts the line at the first `//` that is outside a string and collapses string literals to `""` (so `"https://x"` keeps its `//`: it is text, not a comment). Single linear pass: an unterminated quote of one kind cannot be closed by any later quote of the same kind, so it is remembered and never rescanned. | `src/rules/dead-code-guard.ts` |
 | `uninstallHooks` | Remove the Muraqib hooks. Every managed hook is removed unless `prePush` is the only one asked for. The default `.git/hooks` directory is checked too, so blocks left from before `core.hooksPath` was set are cleaned up. | `src/hooks/install.ts` |
 
-### Interface (77)
+### Interface (78)
 
 | Export | Description | Source |
 |--------|-------------|--------|
@@ -261,6 +265,7 @@ Run `muraqib --help` for the description of each flag.
 | `AIInsight` | - | `src/core/types.ts` |
 | `ArktypeValidationResult` | - | `src/guard/engines/arktype-engine.ts` |
 | `AsyncAuditResult` | - | `src/core/async-guard.ts` |
+| `AsyncEffectUse` | One async effect callback found in a file. | `src/core/react-guard.ts` |
 | `AuditContext` | - | `src/core/types.ts` |
 | `AuditIssue` | - | `src/core/types.ts` |
 | `AuditOptions` | Options for comprehensive project audit | `src/orchestrator/audit.ts` |

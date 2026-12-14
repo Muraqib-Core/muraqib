@@ -26,6 +26,14 @@ describe("runGuardAudit matches `muraqib audit`", () => {
     expect(result.issues.some((i) => i.code === "ENV_EXAMPLE_MISSING" || i.code === "ENV_UNDOCUMENTED")).toBe(true);
   });
 
+  test("runs the react guard and reports an async effect", async () => {
+    const root = project();
+    writeProjectFile(root, "src/App.tsx", "export function App() {\n  useEffect(async () => { await load(); }, []);\n  return <p>Don't panic</p>;\n}\n");
+    const result = await runGuardAudit({ projectRoot: root });
+    expect(result.results.map((r) => r.module)).toContain("react-guard");
+    expect(result.issues.filter((i) => i.code === "REACT_ASYNC_EFFECT").map((i) => [i.severity, i.location?.file, i.location?.line])).toEqual([["warning", "src/App.tsx", 2]]);
+  });
+
   test("hides issues of files in .muraqibignore from results, issues and summary", async () => {
     const all = await runGuardAudit({ projectRoot: project() });
     const filtered = await runGuardAudit({ projectRoot: project("src/b.ts\n") });

@@ -8,6 +8,8 @@ export const IGNORE_FILE = ".muraqibignore" as const;
 export const SECRET_MARKER = "muraqib-ignore-secret" as const;
 /** Inline marker: a line containing it is skipped by the agent-v2 env-usage detector. */
 export const ENV_MARKER = "muraqib-ignore-env" as const;
+/** Inline marker: a React finding on the line that contains it, or on the line right after it, is skipped by `ReactGuard`. */
+export const REACT_MARKER = "muraqib-ignore-react" as const;
 
 /** Tells whether a project-relative path is excluded by `.muraqibignore`. */
 export type IgnoreMatcher = (file: string) => boolean;

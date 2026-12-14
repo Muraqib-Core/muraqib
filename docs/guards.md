@@ -101,10 +101,23 @@ Generated from every class that `extends BaseGuard` (the purpose comes from its 
 | `ImageGuard` | `src/core/performance/image-guard.ts` | Audits image assets for oversized files and non-optimal formats. Severity levels used: warning. |
 | `MemoryGuard` | `src/core/memory-guard.ts` | Inspects heap, RSS and external memory usage and flags leak risk against configurable thresholds. Severity levels used: warning, critical, error. |
 | `NetworkLatencyGuard` | `src/core/performance/network-latency-advisor.ts` | NetworkLatencyGuard - measures real response latency and first-payload size of a URL. |
+| `ReactGuard` | `src/core/react-guard.ts` | Guard that reports React mistakes in `.tsx` and `.jsx` files: an `async` callback given to `useEffect`, `useLayoutEffect` or `useInsertionEffect` (code `REACT_ASYNC_EFFECT`). Severity levels used: warning. |
 | `RenderBlockingGuard` | `src/core/performance/render-blocking-guard.ts` | Checks the project's root index.html for scripts and stylesheets in `<head>` that block rendering. Severity levels used: error (synchronous script), warning (stylesheet). No index.html means skipped. |
 | `SecretGuard` | `src/core/secret-guard.ts` | Detects hardcoded secrets, in the added lines of a change or in a whole project, and reports them as {@link AuditIssue}s (see the file header). |
 | `SecurityGuard` | `src/core/security-guard.ts` | Probes a target URL for missing HTTP security headers and common web vulnerabilities. Severity levels used: error, warning, critical. |
 <!-- AUTO:guards:end -->
+
+#### React guard in `muraqib audit`
+
+`react-guard` reads `.tsx` and `.jsx` files only (never `.ts`, tests, fixtures or examples) and reports one rule, always as a `warning`:
+
+| Code | What it reports |
+|------|-----------------|
+| `REACT_ASYNC_EFFECT` | The callback given to `useEffect`, `useLayoutEffect` or `useInsertionEffect` is `async` (`useEffect(async () => ...)`, `React.useEffect(async function () ...)`). The callback then returns a Promise, so React ignores the cleanup it was meant to return. `useLayoutEffect` and `useInsertionEffect` are included because they have the same cleanup contract. |
+
+Not reported, on purpose: an async IIFE or an inner async function called from a sync effect (`useEffect(() => { void run(); })`), an async function defined elsewhere and passed by name (`useEffect(load, [])`, which needs type information), `useCallback(async ...)` and `useMemo`, a method called `obj.useEffect(`, and a file that declares its own `useEffect`. Text in comments, strings, template literals and JSX text never counts.
+
+Silence a finding with `muraqib-ignore-react` on the call's line or on the line above it, or list the file in `.muraqibignore`. The agent keeps `react-guard` issues as `manual` steps.
 
 #### Secret and env guards in `muraqib audit`
 
