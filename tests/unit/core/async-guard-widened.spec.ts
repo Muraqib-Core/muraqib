@@ -63,3 +63,51 @@ describe("ASYNC_THEN_WITHOUT_CATCH is only for a chain nobody receives", () => {
     expect(one(lines("const a = 1;", "load().then(use);"))).toEqual(["src/a.ts:2:ASYNC_THEN_WITHOUT_CATCH"]);
   });
 });
+
+describe("Promise.all / allSettled / race / any as a statement", () => {
+  const MISSING = "ASYNC_MISSING_AWAIT";
+
+  it.each(["all", "allSettled", "race", "any"])("reports Promise.%s dropped as a statement", (method) => {
+    expect(one(`async function f() {\n  Promise.${method}([a(), b()]);\n}`)).toEqual([`src/a.ts:2:${MISSING}`]);
+  });
+
+  it.each([
+    ["a multi-line array", "function f() {\n  Promise.all([\n    a(),\n    b(),\n  ]);\n}", "src/a.ts:2"],
+    ["a call without a semicolon", "function f() {\n  Promise.all([a(), b()])\n  next()\n}", "src/a.ts:2"],
+    ["a map over items", "function f(items: string[]) {\n  Promise.all(items.map((i) => work(i)));\n}", "src/a.ts:2"],
+    ["a line indented with tabs", "function f() {\n\tPromise.allSettled(list);\n}", "src/a.ts:2"],
+    ["a space before the dot", "Promise .all([a()]);", "src/a.ts:1"],
+  ])("reports %s", (_name, source, where) => {
+    expect(one(source)).toEqual([`${where}:${MISSING}`]);
+  });
+
+  it.each([
+    ["awaited", "async function f() {\n  await Promise.all([a(), b()]);\n}"],
+    ["returned", "function f() {\n  return Promise.all([a(), b()]);\n}"],
+    ["assigned", "const all = Promise.all([a(), b()]);"],
+    ["assigned later", "let all;\nall = Promise.all([a()]);"],
+    ["voided on purpose", "void Promise.all([a(), b()]);"],
+    ["passed as an argument", "register(Promise.all([a()]));"],
+    ["the body of an arrow function", "const run = () => Promise.all([a()]);"],
+    ["the arrow body on the next line", "const run = () =>\n  Promise.all([a()]);"],
+    ["handled with .catch", "Promise.all([a()]).catch(report);"],
+    ["handled with .then and a rejection handler", "Promise.all([a()]).then(use, report);"],
+    ["handled with .catch on the next line", "Promise.all([\n  a(),\n])\n  .catch(report);"],
+    ["inside a conditional expression", "const x = ok ? Promise.all([a()]) : Promise.resolve([]);"],
+    ["in an array of promises", "await Promise.all([Promise.all([a()]), b()]);"],
+    ["in a comment", "// Promise.all([a()]);\n/* Promise.race([a()]); */"],
+    ["in a string or a template", "const s = 'Promise.all([a()]);';\nconst t = `Promise.all([a()]);`;"],
+    ["another object's all()", "list.all([a()]);\nPromiseLike.all([a()]);"],
+    ["a user function named like it", "all([a()]);\nrace([a()]);"],
+    ["Promise.resolve and Promise.reject", "Promise.resolve(1);\nPromise.reject(new Error('x'));"],
+  ])("does not report %s", (_name, source) => {
+    expect(one(source).filter((f) => f.endsWith(MISSING))).toEqual([]);
+  });
+
+  it("is a warning, so existing severities are untouched", () => {
+    run({ "src/a.ts": "Promise.all([a()]);\n" });
+    const finding = performAsyncAudit(dir).findings.find((f) => f.code === MISSING);
+    expect(finding?.severity).toBe("warning");
+    expect(finding?.message).toContain("Promise.all()");
+  });
+});

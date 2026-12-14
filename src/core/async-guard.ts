@@ -3,6 +3,8 @@
  * تعتمد على الـ file-scanner المشترك لضمان معمارية نظيفة وخالية من التكرار.
  */
 import { maskLiteralsAndComments } from "../utils/code-mask.js";
+import { bareCallAt, findClosingParen } from "../utils/bare-call.js";
+import type { BareCall } from "../utils/bare-call.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
 import { chainIsConsumed } from "../utils/promise-chain-context.js";
 import { BaseGuard } from "./base-guard.js";
@@ -25,17 +27,6 @@ interface AsyncAuditOptions {
 
 /** `new Promise((resolve) => ...)`: an executor without a `reject` parameter can only fulfil. */
 const FULFIL_ONLY_EXECUTOR = /new\s+Promise\s*\(\s*(?:async\s+)?(?:\(\s*\w+\s*\)|\w+)\s*=>|new\s+Promise\s*\(\s*(?:async\s+)?function\s*\w*\s*\(\s*\w+\s*\)/;
-
-/** Index of the `)` matching the `(` at `open`, or -1. Expects literals/comments already masked. */
-function findClosingParen(source: string, open: number): number {
-  let depth = 0;
-  for (let i = open; i < source.length; i++) {
-    const ch = source.charAt(i);
-    if (ch === "(") depth++;
-    else if (ch === ")" && --depth === 0) return i;
-  }
-  return -1;
-}
 
 /** True when `args` has a top-level comma, e.g. `onFulfilled, onRejected`. */
 function hasTopLevelComma(args: string): boolean {
@@ -117,6 +108,8 @@ interface LineContext {
   following: () => string;
   content: string;
   asyncNames: ReturnType<typeof collectAsyncNames>;
+  /** The call that is this whole statement (`save(1);`, `Promise.all([...]);`), if the line starts one. */
+  bareCall: () => BareCall | undefined;
 }
 
 type FindingBucket = "unhandledPromises" | "missingAwait" | "callbackHell" | "floatingPromises";
@@ -152,6 +145,18 @@ const ASYNC_RULES: readonly AsyncRule[] = [
       const known = callMatch?.[1] === undefined ? asyncNames.functions : asyncNames.methods;
       return known.has(funcName)
         ? `Missing await for async call: ${relativePath}:${lineNum} — ${funcName}() returns a Promise`
+        : undefined;
+    },
+  },
+  {
+    // `Promise.all([...]);` (also allSettled, race, any) as a statement: the combined promise is dropped.
+    code: "ASYNC_MISSING_AWAIT",
+    severity: "warning",
+    bucket: "missingAwait",
+    check: ({ bareCall, relativePath, lineNum }) => {
+      const call = bareCall();
+      return call !== undefined && call.callee.startsWith("Promise.")
+        ? `Missing await for ${call.callee}(): ${relativePath}:${lineNum} — the combined Promise is not awaited, returned or handled`
         : undefined;
     },
   },
@@ -227,6 +232,7 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
       if (trimmed.length > 0) previous = trimmed;
       if (trimmed.length === 0) continue;
 
+      let bare: { value: BareCall | undefined } | undefined;
       const ctx: LineContext = {
         relativePath,
         lineNum: i + 1,
@@ -238,6 +244,11 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
         following: () => lines.slice(i + 1).find((candidate) => candidate.trim().length > 0)?.trim() ?? "",
         content,
         asyncNames,
+        bareCall: () => {
+          if (isContinuation) return undefined;
+          bare ??= { value: bareCallAt(content, offset) };
+          return bare.value;
+        },
       };
 
       for (const rule of ASYNC_RULES) {
