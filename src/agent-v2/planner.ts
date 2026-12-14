@@ -2,6 +2,7 @@ import { runAuditForAgent } from "../agent/run-audit-for-agent.js";
 import type { AgentIssue, AgentSeverity } from "../agent/types.js";
 import { isNonProductionPath } from "../utils/non-production-path.js";
 import { redactText } from "./explain/redact.js";
+import { fixClassFor } from "./fix/registry.js";
 import {
   AGENT_PLAN_SCHEMA_VERSION,
   type AgentPlan,
@@ -14,23 +15,11 @@ import {
 /** Module name of the v1 scan layer (OSV, Docker, env files). Its issues have no fixer and may have no file or line. */
 const SCAN_MODULE = "scan";
 const SEVERITY_RANK: Record<AgentSeverity, number> = { critical: 0, error: 1, warning: 2, info: 3 };
-const FLOATING_PROMISE_CODES: ReadonlySet<string> = new Set(["ASYNC_FLOATING_PROMISE", "ASYNC_MISSING_AWAIT"]);
 const FIX_CLASSES: readonly FixClass[] = ["floating-promise", "hardcoded-secret", "env-documentation", "manual"];
 
-const ENV_DOC_CODES: ReadonlySet<string> = new Set(["ENV_UNDOCUMENTED", "ENV_EXAMPLE_MISSING"]);
-/** `SECRET_*` codes of the secret guard that point at a literal in source; the other two are not fixable by moving a literal. */
-const NOT_SOURCE_SECRET_CODES: ReadonlySet<string> = new Set(["SECRET_ENV_VALUE", "SECRET_SCAN_INCOMPLETE"]);
-
-function isHardcodedSecretCode(code: string): boolean {
-  return code.startsWith("SECRET_") && !NOT_SOURCE_SECRET_CODES.has(code);
-}
-
-/** Maps a v1/agent-v2 issue to the fix class agent-v2 can repair it with. */
+/** Maps an issue to the fix class agent-v2 can repair it with: asks the registered fixers, `manual` when none handles it. */
 export function classifyIssue(issue: AgentIssue): FixClass {
-  if (issue.module === "async-guard" && FLOATING_PROMISE_CODES.has(issue.code)) return "floating-promise";
-  if (issue.module === "secret-guard" && isHardcodedSecretCode(issue.code)) return "hardcoded-secret";
-  if (ENV_DOC_CODES.has(issue.code)) return "env-documentation";
-  return "manual";
+  return fixClassFor(issue);
 }
 
 /** Paths in a plan always use `/`, so ranking and fixers behave the same on Windows and Linux. */

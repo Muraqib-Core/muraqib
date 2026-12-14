@@ -1,4 +1,5 @@
 import { maskLiteralsAndComments } from "../../../utils/code-mask.js";
+import type { AgentIssue } from "../../../agent/types.js";
 import type { FixClass, PlanStep } from "../../types.js";
 import { readIfExists } from "../project-copy.js";
 import type { FixContext, FixDecision, Fixer, FixerResult, ProposedFix } from "../types.js";
@@ -404,6 +405,9 @@ function isResult(value: StepContext | FixerResult): value is FixerResult {
   return "kind" in value;
 }
 
+/** Codes of `async-guard` that mean "a promise is created and neither awaited nor handled". */
+const FLOATING_PROMISE_CODES: ReadonlySet<string> = new Set(["ASYNC_FLOATING_PROMISE", "ASYNC_MISSING_AWAIT"]);
+
 /**
  * Repairs `ASYNC_FLOATING_PROMISE` and `ASYNC_MISSING_AWAIT` findings.
  *
@@ -416,6 +420,10 @@ function isResult(value: StepContext | FixerResult): value is FixerResult {
  */
 export class FloatingPromiseFixer implements Fixer {
   readonly fixClass: FixClass = "floating-promise";
+
+  handles(issue: AgentIssue): boolean {
+    return issue.module === "async-guard" && FLOATING_PROMISE_CODES.has(issue.code);
+  }
 
   /**
    * Proposes an `await` (or a `.catch()` when the user chose it) for each floating promise.

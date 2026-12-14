@@ -65,6 +65,7 @@ export interface FakeFixerOptions {
 export function fakeFixer(options: FakeFixerOptions = {}): Fixer {
   return {
     fixClass: "floating-promise",
+    handles: (issue) => issue.module === "async-guard",
     propose(steps, context): FixerResult[] {
       return steps.map((step): FixerResult => {
         if (options.decision === true) {
