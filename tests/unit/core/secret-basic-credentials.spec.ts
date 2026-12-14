@@ -207,3 +207,75 @@ describe("Buffer.from and btoa that build a Basic credential", () => {
     }
   });
 });
+
+describe("credentials embedded in a URL", () => {
+  const url = (rest: string): string[] => types(rest).filter((t) => t === "url_credential");
+
+  test.each([
+    ["https", `const u = "https://admin:S3cretPassw0rd@api.example.org/v1";`],
+    ["http with a port", `fetch("http://svc:Zq8vK2mNx9@10.0.0.5:8080/x")`],
+    ["amqp", `const q = 'amqp://app:Zq8vK2mNx9@broker.internal:5672/vhost';`],
+    ["redis with an empty user", `new Redis("redis://:Zq8vK2mNx9@cache.internal:6379")`],
+    ["mongodb", "const m = `mongodb://app:Zq8vK2mNx9@db.internal/app`;"],
+    ["an ftp url", `"ftp://deploy:Zq8vK2mNx9@files.corp.net/in"`],
+    ["a url in a longer string", `const m = "see https://svc:Zq8vK2mNx9@host.io/docs for details";`],
+    ["a percent-encoded password", `"https://svc:p%40ss%21w0rd9@host.io"`],
+  ])("is reported: %s", (_name, text) => {
+    expect(url(text)).toEqual(["url_credential"]);
+  });
+
+  test.each([
+    ["the documented placeholder user:pass", `"https://user:pass@example.com/x"`],
+    ["a sample password", `"https://admin:password@host.io"`],
+    ["a placeholder word", `"https://svc:changeme@host.io"`],
+    ["a template", "`https://${user}:${pass}@host.io`"],
+    ["a placeholder in angle brackets", `"https://<user>:<password>@host.io"`],
+    ["a masked password", `"https://svc:*****@host.io"`],
+    ["a bracket placeholder", `"https://svc:[password]@host.io"`],
+    ["a curly placeholder", `"https://svc:{password}@host.io"`],
+    ["a repeated-character password", `"https://svc:xxxxxxxx@host.io"`],
+    ["a password equal to the user", `"https://deploy:deploy@host.io"`],
+    ["no password", `"https://token@host.io/x"`],
+    ["no host after the at sign", `"https://svc:Zq8vK2mNx9@"`],
+    ["a port, not a password", `"http://localhost:3000/path"`],
+    ["an email address in the query", `"https://host.io:8443/x?mail=a@b.io"`],
+    ["a git ssh address", `"git@github.com:org/repo.git"`],
+    ["an ssh url with a user only", `"ssh://git@github.com/org/repo.git"`],
+    ["a mailto link", `"mailto:someone@example.org"`],
+    ["a plain URL", `"https://example.org/docs/a@b"`],
+  ])("is not reported: %s", (_name, text) => {
+    expect(url(text)).toEqual([]);
+  });
+
+  test("a DATABASE_URL with a real password is one critical match from the database rule", () => {
+    const found = findSecrets(`const DATABASE_URL = "postgres://app:Zq8vK2mNx9@db.internal:5432/app";`, { includeHeuristics: false, ignorePlaceholders: true });
+    expect(found.map((m) => `${m.type}:${m.blocking}`)).toEqual(["db_credential:true"]);
+  });
+
+  test("the match is advisory and never carries the password", () => {
+    const [match] = findSecrets(`const u = "https://svc:Zq8vK2mNx9@host.io";`, { includeHeuristics: false, ignorePlaceholders: true });
+    expect(match).toMatchObject({ type: "url_credential", blocking: false });
+    expect(JSON.stringify(match)).not.toContain("Zq8vK2mNx9");
+  });
+
+  test("a URL and a Basic header on one line are two secrets", () => {
+    const text = `get("https://svc:Zq8vK2mNx9@host.io", { Authorization: "Basic ${b64(REAL)}" });`;
+    expect(types(text).sort()).toEqual(["basic_auth", "url_credential"]);
+  });
+
+  test("production is a SECRET_URL_CREDENTIAL warning, tests and comments are skipped", async () => {
+    const root = makeTmpProject();
+    try {
+      const line = `export const u = "https://svc:Zq8vK2mNx9@host.io";\n`;
+      writeProjectFile(root, "src/a.ts", line);
+      writeProjectFile(root, "src/a.spec.ts", line);
+      writeProjectFile(root, "src/b.ts", `// "https://svc:Zq8vK2mNx9@host.io"\nexport const b = 1;\n`);
+      writeProjectFile(root, "src/c.ts", `${line.trim()} // muraqib-ignore-secret\n`);
+      const issues = (await SecretGuard.forProject({ projectRoot: root }).execute()).issues;
+      expect(issues.map((i) => `${i.location?.file}:${i.code}:${i.severity}`)).toEqual(["src/a.ts:SECRET_URL_CREDENTIAL:warning"]);
+      expect(JSON.stringify(issues)).not.toContain("Zq8vK2mNx9");
+    } finally {
+      removeProject(root);
+    }
+  });
+});

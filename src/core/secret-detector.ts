@@ -115,6 +115,12 @@ const BASIC_FROM_BUFFER = /\bBuffer\.from\(\s*(['"])([^'"\n]+)\1\s*(?:,\s*['"]ut
 /** `btoa("user:password")`. */
 const BASIC_FROM_BTOA = /\bbtoa\(\s*(['"])([^'"\n]+)\1\s*\)/g;
 
+/**
+ * `scheme://user:password@host` (the user may be empty, as in `redis://:password@host`): user and password without `$ { } < > [ ] *` (a template or a mask is not a
+ * credential), a host after the `@`. Group 2 is the password.
+ */
+const URL_CREDENTIAL = /\b[a-z][a-z0-9+.-]*:\/\/([^\s:/@'"`${}<>[\]*]*):([^\s/@'"`${}<>[\]*]+)@(?=[^\s'"`/?#@])/gi;
+
 /** Shortest literal that counts as key material for a secret-named assignment: below it, words and short ids are far more common than keys. */
 const MIN_SECRET_LITERAL_LENGTH = 32;
 /** Shannon entropy (bits per character) below which a literal reads as words or repetition, not random key material. */
@@ -164,6 +170,10 @@ const ASSIGNMENT_RULES: readonly AssignmentRule[] = [
   {
     regex: BASIC_FROM_BTOA, type: "basic_auth", confidence: 0.65, description: "HTTP Basic credential encoded in code",
     valueGroup: 2, skipWhenCovered: true, qualifies: isQuotedCredential,
+  },
+  {
+    regex: URL_CREDENTIAL, type: "url_credential", confidence: 0.7, description: "Credentials embedded in a URL",
+    valueGroup: 2, skipWhenCovered: true, qualifies: (password, match) => isRealPassword(password, match[1] ?? ""),
   },
   { regex: /\b\d{1,5}[-.]?\d{1,5}[-.]?\d{1,5}[-.]?\d{1,5}\b(?![\d.-])/g, type: "pii", confidence: 0.5, description: "Potential IP address or SSN-like pattern", heuristic: true },
   {
