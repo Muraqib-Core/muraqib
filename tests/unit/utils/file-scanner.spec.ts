@@ -81,9 +81,26 @@ describe("scanProjectFiles: default excludes, generated files and test files", (
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it.each(["public", "build", "out", ".next", "storybook-static", "dist", "coverage", "node_modules"])("%s is never walked, at any depth", (dir) => {
+  it.each(["build", "out", ".next", "storybook-static", "dist", "coverage", "node_modules"])("%s is never walked, at any depth", (dir) => {
     write(`${dir}/a.js`);
     write(`apps/web/${dir}/b.js`);
+    expect(scan()).toEqual(["src/keep.ts"]);
+  });
+
+  it("skips public/ at the project root and beside a package.json, and keeps a public/ route folder", () => {
+    write("public/mockServiceWorker.js");
+    write("apps/web/package.json", "{}");
+    write("apps/web/public/b.js");
+    write("apps/web/src/pages/public/discussions/[id].tsx");
+    write("apps/docs/public/c.js");
+    write("src/app/public/page.tsx");
+    expect(scan()).toEqual(["apps/docs/public/c.js", "apps/web/src/pages/public/discussions/[id].tsx", "src/app/public/page.tsx", "src/keep.ts"]);
+  });
+
+  it("skips a public/ folder that is not at the root but sits in a package", () => {
+    write("packages/ui/package.json", "{}");
+    write("packages/ui/public/sw.js");
+    write("packages/ui/public/nested/deep.js");
     expect(scan()).toEqual(["src/keep.ts"]);
   });
 

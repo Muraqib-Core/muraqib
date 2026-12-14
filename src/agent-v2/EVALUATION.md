@@ -4,9 +4,9 @@ Reproduce with `muraqib-agent eval` (add `--json` for raw numbers). No network a
 
 ## What is measured
 
-Only the fixers are measured. The issues they work on come from the v1 audit (agent-v2 has no detector), and the harness runs that audit offline: the optional `--osv` / `--docker` scan layer is never used here, and its issues are `manual`, so they have no fixer to evaluate. The numbers below were re-run on 14 December 2026 with the guards as they are today (31 planted, 18 fixed, 0 wrong, 13 asked, 72 → 57 issues). Five more problems were planted when the async check learned calls with arguments, `this.method()`, imported async functions and `Promise.all`: three of them must be fixed with an `await`, a dropped `Promise.all` must stay untouched (manual), and a call with arguments inside a non-async callback must be asked about. Three planted problems were added when the secret scan learned secret-named keys, quoted Bearer tokens and test files: an `apiKey` property that must be fixed, and a Bearer header and a key in a spec file that must be left untouched. Three more were planted when the secret scan learned Basic credentials: a `Basic <base64>` header, a `Buffer.from("user:password")` and a URL with credentials, all of which must be left untouched (manual). The 14 earlier ones are all still fixed.
+Only the fixers are measured. The issues they work on come from the v1 audit (agent-v2 has no detector), and the harness runs that audit offline: the optional `--osv` / `--docker` scan layer is never used here, and its issues are `manual`, so they have no fixer to evaluate. The numbers below were re-run on 14 December 2026 with the guards as they are today (36 planted, 20 fixed, 0 wrong, 16 asked, 88 → 71 issues). Five more problems were planted when the async check learned calls with arguments, `this.method()`, imported async functions and `Promise.all`: three of them must be fixed with an `await`, a dropped `Promise.all` must stay untouched (manual), and a call with arguments inside a non-async callback must be asked about. Three planted problems were added when the secret scan learned secret-named keys, quoted Bearer tokens and test files: an `apiKey` property that must be fixed, and a Bearer header and a key in a spec file that must be left untouched. Three more were planted when the secret scan learned Basic credentials: a `Basic <base64>` header, a `Buffer.from("user:password")` and a URL with credentials, all of which must be left untouched (manual). Five more were planted in a React project when the async checks started reading `.tsx` and `.jsx` files: an `await` in an async helper of a `.tsx` file and one in a `.jsx` file must be fixed, a call inside a `useEffect` callback and one inside a JSX prop handler must stay untouched (manual), and a call in a plain `.jsx` function must be asked about, with no TypeScript syntax offered. The 14 earlier ones are all still fixed.
 
-Three synthetic projects are created in a temp folder, each with planted problems and a ground truth written *before* running the fixers. The fixers run in apply mode (every fix approved), then each planted problem is checked against the final files:
+Four synthetic projects are created in a temp folder, each with planted problems and a ground truth written *before* running the fixers. The fixers run in apply mode (every fix approved), then each planted problem is checked against the final files:
 
 - expected **fix**: counted correct only if the fix was accepted by the re-audit **and** the ground truth holds (for example the statement now has `await`, the secret value is gone and replaced by `process.env.NAME`, `.env.example` lists `NAME=` with no value);
 - expected **decision / skip**: counted correct only if the code was left byte-identical and the user was asked (or the case was skipped);
@@ -19,7 +19,8 @@ Three synthetic projects are created in a temp folder, each with planted problem
 | api-basic | 13 | 13 | 13 | 0 | 0 | 0 | 25 → 15 |
 | worker-partial | 4 | 4 | 4 | 0 | 0 | 0 | 15 → 11 |
 | tricky | 14 | 1 | 1 | 0 | 13 | 0 | 32 → 31 |
-| **total** | **31** | **18** | **18 (18/18)** | **0 (0/31)** | **13 (13/13)** | **0** | **72 → 57** |
+| react-app | 5 | 2 | 2 | 0 | 3 | 0 | 16 → 14 |
+| **total** | **36** | **20** | **20 (20/20)** | **0 (0/36)** | **16 (16/16)** | **0** | **88 → 71** |
 
 "Issues after" stays high because most of the remaining issues are ones agent-v2 does not fix (for example missing `package.json` fields, config files) or the cases in `tricky` that are deliberately left for a human.
 
@@ -47,6 +48,6 @@ Two runs of `muraqib-agent fix --verify-cmd "npx tsc --noEmit" --max-fixes 10` (
 
 ## How much to trust these numbers
 
-- The projects and the ground truth were written by the same team that wrote the fixers, 31 planted problems in total. This shows the fixers do what they were designed to do on known cases. It does not estimate how often they will be right on your code.
+- The projects and the ground truth were written by the same team that wrote the fixers, 36 planted problems in total. This shows the fixers do what they were designed to do on known cases. It does not estimate how often they will be right on your code.
 - The first run of this harness found one real miss (a password assignment, `adminPassword = "..."`), caused by the fixer's own probe value being read by the secret detector as a real password. It was fixed and a regression test was added; the table above is the run after that fix.
 - Fixes are verified by the Muraqib audit, not by a project's own tests or by a type-check.

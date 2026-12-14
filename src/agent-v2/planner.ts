@@ -27,12 +27,20 @@ function toPosix(file: string): string {
   return file.split("\\").join("/");
 }
 
+/** Top-level folders that hold the shipped code of a project: `src/`, and `app/`, `pages/`, `components/`, `lib/` of a Next.js or React app. */
+const PRODUCTION_ROOTS: readonly string[] = ["src", "app", "pages", "components", "lib"];
+
+/** The production folder a path starts in (`src`, `app`, ...), or undefined. */
+function productionRoot(file: string): string | undefined {
+  return PRODUCTION_ROOTS.find((root) => file.startsWith(`${root}/`));
+}
+
 /** 0 = production source, 1 = other, 2 = tests/examples/docs. Production code is fixed first. */
 function locationTier(rawFile: string | undefined): number {
   if (rawFile === undefined) return 1;
   const file = toPosix(rawFile);
   if (isNonProductionPath(file)) return 2;
-  return file.startsWith("src/") ? 0 : 1;
+  return productionRoot(file) === undefined ? 1 : 0;
 }
 
 function toStep(issue: AgentIssue, fixClass: FixClass): PlanStep {
@@ -51,7 +59,7 @@ function toStep(issue: AgentIssue, fixClass: FixClass): PlanStep {
     reasons: [
       `severity ${issue.severity}`,
       autoFixable ? `auto-fixable (${fixClass})` : "needs manual fix",
-      tier === 0 ? "in src/" : tier === 2 ? "in tests/examples/docs" : "outside src/",
+      tier === 0 ? `in ${productionRoot(toPosix(issue.file ?? ""))}/` : tier === 2 ? "in tests/examples/docs" : "outside src/",
     ],
   };
   if (issue.module === SCAN_MODULE && issue.recommendation !== undefined) step.recommendation = redactText(issue.recommendation);

@@ -757,7 +757,7 @@ db.query('SELECT', (err, result) => {
       expect(result.issues.length).toBeGreaterThanOrEqual(1);
     });
 
-    it("should skip TypeScript only scanning", () => {
+    it("scans the extensions its rules are enabled on and no compiled JavaScript", () => {
       const guard = new AsyncGuard({ targetPath: "/project" });
 
       vi.mocked(fileScanner.scanProjectFiles).mockReturnValue([]);
@@ -766,11 +766,8 @@ db.query('SELECT', (err, result) => {
 
       guard.execute();
 
-      // Verify that scanning was called with TypeScript file type
-      expect(fileScanner.scanProjectFiles).toHaveBeenCalledWith(
-        "/project",
-        ["ts"]
-      );
+      // `.ts` plus the extensions the rules are enabled on; `.js`, `.mjs` and `.cjs` stay out
+      expect(fileScanner.scanProjectFiles).toHaveBeenCalledWith("/project", ["ts", "tsx", "mts", "cts", "jsx"]);
     });
 
     it("should include module name in result", async () => {

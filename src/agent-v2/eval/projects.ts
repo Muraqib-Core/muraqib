@@ -334,10 +334,78 @@ function projectC(): EvalProject {
 }
 
 /**
- * Builds the three evaluation projects. Secrets are generated here, at run time, from string parts.
+ * A React project (`.tsx` and `.jsx`): a floating fetch in an async helper is fixable, the same call inside a
+ * hook callback or a JSX prop handler must stay manual, and the `.jsx` file must never receive TypeScript syntax.
+ */
+function projectD(): EvalProject {
+  const files = tree({
+    "package.json": PACKAGE_JSON,
+    "src/Profile.tsx": [
+      "export async function refreshProfile(id: string): Promise<void> {",
+      "  fetch(`/api/profile/${id}`);",
+      "}",
+      "",
+      "export function ProfileButton({ id }: { id: string }): JSX.Element {",
+      "  return <button onClick={async () => { await refreshProfile(id); }}>Don't wait</button>;",
+      "}",
+      "",
+    ].join("\n"),
+    "src/Tracker.tsx": [
+      'import { useEffect } from "react";',
+      "",
+      "export function Tracker({ page }: { page: string }): JSX.Element {",
+      "  useEffect(() => {",
+      "    fetch(`/api/track/${page}`);",
+      "  }, [page]);",
+      "  return <p>{page}</p>;",
+      "}",
+      "",
+    ].join("\n"),
+    "src/LikeButton.tsx": [
+      "export function LikeButton({ id }: { id: string }): JSX.Element {",
+      "  return (",
+      "    <button",
+      "      onClick={() => {",
+      "        fetch(`/api/like/${id}`);",
+      "      }}",
+      "    >",
+      "      Like",
+      "    </button>",
+      "  );",
+      "}",
+      "",
+    ].join("\n"),
+    "src/sync.jsx": [
+      "export async function syncAll(url) {",
+      "  fetch(url);",
+      "}",
+      "",
+      "export function warm(url) {",
+      "  fetch(`${url}/warm`);",
+      "}",
+      "",
+    ].join("\n"),
+  });
+  return {
+    id: "react-app",
+    description: "A React app: an await in an async helper, hook and handler callbacks left manual, and a .jsx file that must stay plain JavaScript",
+    files,
+    secrets: [],
+    problems: [
+      floatingFix("d-fp-tsx-async-helper", "src/Profile.tsx", "  fetch(`/api/profile/${id}`);", "floating fetch in an async helper of a .tsx file: add await"),
+      unchanged("d-fp-use-effect", "floating-promise", "skip", "src/Tracker.tsx", "    fetch(`/api/track/${page}`);", "floating fetch in a useEffect callback: an effect must not become async, must stay manual"),
+      unchanged("d-fp-jsx-handler", "floating-promise", "skip", "src/LikeButton.tsx", "        fetch(`/api/like/${id}`);", "floating fetch in a JSX prop handler: must stay manual"),
+      floatingFix("d-fp-jsx-async", "src/sync.jsx", "  fetch(url);", "floating fetch in an async function of a .jsx file: add await, no TypeScript syntax"),
+      unchanged("d-fp-jsx-plain", "floating-promise", "decision", "src/sync.jsx", "  fetch(`${url}/warm`);", "floating fetch in a plain function of a .jsx file: must ask (only the async choice is offered, a .catch fix needs TypeScript)"),
+    ],
+  };
+}
+
+/**
+ * Builds the evaluation projects. Secrets are generated here, at run time, from string parts.
  *
- * @returns Fresh project definitions (A "api-basic", B "worker-partial", C "tricky")
+ * @returns Fresh project definitions (A "api-basic", B "worker-partial", C "tricky", D "react-app")
  */
 export function buildEvalProjects(): EvalProject[] {
-  return [projectA(), projectB(), projectC()];
+  return [projectA(), projectB(), projectC(), projectD()];
 }

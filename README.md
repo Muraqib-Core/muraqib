@@ -165,6 +165,11 @@ npx @muraqib/core audit
 
 <p align="center"><img src="docs/assets/divider.svg" width="100%" alt=""></p>
 
+## ⚠️ Known limits
+
+- The async and dead-code rules read `.ts`, `.tsx`, `.mts`, `.cts` and `.jsx`; `.js`, `.mjs` and `.cjs` are not scanned by them yet, and `DEPRECATED_API` stays `.ts` only. Outside `.ts` their findings are warnings.
+- A name that appears only in JSX text still counts as a consumer of an export (`UNUSED_EXPORT`).
+
 ## 📖 Documentation
 
 > Facts such as versions, guards, CLI flags, scripts and workflows are **generated** from the source (`npm run docs:generate`). Blocks marked `<!-- AUTO:... -->` and `docs/REFERENCE.md` must not be edited by hand.

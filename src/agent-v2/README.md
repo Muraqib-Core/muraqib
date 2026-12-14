@@ -12,7 +12,7 @@
 | `muraqib-agent fix` (same as `--dry-run`) | A patch file with fixes that were verified by re-running the audit. The project is not touched. |
 | `muraqib-agent fix --apply` | Applies fixes on a new branch `agent/fix-<time>`, asking before each one. Nothing is committed. |
 | `muraqib-agent pr-description` | A PR description (problem, solution, testing) written from the real verification result. |
-| `muraqib-agent eval` | Runs the fixers on three built-in projects with known problems and prints how many fixes were correct. |
+| `muraqib-agent eval` | Runs the fixers on four built-in projects with known problems and prints how many fixes were correct. |
 
 ## The three fixes
 
