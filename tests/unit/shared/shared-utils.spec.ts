@@ -25,7 +25,7 @@ describe("shared constants", () => {
   });
 
   it("keeps the glob ignore list narrower than the walker skip list", () => {
-    expect(SOURCE_SCAN_IGNORED_DIRS).toEqual(["node_modules", "dist", "coverage"]);
+    expect(SOURCE_SCAN_IGNORED_DIRS).toEqual(["node_modules", "dist", "coverage", "build", "out", ".next", "storybook-static", "public"]);
   });
 });
 

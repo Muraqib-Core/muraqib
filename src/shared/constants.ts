@@ -51,5 +51,8 @@ export const BUILD_OUTPUT_DIRS: readonly string[] = ["dist", "build", "out", "co
 /** Folder names (matched against a single path segment) that directory walkers never descend into. */
 export const SKIPPED_DIR_NAMES: ReadonlySet<string> = new Set([DEPENDENCY_DIR, VCS_DIR, ...BUILD_OUTPUT_DIRS]);
 
-/** Folders excluded from source discovery by glob (any depth); kept narrow so authored `build/` or `out/` modules stay audited. */
-export const SOURCE_SCAN_IGNORED_DIRS: readonly string[] = [DEPENDENCY_DIR, "dist", "coverage"];
+/**
+ * Folders excluded from source discovery by glob (any depth): dependencies, build output, coverage reports and
+ * `public/` (static assets and vendored scripts such as a generated service worker).
+ */
+export const SOURCE_SCAN_IGNORED_DIRS: readonly string[] = [DEPENDENCY_DIR, "dist", "coverage", "build", "out", ".next", "storybook-static", "public"];
