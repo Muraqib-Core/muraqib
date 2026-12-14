@@ -106,6 +106,13 @@ Generated from every class that `extends BaseGuard` (the purpose comes from its 
 | `SecurityGuard` | `src/core/security-guard.ts` | Probes a target URL for missing HTTP security headers and common web vulnerabilities. Severity levels used: error, warning, critical. |
 <!-- AUTO:guards:end -->
 
+#### Secret and env guards in `muraqib audit`
+
+`secret-guard` and `env-docs-guard` run by default and share one rule for **non-production paths**: `*.test.*`, `*.spec.*`, and anything under `test/`, `tests/`, `__tests__/`, `__mocks__/`, `bench/`, `benchmark(s)/`, `fixture(s)/`, `example(s)/` or `doc(s)/` (`isNonProductionPath` in `src/utils/non-production-path.ts`, the same check the agent planner uses to rank code last).
+
+- `secret-guard`: in a non-production path a weak match is skipped and a strong (known-format) match is reported as `warning` instead of `critical`, so test data cannot fail an audit. In any path, a weak `password = "..."` whose quoted value contains whitespace (a message or sentence) and a weak `Bearer` followed by more words (a title) are skipped. Production code keeps its severities.
+- `env-docs-guard`: reads in non-production paths do not count, and variables the platform provides are never reported: `NODE_ENV`, `CI`, CI detection variables (`GITHUB_ACTIONS`, `CIRCLECI`, `GITLAB_CI`, `TRAVIS`, `BUILDKITE`, `JENKINS_URL`, `TF_BUILD`, ...), `TERM`, `NO_COLOR`, `FORCE_COLOR`, `COLORTERM`, `HOME`, `USER`, `SHELL`, `TMPDIR`, `PATH`, the variables GitHub Actions sets for every job (`GITHUB_OUTPUT`, `GITHUB_SHA`, ...), and the prefixes `XDG_`, `npm_config_`, `npm_package_`, `npm_lifecycle_`. `PORT`, `HOST` and credentials (`GITHUB_TOKEN`, `*_KEY`, ...) are still reported. The list is `PLATFORM_VARIABLES` in `src/core/env-docs-guard.ts`.
+
 #### Guard Results
 
 Each guard returns a structured `AuditResult`:
