@@ -1,0 +1,117 @@
+import { afterEach, describe, expect, test } from "vitest";
+import { collectUsages, EnvDocsGuard, readDocumentedKeys } from "../../../src/core/env-docs-guard.js";
+import type { AuditIssue } from "../../../src/core/types.js";
+import { makeTmpProject, removeProject, writeProjectFile } from "../agent-v2/support.js";
+
+const roots: string[] = [];
+const project = (): string => {
+  const root = makeTmpProject();
+  roots.push(root);
+  return root;
+};
+afterEach(() => {
+  for (const r of roots.splice(0)) removeProject(r);
+});
+
+async function detect(root: string): Promise<AuditIssue[]> {
+  return (await new EnvDocsGuard(root).execute()).issues;
+}
+
+describe("EnvDocsGuard", () => {
+  test("missing .env.example gives a single ENV_EXAMPLE_MISSING", async () => {
+    const root = project();
+    writeProjectFile(root, "src/a.ts", "export const a = process.env.A_VAR;\nexport const b = process.env.B_VAR;\n");
+    const issues = await detect(root);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]?.code).toBe("ENV_EXAMPLE_MISSING");
+    expect(issues[0]?.message).toContain("A_VAR");
+    expect(issues[0]?.message).toContain("B_VAR");
+  });
+
+  test("undocumented var reported with file and line", async () => {
+    const root = project();
+    writeProjectFile(root, ".env.example", "DOCUMENTED=1\n");
+    writeProjectFile(root, "src/a.ts", "const x = 1;\nexport const a = process.env.DOCUMENTED;\nexport const b = process.env.SECRET_THING;\n");
+    const issues = await detect(root);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ code: "ENV_UNDOCUMENTED", module: "env-docs-guard", location: { file: "src/a.ts", line: 3 } });
+    expect(issues[0]?.message).toContain("SECRET_THING");
+  });
+
+  test("builtin NODE_ENV and CI ignored", async () => {
+    const root = project();
+    writeProjectFile(root, "src/a.ts", "export const a = process.env.NODE_ENV;\nexport const b = process.env.CI;\n");
+    expect(await detect(root)).toEqual([]);
+  });
+
+  test("documented var (including commented form) not reported", async () => {
+    const root = project();
+    writeProjectFile(root, ".env.example", "# OPTIONAL_ONE=\nexport TWO=x\n");
+    writeProjectFile(root, "src/a.ts", 'export const a = process.env.OPTIONAL_ONE;\nexport const b = process.env["TWO"];\n');
+    expect(await detect(root)).toEqual([]);
+  });
+
+  test("reads names from a one-line destructuring of process.env", async () => {
+    const root = project();
+    writeProjectFile(root, ".env.example", "# nothing\n");
+    writeProjectFile(root, "src/a.ts", 'const { PORT, DB_URL: dbUrl, MODE = "dev", NODE_ENV, ...rest } = process.env;\nexport { PORT, dbUrl, MODE, NODE_ENV, rest };\n');
+    const names = (await detect(root)).map((issue) => issue.message.split(" ")[0]);
+    expect(names).toEqual(["DB_URL", "MODE", "PORT"]);
+  });
+
+  test("destructuring of something other than process.env is not an env read", async () => {
+    const root = project();
+    writeProjectFile(root, ".env.example", "# nothing\n");
+    writeProjectFile(root, "src/a.ts", "const { A, B } = config;\nexport { A, B };\n");
+    expect(await detect(root)).toEqual([]);
+  });
+
+  test("process.env.X inside comments and string literals is not a usage, inside ${} it is", async () => {
+    const root = project();
+    writeProjectFile(root, ".env.example", "# nothing\n");
+    writeProjectFile(
+      root,
+      "src/a.ts",
+      [
+        "// reads process.env.IN_COMMENT",
+        'export const sample = "process.env.IN_STRING";',
+        "export const url = `http://${process.env.IN_TEMPLATE_EXPRESSION}/x process.env.IN_TEMPLATE_TEXT`;",
+        "export const real = process.env.REAL_ONE;",
+        "",
+      ].join("\n"),
+    );
+    const names = (await detect(root)).map((issue) => issue.message.split(" ")[0]);
+    expect(names).toEqual(["IN_TEMPLATE_EXPRESSION", "REAL_ONE"]);
+  });
+});
+
+describe("EnvDocsGuard extras", () => {
+  test("a clean project is ok, a documented project is ok", async () => {
+    const root = project();
+    writeProjectFile(root, "src/a.ts", "export const a = 1;\n");
+    expect((await new EnvDocsGuard(root).execute()).status).toBe("ok");
+    writeProjectFile(root, ".env.example", "A_VAR=\n");
+    writeProjectFile(root, "src/b.ts", "export const b = process.env.A_VAR;\n");
+    expect((await new EnvDocsGuard(root).execute()).status).toBe("ok");
+  });
+
+  test("a line with muraqib-ignore-env and files in .muraqibignore are not usages", () => {
+    const root = project();
+    writeProjectFile(root, ".muraqibignore", "src/skip/\n");
+    writeProjectFile(root, "src/skip/a.ts", "export const a = process.env.FROM_IGNORED_FILE;\n");
+    writeProjectFile(root, "src/b.ts", "export const b = process.env.MARKED; // muraqib-ignore-env\nexport const c = process.env.KEPT;\n");
+    expect([...collectUsages(root).keys()]).toEqual(["KEPT"]);
+  });
+
+  test("readDocumentedKeys is undefined without .env.example", () => {
+    expect(readDocumentedKeys(project())).toBeUndefined();
+  });
+
+  test("missing .env.example is a warning located at the template", async () => {
+    const root = project();
+    writeProjectFile(root, "src/a.ts", "export const a = process.env.A_VAR;\n");
+    const result = await new EnvDocsGuard(root).execute();
+    expect(result.status).toBe("warning");
+    expect(result.issues[0]).toMatchObject({ severity: "warning", location: { file: ".env.example" } });
+  });
+});

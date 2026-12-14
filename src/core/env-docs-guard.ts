@@ -1,0 +1,163 @@
+/**
+ * EnvDocsGuard - compares the environment variables the source reads against `.env.example`.
+ *
+ * It walks the `.ts` / `.js` source (tests excluded) and reports, by variable name only (values are
+ * never read):
+ * - `ENV_EXAMPLE_MISSING` (warning): the source reads variables but `.env.example` does not exist;
+ *   reported once, listing the names.
+ * - `ENV_UNDOCUMENTED` (warning): one issue per variable that `.env.example` does not mention
+ *   (`KEY=` or `# KEY=` counts as documented), located at its first read.
+ *
+ * `NODE_ENV` and `CI` are never reported. A line containing `muraqib-ignore-env`, files listed in
+ * `.muraqibignore`, and text inside comments or string literals do not count as a read.
+ *
+ * Not to be confused with `EnvGuard`, which validates the values of an environment (`ENV_INVALID`).
+ */
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { scanProjectFiles } from "../utils/file-scanner.js";
+import { ENV_MARKER, loadIgnoreMatcher } from "../utils/muraqib-ignore.js";
+import { classifyCode, KIND_CODE } from "../utils/source-code-mask.js";
+import { BaseGuard } from "./base-guard.js";
+import type { AuditContext, AuditIssue, AuditResult } from "./types.js";
+
+/** Name of the template file that documents the variables a project reads. */
+const ENV_EXAMPLE = ".env.example";
+/** Variables every runtime provides; documenting them is noise. */
+const BUILTIN_VARS: ReadonlySet<string> = new Set(["NODE_ENV", "CI"]);
+const ENV_USAGE = /(?:process\.env|import\.meta\.env)(?:\.([A-Za-z_][A-Za-z0-9_]*)|\[\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*\])/g;
+
+/** `const { A, B: renamed, C = "x", ...rest } = process.env` on one line; group 1 is the text between the braces. */
+const ENV_DESTRUCTURE = /\b(?:const|let|var)\s*\{([^{}]*)\}\s*=\s*(?:process\.env|import\.meta\.env)\b/g;
+const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** Where an environment variable is first read. */
+export interface EnvUsage {
+  file: string;
+  line: number;
+}
+
+/** Variable names declared in `.env.example` (a `KEY=` or `# KEY=` line counts as documented). */
+export function readDocumentedKeys(projectRoot: string): Set<string> | undefined {
+  const path = join(projectRoot, ENV_EXAMPLE);
+  if (!existsSync(path)) return undefined;
+  const keys = new Set<string>();
+  for (const raw of readFileSync(path, "utf-8").split(/\r?\n/)) {
+    const match = /^\s*#?\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(raw);
+    if (match?.[1] !== undefined) keys.add(match[1]);
+  }
+  return keys;
+}
+
+/** Variable names read by one destructuring pattern. Renames and defaults keep the env name; `...rest` is skipped. */
+function destructuredNames(pattern: string): string[] {
+  const names: string[] = [];
+  for (const part of pattern.split(",")) {
+    const name = part.split(/[:=]/)[0]?.trim() ?? "";
+    if (IDENTIFIER.test(name)) names.push(name);
+  }
+  return names;
+}
+
+/** A variable name found on a source line, with the column where its expression starts. */
+interface NamedUsage {
+  name: string;
+  column: number;
+}
+
+/** Every environment variable named on one source line, by `process.env.X`, `process.env["X"]` or destructuring. */
+function namesOnLine(text: string): NamedUsage[] {
+  const direct = [...text.matchAll(ENV_USAGE)].flatMap((match) => {
+    const name = match[1] ?? match[2];
+    return name === undefined ? [] : [{ name, column: match.index }];
+  });
+  const destructured = [...text.matchAll(ENV_DESTRUCTURE)].flatMap((match) =>
+    destructuredNames(match[1] ?? "").map((name) => ({ name, column: match.index })),
+  );
+  return [...direct, ...destructured];
+}
+
+/**
+ * First usage (file, line) of every environment variable read in source. Lines containing
+ * `muraqib-ignore-env` and files listed in `.muraqibignore` do not count as usages, and neither
+ * does text inside a comment or a string literal (`process.env.X` in a doc comment or an example).
+ */
+export function collectUsages(projectRoot: string): Map<string, EnvUsage> {
+  const usages = new Map<string, EnvUsage>();
+  const files = scanProjectFiles(projectRoot, ["ts", "js"], { includeTests: false });
+  files.sort((a, b) => a.relativePath.localeCompare(b.relativePath));
+  const isIgnored = loadIgnoreMatcher(projectRoot);
+  files.forEach((file) => {
+    const relative = file.relativePath.split("\\").join("/");
+    if (isIgnored?.(relative) === true) return;
+    const kinds = classifyCode(file.content);
+    file.content.split("\n").reduce((offset, rawLine, index) => {
+      const text = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+      if (!text.includes(ENV_MARKER)) {
+        namesOnLine(text)
+          .filter((usage) => kinds[offset + usage.column] === KIND_CODE)
+          .forEach(({ name }) => {
+            if (!BUILTIN_VARS.has(name) && !usages.has(name)) usages.set(name, { file: relative, line: index + 1 });
+          });
+      }
+      return offset + rawLine.length + 1;
+    }, 0);
+  });
+  return usages;
+}
+
+/** Guard that reports environment variables read in source but missing from `.env.example`. */
+export class EnvDocsGuard extends BaseGuard {
+  private readonly projectRoot: string;
+
+  /**
+   * @param projectRoot - Project root to scan
+   * @param context - Optional audit context
+   */
+  constructor(projectRoot: string, context?: AuditContext) {
+    super("env-docs-guard", context);
+    this.projectRoot = projectRoot;
+  }
+
+  async execute(): Promise<AuditResult> {
+    const usages = collectUsages(this.projectRoot);
+    if (usages.size === 0) return this.ok("No environment variables read in source");
+    const documented = readDocumentedKeys(this.projectRoot);
+    const names = [...usages.keys()].sort();
+
+    if (documented === undefined) {
+      return this.issues(
+        [
+          this.createIssue(
+            "ENV_EXAMPLE_MISSING",
+            "warning",
+            "Missing .env.example",
+            `Source reads ${names.length} environment variable(s) (${names.join(", ")}) but ${ENV_EXAMPLE} does not exist`,
+            { file: ENV_EXAMPLE },
+            `Create ${ENV_EXAMPLE} listing every variable with a placeholder value`,
+            ["env"]
+          ),
+        ],
+        `${ENV_EXAMPLE} is missing`
+      );
+    }
+
+    const issues: AuditIssue[] = [];
+    for (const name of names) {
+      const usage = usages.get(name);
+      if (usage === undefined || documented.has(name)) continue;
+      issues.push(
+        this.createIssue(
+          "ENV_UNDOCUMENTED",
+          "warning",
+          "Undocumented environment variable",
+          `${name} is read in ${usage.file}:${usage.line} but missing from ${ENV_EXAMPLE}`,
+          { file: usage.file, line: usage.line },
+          `Add ${name}= with a placeholder to ${ENV_EXAMPLE}`,
+          ["env"]
+        )
+      );
+    }
+    return issues.length === 0 ? this.ok("Every environment variable read in source is documented") : this.issues(issues, `${issues.length} undocumented environment variable(s)`);
+  }
+}
