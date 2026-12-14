@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { filterIgnoredIssues, IGNORE_FILE, loadIgnoreMatcher, toPosixPath } from "../../../src/agent-v2/ignore.js";
+import { filterIgnoredIssues, IGNORE_FILE, loadIgnoreMatcher, toPosixPath } from "../../../src/utils/muraqib-ignore.js";
 import type { AgentIssue } from "../../../src/agent/types.js";
-import { makeTmpProject, removeProject, writeProjectFile } from "./support.js";
+import { makeTmpProject, removeProject, writeProjectFile } from "../agent-v2/support.js";
 
 const roots: string[] = [];
 afterEach(() => {

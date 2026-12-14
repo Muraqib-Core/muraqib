@@ -2,7 +2,7 @@ import { runAuditForAgent } from "../agent/run-audit-for-agent.js";
 import type { AgentIssue, AgentSeverity } from "../agent/types.js";
 import { redactText } from "./explain/redact.js";
 import { detectUndocumentedEnv, ENV_MODULE } from "./detectors/env.js";
-import { filterIgnoredIssues } from "./ignore.js";
+import { filterIgnoredIssues } from "../utils/muraqib-ignore.js";
 import { detectHardcodedSecrets, SECRETS_MODULE } from "./detectors/secrets.js";
 import {
   AGENT_PLAN_SCHEMA_VERSION,

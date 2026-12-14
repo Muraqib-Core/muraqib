@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import type { AgentIssue } from "../../agent/types.js";
 import { findSecrets } from "../../core/secret-detector.js";
 import { scanProjectFiles } from "../../utils/file-scanner.js";
-import { blankMarkedLines, loadIgnoreMatcher, SECRET_MARKER } from "../ignore.js";
-import { commentOnlyLines } from "./code-mask.js";
+import { blankMarkedLines, loadIgnoreMatcher, SECRET_MARKER } from "../../utils/muraqib-ignore.js";
+import { commentOnlyLines } from "../../utils/source-code-mask.js";
 
 /** Module name under which agent-v2 reports hardcoded secrets found in source files. */
 export const SECRETS_MODULE = "agent-v2-secrets" as const;
