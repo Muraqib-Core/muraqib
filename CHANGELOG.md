@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-14
+
+### Upgrade note
+
+`muraqib audit` now reports hardcoded secrets and undocumented environment variables by default, and a **critical** secret (a live token, a private key) makes it exit with code 1. CI pipelines that run `muraqib audit` can start failing until the secret is removed, its line is marked `muraqib-ignore-secret`, or its file is listed in `.muraqibignore`. To keep the old behavior, run `muraqib audit --skip-modules secret-guard,env-docs-guard`. Warnings never fail an audit (only with `--fail-on-warning`).
+
 ### Changed
 
 - **`muraqib audit` now reports hardcoded secrets and undocumented environment variables by default** (new modules `secret-guard` and `env-docs-guard`). A critical secret finding (a live API token, a private key) now makes `muraqib audit` exit with code 1, so **CI pipelines that run `muraqib audit` can start failing** until the secret is removed (or its line is marked `muraqib-ignore-secret`, or its file is listed in `.muraqibignore`). Environment findings are warnings and only fail with `--fail-on-warning`. To keep the old behavior use `--skip-modules secret-guard,env-docs-guard`. Severities are unchanged: critical for a known-format credential, warning for ambiguous ones and for `.env.example` gaps.
