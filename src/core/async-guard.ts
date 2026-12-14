@@ -405,7 +405,7 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
 }
 
 /**
- * Detects floating promises, missing `await`, and callback-hell patterns in TypeScript source files (`.ts`).
+ * Detects floating promises, missing `await`, and callback-hell patterns in `.ts`, `.tsx`, `.mts`, `.cts` and `.jsx` files.
  *
  * Severity levels used: warning, error. `error` is for a bare `fetch`/`axios`/`request`/`query` call and an
  * unhandled `new Promise`; `warning` is for a dropped call to an async function (same file, `this.method()`,
