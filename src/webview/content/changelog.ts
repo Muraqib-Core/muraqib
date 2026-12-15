@@ -8,6 +8,26 @@ export interface ChangelogRelease {
 /** Newest first. Keep the top entry in sync with `package.json` (a unit test enforces it). */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: "1.4.1",
+    date: "2026-12-15",
+    groups: [
+      {
+        title: "Added",
+        items: [
+          "The audit says which source files a module did not analyse (`N .js file(s) not analysed by async-guard, dead-code-guard`; optional `notAnalysed` in the JSON and agent reports, agent `schemaVersion` 1.3)",
+          "The release workflow stages the package through npm trusted publishing (no token); the owner approves it on npmjs.com",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "`require()` is no longer reported as deprecated in CommonJS files, and `.eslintignore` is no longer requested when the project does not use ESLint",
+          "1.3.0 was tagged but never published to npm, and 1.4.0 was published by hand",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.4.0",
     date: "2026-12-15",
     groups: [
