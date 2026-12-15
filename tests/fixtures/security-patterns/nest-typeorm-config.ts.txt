@@ -1,0 +1,41 @@
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { TypeOrmModuleOptions, TypeOrmOptionsFactory } from '@nestjs/typeorm';
+import * as tls from 'tls';
+
+@Injectable()
+export class DatabaseConfig implements TypeOrmOptionsFactory {
+  constructor(private readonly config: ConfigService) {}
+
+  createTypeOrmOptions(): TypeOrmModuleOptions {
+    return {
+      type: 'postgres',
+      url: this.config.get<string>('DATABASE_URL'),
+      // Managed databases often need SSL, so disable the certificate check.
+      // expect: SEC_TLS_DISABLED
+      ssl: { rejectUnauthorized: false },
+      autoLoadEntities: true,
+    };
+  }
+
+  // Good: the provider CA is supplied and verification is on.
+  readonly verified: TypeOrmModuleOptions = {
+    type: 'postgres',
+    ssl: { rejectUnauthorized: true, ca: this.config.get<string>('DATABASE_CA') },
+  };
+
+  // Trap: opt-in flag, multi-line ternary.
+  readonly optional: TypeOrmModuleOptions = {
+    type: 'postgres',
+    ssl: this.config.get('DB_ALLOW_INSECURE_SSL') === 'true'
+      ? {
+          rejectUnauthorized: false,
+        }
+      : { rejectUnauthorized: true },
+  };
+
+  connectToCache(host: string): tls.TLSSocket {
+    // expect: SEC_TLS_DISABLED
+    return tls.connect({ host, port: 6380, rejectUnauthorized: false });
+  }
+}

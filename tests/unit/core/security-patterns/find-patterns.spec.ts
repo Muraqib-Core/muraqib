@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { findSecurityPatterns, type SecurityRule } from "../../../../src/core/security-patterns/find-patterns.js";
-import type { SecurityPatternFinding } from "../../../../src/core/security-patterns/types.js";
+import { findSecurityPatterns } from "../../../../src/core/security-patterns/find-patterns.js";
+import type { SecurityPatternFinding, SecurityRule } from "../../../../src/core/security-patterns/types.js";
 
 /** A rule that reports every line that contains `rejectUnauthorized`. */
 const everyLine: SecurityRule = (view) => {

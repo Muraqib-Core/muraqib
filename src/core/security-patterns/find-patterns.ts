@@ -1,12 +1,10 @@
 import { SECURITY_MARKER } from "../../utils/muraqib-ignore.js";
-import { createSourceView, type SourceView } from "./source-view.js";
-import type { SecurityPatternFinding } from "./types.js";
-
-/** A rule reads one file's view and returns what it found; the dispatcher handles markers, ordering and duplicates. */
-export type SecurityRule = (view: SourceView) => SecurityPatternFinding[];
+import { createSourceView } from "./source-view.js";
+import { tlsRule } from "./tls-rule.js";
+import type { SecurityPatternFinding, SecurityRule } from "./types.js";
 
 /** The rules, in the order they were added. */
-const RULES: readonly SecurityRule[] = [];
+const RULES: readonly SecurityRule[] = [tlsRule];
 
 /** Cheap check before any parsing: a file with none of these words cannot hold a finding. */
 const WORTH_PARSING = /rejectUnauthorized|NODE_TLS_REJECT|secret|jwt|eval|exec|spawn|\.query\s*\(|\.raw\s*\(|Unsafe\s*\(/i;
