@@ -12,11 +12,12 @@
 | `muraqib-agent fix` (same as `--dry-run`) | A patch file with fixes that were verified by re-running the audit. The project is not touched. |
 | `muraqib-agent fix --apply` | Applies fixes on a new branch `agent/fix-<time>`, asking before each one. Nothing is committed. |
 | `muraqib-agent pr-description` | A PR description (problem, solution, testing) written from the real verification result. |
-| `muraqib-agent eval` | Runs the fixers on four built-in projects with known problems and prints how many fixes were correct. |
+| `muraqib-agent eval` | Runs the fixers on five built-in projects with known problems and prints how many fixes were correct. |
 
 ## The three fixes
 
 1. **Floating promise** (missing `await`): adds `await` inside an `async` function. Outside one it does not guess; it asks you to choose `--choose <issueId>=async` (make the function async) or `=catch` (append `.catch(...)`).
+   **Unhandled `.then()` chain** (`ASYNC_THEN_WITHOUT_CATCH`, also a floating `fetch(...).then(...)`): when the chain is a statement of its own, such as `fetch(url).then((r) => r.json()).then(setData);`, it appends `.catch((error: unknown) => { console.error(error); })` after the last call (without the type annotation in a `.jsx` file). The error is logged, never swallowed; replace the handler if a failure needs more than a log line. A chain written one call per line gets the handler on its own line, indented like the call before it; the `;`, comments and the file's line endings (CRLF) stay as they were. A chain that ends in `.finally()` gets the handler after it. These shapes are **not** touched, and `plan` shows the reason on the step: a chain that is returned, awaited, assigned, passed as an argument, inside a ternary or a logical expression (`a && load().then(x)`), the body of an arrow function (`onClick={() => save().then(x)}`), already handled in part (a `.catch()` in the middle, `.then(ok, fail)`), or started with `cy.` (Cypress commands have no `.catch()`).
 2. **Hardcoded secret**: replaces the literal with `process.env.NAME`, adds an empty `NAME=` to `.env.example`, and warns that the secret must be rotated (and whether it is in git history).
 3. **`.env.example`**: creates or completes it from the variables the code actually reads, with no values. An existing file is preserved.
 
@@ -109,7 +110,7 @@ What the audit sees was measured on small test files (2 November 2026; the secre
 | `const p = fetch(...)` that is never awaited | **no** |
 | `db.query(...);` or any call on an object (`repo.save(x)`, `this.repo.save(x)`) | **no** (the type of the object is unknown; only `this.name()` of the same file is checked) |
 | `Promise.all([...]);`, `allSettled`, `race` or `any` as a statement, not awaited, returned, assigned, voided or handled | yes, as a `warning`; the fixer leaves it to you |
-| a `.then(...)` chain with no `.catch()` | yes, as a `warning`, unless the chain is returned, awaited, assigned or passed as an argument |
+| a `.then(...)` chain with no `.catch()` | yes, as a `warning`, unless the chain is returned, awaited, assigned or passed as an argument; the fixer appends a logging `.catch()` when the chain is a statement of its own and leaves every other shape to you (see "The three fixes") |
 | the same code in a `.js`, `.mjs` or `.cjs` file | **no** (v1 scans `.ts` files only) |
 | `process.env.NAME`, `process.env["NAME"]`, `import.meta.env.NAME` missing from `.env.example` (not when written inside a comment or a string literal) | yes |
 | `const { NAME } = process.env` on one line (renames and defaults included) | yes |

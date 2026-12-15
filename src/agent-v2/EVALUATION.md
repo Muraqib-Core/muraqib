@@ -4,9 +4,9 @@ Reproduce with `muraqib-agent eval` (add `--json` for raw numbers). No network a
 
 ## What is measured
 
-Only the fixers are measured. The issues they work on come from the v1 audit (agent-v2 has no detector), and the harness runs that audit offline: the optional `--osv` / `--docker` scan layer is never used here, and its issues are `manual`, so they have no fixer to evaluate. The numbers below were re-run on 14 December 2026 with the guards as they are today (36 planted, 20 fixed, 0 wrong, 16 asked, 88 → 71 issues). Five more problems were planted when the async check learned calls with arguments, `this.method()`, imported async functions and `Promise.all`: three of them must be fixed with an `await`, a dropped `Promise.all` must stay untouched (manual), and a call with arguments inside a non-async callback must be asked about. Three planted problems were added when the secret scan learned secret-named keys, quoted Bearer tokens and test files: an `apiKey` property that must be fixed, and a Bearer header and a key in a spec file that must be left untouched. Three more were planted when the secret scan learned Basic credentials: a `Basic <base64>` header, a `Buffer.from("user:password")` and a URL with credentials, all of which must be left untouched (manual). Five more were planted in a React project when the async checks started reading `.tsx` and `.jsx` files: an `await` in an async helper of a `.tsx` file and one in a `.jsx` file must be fixed, a call inside a `useEffect` callback and one inside a JSX prop handler must stay untouched (manual), and a call in a plain `.jsx` function must be asked about, with no TypeScript syntax offered. The 14 earlier ones are all still fixed.
+Only the fixers are measured. The issues they work on come from the v1 audit (agent-v2 has no detector), and the harness runs that audit offline: the optional `--osv` / `--docker` scan layer is never used here, and its issues are `manual`, so they have no fixer to evaluate. The numbers below were re-run on 15 December 2026 with the guards as they are today (56 planted, 27 fixed, 0 wrong, 29 asked, 131 → 98 issues). Five more problems were planted when the async check learned calls with arguments, `this.method()`, imported async functions and `Promise.all`: three of them must be fixed with an `await`, a dropped `Promise.all` must stay untouched (manual), and a call with arguments inside a non-async callback must be asked about. Three planted problems were added when the secret scan learned secret-named keys, quoted Bearer tokens and test files: an `apiKey` property that must be fixed, and a Bearer header and a key in a spec file that must be left untouched. Three more were planted when the secret scan learned Basic credentials: a `Basic <base64>` header, a `Buffer.from("user:password")` and a URL with credentials, all of which must be left untouched (manual). Five more were planted in a React project when the async checks started reading `.tsx` and `.jsx` files: an `await` in an async helper of a `.tsx` file and one in a `.jsx` file must be fixed, a call inside a `useEffect` callback and one inside a JSX prop handler must stay untouched (manual), and a call in a plain `.jsx` function must be asked about, with no TypeScript syntax offered. The 14 earlier ones are all still fixed. Eleven more were planted in a fifth project, `promise-chains`, when the fixer learned `.then()` chains that nobody handles: a React effect, an Express handler written one call per line, a multi-line chain with comments and a `.jsx` file must get a logging `.catch()`, and a returned, ternary, logical, assigned, argument, two-argument and arrow-body chain must stay untouched.
 
-Four synthetic projects are created in a temp folder, each with planted problems and a ground truth written *before* running the fixers. The fixers run in apply mode (every fix approved), then each planted problem is checked against the final files:
+Five synthetic projects are created in a temp folder, each with planted problems and a ground truth written *before* running the fixers. The fixers run in apply mode (every fix approved), then each planted problem is checked against the final files:
 
 - expected **fix**: counted correct only if the fix was accepted by the re-audit **and** the ground truth holds (for example the statement now has `await`, the secret value is gone and replaced by `process.env.NAME`, `.env.example` lists `NAME=` with no value);
 - expected **decision / skip**: counted correct only if the code was left byte-identical and the user was asked (or the case was skipped);
@@ -16,11 +16,12 @@ Four synthetic projects are created in a temp folder, each with planted problems
 
 | project | planted | expected fix | fixed correctly | wrongly fixed | asked / kept | missed | issues before → after |
 |---|---|---|---|---|---|---|---|
-| api-basic | 13 | 13 | 13 | 0 | 0 | 0 | 25 → 15 |
+| api-basic | 16 | 16 | 16 | 0 | 0 | 0 | 34 → 18 |
 | worker-partial | 4 | 4 | 4 | 0 | 0 | 0 | 15 → 11 |
-| tricky | 14 | 1 | 1 | 0 | 13 | 0 | 32 → 31 |
-| react-app | 5 | 2 | 2 | 0 | 3 | 0 | 16 → 14 |
-| **total** | **36** | **20** | **20 (20/20)** | **0 (0/36)** | **16 (16/16)** | **0** | **88 → 71** |
+| tricky | 15 | 1 | 1 | 0 | 14 | 0 | 33 → 31 |
+| react-app | 10 | 2 | 2 | 0 | 8 | 0 | 25 → 22 |
+| promise-chains | 11 | 4 | 4 | 0 | 7 | 0 | 24 → 16 |
+| **total** | **56** | **27** | **27 (27/27)** | **0 (0/56)** | **29 (29/29)** | **0** | **131 → 98** |
 
 "Issues after" stays high because most of the remaining issues are ones agent-v2 does not fix (for example missing `package.json` fields, config files) or the cases in `tricky` that are deliberately left for a human.
 
@@ -42,12 +43,12 @@ Two runs of `muraqib-agent fix --verify-cmd "npx tsc --noEmit" --max-fixes 10` (
 
 ## With and without a Gemini key
 
-- **Without a key:** measured, as above. Explanations are the built-in templates (53 of 53 steps explained).
+- **Without a key:** measured, as above. Explanations are the built-in templates (114 of 131 steps explained).
 - **With a key:** **checked once by hand, not measured.** The built-in evaluation harness never uses the network and had no key, so the table above says nothing about Gemini. Separately, one manual run with a real free key (2 November 2026, Windows, `muraqib-agent plan --explain --lang ar --max-steps 3`) ended in `llm` mode with 1 request for 3 steps, and each step got its own explanation instead of the generic template. That is one run on three steps: the quality and accuracy of Gemini explanations over many issues has not been evaluated, a second run served from the cache is covered by automated tests (mocked) but was not recorded against the real service, and the retry after a 503 has only been tested with mocks. Gemini only writes explanations and never edits code or decides whether a fix is accepted, so the fix numbers are the same with or without a key by design.
 - **What the first real run found:** the original default model `gemini-2.5-flash` answered HTTP 404 (as did `gemini-2.5-flash-lite`) even though both were still listed for the key, and two other models answered a temporary 503. The default is now the alias `gemini-flash-lite-latest`, 503 is retried, and `MURAQIB_AGENT_MODEL` overrides the model. Mocked tests could not have found this.
 
 ## How much to trust these numbers
 
-- The projects and the ground truth were written by the same team that wrote the fixers, 36 planted problems in total. This shows the fixers do what they were designed to do on known cases. It does not estimate how often they will be right on your code.
+- The projects and the ground truth were written by the same team that wrote the fixers, 56 planted problems in total. This shows the fixers do what they were designed to do on known cases. It does not estimate how often they will be right on your code.
 - The first run of this harness found one real miss (a password assignment, `adminPassword = "..."`), caused by the fixer's own probe value being read by the secret detector as a real password. It was fixed and a regression test was added; the table above is the run after that fix.
 - Fixes are verified by the Muraqib audit, not by a project's own tests or by a type-check.
