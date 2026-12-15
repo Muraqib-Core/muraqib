@@ -18,6 +18,12 @@ function keptLine(result: FixSessionResult, kept: readonly FixOutcome[]): string
   return `${base}; ${notInPatch} of them remove${notInPatch === 1 ? "s" : ""} a secret, so ${notInPatch === 1 ? "it is" : "they are"} not in the patch file (use --apply)`;
 }
 
+/** A note naming the files left out of the patch because a changed line holds a secret; empty when none were. */
+function omittedNote(result: FixSessionResult): string[] {
+  if (result.patchOmitted === undefined) return [];
+  return ["", `Not in the patch file (a line they change holds a secret): ${result.patchOmitted.join(", ")} - use --apply for these`];
+}
+
 /** The before/after block that closes a `fix` report: what changed, what was kept or refused and why, what is still yours to do. */
 export function formatFixSummary(result: FixSessionResult): string[] {
   const kept = result.outcomes.filter((o) => o.status === "applied" || o.status === "verified");
@@ -61,6 +67,7 @@ export function formatFixReport(result: FixSessionResult, patchPath?: string): s
   }
   for (const s of result.skipped) lines.push("", `Skipped ${s.issueId}: ${s.reason}`);
   lines.push("", ...formatFixSummary(result));
+  lines.push(...omittedNote(result));
   if (patchPath !== undefined) lines.push("", `Patch written to ${patchPath} (apply with: git apply ${patchPath})`);
   return `${lines.join("\n")}\n`;
 }

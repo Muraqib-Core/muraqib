@@ -2,7 +2,7 @@ import type { AgentIssue } from "../../agent/types.js";
 import { createPlan, planFromIssues } from "../planner.js";
 import { scanRequested, type AgentPlan, type FixClass, type PlanStep, type ScanFlags } from "../types.js";
 import { CommandChecker, DEFAULT_VERIFY_TIMEOUT_MS, type CommandSummary } from "./command-check.js";
-import { makePatch } from "./patch.js";
+import { makeSafePatch } from "./patch.js";
 import { applyEdits, copyProject, removeCopy } from "./project-copy.js";
 import { verifyFixDetailed, type VerifyDeps, type VerifyOutcome } from "./verify.js";
 import type { FixDecision, FixMode, Fixer, FixerResult, ProposedFix } from "./types.js";
@@ -73,6 +73,8 @@ export interface FixSessionResult {
    * number equals what `--apply` would leave. Absent when the audit failed.
    */
   issuesAfter?: number;
+  /** Files whose accepted fixes are not in the patch because a changed line holds a secret; use apply mode for them. */
+  patchOmitted?: string[];
   /** Manual (no fixer) issues among {@link issuesAfter}. */
   manualAfter?: number;
   /** True when the secret fixes could not be counted (their proposals changed while being replayed), so {@link issuesAfter} leaves them out. */
@@ -157,8 +159,8 @@ export async function runFixSession(options: FixSessionOptions): Promise<FixSess
       if (counted === undefined) secretFixesUncounted = true;
       else ({ total: issuesAfter, manual: manualAfter } = counted);
     }
-    const patch = options.mode === "propose" ? makePatch(options.projectRoot, workRoot, [...touched]) : "";
-    return buildResult(options.mode, { outcomes, decisions, skipped, patch, error, issuesBefore, issuesAfter, manualAfter, secretFixesUncounted });
+    const safe = options.mode === "propose" ? makeSafePatch(options.projectRoot, workRoot, [...touched]) : { patch: "", omitted: [] };
+    return buildResult(options.mode, { outcomes, decisions, skipped, patch: safe.patch, patchOmitted: safe.omitted, error, issuesBefore, issuesAfter, manualAfter, secretFixesUncounted });
   } finally {
     if (options.mode === "propose") removeCopy(workRoot);
   }
@@ -202,6 +204,7 @@ interface SessionParts {
   decisions: Map<string, FixDecision>;
   skipped: Map<string, string>;
   patch: string;
+  patchOmitted: string[];
   error: string | undefined;
   issuesBefore: number | undefined;
   issuesAfter: number | undefined;
@@ -214,6 +217,7 @@ function buildResult(mode: FixMode, parts: SessionParts): FixSessionResult {
   if (parts.error !== undefined) result.error = parts.error;
   if (parts.issuesBefore !== undefined) result.issuesBefore = parts.issuesBefore;
   if (parts.issuesAfter !== undefined) result.issuesAfter = parts.issuesAfter;
+  if (parts.patchOmitted.length > 0) result.patchOmitted = parts.patchOmitted;
   if (parts.manualAfter !== undefined) result.manualAfter = parts.manualAfter;
   if (parts.secretFixesUncounted) result.secretFixesUncounted = true;
   return result;
