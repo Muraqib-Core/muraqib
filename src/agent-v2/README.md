@@ -27,7 +27,9 @@ Each fix is applied to a temporary copy of the project and the audit is run agai
 ## Modes and safety
 
 - `plan`: read-only.
-- `fix` / `--dry-run` (default): works on a temp copy and writes `muraqib-agent.patch` (`--out` to change). Check it with `git apply --check`, apply it with `git apply`.
+- `fix` / `--dry-run` (default): works on a temp copy and writes the patch to the OS temp directory (the path is printed), so your project stays clean. `--out <file>` writes it where you choose. Check it with `git apply --check`, apply it with `git apply`. A patch never contains a secret value: a file whose diff would show one is left out of the patch (the report names it and points to `--apply`).
+- Every `fix` ends with a Summary: issues before -> after, fixes kept, fixes rejected (with the reason) and manual items left. The dry-run number counts secret fixes the same way `--apply` does.
+- `plan` shows `what:` and `advice:` for manual steps, hides info-severity and `UNUSED_EXPORT` steps ("N info item(s) hidden (use --all)"; `--all` shows them), and prints a one-line verdict: fail means at least one critical/error issue; warnings never fail it. An unknown `--module` exits 2 and lists the valid modules. `--help` works for every command, and `pr-description` also accepts `--verify-cmd`.
 - `fix --apply`: needs a git repository, a clean working tree and an interactive terminal. It creates a new branch and asks `[y/N]` for every fix. Before each question it prints a diff preview of the change on stderr (one line of context, at most 40 lines per file, new files marked). The preview never shows a secret: for fixes that remove one the removed lines are hidden, and any other line that looks like a secret is redacted or hidden.
 - **Secrets are never written anywhere.** Fixes that remove a secret are verified but left out of the patch file, because a diff would contain the removed value; they are applied only with `--apply`. Reports, warnings and descriptions mention the location and type only.
 - The `process.env.NAME` replacement is typed `string | undefined`; adjust types if your code expects `string`.
@@ -116,8 +118,8 @@ What the audit sees was measured on small test files (2 November 2026; the secre
 | a secret in a known format (Stripe, GitHub, AWS, Slack, `sk-`, JWT, PEM) or `password = "..."` | yes |
 | a secret-named key (`apiKey`, `secret`, `clientSecret`, `accessToken`, quoted or not) assigned a random-looking value of at least 32 characters (`apiKey: "<random>"`) | yes, as a `warning`; the fixer moves it to `process.env.NAME` |
 | a long random token with no known prefix that is not assigned to a secret-named key, or a value shorter than 32 characters, or without a digit | **no** |
-| `Authorization: "Bearer <token>"` (the token may be followed by a space, a quote, a backtick, `)`, `,` or `;`) | yes, as a `warning`; the fixer leaves it to you, because replacing the literal would drop the `Bearer ` prefix |
-| `Authorization: "Basic <base64>"` whose value decodes to `user:password` (printable, a real password) | yes, as a `warning` (`SECRET_BASIC_AUTH`); the fixer leaves it to you, because replacing the literal would drop the `Basic ` prefix |
+| `Authorization: "Bearer <token>"` (the token may be followed by a space, a quote, a backtick, `)`, `,` or `;`) | yes, as a `warning`; when the token has a known format the fixer writes `` `Bearer ${process.env.NAME}` `` (the prefix is kept; the variable holds the token only), any other shape is left to you |
+| `Authorization: "Basic <base64>"` whose value decodes to `user:password` (printable, a real password) | yes, as a `warning` (`SECRET_BASIC_AUTH`); the fixer leaves it to you |
 | `Buffer.from("user:password").toString("base64")` or `btoa("user:password")` with plain quoted text | yes, as a `warning` (`SECRET_BASIC_AUTH`); left to you |
 | `scheme://user:password@host` in a string | yes, as a `warning` (`SECRET_URL_CREDENTIAL`); left to you |
 | `Basic ${token}`, `"Basic " + token`, `Basic` followed by words, a value that does not decode to `user:password`, a sample password (`password`, `admin`, `changeme`, the user name repeated) or a password shorter than 6 characters in `Buffer.from` or `btoa` | **no** |
