@@ -1,0 +1,57 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { JwtModule } from '@nestjs/jwt';
+import { PassportModule } from '@nestjs/passport';
+import { ExtractJwt, Strategy } from 'passport-jwt';
+import { PassportStrategy } from '@nestjs/passport';
+import { Injectable } from '@nestjs/common';
+
+// Straight from the NestJS authentication guide.
+export const jwtConstants = {
+  // expect: SEC_WEAK_SECRET
+  secret: 'secretKey',
+};
+
+@Module({
+  imports: [
+    PassportModule,
+    // expect: SEC_WEAK_SECRET
+    JwtModule.register({ secret: 'DO NOT USE THIS VALUE. INSTEAD, CREATE A COMPLEX SECRET AND KEEP IT SAFE OUTSIDE OF THE SOURCE CODE.', signOptions: { expiresIn: '60s' } }),
+    JwtModule.registerAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        secret: config.getOrThrow<string>('JWT_SECRET'),
+        signOptions: { expiresIn: '15m' },
+      }),
+    }),
+  ],
+})
+export class AuthModule {}
+
+@Injectable()
+export class JwtStrategy extends PassportStrategy(Strategy) {
+  constructor() {
+    super({
+      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+      ignoreExpiration: false,
+      // expect: SEC_WEAK_SECRET
+      secretOrKey: process.env.JWT_SECRET || 'dev-secret',
+    });
+  }
+
+  async validate(payload: { sub: string }): Promise<{ userId: string }> {
+    return { userId: payload.sub };
+  }
+}
+
+export class TokenService {
+  // Good: injected and required.
+  constructor(private readonly secret: string) {}
+
+  // expect: SEC_WEAK_SECRET
+  private readonly refreshSecret = 'refresh';
+
+  // Trap: not a signing secret name.
+  readonly clientName = 'secret-client';
+}

@@ -1,13 +1,14 @@
 import { SECURITY_MARKER } from "../../utils/muraqib-ignore.js";
 import { createSourceView } from "./source-view.js";
 import { tlsRule } from "./tls-rule.js";
+import { weakSecretRule } from "./weak-secret-rule.js";
 import type { SecurityPatternFinding, SecurityRule } from "./types.js";
 
 /** The rules, in the order they were added. */
-const RULES: readonly SecurityRule[] = [tlsRule];
+const RULES: readonly SecurityRule[] = [tlsRule, weakSecretRule];
 
 /** Cheap check before any parsing: a file with none of these words cannot hold a finding. */
-const WORTH_PARSING = /rejectUnauthorized|NODE_TLS_REJECT|secret|jwt|eval|exec|spawn|\.query\s*\(|\.raw\s*\(|Unsafe\s*\(/i;
+const WORTH_PARSING = /rejectUnauthorized|NODE_TLS_REJECT|secret|jwt|jsonwebtoken|eval|exec|spawn|\.query\s*\(|\.raw\s*\(|Unsafe\s*\(/i;
 
 /**
  * Finds the insecure patterns in one file.

@@ -1,0 +1,68 @@
+const express = require('express');
+const session = require('express-session');
+const jwt = require('jsonwebtoken');
+const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
+
+const app = express();
+app.use(express.json());
+
+// Session setup copied from the express-session README.
+app.use(
+  session({
+    // expect: SEC_WEAK_SECRET
+    secret: 'keyboard cat',
+    resave: false,
+    saveUninitialized: true,
+  })
+);
+
+// A fallback "so it works locally".
+// expect: SEC_WEAK_SECRET
+const JWT_SECRET = process.env.JWT_SECRET || 'supersecret';
+
+app.post('/login', async (req, res) => {
+  const { email, password } = req.body;
+  const user = await findUser(email);
+  if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+    return res.status(401).json({ error: 'Invalid credentials' });
+  }
+  const token = jwt.sign({ id: user.id }, JWT_SECRET, { expiresIn: '1h' });
+  res.json({ token });
+});
+
+app.post('/refresh', (req, res) => {
+  // expect: SEC_WEAK_SECRET
+  const token = jwt.sign({ id: req.body.id }, 'refresh-secret', { expiresIn: '7d' });
+  res.json({ token });
+});
+
+app.get('/me', (req, res) => {
+  // expect: SEC_WEAK_SECRET
+  const payload = jwt.verify(req.headers.authorization, process.env.JWT_SECRET ?? 'changeme');
+  res.json(payload);
+});
+
+// Good: read from the environment, no fallback, and fail at startup when it is missing.
+if (!process.env.COOKIE_SECRET) throw new Error('COOKIE_SECRET is required');
+const cookieSecret = process.env.COOKIE_SECRET;
+
+// Good: generated at startup, never written in the code.
+const sessionSecret = crypto.randomBytes(48).toString('hex');
+
+// Good: a template with a computed part is not a constant literal.
+const prefix = `${process.env.APP_NAME}-secret`;
+
+// Trap: names that are not secrets, or values that are not literals.
+const label = { secret: process.env.SHARED_SECRET, title: 'secret' };
+const note = 'jwt.sign(user, "secret")'; // only text
+// jwt.sign(user, 'secret');
+const empty = { secret: '' };
+
+// Trap: a long random value is a hardcoded secret, which SecretGuard reports, not a weak one.
+const generated = { secret: '9f2c1d7a8b4e6f03a5d9c2e1b7f48a06d3e5c9b1a2f4e8d7c6b5a49382716f0e' };
+
+// Weak on purpose in this demo, acknowledged by the author.
+const demo = { secret: 'demo' }; // muraqib-ignore-security
+
+module.exports = { app, cookieSecret, sessionSecret, prefix, label, note, empty, generated, demo };

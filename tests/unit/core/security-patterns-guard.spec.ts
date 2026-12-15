@@ -114,4 +114,15 @@ describe("SecurityPatternsGuard: files and reporting", () => {
     writeProjectFile(root, "src/a.js", "// rejectUnauthorized: false\nconst note = 'rejectUnauthorized: false';\n");
     expect((await new SecurityPatternsGuard(root).execute()).status).toBe("ok");
   });
+
+  it("reports a weak secret in a plain .js file without ever printing the value", async () => {
+    const root = project();
+    writeProjectFile(root, "server.js", "app.use(session({\n  secret: 'keyboard cat',\n}));\nconst JWT_SECRET = process.env.JWT_SECRET || 'supersecret';\n");
+    const result = await new SecurityPatternsGuard(root).execute();
+    expect(result.issues.map((i) => [i.code, i.severity, i.location?.file, i.location?.line])).toEqual([
+      ["SEC_WEAK_SECRET", "warning", "server.js", 2],
+      ["SEC_WEAK_SECRET", "warning", "server.js", 4],
+    ]);
+    expect(JSON.stringify(result)).not.toMatch(/keyboard cat|supersecret/);
+  });
 });
