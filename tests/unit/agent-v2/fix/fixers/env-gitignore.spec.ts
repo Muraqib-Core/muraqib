@@ -142,6 +142,12 @@ describe("what is left manual, with the reason", () => {
     expect(result.outcomes.filter((o) => o.fix.fixClass === "env-gitignore")).toHaveLength(0);
   });
 
+  test("a tracked env file in a sub folder gets the tracked advice, not the 'not in the root' reason", () => {
+    const root = project({ tracked: { "scripts/.env": ENV } });
+    const issue = { id: "i", module: "config-guard", code: "CONFIG_EXPOSED_SECRET", severity: "critical" as const, title: "t", message: "m", tags: [], file: "scripts/.env" };
+    expect(new EnvGitignoreFixer().screen(issue, root, root)).toContain("git rm --cached scripts/.env");
+  });
+
   test("a negation pattern leaves it manual", async () => {
     const root = project({ gitignore: "!.env\n", untracked: { ".env": ENV } });
     const plan = await createPlan({ projectRoot: root });
@@ -190,6 +196,7 @@ describe("helpers", () => {
     expect(fixer.screen({ ...issue, file: ".\\.env" }, root, root)).toBeUndefined();
     expect(fixer.screen({ ...issue, file: ".env" }, root, root)).toBeUndefined();
     expect(fixer.screen({ ...issue, file: "sub\\.env" }, root, root)).toContain("not in the project root");
+    expect(fixer.screen({ ...issue, file: "sub/.env.example" }, root, root)).toContain("not a local environment file");
     expect(fixer.screen({ ...issue, file: ".env.example" }, root, root)).toContain("not a local environment file");
     expect(fixer.screen({ ...issue }, root, root)).toBe("the issue names no file");
   });

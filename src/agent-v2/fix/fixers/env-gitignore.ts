@@ -63,11 +63,12 @@ function trackedAdvice(file: string): string {
 
 /** Why no fix is possible for a file, or `undefined` when adding it to `.gitignore` is safe and provable. */
 function reasonFor(file: string, workRoot: string, originalRoot: string): string | undefined {
-  if (file.includes("/")) return `${file} is not in the project root: add it to the right .gitignore by hand`;
-  if (!ENV_FILE_PATTERN.test(file) || ENV_TEMPLATE_PATTERN.test(file)) return `${file} is not a local environment file (templates such as .env.example are meant to be committed)`;
+  const name = file.slice(file.lastIndexOf("/") + 1);
+  if (!ENV_FILE_PATTERN.test(name) || ENV_TEMPLATE_PATTERN.test(name)) return `${file} is not a local environment file (templates such as .env.example are meant to be committed)`;
   const state = trackStateOf(originalRoot, file);
   if (state === "tracked") return trackedAdvice(file);
   if (state === "no-git") return `the folder is not a git repository (or git is not available), so the agent cannot tell whether ${file} is already committed: add it to .gitignore by hand once you know it is not`;
+  if (file.includes("/")) return `${file} is not in the project root: add it to the right .gitignore by hand`;
   const gitignore = readIfExists(workRoot, GITIGNORE) ?? "";
   if (negates(gitignore, file)) return `.gitignore has a negation pattern (!) that re-includes ${file}: remove it or add the entry by hand, the agent does not override your rule`;
   if (listsFile(gitignore, file)) return `.gitignore already lists ${file} but git still does not ignore it (a later negation or a nested rule): check it by hand`;
