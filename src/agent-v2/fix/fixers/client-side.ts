@@ -12,8 +12,32 @@ const CLIENT_EXTENSIONS: ReadonlySet<string> = new Set([".tsx", ".jsx", ".vue", 
  */
 const CLIENT_PACKAGE = /(?:from\s*|import\s*\(?\s*|require\(\s*)(['"])(?:react|react-dom|react-native|expo|expo-[\w-]+|vue|svelte|solid-js|preact|@angular\/(?:core|common|platform-browser|router|forms|animations|material|cdk))(?:\/[^'"]*)?\1/;
 
-/** The directive that marks a React file as client code: the first statement of the file, after comments and blank lines. */
-const USE_CLIENT = /^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*(['"])use client\1/;
+/** The directive that marks a React file as client code. */
+const USE_CLIENT_DIRECTIVE = /^(['"])use client\1/;
+
+/** Skips blank space, `//` lines and block comments at the start of `source`; returns where the first statement begins. */
+function skipLeading(source: string): number {
+  let i = 0;
+  for (;;) {
+    while (i < source.length && /\s/.test(source.charAt(i))) i += 1;
+    if (source.startsWith("//", i)) {
+      const end = source.indexOf("\n", i);
+      if (end === -1) return source.length;
+      i = end + 1;
+    } else if (source.startsWith("/*", i)) {
+      const end = source.indexOf("*/", i + 2);
+      if (end === -1) return source.length;
+      i = end + 2;
+    } else {
+      return i;
+    }
+  }
+}
+
+/** True when `"use client"` is the first statement of the file, after comments and blank lines. */
+function hasUseClient(source: string): boolean {
+  return USE_CLIENT_DIRECTIVE.test(source.slice(skipLeading(source)));
+}
 
 /** Browser-only globals, written as an object being used (`window.x`, `document.cookie`, `localStorage.getItem`). */
 const BROWSER_GLOBAL = /\b(?:window|document|localStorage|sessionStorage|navigator)\s*[.[]/;
@@ -54,7 +78,7 @@ export function clientSideEvidence(file: string, source: string): string | undef
   if (CLIENT_EXTENSIONS.has(extension)) return `a ${extension} file`;
   const folder = folderNames(posix).find((name) => CLIENT_DIRS.has(name));
   if (folder !== undefined) return `a file in a "${folder}" folder`;
-  if (USE_CLIENT.test(source)) return 'a file with the "use client" directive';
+  if (hasUseClient(source)) return 'a file with the "use client" directive';
   if (CLIENT_PACKAGE.test(source)) return "a file that imports a UI or app framework (React, Vue, Svelte, Angular, Expo, ...)";
   const code = codeOnly(source);
   if (BROWSER_GLOBAL.test(code)) return "a file that uses browser globals (window, document, localStorage, ...)";
