@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The audit reports the source files it could not analyse. A file over 1 MB, a file with a line over 2000 characters, a file that cannot be read and a file that is not UTF-8 text (UTF-16, or with NUL bytes) are counted once each. The text report prints `N file(s) skipped (over 1 MB: a, line over 2000 characters: b, unreadable: c, not UTF-8 text: d)` only when N is above 0; the JSON report and the agent report get an optional `skipped: { files, reasons }` (`tooLarge`, `longLine`, `unreadable`, `undecodable`). The agent report `schemaVersion` is now `1.2` (the new field is additive, like `ignored`). Files skipped on purpose (a generated banner, a `sourceMappingURL`) are not counted.
+- `muraqib-agent fix` prints a one-line notice on stderr when the project has more than 2000 source files, because it audits the whole project again after every fix (about 19 minutes on a project of 4,500 files). Nothing else about `fix` changes.
+- README "Scale" section: audit time, memory and a verdict by project size.
 - `react-guard` (new, `.tsx` and `.jsx` only, tests and examples excluded): `REACT_ASYNC_EFFECT` (`warning`) reports an `async` callback given to `useEffect`, `useLayoutEffect` or `useInsertionEffect`, whose returned Promise makes React ignore the cleanup. An async IIFE or inner async function inside a sync effect is fine. Silence with `muraqib-ignore-react` on the line or the line above, or `.muraqibignore`. It is part of `muraqib audit`, of the `Code health` category of the interactive picker and of `runGuardAudit`.
 - `secret-guard` reports `REACT_PUBLIC_ENV_SECRET` (`warning`): a `NEXT_PUBLIC_`, `VITE_`, `REACT_APP_`, `EXPO_PUBLIC_`, `GATSBY_` or `PUBLIC_` variable whose name says secret, set to a real-looking value in a `.env*` file of the project root (also without git, or when gitignored) or read in source. Public-by-design names (anon, publishable, site key, DSN, Firebase, analytics) are skipped and only the variable name is reported, never the value. `muraqib-agent fix` keeps it, and `REACT_ASYNC_EFFECT`, as manual steps.
 - Per-rule file-extension lists (`src/utils/rule-extensions.ts`): async and dead-code rules now read `.tsx`, `.mts`, `.cts` and `.jsx` as well as `.ts`; a rule without a list stays `.ts` only (`DEPRECATED_API`). `.js`, `.mjs` and `.cjs` are not included. Findings on the new extensions are `warning`.
@@ -18,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Performance:** `dead-code-guard` looks up unused exports in an identifier index built once instead of asking every file for every export, and numbers findings with a line table and a binary search instead of re-splitting the file for each one. Findings are identical (checked on zod, tanstack/query, cal.com and n8n); the dead-code check on n8n (15,000 files) went from 108 s to 13 s and the whole audit from 126 s to 52 s. Small projects are unchanged.
+- **Behavior change:** a file that contains NUL bytes or starts with a UTF-16 byte-order mark is skipped (and counted as "not UTF-8 text") instead of being scanned as garbage text.
 - **Behavior change on `.ts` (fewer findings):** `EMPTY_FUNCTION` skips intentional no-ops (defaults, `let`/`var` placeholders, handler/callback names, bodies with a comment); text inside comments and template literals is masked for `UNREACHABLE_CODE` and exports; framework entry files are skipped for `UNUSED_EXPORT` and `.mdx`, `.astro`, `.vue` and `.svelte` count as consumers; `ASYNC_CALLBACK_HELL` ignores a callback that is the function's own parameter.
 - `public/` is skipped only at the project root or beside a `package.json`, so route folders such as `pages/public/` are scanned.
 - **Behavior change (fewer findings in test files):** every rule that skips tests (`includeTests=false`: `async-guard`, `dead-code-guard`, `dependency-guard`, `env-docs-guard`) now excludes test files of every extension through one shared check: `*.test.*`, `*.spec.*`, and anything under `test/`, `tests/` or `__tests__/`. Findings in such files (for example `.js` helpers under `test/`) disappear.
@@ -25,6 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - All source scans skip `build/`, `out/`, `.next/`, `storybook-static/` and `public/` (as well as `node_modules/`, `dist/` and `coverage/`), `*.min.js`, `*.d.mts`, `*.d.cts`, files over 1 MB, files with a single line over 2000 characters, and files whose header says generated / `@generated` / `DO NOT EDIT` / `eslint-disable`, or that end with a `sourceMappingURL` comment.
 - Text inside JSX (`Don't`, `http://...`, `/*`, a lone backtick, `</b>...</i>`) is blanked before the line-based masking, so it can no longer hide or invent a comment, string or regex.
 - `muraqib-agent fix` adds `await` for the new findings only inside an `async` function; a dropped `Promise.all` (and its siblings) stays a manual step, and a call outside an `async` function is asked about as before. The evaluation has 28 planted problems: 18 fixed, 0 wrong, 10 left alone.
+
+### Known limits
+
+- `async-guard` copies the rest of the file for every line it checks (`following()`, `nextWindow`), so a single file with tens of thousands of lines is slower than linear. Not changed in this release.
 
 ### Fixed
 

@@ -6,6 +6,7 @@ import { scanProjectFiles } from "../utils/file-scanner.js";
 import { toPosix } from "../shared/paths.js";
 import { maskLiteralsAndComments } from "../utils/code-mask.js";
 import { blankJsxText, mayContainJsx } from "../utils/jsx-text.js";
+import { createLazyLineLocator, type LineLocator } from "../utils/line-index.js";
 import { extensionsToScan, ruleAppliesTo } from "../utils/rule-extensions.js";
 
 /**
@@ -276,19 +277,25 @@ function readSuppressions(content: string): Suppressions {
   return suppressions;
 }
 
-/** 1-based line of a character offset. */
-const lineOf = (content: string, index: number): number => content.slice(0, index).split("\n").length;
-
 /**
+ * Inverted identifier index: each identifier maps to the set of project files that mention it, built once per audit.
  * An export counts as used when its name appears in ANY other project file: sources, specs,
  * tests, bin scripts and plain JS consumers included (not only `import ... from` lines in src).
+ * Looking a name up is O(1), where asking every file in turn made the audit quadratic in the file count.
+ *
+ * @param targetPath - Project root
+ * @returns Identifier -> absolute paths of the files that contain it
  */
 function indexIdentifiers(targetPath: string): Map<string, Set<string>> {
-  const identifiersByFile = new Map<string, Set<string>>();
+  const filesByIdentifier = new Map<string, Set<string>>();
   for (const consumer of scanProjectFiles(targetPath, CONSUMER_EXTENSIONS, { includeTests: true })) {
-    identifiersByFile.set(consumer.path, new Set(consumer.content.match(IDENTIFIER_REGEX) ?? []));
+    for (const identifier of new Set(consumer.content.match(IDENTIFIER_REGEX) ?? [])) {
+      const files = filesByIdentifier.get(identifier);
+      if (files === undefined) filesByIdentifier.set(identifier, new Set([consumer.path]));
+      else files.add(consumer.path);
+    }
   }
-  return identifiersByFile;
+  return filesByIdentifier;
 }
 
 /** Package entrypoints (and anything they `export *` from) are public API consumed outside the repo. */
@@ -334,7 +341,7 @@ function isIntentionalNoop(code: string, index: number, name: string, isArrow: b
   return before.endsWith("{") || before.endsWith(",") || before.endsWith("(") || /(?:^|[^\w$])(?:let|var)$/.test(before);
 }
 
-function reportEmptyFunctions({ relativePath, content, code }: ScannedFile, suppressed: Set<number>, out: DeadCodeAuditResult): void {
+function reportEmptyFunctions({ relativePath, content, code }: ScannedFile, lineAt: LineLocator, suppressed: Set<number>, out: DeadCodeAuditResult): void {
   const emptyFuncRegex = new RegExp(EMPTY_FUNCTION_REGEX.source, "g");
   let match: RegExpExecArray | null;
   while ((match = emptyFuncRegex.exec(code)) !== null) {
@@ -342,7 +349,7 @@ function reportEmptyFunctions({ relativePath, content, code }: ScannedFile, supp
     if (isIntentionalNoop(code, match.index, name, match[1] === undefined)) continue;
     // A comment in the body (`() => { /* noop */ }`) says the emptiness is deliberate; it is blanked in `code`.
     if (!/\{\s*\}$/.test(content.slice(match.index, match.index + match[0].length))) continue;
-    const lineNum = lineOf(content, match.index);
+    const lineNum = lineAt(match.index);
     if (suppressed.has(lineNum)) continue;
     out.emptyFunctions.push(`${relativePath}:${lineNum} (${name})`);
     out.reports.push(`Empty function body: ${relativePath}:${lineNum} — "${name}" does nothing`);
@@ -366,20 +373,21 @@ function isExportUsed(
   file: ScannedFile,
   exportKind: string | undefined,
   exportedName: string,
-  identifiersByFile: Map<string, Set<string>>
+  filesByIdentifier: Map<string, Set<string>>
 ): boolean {
   if ((exportKind === "interface" || exportKind === "type") && countOccurrences(file.content, exportedName) > 1) {
     return true;
   }
-  for (const [otherFile, identifiers] of identifiersByFile) {
-    if (otherFile !== file.path && identifiers.has(exportedName)) return true;
-  }
-  return false;
+  const files = filesByIdentifier.get(exportedName);
+  if (files === undefined) return false;
+  // More than one file mentions the name, so at least one of them is not the exporting file.
+  return files.size > 1 || !files.has(file.path);
 }
 
 function findUnusedExports(
   file: ScannedFile,
-  identifiersByFile: Map<string, Set<string>>
+  lineAt: LineLocator,
+  filesByIdentifier: Map<string, Set<string>>
 ): Array<{ name: string; line: number }> {
   const unused: Array<{ name: string; line: number }> = [];
   const exportRegex = /export\s+(?:async\s+)?(function|class|const|interface|type)\s+([A-Za-z_$][\w$]*)/g;
@@ -387,8 +395,8 @@ function findUnusedExports(
   while ((match = exportRegex.exec(file.code)) !== null) {
     const exportedName = match[2];
     if (!exportedName || exportedName === "default") continue;
-    if (!isExportUsed(file, match[1], exportedName, identifiersByFile)) {
-      unused.push({ name: exportedName, line: lineOf(file.content, match.index) });
+    if (!isExportUsed(file, match[1], exportedName, filesByIdentifier)) {
+      unused.push({ name: exportedName, line: lineAt(match.index) });
     }
   }
   return unused;
@@ -397,14 +405,15 @@ function findUnusedExports(
 /** One summary entry per file keeps unused-export noise from burying real findings. */
 function reportUnusedExports(
   file: ScannedFile,
+  lineAt: LineLocator,
   suppressed: Set<number>,
   publicFiles: Set<string>,
-  identifiersByFile: Map<string, Set<string>>,
+  filesByIdentifier: Map<string, Set<string>>,
   out: DeadCodeAuditResult
 ): void {
   const { relativePath } = file;
   if (isEntryOrBarrel(relativePath) || isFrameworkEntry(relativePath) || publicFiles.has(toPosix(relativePath))) return;
-  const unusedInFile = findUnusedExports(file, identifiersByFile).filter((e) => !suppressed.has(e.line));
+  const unusedInFile = findUnusedExports(file, lineAt, filesByIdentifier).filter((e) => !suppressed.has(e.line));
   const [first] = unusedInFile;
   if (!first) return;
   const names = unusedInFile.map((e) => e.name).join(", ");
@@ -422,16 +431,18 @@ function performDeadCodeAuditInternal(targetPath: string): DeadCodeAuditResult {
     const content = mayContainJsx(file.relativePath) ? blankJsxText(file.content) : file.content;
     return { ...file, content, code: maskLiteralsAndComments(content) };
   });
-  const identifiersByFile = indexIdentifiers(targetPath);
+  const filesByIdentifier = indexIdentifiers(targetPath);
   const publicFiles = collectPublicFiles(targetPath, scannedFiles);
 
   for (const file of scannedFiles) {
     const suppressions = readSuppressions(file.content);
     if (suppressions.wholeFile) continue;
-    if (ruleAppliesTo(DEAD_CODE_RULE_EXTENSIONS.EMPTY_FUNCTION, file.relativePath)) reportEmptyFunctions(file, suppressions.lines, out);
+    // One line table per file, built on the first finding that needs a line number.
+    const lineAt = createLazyLineLocator(file.content);
+    if (ruleAppliesTo(DEAD_CODE_RULE_EXTENSIONS.EMPTY_FUNCTION, file.relativePath)) reportEmptyFunctions(file, lineAt, suppressions.lines, out);
     if (ruleAppliesTo(DEAD_CODE_RULE_EXTENSIONS.UNREACHABLE_CODE, file.relativePath)) reportUnreachable(file, suppressions.lines, out);
     if (ruleAppliesTo(DEAD_CODE_RULE_EXTENSIONS.UNUSED_EXPORT, file.relativePath)) {
-      reportUnusedExports(file, suppressions.lines, publicFiles, identifiersByFile, out);
+      reportUnusedExports(file, lineAt, suppressions.lines, publicFiles, filesByIdentifier, out);
     }
   }
 

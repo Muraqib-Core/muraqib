@@ -42,16 +42,29 @@ export function hasLineLongerThan(content: string, max: number = MAX_SOURCE_LINE
   return false;
 }
 
+/** Why a file counts as generated: its own banner, a source-map comment, or a line far too long for hand-written code. */
+export type GeneratedKind = "banner" | "sourceMap" | "longLine";
+
 /**
- * Whether a file's text is generated, minified or vendored: a banner in the first lines, a
+ * Says why a file's text is generated, minified or vendored: a banner in the first lines, a
  * `sourceMappingURL` comment at the end, or a line that is far too long to have been written by hand.
+ *
+ * @param content - File content
+ * @returns The first reason that applies, or `undefined` for authored source
+ */
+export function generatedSourceKind(content: string): GeneratedKind | undefined {
+  const head = content.slice(0, 2000).split("\n", BANNER_LINES);
+  if (head.some((line) => isCommentLine(line) && BANNER.test(line))) return "banner";
+  if (SOURCE_MAP_REFERENCE.test(content.slice(-SOURCE_MAP_TAIL))) return "sourceMap";
+  return hasLineLongerThan(content) ? "longLine" : undefined;
+}
+
+/**
+ * Whether a file's text is generated, minified or vendored (see {@link generatedSourceKind}).
  *
  * @param content - File content
  * @returns `true` when the file must not be analysed
  */
 export function isGeneratedSource(content: string): boolean {
-  const head = content.slice(0, 2000).split("\n", BANNER_LINES);
-  if (head.some((line) => isCommentLine(line) && BANNER.test(line))) return true;
-  if (SOURCE_MAP_REFERENCE.test(content.slice(-SOURCE_MAP_TAIL))) return true;
-  return hasLineLongerThan(content);
+  return generatedSourceKind(content) !== undefined;
 }

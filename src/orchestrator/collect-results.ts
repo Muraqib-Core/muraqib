@@ -6,6 +6,7 @@ import { AuditOrchestrator } from "../core/orchestrator.js";
 import { buildAuditContext } from "../core/audit-context.js";
 import { applyMuraqibIgnore, type IgnoredSummary } from "./apply-ignore.js";
 import { runScanAudit } from "../scan/bridge.js";
+import { collectSkippedFiles, type SkippedSummary } from "../utils/skipped-files.js";
 import type { AuditResult } from "../core/types.js";
 import type { ValidationEngineName } from "../scan/guard/core/engine-detector.js";
 
@@ -32,6 +33,8 @@ export interface CollectedResults {
   aiAdvisory: string | null;
   /** Issues hidden because their file is listed in `.muraqibignore`. */
   ignored: IgnoredSummary;
+  /** Source files the guards could not analyse (too large, a very long line, unreadable, not UTF-8); `undefined` when none. */
+  skipped: SkippedSummary | undefined;
 }
 
 /**
@@ -39,7 +42,7 @@ export interface CollectedResults {
  * issues whose file is listed in `.muraqibignore` (applied once, here, for every module).
  *
  * @param options - Project root, module filter and scan-layer settings
- * @returns The per-module results and, when the scan layer ran with AI, its advisory text
+ * @returns The per-module results, the files the guards skipped and, when the scan layer ran with AI, its advisory text
  */
 export async function collectAuditResults(options: CollectOptions): Promise<CollectedResults> {
   const root = options.projectRoot;
@@ -61,7 +64,7 @@ export async function collectAuditResults(options: CollectOptions): Promise<Coll
     skipModules: skipped,
   });
 
-  const unified = await orchestrator.execute();
+  const { value: unified, skipped: skippedFiles } = await collectSkippedFiles(() => orchestrator.execute());
   const results = unified.results.filter((r) => {
     const name = r.module.toLowerCase();
     return (wanted.length === 0 || wanted.some((w) => name.includes(w))) && !skipped.some((s) => name.includes(s));
@@ -80,5 +83,5 @@ export async function collectAuditResults(options: CollectOptions): Promise<Coll
     aiAdvisory = outcome.report.aiAdvisory;
   }
   const filtered = applyMuraqibIgnore(root, results);
-  return { results: filtered.results, aiAdvisory, ignored: filtered.ignored };
+  return { results: filtered.results, aiAdvisory, ignored: filtered.ignored, skipped: skippedFiles };
 }
