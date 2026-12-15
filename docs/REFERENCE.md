@@ -18,7 +18,7 @@ verified_at: c29f4f4
 | Fact | Value |
 |------|-------|
 | Package | `@muraqib/core` |
-| Version | `1.4.0` |
+| Version | `1.4.1` |
 | License | ISC |
 | Node.js | `>=20.12.0` |
 | TypeScript (dev) | `^6.0.3` |

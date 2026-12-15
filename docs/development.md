@@ -146,7 +146,7 @@ tests/
 ├── ci.yml                 # Build, lint, test, coverage, self-audit, package + security checks
 ├── audit.yml              # Runs the audit and uploads the report
 ├── docs.yml               # Verifies and auto-refreshes generated documentation
-└── release.yml            # Publishes to npm and creates a GitHub Release on v*.*.* tags
+└── release.yml            # Stages the package on npm (trusted publishing) and creates a GitHub Release on v*.*.* tags
 
 docs/
 └── REFERENCE.md           # Generated reference (do not edit by hand)
@@ -175,6 +175,17 @@ npm run lint -- --fix      # Auto-fix issues
 - **No Implicit Any**: All types must be explicit
 - **Source Maps**: Generated for debugging
 - **Declaration Maps**: TypeScript definition mapping
+
+## 🚀 Release process
+
+Releases use npm trusted publishing (OIDC): there is no `NPM_TOKEN` and no local `npm login`. The trusted publisher on npm may only **stage** a version; a human approves it later with 2FA.
+
+1. Bump the version (`package.json`, `package-lock.json`, `docs/REFERENCE.md`, the top entry of `src/webview/content/changelog.ts`) and move the `CHANGELOG.md` entries under the new version, in a pull request. Merge it once CI is green.
+2. Push the tag `vX.Y.Z` from the merged `main` (it must equal the `package.json` version, or the workflow stops).
+3. Wait for the `Release` run: it checks the tag, runs type-check, docs, build, tests and lint, then runs `npm stage publish --provenance --access public` and creates the GitHub Release.
+4. Approve the staged version on npmjs.com, or run `npm stage approve <id>` (needs 2FA). Until then the version is **not** on npm, although the GitHub Release already exists.
+
+A plain `npm publish` from the workflow is refused by design.
 
 ## 🤝 Contributing
 ### Code Standards
