@@ -71,11 +71,15 @@ describe("scan-layer issues in the plan", () => {
     expect(steps.map((s) => s.issueId)).toEqual(["f1", "scan1", "scan2"]);
   });
 
-  test("the recommendation is redacted, and only scan issues carry one", () => {
+  test("the recommendation is redacted; scan and manual steps carry one, a step a fixer repairs does not", () => {
     const token = ["ghp", "_", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"].join("");
-    const [scan, other] = rankIssues([scanIssue({ recommendation: `Rotate ${token}` }), { ...scanIssue({ id: "x", module: "config-guard", code: "CONFIG_X" }), recommendation: "do something" }]);
-    expect(scan?.recommendation).not.toContain(token);
-    expect(other?.recommendation).toBeUndefined();
+    const fixable: AgentIssue = { ...scanIssue({ id: "fp", module: "async-guard", code: "ASYNC_MISSING_AWAIT", file: "src/a.ts", line: 1 }), recommendation: "Use async/await" };
+    const steps = rankIssues([scanIssue({ recommendation: `Rotate ${token}` }), { ...scanIssue({ id: "x", module: "config-guard", code: "CONFIG_X" }), recommendation: "do something" }, fixable]);
+    const byId = (id: string): string | undefined => steps.find((s) => s.issueId === id)?.recommendation;
+    expect(byId("scan1")).toBeDefined();
+    expect(byId("scan1")).not.toContain(token);
+    expect(byId("x")).toBe("do something");
+    expect(byId("fp")).toBeUndefined();
   });
 
   test("the text plan prints the advice and a missing file as (no file)", () => {

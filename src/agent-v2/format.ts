@@ -5,6 +5,11 @@ function location(step: PlanStep): string {
   return step.line === undefined ? step.file : `${step.file}:${step.line}`;
 }
 
+/** True when the explanation already contains the audit's advice, so printing both would say it twice. */
+function explanationRepeats(step: PlanStep): boolean {
+  return step.recommendation !== undefined && step.explanation !== undefined && step.explanation.includes(step.recommendation);
+}
+
 /** Plain-text plan (no colour codes), stable across runs so it can be diffed. */
 export function formatPlanText(plan: AgentPlan): string {
   if (!plan.ok) return `Muraqib agent plan failed: ${plan.error ?? "audit could not run"}\n`;
@@ -20,7 +25,8 @@ export function formatPlanText(plan: AgentPlan): string {
     lines.push(`${step.rank}. [${step.severity}] ${step.code} - ${step.title}`);
     lines.push(`   ${location(step)} | ${step.fixClass}${step.autoFixable ? "" : " (manual)"}`);
     lines.push(`   why: ${step.reasons.join("; ")}`);
-    if (step.recommendation !== undefined) lines.push(`   advice: ${step.recommendation}`);
+    if (!step.autoFixable && step.detail !== undefined && step.detail !== "") lines.push(`   what: ${step.detail}`);
+    if (step.recommendation !== undefined && !explanationRepeats(step)) lines.push(`   advice: ${step.recommendation}`);
     if (step.explanation !== undefined) lines.push(`   explain: ${step.explanation}`);
   }
   if (plan.explainer !== undefined) {

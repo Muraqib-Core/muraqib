@@ -62,7 +62,7 @@ function toStep(issue: AgentIssue, fixClass: FixClass): PlanStep {
       tier === 0 ? `in ${productionRoot(toPosix(issue.file ?? ""))}/` : tier === 2 ? "in tests/examples/docs" : "outside src/",
     ],
   };
-  if (issue.module === SCAN_MODULE && issue.recommendation !== undefined) step.recommendation = redactText(issue.recommendation);
+  if ((issue.module === SCAN_MODULE || !autoFixable) && issue.recommendation !== undefined) step.recommendation = redactText(issue.recommendation);
   if (issue.file !== undefined) step.file = toPosix(issue.file);
   if (issue.line !== undefined) step.line = issue.line;
   return step;

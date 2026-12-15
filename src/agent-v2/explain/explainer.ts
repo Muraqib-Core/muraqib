@@ -15,7 +15,7 @@ import {
 } from "./config.js";
 import { createGeminiTextGenerator, describeGeminiError, isTransientError, transientLabel, type TextGenerator } from "./gemini.js";
 import { containsSecret, redactText } from "./redact.js";
-import { templateExplanation } from "./templates.js";
+import { manualExplanation, templateExplanation } from "./templates.js";
 
 /** Options controlling one explanation run (language, step count, call budget, injected dependencies). */
 export interface ExplainOptions {
@@ -164,7 +164,10 @@ function summarizeOutcome(outcome: CallOutcome, cached: number): ExplainerInfo {
 }
 
 function applyTemplates(steps: PlanStep[], lang: ExplainLang): void {
-  for (const step of steps) if (step.explanation === undefined) step.explanation = templateExplanation(step.fixClass, lang);
+  for (const step of steps) {
+    if (step.explanation !== undefined) continue;
+    step.explanation = step.fixClass === "manual" && step.recommendation !== undefined ? manualExplanation(step.recommendation, lang) : templateExplanation(step.fixClass, lang);
+  }
 }
 
 /**
