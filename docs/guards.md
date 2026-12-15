@@ -105,7 +105,7 @@ Generated from every class that `extends BaseGuard` (the purpose comes from its 
 | `RenderBlockingGuard` | `src/core/performance/render-blocking-guard.ts` | Checks the project's root index.html for scripts and stylesheets in `<head>` that block rendering. Severity levels used: error (synchronous script), warning (stylesheet). No index.html means skipped. |
 | `SecretGuard` | `src/core/secret-guard.ts` | Detects hardcoded secrets, in the added lines of a change or in a whole project, and reports them as {@link AuditIssue}s (see the file header). |
 | `SecurityGuard` | `src/core/security-guard.ts` | Probes a target URL for missing HTTP security headers and common web vulnerabilities. Severity levels used: error, warning, critical. |
-| `SecurityPatternsGuard` | `src/core/security-patterns-guard.ts` | Guard that reports insecure code patterns in a project's JavaScript and TypeScript source: disabled TLS verification, weak or default signing secrets, `eval` / shell commands built from request input and SQL built by concatenation. Severity levels used: warning. |
+| `SecurityPatternsGuard` | `src/core/security-patterns-guard.ts` | Guard that reports insecure code patterns in a project's JavaScript and TypeScript source: disabled TLS verification, weak or default signing secrets, and `eval`, shell commands and SQL built from request input. Severity levels used: warning. |
 <!-- AUTO:guards:end -->
 
 #### React guard in `muraqib audit`
@@ -122,6 +122,24 @@ Silence a finding with `muraqib-ignore-react` on the call's line or on the line 
 
 **Not detected** (on purpose; they need types or semantics that a lexical check does not have): `dangerouslySetInnerHTML` with a non-literal value, `async` JSX handlers without `try`/`catch`, stale closures and missing hook dependencies (use `react-hooks/exhaustive-deps`), `target="_blank"` without `rel`, and tokens kept in `localStorage`. A trial on 14 public projects showed these either have no findings or mostly false ones.
 
+#### Security patterns guard in `muraqib audit`
+
+`security-patterns-guard` looks for insecure code that AI assistants (and people in a hurry) often write in Node, TypeScript, JavaScript and React projects. It runs by default, reports every finding as a non-blocking `warning` (it never fails an audit on its own) and never prints a secret value, a query or a command: a finding carries a rule description and a length at most.
+
+| Code | What it reports |
+|------|-----------------|
+| `SEC_TLS_DISABLED` | TLS certificate verification turned off: `rejectUnauthorized: false`, or `process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"` (also `'0'`, `0` and the `["..."]` form). |
+| `SEC_WEAK_SECRET` | A weak or default signing secret written in the code: `jwt.sign(x, "secret")`, `session({ secret: "keyboard cat" })`, `JwtModule.register({ secret: "secretKey" })`, `process.env.JWT_SECRET \|\| "supersecret"`. A literal is weak when it is shorter than 32 characters or a known default or placeholder; the message gives its length only. |
+| `SEC_EVAL_INPUT` | `eval(...)` of request input (`req.body`, `req.query`, `request.nextUrl`, `ctx.query`, `c.req`, a bare `body` / `query` / `params` / `formData`, or a variable assigned from them in the same file). |
+| `SEC_EXEC_INPUT` | `exec`, `execSync` (also `child_process.exec` and a `promisify(exec)` name) or `spawn` / `spawnSync` with `shell: true`, whose command is built from request input. |
+| `SEC_SQL_CONCAT` | SQL built from request input by concatenation or interpolation and passed to `.query`, `.execute`, `.raw`, `.$queryRawUnsafe` or `.$executeRawUnsafe` (pg, mysql2, sequelize, knex, TypeORM, Prisma). A values array next to an interpolated `ORDER BY ${req.query.sort}` is still reported. |
+
+Not reported, on purpose: a setting behind an explicit opt-in or development-only condition (`allowInsecureSsl ? { rejectUnauthorized: false } : ...`, `if (process.env.NODE_ENV !== "production")`, `case "no-verify":`); a secret read from the environment with no fallback, an empty literal, a computed secret and a long random-looking literal (that is `secret-guard`'s hardcoded-secret finding); a static command, a constant interpolation, a number made with `Number(...)`, `execFile` and `spawn` without a shell, `regex.exec(...)` and `.eval(...)` method calls, a file that never imports `child_process`; a parameterized query (`$1`, `?`) with no interpolation, a tagged template (`sql\`...\``, `prisma.$queryRaw\`...\``), constants, arithmetic, placeholder lists (`ids.map(() => "?").join(",")`), `escape(...)` and digest calls, and an interpolated value that is only a parameter of the enclosing function.
+
+It reads `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts` and `.cts` files and no other guard's extension list changes. It skips everything `isNonProductionPath` skips (tests, mocks, fixtures, benchmarks, examples, docs), plus `integration/` and `scripts/` folders and `test-environment*` files; build output, minified and generated files; files over 200,000 characters; and a `.js`, `.jsx`, `.mjs` or `.cjs` file that has a TypeScript source of the same name next to it. Silence a finding with `muraqib-ignore-security` on its line or on the line above it, or list the file in `.muraqibignore`. Leave the guard out with `--skip-modules security-patterns-guard`; `--skip-security` only turns off the HTTP headers check. The agent keeps every `SEC_*` issue as a `manual` step.
+
+**Not detected** (a lexical check has no data flow or types): a value that reaches the call through a function parameter, another function or another file; SQL built into a variable and passed later (`const q = ...; db.query(q)`); `eval`-like APIs other than `eval` (`new Function`, `vm`); `execa`, `shelljs` and other shell wrappers; weak hashes (`md5`, `sha1`), `Math.random()` for tokens, `createCipher`; CORS settings, cookie flags, helmet, open redirects and path traversal; TLS settings in `.env`, Docker or CI files.
+
 #### Secret and env guards in `muraqib audit`
 
 `secret-guard` and `env-docs-guard` run by default and share one rule for **non-production paths**: `*.test.*`, `*.spec.*`, and anything under `test/`, `tests/`, `__tests__/`, `__mocks__/`, `bench/`, `benchmark(s)/`, `fixture(s)/`, `example(s)/` or `doc(s)/` (`isNonProductionPath` in `src/utils/non-production-path.ts`, the same check the agent planner uses to rank code last).
@@ -131,7 +149,7 @@ Silence a finding with `muraqib-ignore-react` on the call's line or on the line 
 
 #### Which file types each rule reads
 
-Each async and dead-code rule has its own extension list (`src/utils/rule-extensions.ts`); a rule not listed is `.ts` only. A rule is enabled on a new extension only after a trial showed at most 10% false positives for it there. Outside `.ts`, findings that are an error on `.ts` are reported as `warning`. `.js`, `.mjs` and `.cjs` are not scanned by these rules.
+Each async and dead-code rule has its own extension list (`src/utils/rule-extensions.ts`); a rule not listed is `.ts` only. A rule is enabled on a new extension only after a trial showed at most 10% false positives for it there. Outside `.ts`, findings that are an error on `.ts` are reported as `warning`. `.js`, `.mjs` and `.cjs` are not scanned by these rules. `security-patterns-guard` has its own list and reads all eight JavaScript and TypeScript extensions.
 
 | Rule | `.ts` | `.tsx` | `.mts` / `.cts` | `.jsx` |
 |---|---|---|---|---|

@@ -12,11 +12,11 @@
  *   environment variable (`process.env.JWT_SECRET || "secret"`).
  * - `SEC_EVAL_INPUT`: `eval` of request input.
  * - `SEC_EXEC_INPUT`: `exec`, `execSync` or a shell `spawn` whose command is built from request input.
- * - `SEC_SQL_CONCAT`: SQL built by concatenation or interpolation and passed to `query`, `execute`, `raw`,
- *   `$queryRawUnsafe` or `$executeRawUnsafe`.
+ * - `SEC_SQL_CONCAT`: SQL built from request input by concatenation or interpolation and passed to `query`,
+ *   `execute`, `raw`, `$queryRawUnsafe` or `$executeRawUnsafe`.
  *
  * What it deliberately does NOT do: it is a lexical check on source text, not a taint tracker or a type checker,
- * so a value that reaches a sink through a function call or another file is not followed. See the README's
+ * so a value that reaches a sink through a function parameter, a function call or another file is not followed. See the README's
  * "Known limits" for the list of what is not detected.
  *
  * Suppress a finding with `muraqib-ignore-security` on its line or on the line above, or list the file in
@@ -56,7 +56,7 @@ const RULE_TEXT: Readonly<Record<SecurityPatternCode, { title: string; what: str
   },
   SEC_SQL_CONCAT: {
     title: "SQL built by string concatenation",
-    what: "builds a SQL statement with string concatenation or interpolation, which allows SQL injection",
+    what: "builds a SQL statement from request input by concatenation or interpolation, which allows SQL injection",
     fix: `Pass values as parameters (\`$1\` or \`?\` placeholders and a values array) or use a tagged template such as sql\`...\`; pick table and column names from an allow-list. Add \`${SECURITY_MARKER}\` to the line to keep it as is.`,
   },
 };
@@ -68,8 +68,8 @@ function messageFor(code: SecurityPatternCode, file: string, line: number, detai
 
 /**
  * Guard that reports insecure code patterns in a project's JavaScript and TypeScript source: disabled TLS
- * verification, weak or default signing secrets, `eval` / shell commands built from request input and SQL built
- * by concatenation. Severity levels used: warning.
+ * verification, weak or default signing secrets, and `eval`, shell commands and SQL built from request input.
+ * Severity levels used: warning.
  */
 export class SecurityPatternsGuard extends BaseGuard {
   private readonly projectRoot: string;
