@@ -56,7 +56,7 @@ export function createRequestInput(view: SourceView): RequestInput {
   const tainted = new Set<string>();
   const namePattern = (): RegExp | undefined => {
     if (tainted.size === 0) return undefined;
-    const escaped = [...tainted].map((name) => name.replace(/[$]/g, "\\$"));
+    const escaped = [...tainted].map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
     return new RegExp(`(?<![\\w$.])(?:${escaped.join("|")})(?![\\w$])`);
   };
   const derived = (expression: string): boolean => {

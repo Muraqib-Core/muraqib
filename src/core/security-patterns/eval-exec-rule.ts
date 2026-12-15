@@ -53,7 +53,7 @@ function execFindings(view: SourceView, input: RequestInput, found: SecurityPatt
   callsOf(view, EXEC_CALL, report);
   const names = promisifiedNames(view);
   if (names.length > 0) {
-    const escaped = names.map((name) => name.replace(/[$]/g, "\\$"));
+    const escaped = names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
     callsOf(view, new RegExp(`(?<![\\w$.])(?:${escaped.join("|")})\\s*\\(`, "g"), report);
   }
   callsOf(view, SPAWN_CALL, (index, args) => {
