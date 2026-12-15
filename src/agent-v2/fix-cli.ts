@@ -7,6 +7,7 @@ import { formatFixPreview } from "./fix/preview.js";
 import { formatFixReport } from "./fix/report.js";
 import { runFixSession } from "./fix/session.js";
 import type { FixMode, ProposedFix } from "./fix/types.js";
+import { scanProjectFiles } from "../utils/file-scanner.js";
 
 /** Help text printed for `muraqib-agent fix --help` and after a usage error. */
 export const FIX_USAGE = `Usage: muraqib-agent fix [options]
@@ -98,6 +99,25 @@ function parseFixArgs(args: readonly string[]): FixArgs | string {
   return parsed;
 }
 
+/** Above this many source files `fix` is slow, because it audits the whole project again after every fix. */
+export const LARGE_PROJECT_FILE_COUNT = 2000;
+/** Extensions counted as source when deciding whether the project is large. */
+const COUNTED_EXTENSIONS: string[] = ["ts", "tsx", "js", "jsx"];
+
+/**
+ * A one-line warning for a project too large for `fix` to finish quickly, or `undefined` for a small one.
+ * `fix` re-runs the full audit before and after each fix, so its time grows with (source files x fixes): a
+ * 4,500-file project took about 19 minutes, while one with a few hundred files takes seconds.
+ *
+ * @param projectRoot - Project root
+ * @returns The notice to print, or `undefined` when the project has at most {@link LARGE_PROJECT_FILE_COUNT} source files
+ */
+export function largeProjectNotice(projectRoot: string): string | undefined {
+  const files = scanProjectFiles(projectRoot, COUNTED_EXTENSIONS).length;
+  if (files <= LARGE_PROJECT_FILE_COUNT) return undefined;
+  return `Note: ${files} source files found. fix audits the whole project again after every fix, so it can take many minutes here (about 19 minutes for 4,500 files). Use --max-fixes <n> to limit it.\n`;
+}
+
 async function askApproval(fix: ProposedFix, projectRoot: string): Promise<boolean> {
   const rl = createInterface({ input: process.stdin, output: process.stderr });
   try {
@@ -137,6 +157,8 @@ export async function runFixCli(args: readonly string[]): Promise<number> {
     }
     process.stderr.write(`Working on new branch ${branch.branch} (changes are not committed)\n`);
   }
+  const notice = largeProjectNotice(parsed.project);
+  if (notice !== undefined) process.stderr.write(notice);
   const result = await runFixSession({ projectRoot: parsed.project, mode: parsed.mode, choices: parsed.choices, fixers: DEFAULT_FIXERS, approve: (fix) => askApproval(fix, parsed.project), maxFixes: parsed.maxFixes, verifyCommands: parsed.verifyCommands, verifyTimeoutMs: parsed.verifyTimeoutMs, scan: { osv: parsed.osv, docker: parsed.docker } });
   let patchPath: string | undefined;
   if (parsed.mode === "propose" && result.patch !== "") {

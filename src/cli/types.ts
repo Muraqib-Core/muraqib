@@ -1,3 +1,5 @@
+import type { SkippedSummary } from "../utils/skipped-files.js";
+
 /**
  * CLI Types and Interfaces
  */
@@ -28,6 +30,8 @@ export interface AuditReport {
   modules: Record<string, unknown>;
   /** Present only when `.muraqibignore` hid something from this report. */
   ignored?: { issues: number; files: number };
+  /** Present only when some source files could not be analysed: how many, and why. */
+  skipped?: SkippedSummary;
   /** Effective policy outcome; 3 means a scanner failed. */
   exitCode?: 0 | 1 | 3;
 }

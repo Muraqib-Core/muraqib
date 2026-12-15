@@ -124,7 +124,7 @@ describe("CLI entry (runCli)", () => {
     execute.mockResolvedValue(unified(moduleResult("m", ["error", "info"])));
     expect(await runCli(["agent", "-p", dir, "--max-issues", "1"])).toBe(1);
     const report = JSON.parse(out.join("\n"));
-    expect(report).toMatchObject({ schemaVersion: "1.1", ok: true, verdict: "fail", truncated: 1 });
+    expect(report).toMatchObject({ schemaVersion: "1.2", ok: true, verdict: "fail", truncated: 1 });
     expect(report.issues).toHaveLength(1);
 
     out = [];
@@ -136,7 +136,7 @@ describe("CLI entry (runCli)", () => {
   test("agent command can write to --output", async () => {
     const file = path.join(dir, "agent.json");
     expect(await runCli(["agent", "-p", dir, "-o", file])).toBe(0);
-    expect(JSON.parse(fs.readFileSync(file, "utf8")).schemaVersion).toBe("1.1");
+    expect(JSON.parse(fs.readFileSync(file, "utf8")).schemaVersion).toBe("1.2");
   });
 
   test("context and tool-schema print machine-readable JSON", async () => {

@@ -165,12 +165,31 @@ npx @muraqib/core audit
 
 <p align="center"><img src="docs/assets/divider.svg" width="100%" alt=""></p>
 
+## 📏 Scale
+
+Measured offline with the default `muraqib audit` (no `--osv`, no `--docker`), on a 4-core machine without `node_modules`, median of 3 runs (2 for the largest project). Source files are the files the audit reads: `.ts`, `.tsx`, `.js` and `.jsx`, without tests, `node_modules`, build output and generated files.
+
+| Source files | Example project | `audit` time | Peak memory | Verdict | `muraqib-agent fix --dry-run` |
+|---:|---|---:|---:|---|---|
+| 52 | ky | 0.5 s | 116 MB | comfortable | 0.7 s - recommended |
+| 129 | swr | 0.6 s | 116 MB | comfortable | - recommended |
+| 310 | zod | 1.7 s | 159 MB | comfortable | 3 s - recommended |
+| 1,800 | grafana | 5.9 s | 246 MB | acceptable | - |
+| 1,867 | tanstack/query | 2.8 s | 179 MB | acceptable | 9 s - recommended |
+| 4,502 | cal.com | 7.8 s | 259 MB | acceptable | **about 19 minutes** - not recommended |
+| 15,180 | n8n | 52 s | 1.3 GB | slow | not tried: every round is a 52 s audit |
+
+- `audit` time grows a little faster than the file count above about 4,000 files. Since this release the dead-code check no longer scans every file for every export, which took n8n from 126 s to 52 s (that check alone: 108 s to 13 s).
+- `fix` audits the project again before and after **every** fix, so its time is roughly (audit time x number of fixes). Use it on small and medium projects (up to about 2,000 source files; above that it prints a notice) or limit it with `--max-fixes <n>`. The `fix` figures were measured before this release.
+- Files the audit cannot analyse (over 1 MB, a line over 2,000 characters, unreadable, not UTF-8 text) are counted in the report: `N file(s) skipped (over 1 MB: a, unreadable: b)`, and as `skipped` in the JSON report. Nothing is printed when no file was skipped.
+
 ## ⚠️ Known limits
 
 - The async and dead-code rules read `.ts`, `.tsx`, `.mts`, `.cts` and `.jsx`; `.js`, `.mjs` and `.cjs` are not scanned by them yet, and `DEPRECATED_API` stays `.ts` only. Outside `.ts` their findings are warnings.
 - A name that appears only in JSX text still counts as a consumer of an export (`UNUSED_EXPORT`).
 - React checks are deliberately few: `react-guard` finds an `async` effect callback (`REACT_ASYNC_EFFECT`), and `secret-guard` finds secret-named `NEXT_PUBLIC_*` / `VITE_*` / `REACT_APP_*` variables. **Not detected:** `dangerouslySetInnerHTML` with a dynamic value, `async` JSX handlers without `try`/`catch`, stale closures and missing hook dependencies, `target="_blank"` without `rel`, and tokens in `localStorage`. An async function passed by name (`useEffect(load, [])`) is not seen either.
 - `REACT_PUBLIC_ENV_SECRET` reads the `.env*` files of the project root only: nested files such as `apps/web/.env` are not scanned (reads of such a variable in source are still reported).
+- `async-guard` still works line by line: on a single file with tens of thousands of lines it slows down more than linearly (`following()` and `nextWindow` copy the rest of the file for every line). It is not a problem at normal file sizes.
 - `REACT_ASYNC_EFFECT` was verified on synthetic fixtures only: none of the 14 public projects tried had one.
 - `security-patterns-guard` is a lexical check, not a data-flow analysis. **Not detected:** a value that reaches `eval`, a shell command or a SQL statement through a function parameter, another function or another file (a service method `find(name)` that interpolates `name` is not reported, the handler that reads `req.query.name` is); SQL built into a variable and passed later; `new Function`, `vm`, `execa` and `shelljs`; weak hashes (`md5`, `sha1`), `Math.random()` for tokens and `createCipher`; CORS, cookie flags, helmet, open redirects and path traversal; a hardcoded secret that is long and random (`secret-guard` reports it). It reads `.js`, `.mjs` and `.cjs` as well as the TypeScript extensions, and skips tests, `integration/`, `scripts/`, vendored files over 200,000 characters and a `.js` next to a `.ts` of the same name. Silence it with `muraqib-ignore-security` or `--skip-modules security-patterns-guard`.
 - The `SEC_*` rules were tried on 23 public projects (Express, Fastify, Nest, Hono, Next.js examples, ORMs, tutorial apps and four intentionally vulnerable apps): 26 findings, none a false positive, but 21 come from the four intentionally vulnerable apps and the other 5 are weak secrets in tutorial and sample apps, so the sample says little about how often they fire in ordinary code. `SEC_TLS_DISABLED` found nothing in them (the places that set `rejectUnauthorized: false` there are tests or explicit opt-ins) and rests on synthetic fixtures. `SEC_SQL_CONCAT` first reported every non-constant interpolation, which flagged 41 of 56 findings in database libraries (TypeORM, Sequelize, Strapi); it now requires request input.

@@ -1,6 +1,8 @@
-import { rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { FIX_USAGE, runFixCli } from "../../../../src/agent-v2/fix-cli.js";
+import { FIX_USAGE, LARGE_PROJECT_FILE_COUNT, largeProjectNotice, runFixCli } from "../../../../src/agent-v2/fix-cli.js";
 import { badProject } from "./helpers.js";
 
 let out = "";
@@ -51,5 +53,38 @@ describe("fix --verify-cmd / --verify-timeout", () => {
     roots.push(root);
     expect(await runFixCli(["--project", root, "--verify-cmd", "node -v", "--verify-cmd", "node -v", "--verify-timeout", "2.5"])).toBe(0);
     expect(out).toContain("No fixes were produced");
+  });
+});
+
+describe("fix on a large project", () => {
+  const SMALL_PROJECT_FILES = 3;
+  const LARGE_PROJECT_FILES = LARGE_PROJECT_FILE_COUNT + 1;
+
+  /** A project of `count` tiny source files in one folder. */
+  function projectWith(count: number): string {
+    const root = mkdtempSync(join(tmpdir(), "fix-large-"));
+    roots.push(root);
+    mkdirSync(join(root, "src"));
+    writeFileSync(join(root, "package.json"), '{"name":"x","version":"1.0.0"}\n');
+    Array.from({ length: count }, (_, index) => writeFileSync(join(root, "src", `f${index}.ts`), `export const v${index} = ${index};\n`));
+    return root;
+  }
+
+  test("says nothing for a small project", () => {
+    expect(largeProjectNotice(projectWith(SMALL_PROJECT_FILES))).toBeUndefined();
+  });
+
+  test("warns once, on stderr, for a project over the limit, and does not change what is done", async () => {
+    const root = projectWith(LARGE_PROJECT_FILES);
+
+    expect(largeProjectNotice(root)).toContain(`${LARGE_PROJECT_FILES} source files`);
+    expect(await runFixCli(["--project", root, "--dry-run", "--max-fixes", "0", "--out", join(root, "out.patch")])).toBe(0);
+
+    expect(err.match(/source files found/g)).toHaveLength(1);
+    expect(out).not.toContain("source files found");
+  });
+
+  test("does not count a project at exactly the limit as large", () => {
+    expect(largeProjectNotice(projectWith(LARGE_PROJECT_FILE_COUNT))).toBeUndefined();
   });
 });

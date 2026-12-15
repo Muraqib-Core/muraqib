@@ -1,11 +1,12 @@
 import type { ScanAuditMetadata } from "../core/types.js";
+import type { SkippedSummary } from "../utils/skipped-files.js";
 
 /**
  * Agent-facing report model: a small, stable, deterministic JSON contract that LLM agents
  * (Claude Code, Cursor, MCP clients, custom pipelines) can parse without scraping terminal text.
  */
 
-export const AGENT_REPORT_SCHEMA_VERSION = "1.1" as const;
+export const AGENT_REPORT_SCHEMA_VERSION = "1.2" as const;
 
 export type AgentSeverity = "critical" | "error" | "warning" | "info";
 
@@ -47,6 +48,8 @@ export interface AgentReport {
   truncated: number;
   /** Present only when `.muraqibignore` hid something: issues dropped and distinct files they were in. */
   ignored?: { issues: number; files: number };
+  /** Present only when some source files could not be analysed: how many, and per reason (`tooLarge`, `longLine`, `unreadable`, `undecodable`). Added in 1.2. */
+  skipped?: SkippedSummary;
   aiAdvisory?: string;
   error?: string;
 }
