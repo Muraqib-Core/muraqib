@@ -30,7 +30,7 @@ const names = readdirSync(FIXTURE_DIR).filter((name) => name.endsWith(".txt")).s
 
 describe("AI-style fixtures", () => {
   it("has at least eight fixtures once every rule is in", () => {
-    expect(names.length).toBeGreaterThanOrEqual(2);
+    expect(names.length).toBeGreaterThanOrEqual(8);
   });
 
   describe.each(names)("%s", (name) => {

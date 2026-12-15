@@ -1,0 +1,85 @@
+import { Body, Controller, Delete, Get, Injectable, Param, Query } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, Repository } from 'typeorm';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { Order } from './order.entity';
+
+const TABLE = 'orders';
+
+@Controller('reports')
+export class ReportsController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly dataSource: DataSource,
+    @InjectRepository(Order) private readonly orders: Repository<Order>,
+  ) {}
+
+  @Get('products')
+  async searchProducts(@Query('term') term: string): Promise<unknown> {
+    // expect: SEC_SQL_CONCAT
+    return this.prisma.$queryRawUnsafe(`SELECT * FROM "Product" WHERE name ILIKE '%${term}%'`);
+  }
+
+  @Delete('users/:email')
+  async deleteByEmail(@Param('email') email: string): Promise<unknown> {
+    // expect: SEC_SQL_CONCAT
+    return this.prisma.$executeRawUnsafe('DELETE FROM "User" WHERE email = \'' + email + '\'');
+  }
+
+  @Get('orders/:id')
+  async orderById(@Param('id') id: string, @Body() body: { note: string }): Promise<unknown> {
+    // expect: SEC_SQL_CONCAT
+    return this.dataSource.query(`SELECT * FROM orders WHERE id = ${id}`);
+  }
+
+  @Get('status')
+  async byStatus(@Query('status') status: string): Promise<unknown> {
+    // Good: a tagged template binds the value.
+    return this.prisma.$queryRaw`SELECT * FROM "Order" WHERE status = ${status}`;
+  }
+
+  @Get('status-positional')
+  async byStatusPositional(@Query('status') status: string): Promise<unknown> {
+    // Good: the Unsafe variant with a positional parameter.
+    return this.prisma.$queryRawUnsafe('SELECT * FROM "Order" WHERE status = $1', status);
+  }
+
+  @Get('ids')
+  async byIds(@Query('ids') ids: string[]): Promise<unknown> {
+    // Good: Prisma.sql fragments and Prisma.join bind their values.
+    const where = ids.length > 0 ? Prisma.sql`WHERE id IN (${Prisma.join(ids)})` : Prisma.empty;
+    return this.prisma.$queryRaw(Prisma.sql`SELECT * FROM "Order" ${where}`);
+  }
+
+  @Get('total')
+  async total(@Query('owner') owner: string): Promise<unknown> {
+    // Good: only a constant table name is interpolated, the owner is a parameter.
+    return this.dataSource.query(`SELECT count(*) FROM ${TABLE} WHERE owner = $1`, [owner]);
+  }
+
+  @Get('builder')
+  async repositoryBuilder(@Query('id') id: string): Promise<unknown> {
+    // Good: the query builder takes named parameters; this is not a raw statement.
+    return this.orders.createQueryBuilder('o').where('o.id = :id', { id }).getOne();
+  }
+}
+
+@Injectable()
+export class OrdersService {
+  constructor(private readonly dataSource: DataSource) {}
+
+  // Known limit: a plain service parameter is not followed back to the controller, so nothing is reported here.
+  async findByCustomer(customer: string): Promise<unknown> {
+    return this.dataSource.query(`SELECT * FROM orders WHERE customer = '${customer}'`);
+  }
+
+  // Trap: identifiers of the library's own bookkeeping are escaped and are not request input.
+  async truncate(tableName: string): Promise<void> {
+    await this.dataSource.query(`TRUNCATE TABLE ${this.escapePath(tableName)}`);
+  }
+
+  private escapePath(name: string): string {
+    return `"${name.replace(/"/g, '""')}"`;
+  }
+}

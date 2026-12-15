@@ -1,19 +1,23 @@
 /**
  * Lexical "is this value request input?" helpers shared by the rules that look for dangerous sinks (`eval`, shell
  * commands). There is no data-flow analysis: a value counts as request input when its text reads from the request
- * (`req.body.x`, `request.nextUrl.searchParams`, `ctx.query`, `c.req.param("id")`, a bare `body` / `query` / `params`),
- * or is a variable assigned from such an expression in the same file (`const { host } = req.body`,
- * `const cmd = "ping " + req.query.host`). A value that passes through a function of another file is not followed.
+ * (`req.body.x`, `request.nextUrl.searchParams`, `ctx.query`, `c.req.param("id")`, a bare `body` / `query` / `params` /
+ * `formData`), or is a variable assigned from such an expression in the same file (`const { host } = req.body`,
+ * `const cmd = "ping " + req.query.host`), or a Nest handler parameter (`@Query("q") q: string`). A value that is a
+ * plain parameter of a function, or passes through a function of another file, is not followed.
  */
 import type { SourceView, Span } from "./source-view.js";
 
 /** Text that reads from the request. `req.user` is request-derived too; a property key such as `query:` is not. */
-const REQUEST_INPUT = /(?<![\w$.])(?:req|request)\s*(?:\?\.|\.|\[)|(?<![\w$.])(?:ctx|c)\s*\.\s*(?:req|request)\b|(?<![\w$.])ctx\s*\.\s*(?:query|params|body)\b|(?<![\w$.])(?:body|query|params|searchParams)\b(?!\s*:)/;
+const REQUEST_INPUT = /(?<![\w$.])(?:req|request)\s*(?:\?\.|\.|\[)|(?<![\w$.])(?:ctx|c)\s*\.\s*(?:req|request)\b|(?<![\w$.])ctx\s*\.\s*(?:query|params|body)\b|(?<![\w$.])(?:body|query|params|searchParams|formData)\b(?!\s*:)/;
 
 /** `const { a, b: c } = <expr>` (group 1: the pattern, group 2: the expression). */
 const DESTRUCTURING = /\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*([^;\n]+)/g;
 /** `const name = <expr>` (group 1: the name, group 2: the expression). */
 const ASSIGNMENT = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::\s*[^=\n;]+)?=\s*([^;\n]+)/g;
+
+/** A Nest handler parameter: `@Query("q") q: string`, `@Param("id") readonly id`, `@Body() dto: Dto`. Group 1 is its name. */
+const NEST_PARAMETER = /@(?:Query|Param|Body|Headers|Req|Request)\s*\([^)]*\)\s*(?:readonly\s+)?([A-Za-z_$][\w$]*)/g;
 
 /** A value turned into a number or a boolean cannot carry a command or code. */
 const NUMERIC_COERCION = /^(?:Number|parseInt|parseFloat|Boolean)\s*\(/;
@@ -29,7 +33,7 @@ function boundNames(pattern: string): string[] {
 }
 
 /** Whether an expression is a call that turns its argument into a number or a boolean. */
-function isNumericCoercion(expression: string): boolean {
+export function isNumericCoercion(expression: string): boolean {
   const trimmed = expression.trim().replace(/^\++/, "").replace(/\++$/, "").trim();
   return NUMERIC_COERCION.test(trimmed) && trimmed.endsWith(")");
 }
@@ -38,6 +42,8 @@ function isNumericCoercion(expression: string): boolean {
 export interface RequestInput {
   /** Whether any expression of the span (a template `${}` part or a concatenated operand) is request input. */
   isRequestDerived(span: Span): boolean;
+  /** Whether one expression's text is request input. */
+  isDerivedText(expression: string): boolean;
 }
 
 /**
@@ -62,6 +68,8 @@ export function createRequestInput(view: SourceView): RequestInput {
     return view.codeText({ start, end: start + group.length });
   };
 
+  for (const match of view.source.matchAll(NEST_PARAMETER)) if (view.isCode(match.index)) tainted.add(match[1] ?? "");
+
   // Two passes, so `const host = req.body.host; const cmd = "ping " + host;` is followed.
   for (let pass = 0; pass < 2; pass++) {
     for (const match of view.source.matchAll(DESTRUCTURING)) {
@@ -77,5 +85,6 @@ export function createRequestInput(view: SourceView): RequestInput {
 
   return {
     isRequestDerived: (span) => view.codeRuns(span).some((run) => derived(run)),
+    isDerivedText: (expression) => derived(expression),
   };
 }

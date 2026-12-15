@@ -26,6 +26,10 @@ describe("createRequestInput", () => {
     "const x: string = req.query.x;\nsink(x);",
     "const a = req.body.a;\nconst b = a + '!';\nsink(b);",
     "const $id = req.params.id;\nsink($id);",
+    "const id = formData.get('id');\nsink(id);",
+    "list(@Query('term') term: string) {\n  sink(term);\n}",
+    "update(@Param('id') readonly id: string, @Body() dto: Dto) {\n  sink(id);\n}",
+    "update(@Param('id') id: string, @Body() dto: Dto) {\n  sink(dto.name);\n}",
   ])("%s is request input", (code) => {
     expect(derived(code)).toBe(true);
   });
@@ -42,6 +46,8 @@ describe("createRequestInput", () => {
     "const other = req.body.x;\nsink(another);",
     "sink('req.body.x');",
     "// sink(req.body.x)\nsink(ok);",
+    "list(@Inject('X') dep: Dep, term: string) {\n  sink(dep);\n}",
+    "list(@Query('a') a: string, other: string) {\n  sink(other);\n}",
   ])("%s is not request input", (code) => {
     expect(derived(code)).toBe(false);
   });

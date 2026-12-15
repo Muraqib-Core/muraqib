@@ -1,0 +1,40 @@
+'use server';
+
+import { sql, db } from '@vercel/postgres';
+import { revalidatePath } from 'next/cache';
+
+export async function searchInvoices(query: string) {
+  // Good: the sql tag binds `${query}` as a parameter.
+  const data = await sql`SELECT * FROM invoices WHERE customer_name ILIKE ${`%${query}%`}`;
+  return data.rows;
+}
+
+export async function searchInvoicesLegacy(query: string) {
+  const client = await db.connect();
+  // expect: SEC_SQL_CONCAT
+  const result = await client.query(`SELECT * FROM invoices WHERE customer_name ILIKE '%${query}%'`);
+  client.release();
+  return result.rows;
+}
+
+export async function deleteInvoice(formData: FormData) {
+  const id = formData.get('id');
+  // expect: SEC_SQL_CONCAT
+  await db.query('DELETE FROM invoices WHERE id = ' + id);
+  revalidatePath('/dashboard/invoices');
+}
+
+export async function deleteInvoiceSafely(formData: FormData) {
+  const id = formData.get('id');
+  await db.query('DELETE FROM invoices WHERE id = $1', [id]);
+  revalidatePath('/dashboard/invoices');
+}
+
+// Trap: JSX text that looks like code, with an apostrophe and a slash.
+export function QueryHint() {
+  return (
+    <p>
+      Don't build it like client.query(`SELECT * FROM t WHERE id = ${'{id}'}`) // see docs
+    </p>
+  );
+}
