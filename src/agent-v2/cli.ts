@@ -3,14 +3,16 @@ import { resolve } from "node:path";
 import { formatPlanJson, formatPlanText } from "./format.js";
 import { runEvalCli } from "./eval-cli.js";
 import { runFixCli } from "./fix-cli.js";
+import { runRunCli } from "./run-cli.js";
 import { runPrDescriptionCli } from "./pr-description-cli.js";
 import { runAgent } from "./loop.js";
 import { DEFAULT_LANG, type ExplainLang } from "./explain/config.js";
 import { explainPlan } from "./explain/explainer.js";
 import { unknownModuleMessage } from "./modules.js";
 
-const USAGE = `Usage: muraqib-agent <plan|fix|pr-description|eval> [options]   (each command has its own: muraqib-agent <command> --help)
+const USAGE = `Usage: muraqib-agent <run|plan|fix|pr-description|eval> [options]   (each command has its own: muraqib-agent <command> --help)
 
+  muraqib-agent run [options]           the whole loop: plan, verified fixes, one question, apply on a new branch, re-audit, report
   muraqib-agent plan [options]          what to fix first (read-only)
   muraqib-agent fix [options]           verified fixes: a patch file (default) or --apply on a new branch
   muraqib-agent pr-description [opts]   a PR description written from the real verification result
@@ -135,6 +137,7 @@ export async function runAgentCli(args: readonly string[]): Promise<number> {
     process.stdout.write(USAGE);
     return command === undefined ? 2 : 0;
   }
+  if (command === "run") return runRunCli(rest);
   if (command === "plan") return runPlanCli(rest);
   if (command === "fix") return runFixCli(rest);
   if (command === "pr-description") return runPrDescriptionCli(rest);
