@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `DEPENDENCY_DEPRECATED_API` no longer reports `require(` ("use dynamic import()") in CommonJS files: a `.cjs` file, or a `.js` file whose nearest `package.json` (its own folder, then each parent up to the project root) does not say `"type": "module"`. It is still reported in `.js` files of an ES module project and in `.ts` files (`.mjs` files are not read by this guard). The other deprecated-API patterns are unchanged.
+- `config-guard` no longer asks for `.eslintignore` when the project does not use ESLint: no `eslint` in `dependencies` or `devDependencies`, no `eslintConfig` field and no `.eslintrc*` file. It already skipped it next to a flat config (`eslint.config.*`); an existing `.eslintignore` is still listed as found.
+
 ### Added
 
 - The audit says which source files a module did **not** analyse, so `ok` is no longer read as "clean" when nothing was checked. `async-guard` and `dead-code-guard` read `.ts`, `.tsx`, `.mts`, `.cts` and `.jsx` only, so on a plain JavaScript project they used to print `ok` over 0 files. The text report now prints `N .js file(s) not analysed by async-guard, dead-code-guard` (modules with the same counts share a line; each extension is listed), and the JSON report and the agent report get an optional `notAnalysed: { "<module>": { files, extensions: { js: N } } }`, present only when a module left a file unread. Files are counted by name only (no file is opened, about 25 ms on 2,000 files) with the guards' own listing: `node_modules`, build output, `.d.ts`, `.min.js`, `public/` assets and test files are left out, so are files in `.muraqibignore` and a `.js` that has a `.ts` of the same name next to it. It is information only: no issue, no severity, no count and no exit code changes, and modules that read every extension (`secret-guard`, `security-patterns-guard`) never show it.
