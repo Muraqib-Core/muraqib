@@ -86,6 +86,16 @@ Install locally with `npm install -D @muraqib/core`, then run `npx muraqib audit
 (and `--fail-on-warning` when warnings should block the build). Details, optional peer dependencies and local
 development are in [docs/install.md](docs/install.md) and [docs/development.md](docs/development.md).
 
+**Fix what it finds, in one command.** `muraqib-agent run` audits, verifies the fixes on a temporary copy, asks once, applies them on a new git branch, audits the real project again and writes a report. Nothing is committed or pushed.
+
+```bash
+muraqib-agent run --dry-run   # see what would be fixed; nothing is written to the project
+muraqib-agent run             # ask once, then apply on a new branch (clean git tree needed)
+muraqib-agent run --yes       # CI: no question
+```
+
+Review with `git status && git diff`, keep with `git add -A && git commit`, undo with `git restore . && git clean -fd && git switch <previous branch>`. Exit codes: 0 completed, 1 error or a new issue appeared, 2 usage error. Details in [Agent v2](docs/agent-v2.md).
+
 <p align="center"><img src="docs/assets/divider.svg" width="100%" alt=""></p>
 
 ## 🔎 Key features

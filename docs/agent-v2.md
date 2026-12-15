@@ -15,14 +15,26 @@ verified_at: f39b88d
 `muraqib-agent` is a separate command. **It detects nothing itself:** problems are found by the v1 audit (`muraqib`, read through `src/agent`, the read-only audit API for external AI agents) and `muraqib-agent` only plans, fixes (with verification), explains and writes the PR text. It turns the audit into an ordered plan and, for three problem types, into fixes that are proven by re-running the audit. Hardcoded secrets and undocumented environment variables are found by the v1 audit itself (`secret-guard`, `env-docs-guard`), which also reads `.muraqibignore`; the agent only plans and fixes them. See [`src/agent-v2/README.md`](../src/agent-v2/README.md) for details and [`EVALUATION.md`](../src/agent-v2/EVALUATION.md) for measured results.
 
 ```bash
+muraqib-agent run                        # the whole loop: plan, verified fixes, ONE question, apply on a new branch, re-audit, report
+muraqib-agent run --dry-run              # stop after the verified list; nothing is written to the project
 muraqib-agent plan                       # ranked list of what to fix first; offline, no LLM
 muraqib-agent plan --explain --lang ar   # + a short explanation per step (Gemini if a key is set)
 muraqib-agent fix                        # verified fixes; patch goes to the OS temp dir (path printed), project untouched
 muraqib-agent fix --apply                # applies on a new branch, asking before each fix; no commit
 muraqib-agent pr-description             # PR text written from the real verification result
-muraqib-agent eval                       # fixer accuracy on five built-in projects with known problems
+muraqib-agent eval                       # fixer accuracy on six built-in projects with known problems
 muraqib-agent plan --osv --docker        # also list dependency advisories and Docker findings (network)
 ```
+
+### `muraqib-agent run`: the one-command loop
+
+1. **Audit and plan** (`--module`, `--all`, `--osv`, `--docker` as in `plan`): counts by severity, fixable against manual, hidden info items.
+2. **Verify** every fix on a temporary copy with the same gate as `fix` (and `--verify-cmd`): the verified fixes are listed one per line with a note when they change run-time behaviour (a secret read from `process.env`, a `.catch` that logs, an added `await`), and the rejected ones with the reason. A decision that needs a choice is asked in a terminal, or answered with `--choose`.
+3. **One question:** `Apply N verified fix(es) on a new branch? [y/N]`. `--yes` skips it. With no terminal and no `--yes` it changes nothing and exits 2. `--dry-run` stops after step 2.
+4. **Apply** with the same safety checks as `fix --apply` (git repository, clean working tree, a new branch `agent/fix-<time>`, never your current branch). It never commits, pushes or runs `git rm`.
+5. **Re-audit the real project** and print before/after by severity, the fixes applied, any NEW issue (loudly, with the way back) and what is left for you with reasons (a tracked `.env`, secrets to rotate).
+
+A Markdown report is written to a new file in the OS temp folder (path printed) or to `--report <file>`: summary, applied and rejected fixes, what is left, a before/after table, and the commands to review, keep and undo. `--pr-description` also prints the PR text. Exit codes: 0 completed (also when manual items remain or nothing was fixable), 1 error (audit failed, not a git repository, dirty tree, a verified fix failed when applied, a new issue appeared), 2 usage error (bad option, missing folder, or no terminal and no `--yes`). `plan`, `fix` and `muraqib audit` are unchanged.
 
 `--osv` and `--docker` work on `plan`, `fix` and `pr-description`. They are off by default and switch on the v1 scan layer for the plan only; its issues are always `manual` and keep the scan layer's own advice. The re-audit that verifies a fix never uses them, so verification stays offline.
 
