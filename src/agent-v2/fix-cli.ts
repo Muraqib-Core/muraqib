@@ -8,6 +8,7 @@ import { formatFixReport } from "./fix/report.js";
 import { runFixSession } from "./fix/session.js";
 import type { FixMode, ProposedFix } from "./fix/types.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
+import { applyVerifyFlag } from "./verify-flags.js";
 
 /** Help text printed for `muraqib-agent fix --help` and after a usage error. */
 export const FIX_USAGE = `Usage: muraqib-agent fix [options]
@@ -29,8 +30,6 @@ Every fix is verified by re-running the audit on a copy: it is kept only if the 
 disappears and no new issue appears. That verification is always offline, even with --osv / --docker. Exit codes: 0 done, 2 usage error, 3 audit failed.
 `;
 
-const MAX_TIMEOUT_SECONDS = 86_400;
-
 interface FixArgs {
   project: string;
   mode: FixMode;
@@ -41,19 +40,6 @@ interface FixArgs {
   verifyTimeoutMs?: number;
   osv: boolean;
   docker: boolean;
-}
-
-/** Handles `--verify-cmd` / `--verify-timeout`; returns a usage error message or undefined when the value is fine. */
-function applyVerifyFlag(parsed: FixArgs, flag: "--verify-cmd" | "--verify-timeout", value: string | undefined): string | undefined {
-  if (flag === "--verify-cmd") {
-    if (value === undefined || value.trim() === "") return "--verify-cmd needs a non-empty command";
-    parsed.verifyCommands.push(value);
-    return undefined;
-  }
-  const seconds = value === undefined || value.trim() === "" ? Number.NaN : Number(value);
-  if (!Number.isFinite(seconds) || seconds <= 0 || seconds > MAX_TIMEOUT_SECONDS) return `--verify-timeout needs a number of seconds between 0 and ${MAX_TIMEOUT_SECONDS}`;
-  parsed.verifyTimeoutMs = Math.round(seconds * 1000);
-  return undefined;
 }
 
 /** Handles the flags that take no value (`--dry-run`, `--apply`, `--osv`, `--docker`); false when `arg` is another flag. */

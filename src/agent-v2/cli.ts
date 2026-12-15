@@ -8,11 +8,14 @@ import { runAgent } from "./loop.js";
 import { DEFAULT_LANG, type ExplainLang } from "./explain/config.js";
 import { explainPlan } from "./explain/explainer.js";
 
-const USAGE = `Usage: muraqib-agent <plan|fix|pr-description|eval> [options]   (see: muraqib-agent fix --help)
+const USAGE = `Usage: muraqib-agent <plan|fix|pr-description|eval> [options]   (each command has its own: muraqib-agent <command> --help)
 
-  muraqib-agent plan [options]
+  muraqib-agent plan [options]          what to fix first (read-only)
+  muraqib-agent fix [options]           verified fixes: a patch file (default) or --apply on a new branch
+  muraqib-agent pr-description [opts]   a PR description written from the real verification result
+  muraqib-agent eval [--json]           run the fixers on the built-in projects with known problems
 
-Options:
+Options of plan:
   --project <path>   Project root (default: current directory)
   --json             Print the plan as JSON instead of text
   --max-steps <n>    Keep only the first n steps
@@ -82,6 +85,10 @@ export async function runAgentCli(args: readonly string[]): Promise<number> {
   if (command === undefined || command === "-h" || command === "--help") {
     process.stdout.write(USAGE);
     return command === undefined ? 2 : 0;
+  }
+  if (command === "plan" && (rest.includes("-h") || rest.includes("--help"))) {
+    process.stdout.write(USAGE);
+    return 0;
   }
   if (command === "fix") return runFixCli(rest);
   if (command === "pr-description") return runPrDescriptionCli(rest);

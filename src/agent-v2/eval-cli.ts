@@ -2,9 +2,9 @@ import { formatEvaluationJson, formatEvaluationText } from "./eval/format.js";
 import { runEvaluation } from "./eval/run.js";
 
 /** Usage text of `muraqib-agent eval`. */
-export const EVAL_USAGE = `Usage: muraqib-agent eval [--json]
+export const EVAL_USAGE = `Usage: muraqib-agent eval [--json] [-h]
 
-Runs the fixers on three built-in projects with known problems (created in a temp folder,
+Runs the fixers on the built-in projects with known problems (created in a temp folder,
 removed afterwards) and prints how many fixes were correct. Uses no network and no API key;
 Gemini explanations are not part of this measurement.
 
