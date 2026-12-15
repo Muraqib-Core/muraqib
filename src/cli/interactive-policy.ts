@@ -39,7 +39,7 @@ export interface AuditCategory {
 /** Categories offered by the interactive picker, in display order. */
 export const AUDIT_CATEGORIES: readonly AuditCategory[] = [
   { id: "full", label: "Full comprehensive audit", hint: "every guard", modules: [] },
-  { id: "security", label: "Security", hint: "headers & secrets", modules: ["security-guard"] },
+  { id: "security", label: "Security", hint: "headers, secrets & insecure code patterns", modules: ["security-guard", "security-patterns-guard"] },
   {
     id: "performance",
     label: "Performance & images",

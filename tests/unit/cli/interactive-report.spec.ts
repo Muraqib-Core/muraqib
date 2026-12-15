@@ -25,6 +25,9 @@ describe("resolveCategoryModules", () => {
     expect(resolveCategoryModules(["code", "code"])).toEqual(["dependency-guard", "dead-code-guard", "react-guard"]);
     expect(AUDIT_CATEGORIES[0]?.id).toBe("full");
   });
+  test("the security category runs the headers check and the insecure-pattern guard", () => {
+    expect(resolveCategoryModules(["security"])).toEqual(["security-guard", "security-patterns-guard"]);
+  });
 });
 
 describe("report rendering", () => {

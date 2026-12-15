@@ -10,6 +10,8 @@ export const SECRET_MARKER = "muraqib-ignore-secret" as const;
 export const ENV_MARKER = "muraqib-ignore-env" as const;
 /** Inline marker: a React finding on the line that contains it, or on the line right after it, is skipped by `ReactGuard`. */
 export const REACT_MARKER = "muraqib-ignore-react" as const;
+/** Inline marker: a security-pattern finding on the line that contains it, or on the line right after it, is skipped by `SecurityPatternsGuard`. */
+export const SECURITY_MARKER = "muraqib-ignore-security" as const;
 
 /** Tells whether a project-relative path is excluded by `.muraqibignore`. */
 export type IgnoreMatcher = (file: string) => boolean;
