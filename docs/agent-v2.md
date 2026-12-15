@@ -26,6 +26,8 @@ muraqib-agent plan --osv --docker        # also list dependency advisories and D
 
 `--osv` and `--docker` work on `plan`, `fix` and `pr-description`. They are off by default and switch on the v1 scan layer for the plan only; its issues are always `manual` and keep the scan layer's own advice. The re-audit that verifies a fix never uses them, so verification stays offline.
 
+Client-side code stays manual: a secret in a file that ships to a browser or an app (React, Vue, Svelte or Angular files, `"use client"`, `frontend`/`client`/`web`/`public`/`mobile`/`ios`/`android` folders, `window`, `document`, `localStorage`, `import.meta.env`) is never moved to `process.env`, because an environment variable cannot protect it. `plan` says to move the call behind a server or API route and rotate the key.
+
 Fixes: add a missing `await`; append a logging `.catch(...)` to a `.then()` chain that is a statement of its own (a returned, assigned, argument or ternary chain is left to you, and `plan` says why); move a hardcoded secret to `process.env.NAME` (and document `NAME=` in `.env.example`); create or complete `.env.example`. A fix is kept only if its issue disappears and no new issue appears. Fixes that remove a secret are never written to the patch file (a diff would contain the secret); they are applied only with `--apply`. `fix` ends with a before/after Summary, and `plan` hides info items unless you pass `--all`, and you must rotate the exposed secret.
 
 ## Optional: Gemini explanations (free key)
