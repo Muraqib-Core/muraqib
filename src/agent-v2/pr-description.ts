@@ -53,6 +53,7 @@ function buildTitle(outcomes: readonly FixOutcome[]): string {
   if (byClass("floating-promise") > 0) parts.push(`await ${plural(byClass("floating-promise"), "floating promise", "floating promises")}`);
   if (byClass("hardcoded-secret") > 0) parts.push(`move ${plural(byClass("hardcoded-secret"), "secret", "secrets")} to env`);
   if (byClass("env-documentation") > 0) parts.push("document env variables in .env.example");
+  if (byClass("env-gitignore") > 0) parts.push("ignore local .env files in .gitignore");
   return parts.length === 0 ? "fix: no verified fixes (nothing to merge)" : `fix: ${parts.join(", ")}`;
 }
 
@@ -64,7 +65,8 @@ function problemSection(plan: AgentPlan): string[] {
   const promises = steps.filter((s) => s.fixClass === "floating-promise").map((s) => `- floating promise (${s.code}) at ${where(s)}`);
   const secrets = steps.filter((s) => s.fixClass === "hardcoded-secret").map((s) => `- hardcoded secret (${s.code}) at ${where(s)} (value not shown)`);
   const envs = steps.filter((s) => s.fixClass === "env-documentation").map((s) => `- ${s.title} (${s.code})${s.file === undefined ? "" : ` at ${where(s)}`}`);
-  lines.push(...listed(promises), ...listed(secrets), ...listed(envs));
+  const ignores = steps.filter((s) => s.fixClass === "env-gitignore").map((s) => `- local env file not ignored by git (${s.code}) at ${where(s)} (values not shown)`);
+  lines.push(...listed(promises), ...listed(secrets), ...listed(envs), ...listed(ignores));
   const manual = count(steps, "manual");
   if (manual > 0) lines.push(`- ${plural(manual, "other issue", "other issues")} that need a manual fix (not covered by this change)`);
   return [...lines, ""];

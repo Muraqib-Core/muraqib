@@ -18,6 +18,17 @@ function keptLine(result: FixSessionResult, kept: readonly FixOutcome[]): string
   return `${base}; ${notInPatch} of them remove${notInPatch === 1 ? "s" : ""} a secret, so ${notInPatch === 1 ? "it is" : "they are"} not in the patch file (use --apply)`;
 }
 
+const MAX_MANUAL_NOTES = 10;
+
+/** The manual steps that come with a reason, so the advice (for example for a tracked `.env`) is in the fix report, not only in `plan`. */
+function manualNotesBlock(result: FixSessionResult): string[] {
+  const notes = result.manualNotes ?? [];
+  if (notes.length === 0) return [];
+  const shown = notes.slice(0, MAX_MANUAL_NOTES).map((n) => `  - ${n.file === undefined ? n.issueId : n.file}: ${n.reason}`);
+  const more = notes.length > MAX_MANUAL_NOTES ? [`  ... and ${notes.length - MAX_MANUAL_NOTES} more (run muraqib-agent plan to see them all)`] : [];
+  return ["", "Left for you, with the reason:", ...shown, ...more];
+}
+
 /** A note naming the files left out of the patch because a changed line holds a secret; empty when none were. */
 function omittedNote(result: FixSessionResult): string[] {
   if (result.patchOmitted === undefined) return [];
@@ -66,6 +77,7 @@ export function formatFixReport(result: FixSessionResult, patchPath?: string): s
     for (const option of d.options) lines.push(`   ${option.key}: ${option.label}   (--choose ${d.issueId}=${option.key})`);
   }
   for (const s of result.skipped) lines.push("", `Skipped ${s.issueId}: ${s.reason}`);
+  lines.push(...manualNotesBlock(result));
   lines.push("", ...formatFixSummary(result));
   lines.push(...omittedNote(result));
   if (patchPath !== undefined) lines.push("", `Patch written to ${patchPath} (apply with: git apply ${patchPath})`);

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -143,19 +144,34 @@ export interface EvaluationOptions {
 // Temp project I/O
 // ---------------------------------------------------------------------------------------------
 
-function writeProject(files: FileTree): string {
+function writeProject(project: EvalProject): string {
   const root = mkdtempSync(join(tmpdir(), "muraqib-eval-"));
-  files.forEach((content, file) => {
+  project.files.forEach((content, file) => {
     const target = join(root, file);
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, content, "utf-8");
   });
+  if (project.git !== undefined) initRepository(root, project.git.tracked);
   return root;
+}
+
+/** Makes `root` a git repository with exactly `tracked` committed; the identity is local to the throwaway repository. */
+function initRepository(root: string, tracked: readonly string[]): void {
+  const git = (...args: string[]): void => {
+    execFileSync("git", args, { cwd: root, stdio: "ignore" });
+  };
+  git("init", "-q");
+  git("config", "user.name", "eval");
+  git("config", "user.email", "eval@example.invalid");
+  git("config", "core.autocrlf", "false");
+  git("add", "-f", "--", ...tracked);
+  git("commit", "-q", "-m", "eval project");
 }
 
 function walk(root: string, dir: string, out: Map<string, string>): void {
   readdirSync(dir)
     .sort()
+    .filter((name) => name !== ".git")
     .forEach((name) => {
       const full = join(dir, name);
       if (statSync(full).isDirectory()) walk(root, full, out);
@@ -310,7 +326,7 @@ function toProjectEvaluation(project: EvalProject, session: FixSessionResult, fi
 }
 
 async function evaluateProject(project: EvalProject, fixers: readonly Fixer[], inspect: EvaluationOptions["inspect"]): Promise<ProjectEvaluation> {
-  const root = writeProject(project.files);
+  const root = writeProject(project);
   try {
     const started = Date.now();
     const session = await runFixSession({ projectRoot: root, mode: "apply", fixers, approve: async () => true });
@@ -328,7 +344,7 @@ async function evaluateProject(project: EvalProject, fixers: readonly Fixer[], i
 // ---------------------------------------------------------------------------------------------
 
 async function explainCounts(project: EvalProject): Promise<ExplainerCounts> {
-  const root = writeProject(project.files);
+  const root = writeProject(project);
   const cacheDir = mkdtempSync(join(tmpdir(), "muraqib-eval-cache-"));
   try {
     const plan = await createPlan({ projectRoot: root });
