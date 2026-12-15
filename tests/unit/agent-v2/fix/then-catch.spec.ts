@@ -123,4 +123,29 @@ describe("the shapes that stay manual", () => {
     await apply(root);
     expect(hashTree(root)).toBe(before);
   });
+
+  test("a chain that is the body of an arrow function inside a ternary stays manual with a reason (shape seen in strapi)", async () => {
+    const source = [
+      "declare const flag: boolean;",
+      "declare const dbQuery: { load(a: string): Promise<string>; loadPages(a: string): Promise<string> };",
+      "export const loadRelations = flag",
+      "  ? (a: string) => dbQuery.loadPages(a)",
+      "  : (a: string) =>",
+      "      dbQuery",
+      "        .load(a)",
+      "        // keep the array",
+      "        .then((res) => [res]);",
+      "",
+    ].join("\n");
+    const root = project({ "src/a.ts": source });
+    const steps = await thenSteps(root);
+    expect(steps.length).toBeGreaterThan(0);
+    for (const step of steps) {
+      expect(step.autoFixable).toBe(false);
+      expect(step.reasons.join(" ")).toMatch(/not a statement of its own|ternary or logical|arrow function/);
+    }
+    const before = hashTree(root);
+    await apply(root);
+    expect(hashTree(root)).toBe(before);
+  });
 });

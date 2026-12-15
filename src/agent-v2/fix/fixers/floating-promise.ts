@@ -395,7 +395,7 @@ function chainOutcome(code: string, file: string | undefined, line: number | und
   }
   if (source === undefined) return undefined;
   const analysis = analyzeChain(source, maskedOf(source), line, !PLAIN_JAVASCRIPT.has(extensionOf(file)));
-  if (analysis.kind === "none" && code === THEN_CODE) return { analysis: { kind: "skip", reason: `no promise chain was found at ${file}:${line}` }, source };
+  if (analysis.kind === "none" && code === THEN_CODE) return { analysis: { kind: "skip", reason: `the chain at ${file}:${line} is not a statement of its own (it is probably inside a larger expression)` }, source };
   return analysis.kind === "none" ? undefined : { analysis, source };
 }
 
