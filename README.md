@@ -201,6 +201,7 @@ Measured offline with the default `muraqib audit` (no `--osv`, no `--docker`), o
 - `audit` time grows a little faster than the file count above about 4,000 files. Since this release the dead-code check no longer scans every file for every export, which took n8n from 126 s to 52 s (that check alone: 108 s to 13 s).
 - `fix` audits the project again before and after **every** fix, so its time is roughly (audit time x number of fixes). Use it on small and medium projects (up to about 2,000 source files; above that it prints a notice) or limit it with `--max-fixes <n>`. The `fix` figures were measured before this release.
 - Files the audit cannot analyse (over 1 MB, a line over 2,000 characters, unreadable, not UTF-8 text) are counted in the report: `N file(s) skipped (over 1 MB: a, unreadable: b)`, and as `skipped` in the JSON report. Nothing is printed when no file was skipped.
+- Modules whose rules do not read some of your source files say so: on a plain JavaScript project `async-guard` and `dead-code-guard` read `.ts`, `.tsx`, `.mts`, `.cts` and `.jsx` only, so the report prints `N .js file(s) not analysed by async-guard, dead-code-guard` (also as `notAnalysed` in the JSON and agent reports). It is information, not an issue: counts and the exit code do not change, and an `ok` module with this line has not looked at those files.
 
 ## ⚠️ Known limits
 
