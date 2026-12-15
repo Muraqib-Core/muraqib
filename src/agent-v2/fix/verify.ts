@@ -2,7 +2,7 @@ import { realpathSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import type { AgentIssue } from "../../agent/types.js";
 import { collectIssues } from "../planner.js";
-import { applyEdits, copyProject, removeCopy } from "./project-copy.js";
+import { COPY_FOLDER_PREFIX, applyEdits, copyProject, removeCopy } from "./project-copy.js";
 import type { ProposedFix } from "./types.js";
 
 /** Injectable dependencies of {@link verifyFix}. */
@@ -59,8 +59,16 @@ function pathPattern(form: string): RegExp {
  * temp copy of it: some guards write paths relative to the working directory (`../../tmp/muraqib-agent-copy-X/a.png`).
  */
 function withoutRoot(text: string, root: string): string {
-  return rootForms(root).reduce((current, form) => current.replace(pathPattern(form), ""), text);
+  const named = rootForms(root).reduce((current, form) => current.replace(pathPattern(form), ""), text);
+  return named.replace(ANY_COPY_FOLDER, "");
 }
+
+/**
+ * Any temp copy, whichever it is: the issues of a round may have been measured in a copy that is already deleted
+ * (the previous verification's), so the folder this call audits is not the only one that can appear in them.
+ * Matches the folder and the path in front of it (`../../../tmp/`, `C:\\Temp\\`) up to the next separator.
+ */
+const ANY_COPY_FOLDER = new RegExp(`(?:[A-Za-z]:)?[^\\s'"()<>|]*?${COPY_FOLDER_PREFIX}[\\w-]+(?:[\\\\/]|$)`, "g");
 
 /**
  * Identity of an issue that survives unrelated edits: line numbers move when code is inserted,

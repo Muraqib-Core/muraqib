@@ -46,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `muraqib-agent fix` rejected fixes for reasons unrelated to the fix. (1) A project with one large image had every fix rejected ("the fix introduces new issues"): `image-guard` writes the image path relative to the working directory, so the path of the same image differed between the baseline copy and the verification copy and looked like a new issue. Verification now removes the audited folder from every path before comparing (`/` and `\` are the same). (2) `MEMORY_HEAP_FRAGMENTATION` and the other `memory-guard` findings read the heap of the auditing process and could appear only in the second audit, which rejected correct fixes (5 on strapi). `memory-guard` and `network-latency-guard` findings are now left out of the "no new issue" comparison; the targeted issue and every static guard are still checked strictly. `muraqib audit` and its findings are unchanged.
 - The redaction applied to issue text before it is sent to an AI provider (`redactSecretsInText`) now hides `NAME_SECRET_KEY=value` and `ADMIN_PASSWORD=value` (an underscore before the word no longer hides it) and Stripe `sk_live_` / `sk_test_` keys.
 - `ASYNC_UNHANDLED_PROMISE` no longer reports a `new Promise(...)` that is awaited, returned, assigned, passed as an argument or yielded.
 - `ASYNC_CALLBACK_HELL` needs a real callback argument (`callback`/`cb` passed or called with arguments); `callbacks.push(...)`, `callback.mock` and a bare `cb()` no longer count.

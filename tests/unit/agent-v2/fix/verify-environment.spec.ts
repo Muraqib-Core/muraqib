@@ -24,6 +24,7 @@ function projectWithBigImage(): string {
   const root = badProject();
   roots.push(root);
   writeFileSync(join(root, "src/a.ts"), "async function f(){}\nasync function g(){\n  f();\n}\n");
+  writeFileSync(join(root, "src/b.ts"), "async function h(){}\nasync function k(){\n  h();\n}\n");
   mkdirSync(join(root, "assets"), { recursive: true });
   writeFileSync(join(root, "assets/hero.png"), Buffer.alloc(MB));
   return root;
@@ -42,6 +43,18 @@ describe("reproduction 1: a large image made verification reject every fix", () 
     const result = await runFixSession({ projectRoot: root, mode: "propose", fixers: DEFAULT_FIXERS });
     expect(result.outcomes.length).toBeGreaterThan(0);
     for (const outcome of result.outcomes) expect(outcome.status, `${outcome.fix.title}: ${outcome.note ?? ""}`).toBe("verified");
+  });
+
+  test("a second round, whose baseline was measured in the first round's (deleted) copy, keeps every fix too", async () => {
+    const root = projectWithBigImage();
+    const result = await runFixSession({ projectRoot: root, mode: "propose", fixers: DEFAULT_FIXERS });
+    expect(result.outcomes.map((o) => o.status)).toEqual(["verified", "verified"]);
+  });
+
+  test("the same image measured in two different temp copies has the same key whichever folder is named", () => {
+    const first = issue("a", "Image '../../tmp/muraqib-agent-copy-AAA111/assets/hero.png' is 1024KB", { module: "image-guard", code: "IMAGE_SIZE_EXCEEDED", file: "../../tmp/muraqib-agent-copy-AAA111/assets/hero.png" });
+    const second = issue("b", "Image '..\\..\\Temp\\muraqib-agent-copy-BBB222\\assets\\hero.png' is 1024KB", { module: "image-guard", code: "IMAGE_SIZE_EXCEEDED", file: "..\\..\\Temp\\muraqib-agent-copy-BBB222\\assets\\hero.png" });
+    expect(stableKey(first, join(tmpdirForTest(), "elsewhere"))).toBe(stableKey(second, join(tmpdirForTest(), "other")));
   });
 
   test("an issue of the project and the same issue in its temp copy have the same key", async () => {
@@ -82,8 +95,9 @@ describe("the key does not depend on where the audited folder is", () => {
     const keys = (list: AgentIssue[], at: string): string[] => list.filter((i) => i.module !== "memory-guard").map((i) => stableKey(i, at)).sort();
     expect(new Set(original.issues.map((i) => i.module)).size).toBeGreaterThan(4);
     expect(keys(copied.issues, copy)).toEqual(keys(original.issues, root));
-    // Without the folder the keys of the two audits would differ: the bug this guards against.
-    expect(keys(copied.issues, root)).not.toEqual(keys(original.issues, root));
+    // Read as plain text (the old key) the two audits differ: the bug this guards against.
+    const plain = (list: AgentIssue[]): string[] => list.filter((i) => i.module !== "memory-guard").map((i) => stableKey(i)).sort();
+    expect(plain(copied.issues)).not.toEqual(plain(original.issues));
   });
 
   test("Windows spellings of the same folder give the same key", () => {

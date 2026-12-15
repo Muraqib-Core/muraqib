@@ -23,7 +23,7 @@
 
 ## How a fix is accepted
 
-Each fix is applied to a temporary copy of the project and the audit is run again. It is kept only if the issue it targets disappears **and** no new issue appears. A fix that fails this is reported as rejected and never applied.
+Each fix is applied to a temporary copy of the project and the audit is run again. It is kept only if the issue it targets disappears **and** no new issue appears. A fix that fails this is reported as rejected and never applied. Two things are deliberately not compared, because they are not about the code: the folder the audit ran in (a guard that writes a path relative to the working directory, such as `image-guard`, reads differently in the project and in each temp copy, so the folder is removed from every path before two issues are compared; `/` and `\` count as the same), and the findings of `memory-guard` and `network-latency-guard`, which measure the running process or a server and can differ between two audits of the same tree. Every other guard, and the issue the fix targets, stay strict.
 
 ## Modes and safety
 
@@ -110,6 +110,7 @@ What the audit sees was measured on small test files (2 November 2026; the secre
 | `const p = fetch(...)` that is never awaited | **no** |
 | `db.query(...);` or any call on an object (`repo.save(x)`, `this.repo.save(x)`) | **no** (the type of the object is unknown; only `this.name()` of the same file is checked) |
 | `Promise.all([...]);`, `allSettled`, `race` or `any` as a statement, not awaited, returned, assigned, voided or handled | yes, as a `warning`; the fixer leaves it to you |
+| a memory problem (`memory-guard`, heap, RSS) or a slow server (`network-latency-guard`) caused by a fix | **not checked by `fix`**: those findings measure the running process, so verification leaves them out of the "no new issue" comparison |
 | a `.then(...)` chain with no `.catch()` | yes, as a `warning`, unless the chain is returned, awaited, assigned or passed as an argument; the fixer appends a logging `.catch()` when the chain is a statement of its own and leaves every other shape to you (see "The three fixes") |
 | the same code in a `.js`, `.mjs` or `.cjs` file | **no** (v1 scans `.ts` files only) |
 | `process.env.NAME`, `process.env["NAME"]`, `import.meta.env.NAME` missing from `.env.example` (not when written inside a comment or a string literal) | yes |

@@ -6,9 +6,12 @@ import type { FileEdit } from "./types.js";
 /** Folders never copied: dependencies, VCS data and build output are irrelevant to an audit of source. */
 const SKIPPED_DIRS: ReadonlySet<string> = new Set(["node_modules", ".git", "dist", "coverage", ".muraqib-agent"]);
 
+/** Name prefix of every temp copy made by {@link copyProject}; the rest of the name is random. */
+export const COPY_FOLDER_PREFIX = "muraqib-agent-copy-";
+
 /** Copies a project into a fresh temp folder (skipping heavy folders). Remove it with {@link removeCopy}. */
 export function copyProject(projectRoot: string): string {
-  const root = mkdtempSync(join(tmpdir(), "muraqib-agent-copy-"));
+  const root = mkdtempSync(join(tmpdir(), COPY_FOLDER_PREFIX));
   cpSync(projectRoot, root, {
     recursive: true,
     filter: (source) => !SKIPPED_DIRS.has(source.split(sep).pop() ?? ""),
