@@ -51,10 +51,16 @@ describe("SEC_TLS_DISABLED: what is not reported", () => {
     ["an if without braces", "if (process.env.NODE_ENV === 'development')\n  process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';"],
     ["an if on a flag, on one line", "if (allowInsecure) process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';"],
     ["an object inside an opt-in ternary", "const o = flag\n  ? {\n      ssl: { rejectUnauthorized: false },\n    }\n  : {};"],
+    ["a switch case on a no-verify setting", "switch (mode) {\n  case 'no-verify':\n    return { rejectUnauthorized: false };\n}"],
+    ["an if on a no-verify setting", "if (this.ssl === 'no-verify') {\n  this.ssl = { rejectUnauthorized: false };\n}"],
     ["the marker on the line", "const o = { rejectUnauthorized: false }; // muraqib-ignore-security"],
     ["the marker on the line above", "// muraqib-ignore-security\nconst o = { rejectUnauthorized: false };"],
   ])("%s", (_name, code) => {
     expect(lines(code, "src/A.tsx")).toEqual([]);
+  });
+
+  it("still reports a case that is not an opt-in", () => {
+    expect(lines("switch (mode) {\n  case 'prod':\n    return { rejectUnauthorized: false };\n}")).toEqual([3]);
   });
 
   it("still reports a setting after an opt-in block has ended", () => {
