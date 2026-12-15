@@ -17,6 +17,8 @@ const SECRET_PATTERNS: readonly RegExp[] = [
   /\bBearer\s+[A-Za-z0-9\-._~+/]{8,}=*/gi,
   /\bBasic\s+[A-Za-z0-9+/]{8,}={0,2}/gi,
   /\b(?:Buffer\.from|btoa)\(\s*(['"])[^'"\n:]*:[^'"\n]+\1/g,
+  // The audit's own masked preview of a value (`sk******678`): it still shows the first and last characters.
+  /[A-Za-z0-9]{0,4}\*{6,}[A-Za-z0-9]{0,6}/g,
 ];
 
 /** `NAME_KEY = "value"` style assignments: keep the name, drop the value. */

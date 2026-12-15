@@ -1,6 +1,7 @@
 import { existsSync, statSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { buildPrDescription } from "./pr-description.js";
+import { applyVerifyFlag } from "./verify-flags.js";
 
 /** Usage text of `muraqib-agent pr-description`. */
 export const PR_USAGE = `Usage: muraqib-agent pr-description [options]
@@ -11,6 +12,10 @@ Nothing in the project is modified.
 Options:
   --project <path>         Project root (default: current directory)
   --choose <id>=<option>   Answer a decision (repeatable)
+  --verify-cmd <command>   Also run this shell command on the fixed copy (repeatable, in order);
+                           a fix is rejected if it passes before the fix and fails after it, and the
+                           commands that passed are listed in the description
+  --verify-timeout <s>     Time limit per verify command in seconds (default 120)
   --json                   Print { title, body } as JSON
   --out <file>             Write the description to a file instead of stdout
   --osv                    Also list dependency advisories (OSV, uses the network). Manual issues only
@@ -24,12 +29,14 @@ interface PrArgs {
   json: boolean;
   out?: string;
   choices: Map<string, string>;
+  verifyCommands: string[];
+  verifyTimeoutMs?: number;
   osv: boolean;
   docker: boolean;
 }
 
 function parsePrArgs(args: readonly string[]): PrArgs | string {
-  const parsed: PrArgs = { project: process.cwd(), json: false, choices: new Map(), osv: false, docker: false };
+  const parsed: PrArgs = { project: process.cwd(), json: false, choices: new Map(), verifyCommands: [], osv: false, docker: false };
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     const next = (): string | undefined => {
@@ -51,6 +58,9 @@ function parsePrArgs(args: readonly string[]): PrArgs | string {
       const match = /^([^=]+)=(.+)$/.exec(next() ?? "");
       if (match?.[1] === undefined || match[2] === undefined) return "--choose needs <id>=<option>";
       parsed.choices.set(match[1], match[2]);
+    } else if (arg === "--verify-cmd" || arg === "--verify-timeout") {
+      const problem = applyVerifyFlag(parsed, arg, next());
+      if (problem !== undefined) return problem;
     } else return `Unknown argument: ${arg ?? ""}`;
   }
   return parsed;
@@ -71,7 +81,7 @@ export async function runPrDescriptionCli(args: readonly string[]): Promise<numb
     process.stderr.write(`Project path not found or not a directory: ${parsed.project}\n`);
     return 2;
   }
-  const description = await buildPrDescription({ projectRoot: parsed.project, choices: parsed.choices, scan: { osv: parsed.osv, docker: parsed.docker } });
+  const description = await buildPrDescription({ projectRoot: parsed.project, choices: parsed.choices, verifyCommands: parsed.verifyCommands, verifyTimeoutMs: parsed.verifyTimeoutMs, scan: { osv: parsed.osv, docker: parsed.docker } });
   const text = parsed.json ? `${JSON.stringify(description, null, 2)}\n` : `Title: ${description.title}\n\n${description.body}`;
   if (parsed.out === undefined) process.stdout.write(text);
   else writeFileSync(resolve(parsed.out), text, "utf-8");

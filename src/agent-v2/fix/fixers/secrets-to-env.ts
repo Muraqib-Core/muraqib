@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { findSecrets, type SecretType } from "../../../core/secret-detector.js";
+import { TOKEN_FORMATS, type TokenFormat } from "../../../core/secret-formats.js";
 import { isNonProductionPath } from "../../../utils/non-production-path.js";
 import { commentOnlyLines } from "../../../utils/source-code-mask.js";
 import { collectUsages, readDocumentedKeys } from "../../../core/env-docs-guard.js";
@@ -88,11 +89,57 @@ function checkHistory(projectRoot: string, file: string, value: string): History
   }
 }
 
-function warningsFor(history: HistoryState): string[] {
+function warningsFor(history: HistoryState, last = "process.env.NAME is string | undefined; adjust types if the code expects string"): string[] {
   const warnings = [WARN_ROTATE];
   if (history === "found") warnings.push(WARN_HISTORY);
   if (history === "unknown") warnings.push(WARN_NO_GIT);
-  return [...warnings, "process.env.NAME is string | undefined; adjust types if the code expects string"];
+  return [...warnings, last];
+}
+
+/** An auth scheme word followed by one token: `"Bearer <token>"`. The scheme is part of the literal and must survive the fix. */
+const SCHEME_LITERAL = /^(Bearer|Basic|Token|Digest|ApiKey|Api-Key)[ \t]+(\S+)$/i;
+
+/** Environment variable names for the token formats that say what they are; other formats use the enclosing key. */
+const FORMAT_ENV_NAMES: ReadonlyMap<string, string> = new Map([
+  ["Stripe secret key", "STRIPE_SECRET_KEY"],
+  ["GitHub personal access token", "GITHUB_TOKEN"],
+  ["GitHub fine-grained token", "GITHUB_TOKEN"],
+  ["Slack token", "SLACK_TOKEN"],
+  ["Google API key", "GOOGLE_API_KEY"],
+]);
+
+/** Keys that only name the header, not the credential: they say nothing about which token it is. */
+const GENERIC_KEYS: ReadonlySet<string> = new Set(["AUTHORIZATION", "AUTH", "HEADER", "HEADERS", "BEARER", "TOKEN"]);
+
+const FALLBACK_BEARER_NAME = "AUTHORIZATION_TOKEN";
+
+/** The known credential format a whole token has (a Stripe, GitHub, Slack, Google or JWT format), or undefined. */
+function knownTokenFormat(token: string): TokenFormat | undefined {
+  return TOKEN_FORMATS.find((f) => (f.type === "api_key" || f.type === "oauth_token") && f.valueForm !== "none" && new RegExp(`^(?:${f.source})$`).test(token) && (f.verify?.(token) ?? true));
+}
+
+/** Name for the variable that will hold a Bearer token: the token format, else the enclosing key, else `AUTHORIZATION_TOKEN`. */
+function bearerEnvName(before: string, format: TokenFormat): string {
+  const fromFormat = FORMAT_ENV_NAMES.get(format.description);
+  if (fromFormat !== undefined) return fromFormat;
+  const identifier = IDENT_BEFORE.exec(before)?.[1];
+  const derived = identifier === undefined ? "" : toUpperSnake(identifier);
+  return derived.length >= MIN_IDENTIFIER_LENGTH && /^[A-Z_]/.test(derived) && !GENERIC_KEYS.has(derived) ? derived : FALLBACK_BEARER_NAME;
+}
+
+function bearerWarning(name: string): string {
+  return `Set ${name} to the token only, without "Bearer ": the code adds the prefix. If ${name} is not set the header becomes "Bearer undefined"`;
+}
+
+/** What the fixer does with a literal that starts with an auth scheme: a template that keeps `Bearer `, or a reason to leave it. */
+type SchemeDecision = { kind: "bearer"; format: TokenFormat; scheme: string } | { kind: "skip"; reason: string };
+
+function decideScheme(inner: string, scheme: string, token: string, before: string, file: string): SchemeDecision {
+  const format = scheme.toLowerCase() === "bearer" ? knownTokenFormat(token) : undefined;
+  if (format === undefined) return { kind: "skip", reason: `the literal starts with "${scheme} ": replacing all of it would drop that prefix, so rebuild the header by hand` };
+  if (/[`\\]|\$\{/.test(inner)) return { kind: "skip", reason: "the Bearer literal contains a backtick, a backslash or ${ and cannot become a template literal safely" };
+  if (/\.(?:tsx|jsx)$/.test(file) && /[\w-]=$/.test(before)) return { kind: "skip", reason: "the Bearer literal is a JSX attribute value, which needs braces around a template literal; change it by hand" };
+  return { kind: "bearer", format, scheme };
 }
 
 /** `SECRET_*` codes of the secret guard that are not a literal in source, so moving a literal cannot fix them. */
@@ -158,19 +205,26 @@ export class SecretsToEnvFixer implements Fixer {
     const picked = pickSecretLiteral(line);
     if (picked === undefined) return "no single quoted literal on the line is unambiguously the secret";
     const { literal, type } = picked;
-    const name = uniqueName(baseName(line.slice(0, literal.start), type), taken);
+    const before = line.slice(0, literal.start);
+    const schemeMatch = SCHEME_LITERAL.exec(literal.inner);
+    const decision = schemeMatch?.[1] === undefined || schemeMatch[2] === undefined ? undefined : decideScheme(literal.inner, schemeMatch[1], schemeMatch[2], before, step.file);
+    if (decision?.kind === "skip") return decision.reason;
+    const name = uniqueName(decision === undefined ? baseName(before, type) : bearerEnvName(before, decision.format), taken);
     taken.add(name);
-    lines[step.line - 1] = `${line.slice(0, literal.start)}process.env.${name}${line.slice(literal.end)}`;
+    const replacement = decision === undefined ? `process.env.${name}` : `\`${decision.scheme} \${process.env.${name}}\``;
+    lines[step.line - 1] = `${before}${replacement}${line.slice(literal.end)}`;
+    const title = `Move secret in ${step.file}:${step.line} to process.env.${name}${decision === undefined ? "" : ' (keeps the "Bearer " prefix)'}`;
+    const history = warningsFor(checkHistory(historyRoot, step.file, literal.inner), decision === undefined ? undefined : bearerWarning(name));
     return {
-      id: `hardcoded-secret|Move secret in ${step.file}:${step.line} to process.env.${name}`,
+      id: `hardcoded-secret|${title}`,
       fixClass: "hardcoded-secret",
-      title: `Move secret in ${step.file}:${step.line} to process.env.${name}`,
+      title,
       resolves: [step.issueId],
       edits: [
         { file: step.file, content: lines.join("\n") },
         { file: ".env.example", content: buildEnvExample(projectRoot, [name]) },
       ],
-      warnings: warningsFor(checkHistory(historyRoot, step.file, literal.inner)),
+      warnings: history,
       removesSecret: true,
     };
   }

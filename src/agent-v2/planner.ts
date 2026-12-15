@@ -62,7 +62,7 @@ function toStep(issue: AgentIssue, fixClass: FixClass): PlanStep {
       tier === 0 ? `in ${productionRoot(toPosix(issue.file ?? ""))}/` : tier === 2 ? "in tests/examples/docs" : "outside src/",
     ],
   };
-  if (issue.module === SCAN_MODULE && issue.recommendation !== undefined) step.recommendation = redactText(issue.recommendation);
+  if ((issue.module === SCAN_MODULE || !autoFixable) && issue.recommendation !== undefined) step.recommendation = redactText(issue.recommendation);
   if (issue.file !== undefined) step.file = toPosix(issue.file);
   if (issue.line !== undefined) step.line = issue.line;
   return step;
@@ -90,6 +90,18 @@ export function rankIssues(issues: readonly AgentIssue[], maxSteps?: number): Pl
 
   const limit = maxSteps !== undefined && maxSteps >= 0 ? maxSteps : entries.length;
   return entries.slice(0, limit).map(({ step }, index) => ({ ...step, rank: index + 1 }));
+}
+
+/** Issues per severity, each issue id counted once. */
+function countBySeverity(issues: readonly AgentIssue[]): Record<AgentSeverity, number> {
+  const counts: Record<AgentSeverity, number> = { critical: 0, error: 0, warning: 0, info: 0 };
+  const seen = new Set<string>();
+  for (const issue of issues) {
+    if (seen.has(issue.id)) continue;
+    seen.add(issue.id);
+    counts[issue.severity] += 1;
+  }
+  return counts;
 }
 
 function summarize(steps: readonly PlanStep[]): AgentPlan["summary"] {
@@ -127,7 +139,7 @@ export function planFromIssues(projectRoot: string, issues: readonly AgentIssue[
     projectRoot,
     verdict: failing ? "fail" : "pass",
     ok: true,
-    summary: summarize(steps),
+    summary: { ...summarize(steps), bySeverity: countBySeverity(issues) },
     steps,
   };
 }

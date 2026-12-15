@@ -35,7 +35,7 @@ export interface PlanStep {
   reasons: string[];
   /** Redacted, secret-free description of the issue; this is the only issue text ever sent to an LLM. */
   detail?: string;
-  /** The scan layer's own advice (for example an upgrade target), redacted. Set only for `scan` module issues. */
+  /** The audit's own advice for the issue (for example "keep the callback synchronous" or an upgrade target), redacted. Set for manual steps and for every `scan` module issue; a step a fixer repairs does not need it. */
   recommendation?: string;
   /** Set only by `--explain`: LLM or built-in explanation of the step. */
   explanation?: string;
@@ -61,7 +61,14 @@ export interface AgentPlan {
   /** False when the underlying audit could not run. */
   ok: boolean;
   error?: string;
-  summary: { total: number; autoFixable: number; manual: number; byFixClass: Record<FixClass, number> };
+  summary: {
+    total: number;
+    autoFixable: number;
+    manual: number;
+    byFixClass: Record<FixClass, number>;
+    /** Issues the audit reported, by severity, counted before `--max-steps` cuts the list. The verdict is based on these. */
+    bySeverity?: Record<AgentSeverity, number>;
+  };
   steps: PlanStep[];
   /** Present only when explanations were requested. */
   explainer?: ExplainerInfo;

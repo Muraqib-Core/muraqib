@@ -1,4 +1,47 @@
-import type { FixSessionResult } from "./session.js";
+import type { FixOutcome, FixSessionResult } from "./session.js";
+
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+function issuesLine(result: FixSessionResult, before: number, after: number): string {
+  const change = after < before ? ` (${after === before - 1 ? "1 fewer" : `${before - after} fewer`})` : after === before ? " (no change)" : ` (${after - before} more)`;
+  const basis = result.mode === "propose" ? ", as if every kept fix were applied" : "";
+  const uncounted = result.secretFixesUncounted === true ? "; the secret fixes could not be counted" : "";
+  return `  Issues:   ${before} -> ${after}${change}${basis}${uncounted}`;
+}
+
+function keptLine(result: FixSessionResult, kept: readonly FixOutcome[]): string {
+  const base = `  Kept:     ${plural(kept.length, "fix", "fixes")}`;
+  const notInPatch = kept.filter((o) => o.status === "verified" && o.fix.removesSecret).length;
+  if (notInPatch === 0 || result.mode !== "propose") return base;
+  return `${base}; ${notInPatch} of them remove${notInPatch === 1 ? "s" : ""} a secret, so ${notInPatch === 1 ? "it is" : "they are"} not in the patch file (use --apply)`;
+}
+
+/** A note naming the files left out of the patch because a changed line holds a secret; empty when none were. */
+function omittedNote(result: FixSessionResult): string[] {
+  if (result.patchOmitted === undefined) return [];
+  return ["", `Not in the patch file (a line they change holds a secret): ${result.patchOmitted.join(", ")} - use --apply for these`];
+}
+
+/** The before/after block that closes a `fix` report: what changed, what was kept or refused and why, what is still yours to do. */
+export function formatFixSummary(result: FixSessionResult): string[] {
+  const kept = result.outcomes.filter((o) => o.status === "applied" || o.status === "verified");
+  const rejected = result.outcomes.filter((o) => o.status === "rejected");
+  const declined = result.outcomes.filter((o) => o.status === "declined");
+  const lines = ["Summary"];
+  if (result.issuesBefore !== undefined && result.issuesAfter !== undefined) lines.push(issuesLine(result, result.issuesBefore, result.issuesAfter));
+  lines.push(keptLine(result, kept), `  Rejected: ${rejected.length}`);
+  for (const o of rejected) lines.push(`     - ${o.fix.title}: ${o.note ?? "rejected by the verification"}`);
+  if (declined.length > 0) lines.push(`  Declined: ${declined.length} (you answered no)`);
+  const left = [
+    ...(result.manualAfter === undefined ? [] : [`${result.manualAfter} manual item(s)`]),
+    ...(result.decisions.length > 0 ? [plural(result.decisions.length, "decision", "decisions") + " to make"] : []),
+    ...(result.skipped.length > 0 ? [`${result.skipped.length} skipped`] : []),
+  ];
+  lines.push(`  Left for you: ${left.length === 0 ? "nothing" : left.join(", ")}`);
+  return lines;
+}
 
 /** Human-readable fix report. Contains titles, files and warnings only - never a secret value. */
 export function formatFixReport(result: FixSessionResult, patchPath?: string): string {
@@ -23,6 +66,8 @@ export function formatFixReport(result: FixSessionResult, patchPath?: string): s
     for (const option of d.options) lines.push(`   ${option.key}: ${option.label}   (--choose ${d.issueId}=${option.key})`);
   }
   for (const s of result.skipped) lines.push("", `Skipped ${s.issueId}: ${s.reason}`);
+  lines.push("", ...formatFixSummary(result));
+  lines.push(...omittedNote(result));
   if (patchPath !== undefined) lines.push("", `Patch written to ${patchPath} (apply with: git apply ${patchPath})`);
   return `${lines.join("\n")}\n`;
 }

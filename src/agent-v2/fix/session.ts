@@ -2,7 +2,7 @@ import type { AgentIssue } from "../../agent/types.js";
 import { createPlan, planFromIssues } from "../planner.js";
 import { scanRequested, type AgentPlan, type FixClass, type PlanStep, type ScanFlags } from "../types.js";
 import { CommandChecker, DEFAULT_VERIFY_TIMEOUT_MS, type CommandSummary } from "./command-check.js";
-import { makePatch } from "./patch.js";
+import { makeSafePatch } from "./patch.js";
 import { applyEdits, copyProject, removeCopy } from "./project-copy.js";
 import { verifyFixDetailed, type VerifyDeps, type VerifyOutcome } from "./verify.js";
 import type { FixDecision, FixMode, Fixer, FixerResult, ProposedFix } from "./types.js";
@@ -67,7 +67,18 @@ export interface FixSessionResult {
   patch: string;
   /** Issues in the plan before any fix, and still left after the last accepted fix. `undefined` when the audit failed. */
   issuesBefore?: number;
+  /**
+   * Issues left if every kept fix is applied. In propose mode that includes the fixes that remove a secret
+   * (verified, but kept out of the patch file); they are counted by applying them to a throwaway copy, so the
+   * number equals what `--apply` would leave. Absent when the audit failed.
+   */
   issuesAfter?: number;
+  /** Files whose accepted fixes are not in the patch because a changed line holds a secret; use apply mode for them. */
+  patchOmitted?: string[];
+  /** Manual (no fixer) issues among {@link issuesAfter}. */
+  manualAfter?: number;
+  /** True when the secret fixes could not be counted (their proposals changed while being replayed), so {@link issuesAfter} leaves them out. */
+  secretFixesUncounted?: boolean;
 }
 
 function groupByClass(steps: readonly PlanStep[]): Map<FixClass, PlanStep[]> {
@@ -107,6 +118,7 @@ export async function runFixSession(options: FixSessionOptions): Promise<FixSess
   let error: string | undefined;
   let issuesBefore: number | undefined;
   let issuesAfter: number | undefined;
+  let manualAfter: number | undefined;
   let afterIsStale = false;
   const reuse = canReuseAudits(options);
   /** Issues of the current working tree when they are known without auditing (reuse only). */
@@ -121,6 +133,7 @@ export async function runFixSession(options: FixSessionOptions): Promise<FixSess
       }
       issuesBefore ??= plan.summary.total;
       issuesAfter = plan.summary.total;
+      manualAfter = plan.summary.manual;
       afterIsStale = false;
       decisions.clear();
       const results = collectResults(options.fixers, plan.steps, workRoot, options.projectRoot, choices);
@@ -135,12 +148,46 @@ export async function runFixSession(options: FixSessionOptions): Promise<FixSess
       if (reuse) known = changesWorkTree(outcome) ? handled.after : issues;
     }
     if (afterIsStale && error === undefined) {
-      issuesAfter = (await planRound(workRoot, known, options.scan)).plan.summary.total;
+      const last = (await planRound(workRoot, known, options.scan)).plan;
+      issuesAfter = last.summary.total;
+      manualAfter = last.summary.manual;
     }
-    const patch = options.mode === "propose" ? makePatch(options.projectRoot, workRoot, [...touched]) : "";
-    return buildResult(options.mode, { outcomes, decisions, skipped, patch, error, issuesBefore, issuesAfter });
+    let secretFixesUncounted = false;
+    const unapplied = outcomes.filter((o) => o.status === "verified" && o.fix.removesSecret).map((o) => o.fix);
+    if (error === undefined && unapplied.length > 0) {
+      const counted = await countWithSecretFixes(workRoot, unapplied, options);
+      if (counted === undefined) secretFixesUncounted = true;
+      else ({ total: issuesAfter, manual: manualAfter } = counted);
+    }
+    const safe = options.mode === "propose" ? makeSafePatch(options.projectRoot, workRoot, [...touched]) : { patch: "", omitted: [] };
+    return buildResult(options.mode, { outcomes, decisions, skipped, patch: safe.patch, patchOmitted: safe.omitted, error, issuesBefore, issuesAfter, manualAfter, secretFixesUncounted });
   } finally {
     if (options.mode === "propose") removeCopy(workRoot);
+  }
+}
+
+/**
+ * Propose mode keeps the fixes that remove a secret out of the temp copy (and so out of the patch), which makes the
+ * copy's issue count too high. This replays them, one by one and re-proposed on the changing tree exactly as `--apply`
+ * would, on a throwaway copy of the final tree and counts what is left.
+ *
+ * @returns The issue and manual counts after every verified secret fix, or `undefined` when a fix cannot be replayed
+ */
+async function countWithSecretFixes(workRoot: string, secretFixes: readonly ProposedFix[], options: FixSessionOptions): Promise<{ total: number; manual: number } | undefined> {
+  const choices = options.choices ?? new Map<string, string>();
+  const copy = copyProject(workRoot);
+  try {
+    for (const wanted of secretFixes) {
+      const { plan } = await planRound(copy, undefined);
+      if (!plan.ok) return undefined;
+      const hit = collectResults(options.fixers, plan.steps, copy, options.projectRoot, choices).find((r) => r.kind === "fix" && r.fix.id === wanted.id);
+      if (hit?.kind !== "fix") return undefined;
+      applyEdits(copy, hit.fix.edits);
+    }
+    const { plan } = await planRound(copy, undefined, options.scan);
+    return plan.ok ? { total: plan.summary.total, manual: plan.summary.manual } : undefined;
+  } finally {
+    removeCopy(copy);
   }
 }
 
@@ -157,9 +204,12 @@ interface SessionParts {
   decisions: Map<string, FixDecision>;
   skipped: Map<string, string>;
   patch: string;
+  patchOmitted: string[];
   error: string | undefined;
   issuesBefore: number | undefined;
   issuesAfter: number | undefined;
+  manualAfter: number | undefined;
+  secretFixesUncounted: boolean;
 }
 
 function buildResult(mode: FixMode, parts: SessionParts): FixSessionResult {
@@ -167,6 +217,9 @@ function buildResult(mode: FixMode, parts: SessionParts): FixSessionResult {
   if (parts.error !== undefined) result.error = parts.error;
   if (parts.issuesBefore !== undefined) result.issuesBefore = parts.issuesBefore;
   if (parts.issuesAfter !== undefined) result.issuesAfter = parts.issuesAfter;
+  if (parts.patchOmitted.length > 0) result.patchOmitted = parts.patchOmitted;
+  if (parts.manualAfter !== undefined) result.manualAfter = parts.manualAfter;
+  if (parts.secretFixesUncounted) result.secretFixesUncounted = true;
   return result;
 }
 

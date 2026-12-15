@@ -1,26 +1,65 @@
 import { execFileSync } from "node:child_process";
+import path from "node:path";
 
 function git(cwd: string, args: string[]): string {
   return execFileSync("git", args, { cwd, encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] });
 }
 
+/** Name older versions of `fix` wrote into the project folder; a leftover of it must not block `--apply`. */
+export const LEGACY_PATCH_NAME = "muraqib-agent.patch";
+
+/**
+ * The project-relative, `/`-separated path of an output file when it lies inside the project, else `undefined`.
+ * Git always prints `/` paths, also on Windows, so both sides are compared in that form.
+ *
+ * @param projectRoot - Project root
+ * @param file - The output file (absolute, or relative to `projectRoot`)
+ * @param pathApi - Path flavour; tests pass `path.win32` to check Windows paths on any system
+ */
+export function insideProject(projectRoot: string, file: string, pathApi: Pick<typeof path, "resolve" | "relative" | "isAbsolute" | "sep"> = path): string | undefined {
+  const relative = pathApi.relative(pathApi.resolve(projectRoot), pathApi.resolve(projectRoot, file));
+  if (relative === "" || relative.startsWith("..") || pathApi.isAbsolute(relative)) return undefined;
+  return relative.split(pathApi.sep).join("/");
+}
+
+/** Paths of the changes `git status` reports; `-z` keeps odd file names unquoted. Each entry is the two status letters and the path. */
+function changedEntries(projectRoot: string): string[] {
+  return git(projectRoot, ["status", "--porcelain", "-z"]).split("\0").filter((entry) => entry !== "");
+}
+
 /** Outcome of {@link createFixBranch}: the new branch and the one left behind, or why apply mode cannot start. */
 export type BranchResult = { ok: true; branch: string; previous: string } | { ok: false; reason: string };
+
+/** The changes that really are the user's: the agent's own output file is not one of them. */
+function foreignChanges(projectRoot: string, ownFiles: readonly string[]): string[] {
+  const own = new Set([LEGACY_PATCH_NAME, ...ownFiles]);
+  return changedEntries(projectRoot).filter((entry) => !(entry.startsWith("?? ") && own.has(entry.slice(3))));
+}
+
+function dirtyReason(changes: readonly string[]): string {
+  const shown = changes.slice(0, 3).map((entry) => entry.slice(3));
+  const more = changes.length > shown.length ? `, +${changes.length - shown.length} more` : "";
+  return `the working tree has uncommitted changes (${shown.join(", ")}${more}); commit or stash them first (nothing was changed)`;
+}
 
 /**
  * Apply mode safety: needs a git repository with a clean working tree, then switches to a new
  * branch `agent/fix-<timestamp>` so every change can be reviewed or thrown away with the branch.
+ * The agent's own output file (`muraqib-agent.patch` from older versions, or `ownFiles`) never counts as a change.
+ *
+ * @param projectRoot - Project root
+ * @param now - Clock for the branch name
+ * @param ownFiles - Project-relative `/` paths of files the agent wrote itself (see {@link insideProject})
  */
-export function createFixBranch(projectRoot: string, now: Date = new Date()): BranchResult {
+export function createFixBranch(projectRoot: string, now: Date = new Date(), ownFiles: readonly string[] = []): BranchResult {
   try {
     git(projectRoot, ["rev-parse", "--is-inside-work-tree"]);
   } catch {
     return { ok: false, reason: "apply mode needs a git repository (nothing was changed)" };
   }
   try {
-    if (git(projectRoot, ["status", "--porcelain"]).trim() !== "") {
-      return { ok: false, reason: "the working tree has uncommitted changes; commit or stash them first (nothing was changed)" };
-    }
+    const changes = foreignChanges(projectRoot, ownFiles);
+    if (changes.length > 0) return { ok: false, reason: dirtyReason(changes) };
     const previous = git(projectRoot, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
     const stamp = now.toISOString().replace(/[-:T]/g, "").slice(0, 14);
     const branch = `agent/fix-${stamp}`;

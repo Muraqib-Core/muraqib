@@ -17,7 +17,7 @@ verified_at: f39b88d
 ```bash
 muraqib-agent plan                       # ranked list of what to fix first; offline, no LLM
 muraqib-agent plan --explain --lang ar   # + a short explanation per step (Gemini if a key is set)
-muraqib-agent fix                        # writes muraqib-agent.patch with verified fixes; project untouched
+muraqib-agent fix                        # verified fixes; patch goes to the OS temp dir (path printed), project untouched
 muraqib-agent fix --apply                # applies on a new branch, asking before each fix; no commit
 muraqib-agent pr-description             # PR text written from the real verification result
 muraqib-agent eval                       # fixer accuracy on four built-in projects with known problems
@@ -26,7 +26,7 @@ muraqib-agent plan --osv --docker        # also list dependency advisories and D
 
 `--osv` and `--docker` work on `plan`, `fix` and `pr-description`. They are off by default and switch on the v1 scan layer for the plan only; its issues are always `manual` and keep the scan layer's own advice. The re-audit that verifies a fix never uses them, so verification stays offline.
 
-Fixes: add a missing `await`; move a hardcoded secret to `process.env.NAME` (and document `NAME=` in `.env.example`); create or complete `.env.example`. A fix is kept only if its issue disappears and no new issue appears. Fixes that remove a secret are never written to the patch file (a diff would contain the secret); they are applied only with `--apply`, and you must rotate the exposed secret.
+Fixes: add a missing `await`; move a hardcoded secret to `process.env.NAME` (and document `NAME=` in `.env.example`); create or complete `.env.example`. A fix is kept only if its issue disappears and no new issue appears. Fixes that remove a secret are never written to the patch file (a diff would contain the secret); they are applied only with `--apply`. `fix` ends with a before/after Summary, and `plan` hides info items unless you pass `--all`, and you must rotate the exposed secret.
 
 ## Optional: Gemini explanations (free key)
 

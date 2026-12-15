@@ -7,16 +7,21 @@ import { runPrDescriptionCli } from "./pr-description-cli.js";
 import { runAgent } from "./loop.js";
 import { DEFAULT_LANG, type ExplainLang } from "./explain/config.js";
 import { explainPlan } from "./explain/explainer.js";
+import { unknownModuleMessage } from "./modules.js";
 
-const USAGE = `Usage: muraqib-agent <plan|fix|pr-description|eval> [options]   (see: muraqib-agent fix --help)
+const USAGE = `Usage: muraqib-agent <plan|fix|pr-description|eval> [options]   (each command has its own: muraqib-agent <command> --help)
 
-  muraqib-agent plan [options]
+  muraqib-agent plan [options]          what to fix first (read-only)
+  muraqib-agent fix [options]           verified fixes: a patch file (default) or --apply on a new branch
+  muraqib-agent pr-description [opts]   a PR description written from the real verification result
+  muraqib-agent eval [--json]           run the fixers on the built-in projects with known problems
 
-Options:
+Options of plan:
   --project <path>   Project root (default: current directory)
-  --json             Print the plan as JSON instead of text
+  --json             Print the plan as JSON instead of text (always complete)
+  --all              List info-level steps and UNUSED_EXPORT too (text only; they are hidden by default and counted)
   --max-steps <n>    Keep only the first n steps
-  --module <name>    Limit the v1 audit to a module (repeatable)
+  --module <name>    Limit the audit to a module, or a part of its name such as "secret" (repeatable; an unknown name is an error)
   --explain          Add explanations (uses Gemini if GEMINI_API_KEY is set, built-in text otherwise)
   --lang <ar|en>     Language of the explanations (default: en)
   --explain-top <n>  Explain only the top n steps (default: 10)
@@ -30,6 +35,7 @@ Exit codes: 0 plan produced, 2 usage error, 3 audit could not run.
 interface ParsedArgs {
   project: string;
   json: boolean;
+  all: boolean;
   maxSteps?: number;
   explain: boolean;
   lang: ExplainLang;
@@ -39,19 +45,27 @@ interface ParsedArgs {
   docker: boolean;
 }
 
+/** The flags that take no value; false when `arg` is another flag. */
+function applySwitch(parsed: ParsedArgs, arg: string | undefined): boolean {
+  if (arg === "--json") parsed.json = true;
+  else if (arg === "--all") parsed.all = true;
+  else if (arg === "--osv") parsed.osv = true;
+  else if (arg === "--docker") parsed.docker = true;
+  else if (arg === "--explain") parsed.explain = true;
+  else return false;
+  return true;
+}
+
 function parseArgs(args: readonly string[]): ParsedArgs | string {
-  const parsed: ParsedArgs = { project: process.cwd(), json: false, modules: [], explain: false, lang: DEFAULT_LANG, osv: false, docker: false };
+  const parsed: ParsedArgs = { project: process.cwd(), json: false, all: false, modules: [], explain: false, lang: DEFAULT_LANG, osv: false, docker: false };
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     const value = (): string | undefined => {
       i += 1;
       return args[i];
     };
-    if (arg === "--json") parsed.json = true;
-    else if (arg === "--osv") parsed.osv = true;
-    else if (arg === "--docker") parsed.docker = true;
-    else if (arg === "--explain") parsed.explain = true;
-    else if (arg === "--lang") {
+    if (applySwitch(parsed, arg)) continue;
+    if (arg === "--lang") {
       const v = value();
       if (v !== "ar" && v !== "en") return "--lang must be ar or en";
       parsed.lang = v;
@@ -76,27 +90,30 @@ function parseArgs(args: readonly string[]): ParsedArgs | string {
   return parsed;
 }
 
-/** CLI entry for `muraqib-agent`. Returns the process exit code; writes the plan to stdout. */
-export async function runAgentCli(args: readonly string[]): Promise<number> {
-  const [command, ...rest] = args;
-  if (command === undefined || command === "-h" || command === "--help") {
+/** A usage error found before the audit starts: bad arguments, an unknown module or a missing folder. */
+function planUsageProblem(parsed: ParsedArgs): { message: string } | undefined {
+  const moduleProblem = unknownModuleMessage(parsed.modules);
+  if (moduleProblem !== undefined) return { message: moduleProblem };
+  if (!existsSync(parsed.project) || !statSync(parsed.project).isDirectory()) {
+    return { message: `Project path not found or not a directory: ${parsed.project}` };
+  }
+  return undefined;
+}
+
+/** `muraqib-agent plan`: returns the process exit code. */
+async function runPlanCli(args: readonly string[]): Promise<number> {
+  if (args.includes("-h") || args.includes("--help")) {
     process.stdout.write(USAGE);
-    return command === undefined ? 2 : 0;
+    return 0;
   }
-  if (command === "fix") return runFixCli(rest);
-  if (command === "pr-description") return runPrDescriptionCli(rest);
-  if (command === "eval") return runEvalCli(rest);
-  if (command !== "plan") {
-    process.stderr.write(`Unknown command: ${command}\n${USAGE}`);
-    return 2;
-  }
-  const parsed = parseArgs(rest);
+  const parsed = parseArgs(args);
   if (typeof parsed === "string") {
     process.stderr.write(`${parsed}\n${USAGE}`);
     return 2;
   }
-  if (!existsSync(parsed.project) || !statSync(parsed.project).isDirectory()) {
-    process.stderr.write(`Project path not found or not a directory: ${parsed.project}\n`);
+  const problem = planUsageProblem(parsed);
+  if (problem !== undefined) {
+    process.stderr.write(`${problem.message}\n`);
     return 2;
   }
   const { plan } = await runAgent("plan", {
@@ -107,6 +124,21 @@ export async function runAgentCli(args: readonly string[]): Promise<number> {
     docker: parsed.docker,
   });
   const finalPlan = parsed.explain && plan.ok ? await explainPlan(plan, { lang: parsed.lang, top: parsed.explainTop }) : plan;
-  process.stdout.write(parsed.json ? formatPlanJson(finalPlan) : formatPlanText(finalPlan));
+  process.stdout.write(parsed.json ? formatPlanJson(finalPlan) : formatPlanText(finalPlan, { all: parsed.all }));
   return plan.ok ? 0 : 3;
+}
+
+/** CLI entry for `muraqib-agent`. Returns the process exit code; writes the plan to stdout. */
+export async function runAgentCli(args: readonly string[]): Promise<number> {
+  const [command, ...rest] = args;
+  if (command === undefined || command === "-h" || command === "--help") {
+    process.stdout.write(USAGE);
+    return command === undefined ? 2 : 0;
+  }
+  if (command === "plan") return runPlanCli(rest);
+  if (command === "fix") return runFixCli(rest);
+  if (command === "pr-description") return runPrDescriptionCli(rest);
+  if (command === "eval") return runEvalCli(rest);
+  process.stderr.write(`Unknown command: ${command}\n${USAGE}`);
+  return 2;
 }

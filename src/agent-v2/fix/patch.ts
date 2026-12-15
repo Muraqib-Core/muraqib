@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { containsSecret } from "../explain/redact.js";
 import { readIfExists, resolveInside } from "./project-copy.js";
 
 /**
@@ -53,4 +54,35 @@ function runDiff(cwd: string, contextLines?: number): string {
     if ((error as { status?: unknown }).status === 1 && typeof out === "string") return out;
     return "";
   }
+}
+
+/** Context sizes tried, widest first: a hunk needs at least one context line for a plain `git apply`. */
+const CONTEXT_SIZES: readonly number[] = [3, 2, 1];
+
+/** A patch that never contains a secret value, plus the files that had to be left out to keep it so. */
+export interface SafePatch {
+  patch: string;
+  /** Project-relative files whose changed lines themselves hold a secret, so no diff of them is safe to write. */
+  omitted: string[];
+}
+
+/**
+ * Like {@link makePatch}, but a secret value never ends up in the text. A fix that edits a line near a hardcoded secret
+ * would otherwise copy that secret into the patch as an unchanged context line. Each file is diffed on its own with
+ * 3, then 2, then 1 lines of context and the first diff without a secret is kept; a file whose own changed lines hold a
+ * secret is left out and listed in `omitted` (apply mode still handles it, with a redacted preview).
+ *
+ * @param originalRoot - Project folder before the change
+ * @param modifiedRoot - Project folder after the change
+ * @param files - Project-relative files to compare
+ */
+export function makeSafePatch(originalRoot: string, modifiedRoot: string, files: readonly string[]): SafePatch {
+  const parts: string[] = [];
+  const omitted: string[] = [];
+  for (const file of [...files].sort()) {
+    const safe = CONTEXT_SIZES.map((size) => makePatch(originalRoot, modifiedRoot, [file], size)).find((diff) => !containsSecret(diff));
+    if (safe === undefined) omitted.push(file);
+    else parts.push(safe);
+  }
+  return { patch: parts.join(""), omitted };
 }

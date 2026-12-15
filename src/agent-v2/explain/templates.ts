@@ -27,3 +27,8 @@ const TEMPLATES: Record<ExplainLang, Record<FixClass, string>> = {
 export function templateExplanation(fixClass: FixClass, lang: ExplainLang): string {
   return TEMPLATES[lang][fixClass];
 }
+
+/** What a manual step says when the audit gave advice: the advice itself, never the generic "follow the recommendation" line. */
+export function manualExplanation(recommendation: string, lang: ExplainLang): string {
+  return lang === "ar" ? `لا يوجد إصلاح تلقائي. التوصية: ${recommendation}` : `No automatic fix. Recommended: ${recommendation}`;
+}
