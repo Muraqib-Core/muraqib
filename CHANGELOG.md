@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-15
+
+### Upgrade notes
+
+- **New default guards add warnings.** `security-patterns-guard` and `react-guard` run by default, so `muraqib audit` shows two new modules and more warnings on most projects. Leave them out with `--skip-modules security-patterns-guard,react-guard`.
+- **Test files are excluded consistently.** Every rule that skips tests now excludes them by the same rule, so some findings in test files disappear. Secrets in test files are now scanned, as non-production (a weak match is skipped, a strong one is a warning).
+- **Report schema.** The JSON report and the agent report get an optional `skipped` field, and the agent report `schemaVersion` is now `1.2` (additive).
+- **`muraqib-agent plan` hides info items by default.** They are counted; use `--all` to list them.
+- **New command:** `muraqib-agent run` (audit, verify, ask once, apply on a new branch, re-audit, report).
+
+
 ### Added
 
 - `security-patterns-guard` (new, runs by default in `muraqib audit`, so **a new module now appears in the audit output of every project**; leave it out with `--skip-modules security-patterns-guard`). It reads `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts` and `.cts` (its own extension list; the other guards still read what they did) and reports, always as a non-blocking `warning` and never with a secret value, a query or a command in the message: `SEC_TLS_DISABLED` (`rejectUnauthorized: false`, `NODE_TLS_REJECT_UNAUTHORIZED = "0"`, unless behind an explicit opt-in or development-only condition), `SEC_WEAK_SECRET` (a literal or `process.env.X || "literal"` JWT or session secret that is short, a known default or a placeholder), `SEC_EVAL_INPUT` (`eval` of request input), `SEC_EXEC_INPUT` (`exec`, `execSync` or a shell `spawn` built from request input) and `SEC_SQL_CONCAT` (SQL built from request input by concatenation or interpolation and passed to `query`, `execute`, `raw`, `$queryRawUnsafe` or `$executeRawUnsafe`; parameterized queries, tagged templates, constants and placeholder lists are fine). It skips tests, fixtures, examples, `integration/`, `scripts/`, `test-environment*`, generated and minified files, files over 200,000 characters and a `.js` that has a `.ts` of the same name. Silence a finding with `muraqib-ignore-security` on the line or the line above, or `.muraqibignore`. It is part of the `Security` category of the interactive picker and of `runGuardAudit`. `muraqib-agent fix` keeps every `SEC_*` issue as a manual step. `--skip-security` is unchanged: it still turns off only the HTTP headers check.
@@ -61,6 +72,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ASYNC_FLOATING_PROMISE` no longer reports `fetch(...)` as the first element of a multi-line array (`await Promise.all([\n fetch("/a"),\n ...])`).
 
 ## [1.3.0] - 2026-12-14
+
+> The `v1.3.0` tag exists, but its npm publish failed. If 1.3.0 ends up on npm, it contains only what this section lists; everything in 1.4.0 above is not part of it.
 
 ### Upgrade note
 
