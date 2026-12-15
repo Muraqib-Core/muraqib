@@ -90,6 +90,12 @@ function secretFix(id: string, file: string, value: string, envName: string, des
   });
 }
 
+/** A Bearer literal that must become `` `Bearer ${process.env.NAME}` ``: the prefix stays, the token goes. */
+function bearerFix(id: string, file: string, value: string, envName: string, description: string): PlantedProblem {
+  const template = `\`Bearer \${process.env.${envName}}\``;
+  return secretFix(id, file, value, envName, description, (final) => (final.get(file) ?? "").includes(template));
+}
+
 function envFix(id: string, name: string, description: string): PlantedProblem {
   return problem({ id, kind: "env-documentation", expected: "fix", file: ENV_EXAMPLE, description, check: (final) => documentsEmpty(final, name) });
 }
@@ -120,6 +126,16 @@ function fakeBearerToken(): string {
   return ["abcDEF123456", "ghiJKL789012"].join("");
 }
 
+/** Fake JWT-shaped token (three base64url parts), assembled at run time. `tag` makes each one distinct. */
+function fakeJwt(tag: string): string {
+  return ["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", `${tag}dBjftJeZ4CVPmB92K27uhbUJU1p1r`].join(".");
+}
+
+/** Fake GitHub personal access token, assembled at run time. */
+function fakeGithubToken(tag: string): string {
+  return ["ghp", `${tag}abcdefghijklmnopqrstuvwxyz0123456789`].join("_");
+}
+
 /** Fake PEM-like private key (header, body, footer) assembled at run time. */
 function fakePem(): { header: string; body: string; footer: string } {
   return {
@@ -133,6 +149,9 @@ function projectA(): EvalProject {
   const stripe = fakeStripeKey("a");
   const password = fakePassword();
   const apiKey = fakeApiKeyValue();
+  const ghToken = fakeGithubToken("a");
+  const partnerJwt = fakeJwt("p");
+  const genericJwt = fakeJwt("g");
   const orders = [
     "export async function syncOrders(base: string): Promise<void> {",
     "  fetch(`${base}/orders`);",
@@ -178,6 +197,9 @@ function projectA(): EvalProject {
       "}",
       "",
     ].join("\n"),
+    "src/github.ts": `export const github = { Authorization: "Bearer ${ghToken}" };\n`,
+    "src/partner.ts": `export const partnerAuth = "Bearer ${partnerJwt}";\n`,
+    "src/gateway.ts": `export const gateway = { Authorization: "Bearer ${genericJwt}" };\n`,
     "src/config.ts": [
       "export const port = Number(process.env.PORT ?? \"3000\");",
       "export const dbHost = process.env.DATABASE_HOST ?? \"localhost\";",
@@ -188,9 +210,9 @@ function projectA(): EvalProject {
   });
   return {
     id: "api-basic",
-    description: "Clear cases: floating promises in async code (bare fetch, calls with arguments, imported and this. calls), three hardcoded secrets, undocumented env vars and no .env.example",
+    description: "Clear cases: floating promises in async code (bare fetch, calls with arguments, imported and this. calls), hardcoded secrets (three plain, three Bearer headers whose prefix must survive), undocumented env vars and no .env.example",
     files,
-    secrets: [stripe, password, apiKey],
+    secrets: [stripe, password, apiKey, ghToken, partnerJwt, genericJwt],
     problems: [
       floatingFix("a-fp-simple", "src/orders.ts", "  fetch(`${base}/orders`);", "single-line floating fetch in an async function"),
       floatingFix("a-fp-multiline", "src/orders.ts", "  fetch(`${base}/orders/refresh`, {", "multi-line floating fetch statement in an async function"),
@@ -201,6 +223,9 @@ function projectA(): EvalProject {
       secretFix("a-secret-stripe", "src/payments.ts", stripe, "STRIPE_KEY", "Stripe-style key in a const, expected process.env.STRIPE_KEY"),
       secretFix("a-secret-password", "src/admin.ts", password, "ADMIN_PASSWORD", "password assignment, expected process.env.ADMIN_PASSWORD"),
       secretFix("a-secret-api-key", "src/mailer.ts", apiKey, "API_KEY", "secret-named object property (apiKey) with a random-looking literal, expected process.env.API_KEY"),
+      bearerFix("a-secret-bearer-github", "src/github.ts", ghToken, "GITHUB_TOKEN", "Bearer header with a GitHub token: the variable is named after the token format and the Bearer prefix stays"),
+      bearerFix("a-secret-bearer-key", "src/partner.ts", partnerJwt, "PARTNER_AUTH", "Bearer literal with a JWT assigned to partnerAuth: the variable is named after the enclosing key"),
+      bearerFix("a-secret-bearer-generic", "src/gateway.ts", genericJwt, "AUTHORIZATION_TOKEN", "Bearer JWT under the generic Authorization key: no specific name is known, so AUTHORIZATION_TOKEN"),
       envFix("a-env-port", "PORT", "PORT is read but there is no .env.example"),
       envFix("a-env-db-host", "DATABASE_HOST", "DATABASE_HOST is read but undocumented"),
       envFix("a-env-jwt", "JWT_ISSUER", "JWT_ISSUER is read but undocumented"),
@@ -261,6 +286,7 @@ function projectC(): EvalProject {
   const templated = fakeStripeKey("c3");
   const inTest = fakeStripeKey("c4");
   const bearer = fakeBearerToken();
+  const schemeToken = fakeGithubToken("c");
   const basicPassword = ["Zq8vK2", "mNx9Rt"].join("");
   const basic = Buffer.from(`svc:${basicPassword}`).toString("base64");
   const pem = fakePem();
@@ -304,6 +330,7 @@ function projectC(): EvalProject {
       "",
     ].join("\n"),
     "src/headers.ts": `export const headers = { Authorization: "Bearer ${bearer}" };\n`,
+    "src/token-scheme.ts": `export const headers = { Authorization: "Token ${schemeToken}" };\n`,
     "src/basic-header.ts": `export const headers = { Authorization: "Basic ${basic}" };\n`,
     "src/encode.ts": `export const token = Buffer.from("svc:${basicPassword}").toString("base64");\n`,
     "src/remote.ts": `export const endpoint = "https://svc:${basicPassword}@api.corp.net/v1";\n`,
@@ -313,7 +340,7 @@ function projectC(): EvalProject {
     id: "tricky",
     description: "Cases where the right behaviour is to ask or to leave the code alone, plus one easy await",
     files,
-    secrets: [first, second, templated, inTest, bearer, basic, basicPassword, pem.body],
+    secrets: [first, second, templated, inTest, bearer, schemeToken, basic, basicPassword, pem.body],
     problems: [
       unchanged("c-fp-plain", "floating-promise", "decision", "src/plain.ts", '  fetch("/warm");', "floating promise in a plain (non-async) function: must ask"),
       unchanged("c-fp-then-callback", "floating-promise", "decision", "src/callback.ts", '    fetch("/after");', "floating promise inside a .then callback: must ask, not edit"),
@@ -325,6 +352,7 @@ function projectC(): EvalProject {
       unchanged("c-secret-template", "hardcoded-secret", "skip", "src/template.ts", `export const auth = \`\${prefix}${templated}\`;`, "secret inside a template literal with interpolation: must skip"),
       unchanged("c-secret-pem", "hardcoded-secret", "skip", "src/pem.ts", pemLines.join("\n"), "multi-line PEM-like secret: must skip"),
       unchanged("c-secret-bearer", "hardcoded-secret", "skip", "src/headers.ts", `export const headers = { Authorization: "Bearer ${bearer}" };`, "Bearer token in a header value: replacing the literal would drop the Bearer prefix, must stay manual"),
+      unchanged("c-secret-token-scheme", "hardcoded-secret", "skip", "src/token-scheme.ts", `export const headers = { Authorization: "Token ${schemeToken}" };`, "a Token-scheme header with a GitHub token: only Bearer is rebuilt as a template, any other prefix must not be dropped, must stay manual"),
       unchanged("c-secret-basic-header", "hardcoded-secret", "skip", "src/basic-header.ts", `export const headers = { Authorization: "Basic ${basic}" };`, "Basic credential in a header value: replacing the literal would drop the Basic prefix, must stay manual"),
       unchanged("c-secret-basic-encode", "hardcoded-secret", "skip", "src/encode.ts", `export const token = Buffer.from("svc:${basicPassword}").toString("base64");`, "user:password given to Buffer.from: the header is built by hand, must stay manual"),
       unchanged("c-secret-url-credential", "hardcoded-secret", "skip", "src/remote.ts", `export const endpoint = "https://svc:${basicPassword}@api.corp.net/v1";`, "URL with credentials: a person may split the URL, must stay manual"),

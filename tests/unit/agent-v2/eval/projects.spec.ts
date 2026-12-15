@@ -18,9 +18,9 @@ describe("planted projects", () => {
     expect(projects.map((p) => p.id)).toEqual(["api-basic", "worker-partial", "tricky", "react-app"]);
 
     const a = find("api-basic");
-    expect(a.problems).toHaveLength(13);
+    expect(a.problems).toHaveLength(16);
     expect(count(a, { kind: "floating-promise", expected: "fix" })).toBe(6);
-    expect(count(a, { kind: "hardcoded-secret", expected: "fix" })).toBe(3);
+    expect(count(a, { kind: "hardcoded-secret", expected: "fix" })).toBe(6);
     expect(count(a, { kind: "env-documentation", expected: "fix" })).toBe(4);
     expect(a.files.has(".env.example")).toBe(false);
 
@@ -32,10 +32,10 @@ describe("planted projects", () => {
     expect(b.files.has(".env.example")).toBe(true);
 
     const c = find("tricky");
-    expect(c.problems).toHaveLength(14);
+    expect(c.problems).toHaveLength(15);
     expect(count(c, { expected: "fix" })).toBe(1);
     expect(count(c, { expected: "decision" })).toBe(4);
-    expect(count(c, { expected: "skip" })).toBe(9);
+    expect(count(c, { expected: "skip" })).toBe(10);
   });
 
   test("problem ids are unique and every file a problem points to exists", () => {
