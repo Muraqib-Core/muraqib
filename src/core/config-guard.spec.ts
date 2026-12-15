@@ -27,12 +27,14 @@ describe("Config Guard", () => {
     ).toBe(true);
   });
 
-  it("requires .eslintignore when there is no flat ESLint config", () => {
+  it("requires .eslintignore when ESLint is used without a flat config", () => {
+    writeFileSync(join(tempDir, "package.json"), JSON.stringify({ devDependencies: { eslint: "^8.0.0" } }));
     const result = performConfigAudit(tempDir);
     expect(result.configFiles.missing).toContain(".eslintignore");
   });
 
   it("reports a missing .eslintignore as a warning-level issue, not an error", async () => {
+    writeFileSync(join(tempDir, "package.json"), JSON.stringify({ devDependencies: { eslint: "^8.0.0" } }));
     const issue = performConfigAudit(tempDir).issues.find((i) => i.file === ".eslintignore");
     expect(issue?.severity).toBe("medium");
     const result = await new ConfigGuard({ projectRoot: tempDir }).execute();
