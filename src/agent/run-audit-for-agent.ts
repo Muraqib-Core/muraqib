@@ -2,6 +2,7 @@ import { auditExitCode } from "../core/audit-exit-code.js";
 import { createHash } from "node:crypto";
 import { collectAuditResults } from "../orchestrator/collect-results.js";
 import type { AuditIssue, AuditResult } from "../core/types.js";
+import type { NotAnalysedSummary } from "../orchestrator/not-analysed.js";
 import type { SkippedSummary } from "../utils/skipped-files.js";
 import {
   AGENT_REPORT_SCHEMA_VERSION,
@@ -56,7 +57,8 @@ export function buildAgentReport(
   options: Pick<AgentAuditOptions, "failOnWarning" | "maxIssues"> = {},
   aiAdvisory: string | null = null,
   ignored?: { issues: number; files: number },
-  skipped?: SkippedSummary
+  skipped?: SkippedSummary,
+  notAnalysed?: NotAnalysedSummary
 ): AgentReport {
   const all = results.flatMap((r) => r.issues.map((i) => toAgentIssue(r.module, i))).sort(compareIssues);
   const summary = { total: all.length, critical: 0, error: 0, warning: 0, info: 0 };
@@ -80,6 +82,7 @@ export function buildAgentReport(
   };
   if (ignored !== undefined && ignored.issues > 0) report.ignored = ignored;
   if (skipped !== undefined) report.skipped = skipped;
+  if (notAnalysed !== undefined && Object.keys(notAnalysed).length > 0) report.notAnalysed = notAnalysed;
   if (aiAdvisory) report.aiAdvisory = aiAdvisory;
   return report;
 }
@@ -97,7 +100,7 @@ export function buildAgentReport(
 export async function runAuditForAgent(options: AgentAuditOptions = {}): Promise<AgentReport> {
   const projectRoot = options.projectRoot ?? process.cwd();
   try {
-    const { results, aiAdvisory, ignored, skipped } = await collectAuditResults({
+    const { results, aiAdvisory, ignored, skipped, notAnalysed } = await collectAuditResults({
       projectRoot,
       modules: options.modules,
       skipModules: options.skipModules,
@@ -105,7 +108,7 @@ export async function runAuditForAgent(options: AgentAuditOptions = {}): Promise
       scan: Boolean(options.osv || options.docker || options.aiAdvisory),
       aiAdvisory: options.aiAdvisory,
     });
-    return buildAgentReport(projectRoot, results, options, aiAdvisory, ignored, skipped);
+    return buildAgentReport(projectRoot, results, options, aiAdvisory, ignored, skipped, notAnalysed);
   } catch (error) {
     return {
       schemaVersion: AGENT_REPORT_SCHEMA_VERSION,

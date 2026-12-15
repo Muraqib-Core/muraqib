@@ -1,4 +1,5 @@
 import type { ScanAuditMetadata } from "../core/types.js";
+import type { NotAnalysedSummary } from "../orchestrator/not-analysed.js";
 import type { SkippedSummary } from "../utils/skipped-files.js";
 
 /**
@@ -6,7 +7,7 @@ import type { SkippedSummary } from "../utils/skipped-files.js";
  * (Claude Code, Cursor, MCP clients, custom pipelines) can parse without scraping terminal text.
  */
 
-export const AGENT_REPORT_SCHEMA_VERSION = "1.2" as const;
+export const AGENT_REPORT_SCHEMA_VERSION = "1.3" as const;
 
 export type AgentSeverity = "critical" | "error" | "warning" | "info";
 
@@ -50,6 +51,8 @@ export interface AgentReport {
   ignored?: { issues: number; files: number };
   /** Present only when some source files could not be analysed: how many, and per reason (`tooLarge`, `longLine`, `unreadable`, `undecodable`). Added in 1.2. */
   skipped?: SkippedSummary;
+  /** Present only when a module did not analyse some project source files: per module, `files` and per-extension counts (`async-guard: { files: 12, extensions: { js: 12 } }`). Not an issue and not counted. Added in 1.3. */
+  notAnalysed?: NotAnalysedSummary;
   aiAdvisory?: string;
   error?: string;
 }

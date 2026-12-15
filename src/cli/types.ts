@@ -1,3 +1,4 @@
+import type { NotAnalysedSummary } from "../orchestrator/not-analysed.js";
 import type { SkippedSummary } from "../utils/skipped-files.js";
 
 /**
@@ -32,6 +33,8 @@ export interface AuditReport {
   ignored?: { issues: number; files: number };
   /** Present only when some source files could not be analysed: how many, and why. */
   skipped?: SkippedSummary;
+  /** Present only when a module did not analyse some project source files (a `.js` file for `async-guard`). Information, never an issue. */
+  notAnalysed?: NotAnalysedSummary;
   /** Effective policy outcome; 3 means a scanner failed. */
   exitCode?: 0 | 1 | 3;
 }
