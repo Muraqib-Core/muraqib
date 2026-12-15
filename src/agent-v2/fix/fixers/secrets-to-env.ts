@@ -9,6 +9,7 @@ import type { AgentIssue } from "../../../agent/types.js";
 import type { PlanStep } from "../../types.js";
 import { resolveInside } from "../project-copy.js";
 import type { FixContext, Fixer, FixerResult, ProposedFix } from "../types.js";
+import { clientSideReason } from "./client-side.js";
 import { buildEnvExample } from "./env-example.js";
 
 const SCAN = { includeHeuristics: false, ignorePlaceholders: true } as const;
@@ -169,11 +170,10 @@ function bearerWarning(name: string): string {
 /** What the fixer does with a literal that starts with an auth scheme: a template that keeps `Bearer `, or a reason to leave it. */
 type SchemeDecision = { kind: "bearer"; format: TokenFormat; scheme: string } | { kind: "skip"; reason: string };
 
-function decideScheme(inner: string, scheme: string, token: string, before: string, file: string): SchemeDecision {
+function decideScheme(inner: string, scheme: string, token: string): SchemeDecision {
   const format = scheme.toLowerCase() === "bearer" ? knownTokenFormat(token) : undefined;
   if (format === undefined) return { kind: "skip", reason: `the literal starts with "${scheme} ": replacing all of it would drop that prefix, so rebuild the header by hand` };
   if (/[`\\]|\$\{/.test(inner)) return { kind: "skip", reason: "the Bearer literal contains a backtick, a backslash or ${ and cannot become a template literal safely" };
-  if (/\.(?:tsx|jsx)$/.test(file) && /[\w-]=$/.test(before)) return { kind: "skip", reason: "the Bearer literal is a JSX attribute value, which needs braces around a template literal; change it by hand" };
   return { kind: "bearer", format, scheme };
 }
 
@@ -215,14 +215,20 @@ export class SecretsToEnvFixer implements Fixer {
 
   /**
    * Why a handled issue is left manual in this project: its literal is an ordinary word assigned to a
-   * password-like key (see {@link ordinaryValueReason}), so the audit finding is probably a false positive.
-   * Known token formats are never screened. The planner prints the reason on the `why:` line.
+   * password-like key (see {@link ordinaryValueReason}), so the audit finding is probably a false positive; or the
+   * file is client-side code that ships to a browser or an app (see {@link clientSideReason}), where an environment
+   * variable cannot protect a secret. The plain-word screen skips known token formats; the client-side one applies to
+   * every secret, the Bearer template fix included. The planner prints the reason on the `why:` line.
    */
   screen(issue: AgentIssue, projectRoot: string): string | undefined {
     if (issue.file === undefined || issue.line === undefined) return undefined;
-    const line = this.read(projectRoot, issue.file.replaceAll("\\", "/"))?.split("\n")[issue.line - 1];
+    const file = issue.file.replaceAll("\\", "/");
+    const source = this.read(projectRoot, file);
+    if (source === undefined) return undefined;
+    const line = source.split("\n")[issue.line - 1];
     const picked = line === undefined ? undefined : pickSecretLiteral(line);
-    return picked === undefined || line === undefined ? undefined : ordinaryValueReason(picked.type, picked.literal.inner, IDENT_BEFORE.exec(line.slice(0, picked.literal.start))?.[1]);
+    const ordinary = picked === undefined || line === undefined ? undefined : ordinaryValueReason(picked.type, picked.literal.inner, IDENT_BEFORE.exec(line.slice(0, picked.literal.start))?.[1]);
+    return ordinary ?? clientSideReason(file, source);
   }
 
   /**
@@ -243,7 +249,8 @@ export class SecretsToEnvFixer implements Fixer {
   /** The fix for one step, or the reason it is skipped. */
   private fixFor(step: PlanStep, projectRoot: string, taken: Set<string>, historyRoot: string): ProposedFix | string {
     if (step.file === undefined || step.line === undefined) return "the issue has no file/line";
-    const source = this.read(projectRoot, step.file);
+    const file = step.file.replaceAll("\\", "/");
+    const source = this.read(projectRoot, file);
     if (source === undefined) return `cannot read ${step.file}`;
     const lines = source.split("\n");
     const line = lines[step.line - 1];
@@ -255,8 +262,10 @@ export class SecretsToEnvFixer implements Fixer {
     const before = line.slice(0, literal.start);
     const ordinary = ordinaryValueReason(type, literal.inner, IDENT_BEFORE.exec(before)?.[1]);
     if (ordinary !== undefined) return ordinary;
+    const client = clientSideReason(file, source);
+    if (client !== undefined) return client;
     const schemeMatch = SCHEME_LITERAL.exec(literal.inner);
-    const decision = schemeMatch?.[1] === undefined || schemeMatch[2] === undefined ? undefined : decideScheme(literal.inner, schemeMatch[1], schemeMatch[2], before, step.file);
+    const decision = schemeMatch?.[1] === undefined || schemeMatch[2] === undefined ? undefined : decideScheme(literal.inner, schemeMatch[1], schemeMatch[2]);
     if (decision?.kind === "skip") return decision.reason;
     const name = uniqueName(decision === undefined ? baseName(before, type) : bearerEnvName(before, decision.format), taken);
     taken.add(name);

@@ -113,11 +113,13 @@ describe("every other shape stays manual and never drops a prefix", () => {
     expect(plan.steps.filter((s) => s.fixClass === "hardcoded-secret")).toEqual([]);
   });
 
-  test("a JSX attribute value needs braces, so it is skipped", async () => {
+  test("a JSX attribute value is in a .tsx file: client-side code, so the plan keeps it manual and says why", async () => {
     const root = project({ "src/App.tsx": `export const A = () => <Client auth="Bearer ${GITHUB}" />;\n` });
-    const results = await propose(root);
-    expect(fixes(results)).toEqual([]);
-    expect(skips(results).join("\n")).toContain("JSX attribute");
+    expect(fixes(await propose(root))).toEqual([]);
+    const plan = await createPlan({ projectRoot: root });
+    const step = plan.steps.find((s) => s.file === "src/App.tsx" && s.module === "secret-guard");
+    expect(step?.fixClass).toBe("manual");
+    expect(step?.reasons.join(" ")).toContain("client-side code");
   });
 
   test("a literal that is just a token (no scheme) still becomes process.env.NAME as before", async () => {
