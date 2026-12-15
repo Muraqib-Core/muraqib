@@ -9,10 +9,10 @@ const mk = (module: string, code: string): AgentIssue => ({ id: `${module}|${cod
 
 /**
  * The classification as it was written in the planner before the fixers declared it; the oracle for "no behavior change".
- * Two deliberate departures, tested below: a Bearer token, a Basic credential, a URL with credentials and a finding in a non-production path are `manual`.
+ * The ASYNC_THEN_WITHOUT_CATCH line was added with the chain fixer. Two deliberate departures, tested below: a Bearer token, a Basic credential, a URL with credentials and a finding in a non-production path are `manual`.
  */
 function legacyClassify(issue: AgentIssue): FixClass {
-  if (issue.module === "async-guard" && ["ASYNC_FLOATING_PROMISE", "ASYNC_MISSING_AWAIT"].includes(issue.code)) return "floating-promise";
+  if (issue.module === "async-guard" && ["ASYNC_FLOATING_PROMISE", "ASYNC_MISSING_AWAIT", "ASYNC_THEN_WITHOUT_CATCH"].includes(issue.code)) return "floating-promise";
   if (issue.module === "secret-guard" && issue.code.startsWith("SECRET_") && !["SECRET_ENV_VALUE", "SECRET_SCAN_INCOMPLETE", "SECRET_BEARER_TOKEN", "SECRET_BASIC_AUTH", "SECRET_URL_CREDENTIAL"].includes(issue.code)) return "hardcoded-secret";
   if (["ENV_UNDOCUMENTED", "ENV_EXAMPLE_MISSING"].includes(issue.code)) return "env-documentation";
   return "manual";
@@ -20,7 +20,7 @@ function legacyClassify(issue: AgentIssue): FixClass {
 
 const MODULES = ["async-guard", "secret-guard", "env-docs-guard", "env-guard", "config-guard", "scan", "other-guard", ""];
 const CODES = [
-  "ASYNC_FLOATING_PROMISE", "ASYNC_MISSING_AWAIT", "ASYNC_OTHER", "SECRET_API_KEY", "SECRET_PASSWORD", "SECRET_PRIVATE_KEY", "SECRET_OAUTH_TOKEN",
+  "ASYNC_FLOATING_PROMISE", "ASYNC_MISSING_AWAIT", "ASYNC_THEN_WITHOUT_CATCH", "ASYNC_OTHER", "SECRET_API_KEY", "SECRET_PASSWORD", "SECRET_PRIVATE_KEY", "SECRET_OAUTH_TOKEN",
   "SECRET_BEARER_TOKEN", "SECRET_BASIC_AUTH", "SECRET_URL_CREDENTIAL", "SECRET_ENV_VALUE", "SECRET_SCAN_INCOMPLETE", "SECRET", "secret_api_key", "ENV_UNDOCUMENTED", "ENV_EXAMPLE_MISSING", "ENV_INVALID", "OSV_VULNERABLE_DEPENDENCY", "",
 ];
 

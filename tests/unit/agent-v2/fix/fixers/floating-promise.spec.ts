@@ -222,6 +222,12 @@ describe("FloatingPromiseFixer outside async functions", () => {
 });
 
 describe("FloatingPromiseFixer skips what it must not touch", () => {
+  test("line 5, a chain that is a statement of its own, gets a .catch() (see then-catch.spec.ts)", () => {
+    const root = project(source);
+    const [result] = new FloatingPromiseFixer().propose([manualStep({ line: 5 })], { projectRoot: root, choices: new Map() });
+    expect(result?.kind).toBe("fix");
+  });
+
   const source = [
     "export async function run(): Promise<void> {",
     '  await fetch("/a");',
@@ -233,7 +239,7 @@ describe("FloatingPromiseFixer skips what it must not touch", () => {
     "",
   ].join("\n");
 
-  test.each([2, 3, 4, 5, 6])("line %i is skipped", async (line) => {
+  test.each([2, 3, 4, 6])("line %i is skipped", async (line) => {
     const root = project(source);
     const [result] = new FloatingPromiseFixer().propose([manualStep({ line })], { projectRoot: root, choices: new Map() });
     expect(result?.kind).toBe("skip");

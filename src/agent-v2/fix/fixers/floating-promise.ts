@@ -3,20 +3,15 @@ import { extensionOf } from "../../../utils/rule-extensions.js";
 import type { AgentIssue } from "../../../agent/types.js";
 import type { FixClass, PlanStep } from "../../types.js";
 import { readIfExists } from "../project-copy.js";
+import { CATCH_SUFFIX, PLAIN_JAVASCRIPT, analyzeChain, type ChainAnalysis } from "./promise-chain.js";
+import { CLOSERS, OPENERS, locateStatement, type Statement } from "./statement-scan.js";
 import type { FixContext, FixDecision, Fixer, FixerResult, ProposedFix } from "../types.js";
 
-/** v1 async-guard codes this fixer understands. */
-const SUPPORTED_CODES: ReadonlySet<string> = new Set(["ASYNC_FLOATING_PROMISE", "ASYNC_MISSING_AWAIT"]);
-const CATCH_SUFFIX = ".catch((error: unknown) => { console.error(error); })";
-const OPENERS = "([{";
-const CLOSERS = ")]}";
+/** The audit finding for a `.then()` chain that nobody handles. Its fix is a `.catch()` at the end of the chain. */
+const THEN_CODE = "ASYNC_THEN_WITHOUT_CATCH";
 
-/** A statement located in the source. Offsets are into the original text (masked text has the same length). */
-interface Statement {
-  start: number;
-  /** Exclusive end: the index of the closing `;`, or just after the last token when there is none. */
-  end: number;
-}
+/** v1 async-guard codes this fixer understands. */
+const SUPPORTED_CODES: ReadonlySet<string> = new Set(["ASYNC_FLOATING_PROMISE", "ASYNC_MISSING_AWAIT", "ASYNC_THEN_WITHOUT_CATCH"]);
 
 type FunctionKind = "function" | "arrow" | "method";
 
@@ -39,60 +34,6 @@ interface TextEdit {
 interface AsyncPlan {
   edits: TextEdit[];
   warnings: string[];
-}
-
-// ---------------------------------------------------------------------------------------------
-// Statement location
-// ---------------------------------------------------------------------------------------------
-
-function lineStartOffset(source: string, line: number): number {
-  let offset = 0;
-  for (let current = 1; current < line; current++) {
-    const next = source.indexOf("\n", offset);
-    if (next === -1) return -1;
-    offset = next + 1;
-  }
-  return offset;
-}
-
-function trimEndIndex(masked: string, start: number, index: number): number {
-  let end = index;
-  while (end > start && /\s/.test(masked.charAt(end - 1))) end--;
-  return end;
-}
-
-/** After a newline at depth 0, does the expression go on (`.then(`, `?.`)? */
-function continuesOnNextLine(masked: string, from: number): boolean {
-  return /^\s*\.|^\s*\?\./.test(masked.slice(from));
-}
-
-function scanStatementEnd(masked: string, start: number): number {
-  let depth = 0;
-  for (let i = start; i < masked.length; i++) {
-    const ch = masked.charAt(i);
-    if (OPENERS.includes(ch)) {
-      depth++;
-    } else if (CLOSERS.includes(ch)) {
-      if (depth === 0) return trimEndIndex(masked, start, i);
-      depth--;
-    } else if (depth === 0 && ch === ";") {
-      return i;
-    } else if (depth === 0 && ch === "\n" && !continuesOnNextLine(masked, i + 1)) {
-      return trimEndIndex(masked, start, i);
-    }
-  }
-  return trimEndIndex(masked, start, masked.length);
-}
-
-/** The statement that begins on `line` (1-based), or undefined when the line is blank / out of range. */
-function locateStatement(masked: string, line: number): Statement | undefined {
-  const lineStart = lineStartOffset(masked, line);
-  if (lineStart === -1) return undefined;
-  const lineEnd = masked.indexOf("\n", lineStart);
-  const text = masked.slice(lineStart, lineEnd === -1 ? masked.length : lineEnd);
-  if (text.trim().length === 0) return undefined;
-  const start = lineStart + (text.length - text.trimStart().length);
-  return { start, end: scanStatementEnd(masked, start) };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -341,9 +282,6 @@ interface StepContext {
   typed: boolean;
 }
 
-/** Extensions in which TypeScript syntax (`(error: unknown)`, `Promise<T>`) is a syntax error. */
-const PLAIN_JAVASCRIPT: ReadonlySet<string> = new Set(["js", "jsx", "mjs", "cjs"]);
-
 /** A callback that React calls itself, so its body must not become async: `useEffect(() => { ... })`. */
 const HOOK_CALLBACK = /\buse[A-Z][\w$]*\s*\(\s*$/;
 /** A handler passed as a JSX prop: `onClick={() => { ... }}`. */
@@ -434,8 +372,47 @@ function isResult(value: StepContext | FixerResult): value is FixerResult {
   return "kind" in value;
 }
 
+// ---------------------------------------------------------------------------------------------
+// Promise chains (`fetch(url).then(a).then(b);`)
+// ---------------------------------------------------------------------------------------------
+
+/** The last file that was masked: the planner asks about every issue of a file in a row. */
+let lastMasked: { source: string; masked: string } | undefined;
+
+function maskedOf(source: string): string {
+  if (lastMasked?.source !== source) lastMasked = { source, masked: maskLiteralsAndComments(source) };
+  return lastMasked.masked;
+}
+
+/** What the chain at `step.line` needs, or undefined when the file cannot be read or the statement is not a chain (a floating call, the old path). */
+function chainOutcome(code: string, file: string | undefined, line: number | undefined, projectRoot: string): { analysis: ChainAnalysis; source: string } | undefined {
+  if (file === undefined || line === undefined) return undefined;
+  let source: string | undefined;
+  try {
+    source = readIfExists(projectRoot, file.split("\\").join("/"));
+  } catch {
+    return undefined;
+  }
+  if (source === undefined) return undefined;
+  const analysis = analyzeChain(source, maskedOf(source), line, !PLAIN_JAVASCRIPT.has(extensionOf(file)));
+  if (analysis.kind === "none" && code === THEN_CODE) return { analysis: { kind: "skip", reason: `the chain at ${file}:${line} is not a statement of its own (it is probably inside a larger expression)` }, source };
+  return analysis.kind === "none" ? undefined : { analysis, source };
+}
+
+const CHAIN_WARNING = "The rejection is now logged with console.error instead of being unhandled. A script or CLI no longer fails with an error code because of it; replace the handler if the failure must stop the program or be reported.";
+
+function proposeChain(step: PlanStep, projectRoot: string): FixerResult | undefined {
+  const outcome = chainOutcome(step.code, step.file, step.line, projectRoot);
+  if (outcome === undefined) return step.code === THEN_CODE ? skip(step, step.file === undefined || step.line === undefined ? "the issue has no file or line" : `cannot read ${step.file}`) : undefined;
+  const { analysis, source } = outcome;
+  if (analysis.kind === "skip") return skip(step, analysis.reason);
+  if (analysis.kind === "none") return undefined;
+  const content = source.slice(0, analysis.offset) + analysis.text + source.slice(analysis.offset);
+  return makeFix(step, step.file ?? "", `Add .catch() to the ${analysis.label} chain in ${step.file}:${step.line}`, content, [CHAIN_WARNING]);
+}
+
 /** Codes of `async-guard` that mean "a promise is created and neither awaited nor handled". */
-const FLOATING_PROMISE_CODES: ReadonlySet<string> = new Set(["ASYNC_FLOATING_PROMISE", "ASYNC_MISSING_AWAIT"]);
+const FLOATING_PROMISE_CODES: ReadonlySet<string> = new Set(["ASYNC_FLOATING_PROMISE", "ASYNC_MISSING_AWAIT", THEN_CODE]);
 
 /** The audit message of a dropped `Promise.all(...)` and its siblings; those findings stay manual (see {@link PROMISE_COMBINATOR}). */
 const PROMISE_COMBINATOR_FINDING = /^Missing await for Promise\./;
@@ -452,7 +429,12 @@ const PROMISE_COMBINATOR_FINDING = /^Missing await for Promise\./;
  *   (`useEffect`, `useCallback`, ...) or a JSX prop handler is never touched: it is a manual step.
  * - In `.jsx` (plain JavaScript) the fixer emits no TypeScript syntax: `await` in an async function and
  *   making a declared function async are possible, the `.catch((error: unknown) => ...)` fix is not (manual).
- * - Statements that already await/return/void, are assigned or are part of a promise chain are skipped.
+ * - A statement that already awaits/returns/voids the promise or assigns it is skipped.
+ * - A `.then()` chain that is a statement of its own (`ASYNC_THEN_WITHOUT_CATCH`, and a floating `fetch(...).then(...)`)
+ *   gets `.catch((error: unknown) => { console.error(error); })` at the end (no annotation in plain JavaScript): the
+ *   error is logged, never swallowed. A chain that is returned, awaited, assigned, an argument, part of a ternary or
+ *   logical expression, an arrow body or already handled in part (`.catch`, two-argument `.then`) is left alone, with
+ *   the reason. A chain ending in `.finally()` gets the handler after it. See `promise-chain.ts`.
  *
  * Every step is computed from the original file on its own; the fix session re-plans after each applied fix.
  */
@@ -464,6 +446,16 @@ export class FloatingPromiseFixer implements Fixer {
   }
 
   /**
+   * Why a handled issue cannot be repaired automatically in this project, so the planner reports it as a manual
+   * step with the reason. Only promise chains are screened: a `.then()` chain that is returned, awaited, assigned, an
+   * argument, part of a larger expression or already handled in part. Everything else is left to {@link propose}.
+   */
+  screen(issue: AgentIssue, projectRoot: string): string | undefined {
+    const outcome = chainOutcome(issue.code, issue.file, issue.line, projectRoot);
+    return outcome?.analysis.kind === "skip" ? outcome.analysis.reason : undefined;
+  }
+
+  /**
    * Proposes an `await` (or a `.catch()` when the user chose it) for each floating promise.
    *
    * @param steps - Auto-fixable `floating-promise` plan steps
@@ -472,6 +464,8 @@ export class FloatingPromiseFixer implements Fixer {
    */
   propose(steps: readonly PlanStep[], context: FixContext): FixerResult[] {
     return steps.map((step) => {
+      const chain = proposeChain(step, context.projectRoot);
+      if (chain !== undefined) return chain;
       const sc = buildContext(step, context.projectRoot);
       if (isResult(sc)) return sc;
       if (sc.fn?.isAsync === true) return proposeAwait(sc);
