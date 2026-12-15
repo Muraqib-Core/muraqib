@@ -71,6 +71,18 @@ function floatingFix(id: string, file: string, statement: string, description: s
   return problem({ id, kind: "floating-promise", expected: "fix", file, description, check: (final) => awaited(final, file, statement) });
 }
 
+/** The suffix the fixer appends to a chain written in TypeScript. */
+const TS_CATCH = ".catch((error: unknown) => { console.error(error); })";
+
+/** True when the file ends up with `after` (the chain with its logging `.catch()`) as whole lines and `before` is gone. */
+function caught(finalTree: FileTree, file: string, before: string, after: string): boolean {
+  return hasLines(finalTree.get(file), after) && !hasLines(finalTree.get(file), before);
+}
+
+function chainFix(id: string, file: string, before: string, after: string, description: string): PlantedProblem {
+  return problem({ id, kind: "floating-promise", expected: "fix", file, description, check: (final) => caught(final, file, before, after) });
+}
+
 function unchanged(id: string, kind: ProblemKind, expected: "decision" | "skip", file: string, snippet: string, description: string): PlantedProblem {
   return problem({ id, kind, expected, file, description, check: (final) => hasLines(final.get(file), snippet) });
 }
@@ -465,10 +477,120 @@ function projectD(): EvalProject {
 }
 
 /**
+ * Promise chains that nobody handles (`ASYNC_THEN_WITHOUT_CATCH`): the shapes that get a logging `.catch()` at the
+ * end of the chain, and the shapes that must stay exactly as written because the chain is returned, assigned,
+ * an argument or part of a larger expression.
+ */
+function projectE(): EvalProject {
+  const shapes = [
+    "declare function load(): Promise<number>;",
+    "declare function use(value: number): void;",
+    "declare function done(value: unknown): void;",
+    "declare const ready: boolean;",
+    "",
+    "export function returned(): Promise<void> {",
+    "  return load().then(use);",
+    "}",
+    "",
+    "export function ternary(): void {",
+    "  ready ? load().then(use) : undefined;",
+    "}",
+    "",
+    "export function logical(): void {",
+    "  ready && load().then(use);",
+    "}",
+    "",
+    "export function assigned(): Promise<void> {",
+    "  const pending = load().then(use);",
+    "  return pending;",
+    "}",
+    "",
+    "export function argument(register: (promise: Promise<void>) => void): void {",
+    "  register(load().then(use));",
+    "}",
+    "",
+    "export function twoArguments(): void {",
+    "  load().then(use, console.error).then(done);",
+    "}",
+    "",
+  ].join("\n");
+  const files = tree({
+    "package.json": PACKAGE_JSON,
+    "src/Items.tsx": [
+      'import { useEffect, useState } from "react";',
+      "",
+      "export function Items(): JSX.Element {",
+      "  const [items, setItems] = useState<string[]>([]);",
+      "  useEffect(() => {",
+      '    fetch("/api/items").then((r) => r.json()).then(setItems);',
+      "  }, []);",
+      "  return <ul>{items.map((item) => <li key={item}>{item}</li>)}</ul>;",
+      "}",
+      "",
+    ].join("\n"),
+    "src/routes.ts": [
+      'import express from "express";',
+      "",
+      "export const router = express.Router();",
+      "",
+      'router.get("/users", (_req, res) => {',
+      '  fetch("https://example.com/users")',
+      "    .then((r) => r.json())",
+      "    .then((users) => res.json(users));",
+      "});",
+      "",
+    ].join("\n"),
+    "src/loader.ts": [
+      "const cache = new Map<string, string>();",
+      "",
+      "export function warm(load: (key: string) => Promise<string>, key: string): void {",
+      "  load(key)",
+      "    // normalise first",
+      "    .then((value) => value.trim())",
+      "    /* then store */",
+      "    .then((value) => cache.set(key, value)); // fire and forget",
+      "}",
+      "",
+    ].join("\n"),
+    "src/view.jsx": ["export function refresh(url, setRows) {", "  fetch(url).then((r) => r.json()).then(setRows);", "}", ""].join("\n"),
+    "src/Button.tsx": [
+      "declare function save(): Promise<void>;",
+      "declare function note(): void;",
+      "",
+      "export function Button(): JSX.Element {",
+      "  return <button onClick={() => save().then(note)}>save</button>;",
+      "}",
+      "",
+    ].join("\n"),
+    "src/shapes.ts": `${shapes}\n`,
+  });
+  const keep = (id: string, snippet: string, description: string): PlantedProblem => unchanged(id, "floating-promise", "skip", "src/shapes.ts", snippet, description);
+  return {
+    id: "promise-chains",
+    description: "Promise chains without a .catch(): a React effect, an Express handler, a multi-line chain with comments and a .jsx file get a logging .catch(); returned, assigned, argument, ternary, logical and already-handled chains stay as written",
+    files,
+    secrets: [],
+    problems: [
+      chainFix("e-then-react-effect", "src/Items.tsx", '    fetch("/api/items").then((r) => r.json()).then(setItems);', `    fetch("/api/items").then((r) => r.json()).then(setItems)${TS_CATCH};`, "a typical AI React effect: fetch(...).then(...).then(setX) inside useEffect"),
+      chainFix("e-then-express-handler", "src/routes.ts", "    .then((users) => res.json(users));", `    .then((users) => res.json(users))\n    ${TS_CATCH};`, "an Express handler with one call per line: the handler goes on its own line, indented like the call before it"),
+      chainFix("e-then-comments", "src/loader.ts", "    .then((value) => cache.set(key, value)); // fire and forget", `    .then((value) => cache.set(key, value))\n    ${TS_CATCH}; // fire and forget`, "a multi-line chain with comments between the calls and a trailing comment: comments stay where they are"),
+      chainFix("e-then-jsx", "src/view.jsx", "  fetch(url).then((r) => r.json()).then(setRows);", "  fetch(url).then((r) => r.json()).then(setRows).catch((error) => { console.error(error); });", "a chain in a .jsx file: the handler has no TypeScript annotation"),
+      keep("e-then-returned", "  return load().then(use);", "a returned chain: the caller handles the rejection, must stay as written"),
+      keep("e-then-ternary", "  ready ? load().then(use) : undefined;", "a chain inside a ternary: not a statement of its own, must stay manual"),
+      keep("e-then-logical", "  ready && load().then(use);", "a chain inside a logical expression: must stay manual"),
+      keep("e-then-assigned", ["  const pending = load().then(use);", "  return pending;"].join("\n"), "an assigned chain: whoever uses the variable handles it, must stay as written"),
+      keep("e-then-argument", "  register(load().then(use));", "a chain passed as an argument: the callee handles it, must stay as written"),
+      keep("e-then-two-arguments", "  load().then(use, console.error).then(done);", "a chain that already has a rejection handler in part: where the final handler belongs is for a person to decide"),
+      unchanged("e-then-arrow-body", "floating-promise", "skip", "src/Button.tsx", "  return <button onClick={() => save().then(note)}>save</button>;", "a chain that is the body of an arrow function: its promise is returned to React, must stay as written"),
+    ],
+  };
+}
+
+/**
  * Builds the evaluation projects. Secrets are generated here, at run time, from string parts.
  *
- * @returns Fresh project definitions (A "api-basic", B "worker-partial", C "tricky", D "react-app")
+ * @returns Fresh project definitions (A "api-basic", B "worker-partial", C "tricky", D "react-app", E "promise-chains")
  */
 export function buildEvalProjects(): EvalProject[] {
-  return [projectA(), projectB(), projectC(), projectD()];
+  return [projectA(), projectB(), projectC(), projectD(), projectE()];
 }

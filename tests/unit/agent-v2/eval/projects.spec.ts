@@ -13,9 +13,9 @@ function count(project: EvalProject, pick: { kind?: ProblemKind; expected?: Expe
 }
 
 describe("planted projects", () => {
-  test("there are four projects with the planted counts", () => {
+  test("there are five projects with the planted counts", () => {
     const projects = buildEvalProjects();
-    expect(projects.map((p) => p.id)).toEqual(["api-basic", "worker-partial", "tricky", "react-app"]);
+    expect(projects.map((p) => p.id)).toEqual(["api-basic", "worker-partial", "tricky", "react-app", "promise-chains"]);
 
     const a = find("api-basic");
     expect(a.problems).toHaveLength(16);
