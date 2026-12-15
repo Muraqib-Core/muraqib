@@ -25,6 +25,9 @@ describe("analyzeChain: shapes that get a .catch()", () => {
     ["Promise.all chain", "Promise.all([a(), b()]).then(done);\n", 1, `Promise.all([a(), b()]).then(done)${C};\n`],
     ["dynamic import", 'import("./x.js").then((m) => m.run());\n', 1, `import("./x.js").then((m) => m.run())${C};\n`],
     ["ends in finally", "load().then(a).finally(stop);\n", 1, `load().then(a).finally(stop)${C};\n`],
+    ["iterator next is not a completion callback", "init().then(() => it.next());\n", 1, `init().then(() => it.next())${C};\n`],
+    ["a name that only ends like one", "init().then(() => undone(1));\n", 1, `init().then(() => undone(1))${C};\n`],
+    ["res.json in an Express handler", "init().then((r) => res.json(r));\n", 1, `init().then((r) => res.json(r))${C};\n`],
     ["finally in the middle", "load().then(a).finally(stop).then(b);\n", 1, `load().then(a).finally(stop).then(b)${C};\n`],
     ["callback body spans lines", "load().then((r) => {\n  use(r);\n});\n", 1, `load().then((r) => {\n  use(r);\n})${C};\n`],
     ["inside a function", "function run() {\n  load().then(use);\n}\n", 2, `function run() {\n  load().then(use)${C};\n}\n`],
@@ -109,6 +112,12 @@ describe("analyzeChain: shapes that stay manual", () => {
     ["throw", "throw load().then(use);\n", 1, /returned, awaited/],
     ["ends in another call", "load().then(use).json();\n", 1, /does not end in/],
     ["parenthesised start", "(load()).then(use);\n", 1, /not a plain/],
+    ["done callback", "init().then(() => {\n  done(null, conn);\n});\n", 1, /completion callback/],
+    ["cb callback", "init().then((r) => cb(r));\n", 1, /completion callback/],
+    ["callback", "init().then((r) => callback(null, r));\n", 1, /completion callback/],
+    ["next", "init().then(() => next());\n", 1, /completion callback/],
+    ["resolve", "init().then((r) => resolve(r));\n", 1, /completion callback/],
+    ["reject", "init().then(use).then(() => reject(new Error('x')));\n", 1, /completion callback/],
   ])("%s", (_name, source, line, reason) => {
     const result = run(source, line);
     expect(result.startsWith("skip:")).toBe(true);

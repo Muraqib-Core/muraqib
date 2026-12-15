@@ -52,11 +52,11 @@ describe("runEvaluation with the real fixers", () => {
       ["worker-partial", 4, 4],
       ["tricky", 15, 1],
       ["react-app", 10, 2],
-      ["promise-chains", 11, 4],
+      ["promise-chains", 12, 4],
     ]);
-    expect(result.total.metrics.planted).toBe(56);
+    expect(result.total.metrics.planted).toBe(57);
     expect(result.total.metrics.expectedDecision).toBe(5);
-    expect(result.total.metrics.expectedSkip).toBe(24);
+    expect(result.total.metrics.expectedSkip).toBe(25);
   });
 
   test("never wrongly fixes anything", () => {

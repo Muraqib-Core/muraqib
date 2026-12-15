@@ -513,6 +513,10 @@ function projectE(): EvalProject {
     "  load().then(use, console.error).then(done);",
     "}",
     "",
+    "export function withDone(done: (error: Error | null, value?: number) => void): void {",
+    "  load().then((value) => done(null, value));",
+    "}",
+    "",
   ].join("\n");
   const files = tree({
     "package.json": PACKAGE_JSON,
@@ -567,7 +571,7 @@ function projectE(): EvalProject {
   const keep = (id: string, snippet: string, description: string): PlantedProblem => unchanged(id, "floating-promise", "skip", "src/shapes.ts", snippet, description);
   return {
     id: "promise-chains",
-    description: "Promise chains without a .catch(): a React effect, an Express handler, a multi-line chain with comments and a .jsx file get a logging .catch(); returned, assigned, argument, ternary, logical and already-handled chains stay as written",
+    description: "Promise chains without a .catch(): a React effect, an Express handler, a multi-line chain with comments and a .jsx file get a logging .catch(); returned, assigned, argument, ternary, logical, completion-callback and already-handled chains stay as written",
     files,
     secrets: [],
     problems: [
@@ -581,6 +585,7 @@ function projectE(): EvalProject {
       keep("e-then-assigned", ["  const pending = load().then(use);", "  return pending;"].join("\n"), "an assigned chain: whoever uses the variable handles it, must stay as written"),
       keep("e-then-argument", "  register(load().then(use));", "a chain passed as an argument: the callee handles it, must stay as written"),
       keep("e-then-two-arguments", "  load().then(use, console.error).then(done);", "a chain that already has a rejection handler in part: where the final handler belongs is for a person to decide"),
+      keep("e-then-done-callback", "  load().then((value) => done(null, value));", "a chain whose callback calls done(): a log-only .catch() would leave the caller waiting forever, must stay manual"),
       unchanged("e-then-arrow-body", "floating-promise", "skip", "src/Button.tsx", "  return <button onClick={() => save().then(note)}>save</button>;", "a chain that is the body of an arrow function: its promise is returned to React, must stay as written"),
     ],
   };

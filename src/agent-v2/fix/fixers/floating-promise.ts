@@ -399,7 +399,7 @@ function chainOutcome(code: string, file: string | undefined, line: number | und
   return analysis.kind === "none" ? undefined : { analysis, source };
 }
 
-const CHAIN_WARNING = "The rejection is now logged with console.error instead of being unhandled; replace the handler if the failure needs more than a log line.";
+const CHAIN_WARNING = "The rejection is now logged with console.error instead of being unhandled. A script or CLI no longer fails with an error code because of it; replace the handler if the failure must stop the program or be reported.";
 
 function proposeChain(step: PlanStep, projectRoot: string): FixerResult | undefined {
   const outcome = chainOutcome(step.code, step.file, step.line, projectRoot);

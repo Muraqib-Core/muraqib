@@ -140,10 +140,17 @@ function shapeReason(text: string): string | undefined {
   return undefined;
 }
 
+/**
+ * A call to `done`, `cb`, `callback`, `next`, `resolve` or `reject` inside the chain: something waits to be told the
+ * result (`pool.afterCreate`, an Express `next`, a `new Promise` executor). Not `it.next()` or `obj.callback()`.
+ */
+const COMPLETION_CALLBACK = /(?<![\w$.])(?:done|cb|callback|next|resolve|reject)\s*\(/;
+
 /** Why the chain is better left alone although it is a plain statement, or undefined. */
 function handlingReason(text: string): string | undefined {
   const flat = withoutTypeArguments(flatten(text));
   if (HAS_CATCH.test(flat) || hasTwoArgumentThen(text)) return "the chain already handles a rejection in part (.catch or a two-argument .then); decide where the final handler belongs";
+  if (COMPLETION_CALLBACK.test(text)) return "the chain calls a completion callback (done, cb, callback, next, resolve, reject): a log-only .catch() would leave it waiting forever, so pass the error to it by hand";
   if (!ENDS_IN_THEN_OR_FINALLY.test(flat.trim())) return "the chain does not end in .then or .finally";
   return undefined;
 }
