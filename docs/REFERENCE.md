@@ -114,7 +114,7 @@ Run `muraqib --help` for the description of each flag.
 - **Generated Docs** (`docs-check`)
 - **Security Scan** (`security-scan`)
 
-## Public API (`src/index.ts`, 217 exports)
+## Public API (`src/index.ts`, 219 exports)
 
 ### Class (25)
 
@@ -146,16 +146,18 @@ Run `muraqib --help` for the description of each flag.
 | `ValibotEngine` | Valibot Validation Engine - Unified validation interface for Valibot schemas | `src/guard/engines/valibot-engine.ts` |
 | `ZodEngine` | Zod Validation Engine - Unified validation interface for Zod schemas | `src/guard/engines/zod-engine.ts` |
 
-### Const (13)
+### Const (15)
 
 | Export | Description | Source |
 |--------|-------------|--------|
 | `ADVISOR_SYSTEM_PROMPT` | - | `src/ai/advisor.ts` |
 | `AGENT_REPORT_SCHEMA_VERSION` | Agent-facing report model: a small, stable, deterministic JSON contract that LLM agents (Claude Code, Cursor, MCP clients, custom pipelines) can parse without scraping terminal text. | `src/agent/types.ts` |
 | `AGENT_TOOL_DEFINITIONS` | - | `src/agent/tool-definitions.ts` |
+| `ASYNC_RULE_EXTENSIONS` | Every extension at least one async rule is enabled on: the files `async-guard` reads. | `src/core/async-guard.ts` |
 | `cachePerformanceSchema` | - | `src/rules/cache-guard.ts` |
 | `commonValidators` | Common validators for reuse | `src/guard/engines/custom-validators.ts` |
 | `CRITICAL_SCORE_CAP` | Maximum overall (and per-domain) score while at least one critical finding exists. | `src/core/scorecard.ts` |
+| `DEAD_CODE_RULE_ENABLED_EXTENSIONS` | Every extension at least one dead-code rule is enabled on: the files `dead-code-guard` reads. | `src/rules/dead-code-guard.ts` |
 | `FINDINGS_ADVISORY_LAYOUT` | Plain-text layout rules for the compliance advisory (terminal output). Appended to ADVISOR_SYSTEM_PROMPT by generateFindingsAdvisory only; the JSON suggestion flow keeps the base prompt. | `src/ai/advisor.ts` |
 | `REACT_ASYNC_EFFECT` | Stable code of the async-effect finding. | `src/core/react-guard.ts` |
 | `SCHEMA_MIGRATIONS_REGISTRY` | Known breaking-major schema migrations. | `src/core/upgrade-orchestrator.ts` |

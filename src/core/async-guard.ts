@@ -324,6 +324,9 @@ const ASYNC_RULES: readonly AsyncRule[] = [
   },
 ];
 
+/** Every extension at least one async rule is enabled on: the files `async-guard` reads. */
+export const ASYNC_RULE_EXTENSIONS: readonly string[] = extensionsToScan(ASYNC_RULES.map((rule) => rule.extensions));
+
 function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
   const findings: AsyncFinding[] = [];
   const buckets: Record<FindingBucket, string[]> = {
@@ -335,7 +338,7 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
 
   // Read only the extensions some rule is enabled on (`.ts` unless a rule lists more): compiled JS artifacts
   // would otherwise produce false positives.
-  const scannedFiles = scanProjectFiles(targetPath, extensionsToScan(ASYNC_RULES.map((rule) => rule.extensions)));
+  const scannedFiles = scanProjectFiles(targetPath, [...ASYNC_RULE_EXTENSIONS]);
   const index = new AsyncExportIndex(scannedFiles);
   for (const scannedFile of scannedFiles) {
     const { relativePath } = scannedFile;

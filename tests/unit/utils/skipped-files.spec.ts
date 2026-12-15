@@ -204,10 +204,10 @@ describe("reporting what was skipped", () => {
     );
   });
 
-  it("the agent report is schema 1.2 and carries `skipped` only when something was skipped", () => {
-    expect(AGENT_REPORT_SCHEMA_VERSION).toBe("1.2");
+  it("the agent report is schema 1.3 and carries `skipped` only when something was skipped", () => {
+    expect(AGENT_REPORT_SCHEMA_VERSION).toBe("1.3");
     const withSkips = buildAgentReport("/p", [], {}, null, undefined, { files: SKIPPED_ONE, reasons: { unreadable: SKIPPED_ONE } });
-    expect(withSkips).toMatchObject({ schemaVersion: "1.2", skipped: { files: SKIPPED_ONE, reasons: { unreadable: SKIPPED_ONE } } });
+    expect(withSkips).toMatchObject({ schemaVersion: "1.3", skipped: { files: SKIPPED_ONE, reasons: { unreadable: SKIPPED_ONE } } });
     expect("skipped" in buildAgentReport("/p", [])).toBe(false);
   });
 });

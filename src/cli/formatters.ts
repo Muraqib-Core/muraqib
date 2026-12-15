@@ -4,6 +4,7 @@
 import { scanCoverageLines } from "./scan-coverage.js";
 import { escapeHtml } from "../webview/render/escape.js";
 import { formatMarkdown } from "./scorecard-markdown.js";
+import { formatNotAnalysedLines } from "../orchestrator/not-analysed.js";
 import { formatSkippedLine } from "../utils/skipped-files.js";
 import type { AuditReport, OutputFormat } from "./types.js";
 
@@ -87,6 +88,7 @@ export function formatText(report: AuditReport): string {
   }
   const skippedLine = formatSkippedLine(report.skipped);
   if (skippedLine !== undefined) lines.push(`  ${skippedLine}`);
+  for (const line of formatNotAnalysedLines(report.notAnalysed)) lines.push(`  ${line}`);
   lines.push("");
 
   // Module breakdown
