@@ -28,7 +28,15 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          registry-url: https://registry.npmjs.org
+          # No `registry-url`: it makes setup-node write an `.npmrc` with a placeholder `NODE_AUTH_TOKEN`, which npm
+          # would try before the OIDC identity. The default registry is already https://registry.npmjs.org.
+
+      # `npm stage` and trusted publishing need a recent npm; the one bundled with Node 22 does not have them.
+      - name: Install a recent npm
+        run: |
+          npm install -g npm@latest
+          npm --version
+          npm stage --help > /dev/null
 
       - name: Verify tag matches package version
         run: |
@@ -57,10 +65,10 @@ jobs:
       - name: Run linter
         run: npm run lint
 
-      - name: Publish to npm with provenance
-        run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      # Trusted publishing (OIDC, no token): the trusted publisher on npm may only STAGE a version. It goes live
+      # when the owner approves it on npmjs.com or with `npm stage approve <id>` (2FA). A plain `npm publish` is refused.
+      - name: Stage on npm with provenance
+        run: npm stage publish --provenance --access public
 
       - name: Create Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
