@@ -125,4 +125,11 @@ describe("SecurityPatternsGuard: files and reporting", () => {
     ]);
     expect(JSON.stringify(result)).not.toMatch(/keyboard cat|supersecret/);
   });
+
+  it("skips a vendored file over 200,000 characters and keeps a normal one", async () => {
+    const root = project();
+    writeProjectFile(root, "src/vendor/three.js", `${bad}${"// padding\n".repeat(20_000)}`);
+    writeProjectFile(root, "src/real.js", bad);
+    expect(files(await new SecurityPatternsGuard(root).execute())).toEqual(["src/real.js:1"]);
+  });
 });

@@ -9,6 +9,13 @@ import { extensionOf } from "../../utils/rule-extensions.js";
 /** Every JavaScript and TypeScript extension, plain `.js` included (AI-written servers are often plain JavaScript). */
 export const SECURITY_PATTERN_EXTENSIONS: readonly string[] = ["ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts"];
 
+/**
+ * Longest file, in characters, that the guard reads. A source file over this size is almost always a vendored
+ * library or a bundle (`three.js` is 850 KB); reading it costs far more time than a hand-written file and its
+ * findings cannot be acted on.
+ */
+export const MAX_SCANNED_CHARACTERS = 200_000;
+
 /** Folders of integration tests and of build / maintenance scripts: code that never runs in production. */
 const LOCAL_NON_PRODUCTION_DIR = /(^|\/)(?:integration|scripts)\//;
 

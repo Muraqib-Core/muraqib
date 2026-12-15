@@ -4,7 +4,8 @@
  *
  * It reads `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts` and `.cts` files (never tests, fixtures, examples,
  * `integration/` or `scripts/` folders, `test-environment*` files, generated or minified files, build output, or a
- * `.js` file that has a TypeScript source of the same name next to it) and reports, always as a `warning`:
+ * `.js` file that has a TypeScript source of the same name next to it, or a file over 200,000 characters, which is
+ * vendored or bundled code) and reports, always as a `warning`:
  * - `SEC_TLS_DISABLED`: TLS certificate verification turned off (`rejectUnauthorized: false`,
  *   `NODE_TLS_REJECT_UNAUTHORIZED = "0"`), unless it sits behind an explicit opt-in or development-only condition.
  * - `SEC_WEAK_SECRET`: a weak or default JWT / session secret written in the code, or as the fallback of an
@@ -27,7 +28,7 @@ import { extensionsToScan, ruleAppliesTo } from "../utils/rule-extensions.js";
 import { loadIgnoreMatcher, SECURITY_MARKER, toPosixPath } from "../utils/muraqib-ignore.js";
 import { BaseGuard } from "./base-guard.js";
 import { findSecurityPatterns } from "./security-patterns/find-patterns.js";
-import { hasTypeScriptTwin, isSecurityScanExcluded, SECURITY_PATTERN_EXTENSIONS } from "./security-patterns/scan-paths.js";
+import { hasTypeScriptTwin, isSecurityScanExcluded, MAX_SCANNED_CHARACTERS, SECURITY_PATTERN_EXTENSIONS } from "./security-patterns/scan-paths.js";
 import type { SecurityPatternCode } from "./security-patterns/types.js";
 import type { AuditContext, AuditIssue, AuditResult } from "./types.js";
 
@@ -97,7 +98,7 @@ export class SecurityPatternsGuard extends BaseGuard {
     for (const file of files) {
       const relative = toPosixPath(file.relativePath);
       if (!ruleAppliesTo(SECURITY_PATTERN_EXTENSIONS, relative) || isSecurityScanExcluded(relative)) continue;
-      if (isIgnored?.(relative) === true || hasTypeScriptTwin(relative, known)) continue;
+      if (file.content.length > MAX_SCANNED_CHARACTERS || isIgnored?.(relative) === true || hasTypeScriptTwin(relative, known)) continue;
       for (const finding of findSecurityPatterns(file.content, relative)) {
         const text = RULE_TEXT[finding.code];
         issues.push(
