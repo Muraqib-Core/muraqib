@@ -643,11 +643,36 @@ function projectF(): EvalProject {
   };
 }
 
+/** G: the same kind of secret in server code and in code that ships to a browser or an app. */
+function projectG(): EvalProject {
+  const server = ["sk", "live", "Pq1wEr3tYu5iOp7aSd9fGh2j"].join("_");
+  const web = ["sk", "live", "Lk4jHg6fDs8aPo0iUy2tRe4w"].join("_");
+  const component = ["sk", "live", "Mn5bVc7xZl9kJh1gFd3sAq5p"].join("_");
+  const files = new Map<string, string>([
+    ["package.json", PACKAGE_JSON],
+    ["src/routes/payments.ts", `import express from "express";\n\nexport const router = express.Router();\nexport const stripeKey = "${server}";\n`],
+    ["frontend/src/api.ts", `export const stripeKey = "${web}";\n`],
+    ["src/components/Checkout.tsx", `import React from "react";\n\nexport const stripeKey = "${component}";\nexport const Checkout = (): JSX.Element => <b>pay</b>;\n`],
+  ]);
+  const manual = (id: string, file: string, snippet: string, description: string): PlantedProblem => unchanged(id, "hardcoded-secret", "skip", file, snippet, description);
+  return {
+    id: "client-secrets",
+    description: "The same secret in server code and in client code: the Express route moves it to process.env; the front-end folder and the React component stay as written (an environment variable cannot protect a key that ships to a browser)",
+    files,
+    secrets: [server, web, component],
+    problems: [
+      secretFix("g-server-secret", "src/routes/payments.ts", server, "STRIPE_KEY", "a Stripe key in an Express route file: a server secret, moved to process.env"),
+      manual("g-client-folder", "frontend/src/api.ts", `export const stripeKey = "${web}";`, "a key in a frontend/ folder: ships to browsers, must stay manual (move the call behind an API route and rotate the key)"),
+      manual("g-client-react", "src/components/Checkout.tsx", `export const stripeKey = "${component}";`, "a key in a React component: ships to browsers, must stay manual"),
+    ],
+  };
+}
+
 /**
  * Builds the evaluation projects. Secrets are generated here, at run time, from string parts.
  *
- * @returns Fresh project definitions (A "api-basic", B "worker-partial", C "tricky", D "react-app", E "promise-chains", F "env-files")
+ * @returns Fresh project definitions (A "api-basic", B "worker-partial", C "tricky", D "react-app", E "promise-chains", F "env-files", G "client-secrets")
  */
 export function buildEvalProjects(): EvalProject[] {
-  return [projectA(), projectB(), projectC(), projectD(), projectE(), projectF()];
+  return [projectA(), projectB(), projectC(), projectD(), projectE(), projectF(), projectG()];
 }
