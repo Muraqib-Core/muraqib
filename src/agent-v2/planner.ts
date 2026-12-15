@@ -15,7 +15,7 @@ import {
 /** Module name of the v1 scan layer (OSV, Docker, env files). Its issues have no fixer and may have no file or line. */
 const SCAN_MODULE = "scan";
 const SEVERITY_RANK: Record<AgentSeverity, number> = { critical: 0, error: 1, warning: 2, info: 3 };
-const FIX_CLASSES: readonly FixClass[] = ["floating-promise", "hardcoded-secret", "env-documentation", "manual"];
+const FIX_CLASSES: readonly FixClass[] = ["floating-promise", "hardcoded-secret", "env-documentation", "env-gitignore", "manual"];
 
 /** Maps an issue to the fix class agent-v2 can repair it with: asks the registered fixers, `manual` when none handles it. */
 export function classifyIssue(issue: AgentIssue): FixClass {
@@ -82,13 +82,13 @@ function toStep(issue: AgentIssue, handledClass: FixClass, manualReason?: string
  * reason (a `.then()` chain that is returned or assigned has no safe `.catch()` to append). Without it, the class
  * depends only on the issue's module and code.
  */
-export function rankIssues(issues: readonly AgentIssue[], maxSteps?: number, projectRoot?: string): PlanStep[] {
+export function rankIssues(issues: readonly AgentIssue[], maxSteps?: number, projectRoot?: string, originalRoot?: string): PlanStep[] {
   const unique = new Map<string, AgentIssue>();
   for (const issue of issues) if (!unique.has(issue.id)) unique.set(issue.id, issue);
 
   const entries = [...unique.values()].map((issue) => {
     const fixClass = classifyIssue(issue);
-    const manualReason = projectRoot === undefined || fixClass === "manual" ? undefined : manualReasonFor(issue, projectRoot);
+    const manualReason = projectRoot === undefined || fixClass === "manual" ? undefined : manualReasonFor(issue, projectRoot, undefined, originalRoot);
     return { issue, step: toStep(issue, fixClass, manualReason) };
   });
   entries.sort(
@@ -144,8 +144,8 @@ export async function collectIssues(projectRoot: string, modules?: string[], sca
  * Ranks an already collected issue list into a plan, exactly as {@link createPlan} does after its audit.
  * Lets callers that hold a fresh, trustworthy issue list skip the audit. Pure and deterministic.
  */
-export function planFromIssues(projectRoot: string, issues: readonly AgentIssue[], maxSteps?: number): AgentPlan {
-  const steps = rankIssues(issues, maxSteps, projectRoot);
+export function planFromIssues(projectRoot: string, issues: readonly AgentIssue[], maxSteps?: number, originalRoot?: string): AgentPlan {
+  const steps = rankIssues(issues, maxSteps, projectRoot, originalRoot);
   const failing = issues.some((i) => i.severity === "critical" || i.severity === "error");
   return {
     schemaVersion: AGENT_PLAN_SCHEMA_VERSION,
@@ -182,5 +182,5 @@ export async function createPlan(options: PlanOptions = {}, onIssues?: (issues: 
     };
   }
   onIssues?.(collected.issues);
-  return planFromIssues(projectRoot, collected.issues, options.maxSteps);
+  return planFromIssues(projectRoot, collected.issues, options.maxSteps, options.originalRoot);
 }

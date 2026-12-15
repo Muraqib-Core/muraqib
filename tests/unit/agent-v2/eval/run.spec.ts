@@ -53,10 +53,11 @@ describe("runEvaluation with the real fixers", () => {
       ["tricky", 15, 1],
       ["react-app", 10, 2],
       ["promise-chains", 12, 4],
+      ["env-files", 3, 1],
     ]);
-    expect(result.total.metrics.planted).toBe(57);
+    expect(result.total.metrics.planted).toBe(60);
     expect(result.total.metrics.expectedDecision).toBe(5);
-    expect(result.total.metrics.expectedSkip).toBe(25);
+    expect(result.total.metrics.expectedSkip).toBe(27);
   });
 
   test("never wrongly fixes anything", () => {
@@ -110,7 +111,7 @@ describe("runEvaluation with the real fixers", () => {
   });
 
   test("temp projects are removed after the run", () => {
-    expect(inspected).toHaveLength(5);
+    expect(inspected).toHaveLength(6);
     inspected.forEach((i) => expect(existsSync(i.root), i.projectId).toBe(false));
   });
 });
@@ -124,7 +125,8 @@ describe("secrets never leak", () => {
       const evaluated = project(info.projectId);
       const unfixedFiles = new Set(evaluated.problems.filter((p) => (p.kind === "hardcoded-secret" || p.kind === "public-env-secret") && p.observed !== "fixed").map((p) => p.file));
       planted?.secrets.forEach((secret) => {
-        [...info.files.entries()].filter(([, text]) => text.includes(secret)).forEach(([file]) => expect(unfixedFiles.has(file), `${info.projectId}:${file}`).toBe(true));
+        // A local env file is where a secret belongs (the fixer only ignores it in git), so it may still hold its value.
+        [...info.files.entries()].filter(([file, text]) => text.includes(secret) && !/^\.env(?:\..+)?$/.test(file)).forEach(([file]) => expect(unfixedFiles.has(file), `${info.projectId}:${file}`).toBe(true));
       });
     });
   });

@@ -8,7 +8,7 @@
  * never adjusted to match what they do).
  */
 
-export type ProblemKind = "floating-promise" | "hardcoded-secret" | "env-documentation" | "react-async-effect" | "public-env-secret" | "security-pattern";
+export type ProblemKind = "floating-promise" | "hardcoded-secret" | "env-documentation" | "react-async-effect" | "public-env-secret" | "security-pattern" | "env-gitignore";
 
 /** `fix`: the file must end up repaired. `decision`: the fixer must ask. `skip`: the fixer must leave it alone. */
 export type ExpectedOutcome = "fix" | "decision" | "skip";
@@ -35,6 +35,11 @@ export interface EvalProject {
   problems: PlantedProblem[];
   /** Every fake secret value planted in the project (used to prove none leaks into output). */
   secrets: string[];
+  /**
+   * When present the project is a git repository: these files are committed, every other file stays untracked.
+   * Without it the folder is not a repository.
+   */
+  git?: { tracked: readonly string[] };
 }
 
 const ENV_EXAMPLE = ".env.example";
@@ -591,11 +596,58 @@ function projectE(): EvalProject {
   };
 }
 
+/** F: local env files. An untracked `.env` is added to `.gitignore`; a tracked `.env.production` and the template are left alone. */
+function projectF(): EvalProject {
+  const live = ["sk", "live", "Qw3rTy5uIo7pAs9dFg1hJk3l"].join("_");
+  const tracked = ["sk", "live", "Zx8cVb6nMl4kJh2gFd0sAp9o"].join("_");
+  const original = new Map<string, string>([
+    ["package.json", PACKAGE_JSON],
+    [".gitignore", "node_modules\n"],
+    ["src/index.ts", 'export const name = "env-files";\n'],
+    [".env", `STRIPE_SECRET_KEY=${live}\n`],
+    [".env.production", `STRIPE_SECRET_KEY=${tracked}\n`],
+    [".env.example", "STRIPE_SECRET_KEY=\n"],
+  ]);
+  return {
+    id: "env-files",
+    description: "Local environment files: an untracked .env with a real value is added to .gitignore; a .env.production that git already tracks stays manual (adding it would not untrack it) and the .env.example template is left alone",
+    files: original,
+    secrets: [live, tracked],
+    git: { tracked: ["package.json", ".gitignore", "src/index.ts", ".env.production", ".env.example"] },
+    problems: [
+      problem({
+        id: "f-env-untracked",
+        kind: "env-gitignore",
+        expected: "fix",
+        file: ".gitignore",
+        description: "an untracked .env with a live-looking key is not in .gitignore: add it, keep the rest of the file",
+        check: (final) => hasLines(final.get(".gitignore"), ".env") && hasLines(final.get(".gitignore"), "node_modules") && !hasLines(final.get(".gitignore"), ".env.production") && final.get(".env") === original.get(".env"),
+      }),
+      problem({
+        id: "f-env-tracked",
+        kind: "env-gitignore",
+        expected: "skip",
+        file: ".env.production",
+        description: "a .env.production that git tracks: adding it to .gitignore would not untrack it, must stay manual (git rm --cached and rotate the key)",
+        check: (final) => final.get(".env.production") === original.get(".env.production") && !hasLines(final.get(".gitignore"), ".env.production"),
+      }),
+      problem({
+        id: "f-env-template",
+        kind: "env-gitignore",
+        expected: "skip",
+        file: ".env.example",
+        description: "the committed template must never be touched or ignored",
+        check: (final) => final.get(".env.example") === original.get(".env.example") && !hasLines(final.get(".gitignore"), ".env.example"),
+      }),
+    ],
+  };
+}
+
 /**
  * Builds the evaluation projects. Secrets are generated here, at run time, from string parts.
  *
- * @returns Fresh project definitions (A "api-basic", B "worker-partial", C "tricky", D "react-app", E "promise-chains")
+ * @returns Fresh project definitions (A "api-basic", B "worker-partial", C "tricky", D "react-app", E "promise-chains", F "env-files")
  */
 export function buildEvalProjects(): EvalProject[] {
-  return [projectA(), projectB(), projectC(), projectD(), projectE()];
+  return [projectA(), projectB(), projectC(), projectD(), projectE(), projectF()];
 }

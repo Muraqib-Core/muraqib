@@ -67,8 +67,10 @@ export interface Fixer {
    * issue cannot be repaired (its code is handled, its shape is not). The planner then reports the step as `manual`
    * and shows the reason, instead of promising a fix that `propose` would skip. Must return the reason `propose`
    * would give, and `undefined` when it cannot tell (an unreadable file).
+   * `originalRoot` is the real project when `projectRoot` is a temporary copy, which has no `.git`: a decision that
+   * depends on git history or tracking must be made there.
    */
-  screen?(issue: AgentIssue, projectRoot: string): string | undefined;
+  screen?(issue: AgentIssue, projectRoot: string, originalRoot?: string): string | undefined;
   /**
    * Reads the project and proposes repairs; never writes.
    *

@@ -13,8 +13,9 @@ export const AGENT_PLAN_SCHEMA_VERSION = "1.0" as const;
  * - `floating-promise`: a promise is created but never awaited / handled.
  * - `hardcoded-secret`: a secret literal in source that should move to an environment variable.
  * - `env-documentation`: environment variables used but not documented in `.env.example`.
+ * - `env-gitignore`: an untracked `.env`-style file with real values that `.gitignore` does not list.
  */
-export type FixClass = "floating-promise" | "hardcoded-secret" | "env-documentation" | "manual";
+export type FixClass = "floating-promise" | "hardcoded-secret" | "env-documentation" | "env-gitignore" | "manual";
 
 /** One ordered step of the plan. Never carries a secret value - only where the secret lives. */
 export interface PlanStep {
@@ -95,4 +96,9 @@ export interface PlanOptions extends ScanFlags {
   modules?: string[] | undefined;
   /** Cap on planned steps; the rest are dropped after ranking. */
   maxSteps?: number | undefined;
+  /**
+   * The real project when `projectRoot` is a temporary copy (the copy has no `.git`). Fixers that need git
+   * (see {@link Fixer.screen}) ask it there. Defaults to `projectRoot`.
+   */
+  originalRoot?: string | undefined;
 }

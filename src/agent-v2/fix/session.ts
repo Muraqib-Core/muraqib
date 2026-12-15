@@ -8,7 +8,7 @@ import { verifyFixDetailed, type VerifyDeps, type VerifyOutcome } from "./verify
 import type { FixDecision, FixMode, Fixer, FixerResult, ProposedFix } from "./types.js";
 
 /** Fix classes in the order they are repaired: secrets before the env file so the file can list the new variable. */
-const FIX_ORDER: readonly FixClass[] = ["floating-promise", "hardcoded-secret", "env-documentation"];
+const FIX_ORDER: readonly FixClass[] = ["floating-promise", "hardcoded-secret", "env-documentation", "env-gitignore"];
 /** Safety net against a loop that never converges. */
 const MAX_ROUNDS = 100;
 
@@ -79,6 +79,30 @@ export interface FixSessionResult {
   manualAfter?: number;
   /** True when the secret fixes could not be counted (their proposals changed while being replayed), so {@link issuesAfter} leaves them out. */
   secretFixesUncounted?: boolean;
+  /** Manual steps the planner could explain (a fixer's `screen` gave a reason), for example a tracked `.env` and what to do about it. */
+  manualNotes?: ManualNote[];
+}
+
+/** Why one step is left to the user, and where. Never contains a secret value. */
+export interface ManualNote {
+  issueId: string;
+  file?: string | undefined;
+  reason: string;
+}
+
+/** Keeps the latest reason of every manual step the plan could explain. */
+function rememberManualNotes(steps: readonly PlanStep[], notes: Map<string, ManualNote>): void {
+  for (const note of manualNotesOf(steps)) notes.set(note.issueId, note);
+}
+
+const MANUAL_PREFIX = "needs manual fix: ";
+
+/** The manual steps of a plan that carry a reason (the planner prints it on the `why:` line). */
+function manualNotesOf(steps: readonly PlanStep[]): ManualNote[] {
+  return steps.flatMap((step) => {
+    const reason = step.reasons.find((r) => r.startsWith(MANUAL_PREFIX));
+    return step.fixClass === "manual" && reason !== undefined ? [{ issueId: step.issueId, file: step.file, reason: reason.slice(MANUAL_PREFIX.length) }] : [];
+  });
 }
 
 function groupByClass(steps: readonly PlanStep[]): Map<FixClass, PlanStep[]> {
@@ -112,6 +136,7 @@ export async function runFixSession(options: FixSessionOptions): Promise<FixSess
   const outcomes: FixOutcome[] = [];
   const decisions = new Map<string, FixDecision>();
   const skipped = new Map<string, string>();
+  const notes = new Map<string, ManualNote>();
   const tried = new Set<string>();
   const touched = new Set<string>();
   const checker = makeChecker(options);
@@ -125,7 +150,7 @@ export async function runFixSession(options: FixSessionOptions): Promise<FixSess
   let known: AgentIssue[] | undefined;
   try {
     for (let round = 0; round < MAX_ROUNDS && acceptedCount(outcomes) < (options.maxFixes ?? Infinity); round += 1) {
-      const { plan, issues } = await planRound(workRoot, known, options.scan);
+      const { plan, issues } = await planRound(workRoot, known, options.projectRoot, options.scan);
       known = undefined;
       if (!plan.ok) {
         error = plan.error;
@@ -136,6 +161,7 @@ export async function runFixSession(options: FixSessionOptions): Promise<FixSess
       manualAfter = plan.summary.manual;
       afterIsStale = false;
       decisions.clear();
+      rememberManualNotes(plan.steps, notes);
       const results = collectResults(options.fixers, plan.steps, workRoot, options.projectRoot, choices);
       recordNotes(results, decisions, skipped);
       const next = results.find((r): r is Extract<FixerResult, { kind: "fix" }> => r.kind === "fix" && !tried.has(r.fix.id));
@@ -148,7 +174,7 @@ export async function runFixSession(options: FixSessionOptions): Promise<FixSess
       if (reuse) known = changesWorkTree(outcome) ? handled.after : issues;
     }
     if (afterIsStale && error === undefined) {
-      const last = (await planRound(workRoot, known, options.scan)).plan;
+      const last = (await planRound(workRoot, known, options.projectRoot, options.scan)).plan;
       issuesAfter = last.summary.total;
       manualAfter = last.summary.manual;
     }
@@ -160,7 +186,7 @@ export async function runFixSession(options: FixSessionOptions): Promise<FixSess
       else ({ total: issuesAfter, manual: manualAfter } = counted);
     }
     const safe = options.mode === "propose" ? makeSafePatch(options.projectRoot, workRoot, [...touched]) : { patch: "", omitted: [] };
-    return buildResult(options.mode, { outcomes, decisions, skipped, patch: safe.patch, patchOmitted: safe.omitted, error, issuesBefore, issuesAfter, manualAfter, secretFixesUncounted });
+    return buildResult(options.mode, { outcomes, decisions, skipped, patch: safe.patch, patchOmitted: safe.omitted, notes: [...notes.values()], error, issuesBefore, issuesAfter, manualAfter, secretFixesUncounted });
   } finally {
     if (options.mode === "propose") removeCopy(workRoot);
   }
@@ -178,13 +204,13 @@ async function countWithSecretFixes(workRoot: string, secretFixes: readonly Prop
   const copy = copyProject(workRoot);
   try {
     for (const wanted of secretFixes) {
-      const { plan } = await planRound(copy, undefined);
+      const { plan } = await planRound(copy, undefined, options.projectRoot);
       if (!plan.ok) return undefined;
       const hit = collectResults(options.fixers, plan.steps, copy, options.projectRoot, choices).find((r) => r.kind === "fix" && r.fix.id === wanted.id);
       if (hit?.kind !== "fix") return undefined;
       applyEdits(copy, hit.fix.edits);
     }
-    const { plan } = await planRound(copy, undefined, options.scan);
+    const { plan } = await planRound(copy, undefined, options.projectRoot, options.scan);
     return plan.ok ? { total: plan.summary.total, manual: plan.summary.manual } : undefined;
   } finally {
     removeCopy(copy);
@@ -210,6 +236,7 @@ interface SessionParts {
   issuesAfter: number | undefined;
   manualAfter: number | undefined;
   secretFixesUncounted: boolean;
+  notes: ManualNote[];
 }
 
 function buildResult(mode: FixMode, parts: SessionParts): FixSessionResult {
@@ -220,6 +247,7 @@ function buildResult(mode: FixMode, parts: SessionParts): FixSessionResult {
   if (parts.patchOmitted.length > 0) result.patchOmitted = parts.patchOmitted;
   if (parts.manualAfter !== undefined) result.manualAfter = parts.manualAfter;
   if (parts.secretFixesUncounted) result.secretFixesUncounted = true;
+  if (parts.notes.length > 0) result.manualNotes = parts.notes;
   return result;
 }
 
@@ -247,10 +275,10 @@ interface RoundPlan {
 }
 
 /** The plan of the working tree: ranked from `known` issues when the caller can vouch for them, otherwise from a fresh audit. */
-async function planRound(workRoot: string, known: AgentIssue[] | undefined, scan?: ScanFlags): Promise<RoundPlan> {
-  if (known !== undefined) return { plan: planFromIssues(workRoot, known), issues: known };
+async function planRound(workRoot: string, known: AgentIssue[] | undefined, originalRoot: string, scan?: ScanFlags): Promise<RoundPlan> {
+  if (known !== undefined) return { plan: planFromIssues(workRoot, known, undefined, originalRoot), issues: known };
   let captured: AgentIssue[] | undefined;
-  const plan = await createPlan({ projectRoot: workRoot, osv: scan?.osv, docker: scan?.docker }, (issues) => {
+  const plan = await createPlan({ projectRoot: workRoot, originalRoot, osv: scan?.osv, docker: scan?.docker }, (issues) => {
     captured = issues;
   });
   return { plan, issues: captured };

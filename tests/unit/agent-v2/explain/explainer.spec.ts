@@ -41,7 +41,7 @@ const makePlan = (count: number, over: (n: number) => Partial<PlanStep> = () => 
     total: count,
     autoFixable: count,
     manual: 0,
-    byFixClass: { "floating-promise": count, "hardcoded-secret": 0, "env-documentation": 0, manual: 0 },
+    byFixClass: { "floating-promise": count, "hardcoded-secret": 0, "env-documentation": 0, "env-gitignore": 0, manual: 0 },
   },
   steps: Array.from({ length: count }, (_, i) => step(i + 1, over(i + 1))),
 });

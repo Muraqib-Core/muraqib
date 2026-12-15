@@ -1,4 +1,5 @@
 import { EnvExampleFixer } from "./fixers/env-example.js";
+import { EnvGitignoreFixer } from "./fixers/env-gitignore.js";
 import { FloatingPromiseFixer } from "./fixers/floating-promise.js";
 import { SecretsToEnvFixer } from "./fixers/secrets-to-env.js";
 import type { AgentIssue } from "../../agent/types.js";
@@ -6,7 +7,7 @@ import type { FixClass } from "../types.js";
 import type { Fixer } from "./types.js";
 
 /** Fixers used by `muraqib-agent fix`. Each fixer module adds itself here. */
-export const DEFAULT_FIXERS: readonly Fixer[] = [new FloatingPromiseFixer(), new SecretsToEnvFixer(), new EnvExampleFixer()];
+export const DEFAULT_FIXERS: readonly Fixer[] = [new FloatingPromiseFixer(), new SecretsToEnvFixer(), new EnvExampleFixer(), new EnvGitignoreFixer()];
 
 /**
  * The fix class of an issue: the class of the first fixer that handles it, `manual` when none does.
@@ -21,6 +22,6 @@ export function fixClassFor(issue: AgentIssue, fixers: readonly Fixer[] = DEFAUL
  * Why an issue that a fixer handles cannot be fixed in this project, or `undefined`. Asks the fixer that handles it
  * (see {@link Fixer.screen}); an issue nobody handles has no reason to give.
  */
-export function manualReasonFor(issue: AgentIssue, projectRoot: string, fixers: readonly Fixer[] = DEFAULT_FIXERS): string | undefined {
-  return fixers.find((fixer) => fixer.handles(issue))?.screen?.(issue, projectRoot);
+export function manualReasonFor(issue: AgentIssue, projectRoot: string, fixers: readonly Fixer[] = DEFAULT_FIXERS, originalRoot?: string): string | undefined {
+  return fixers.find((fixer) => fixer.handles(issue))?.screen?.(issue, projectRoot, originalRoot);
 }
