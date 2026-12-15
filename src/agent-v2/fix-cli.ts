@@ -1,7 +1,8 @@
-import { existsSync, statSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
-import { createFixBranch } from "./fix/apply.js";
+import { createFixBranch, insideProject } from "./fix/apply.js";
 import { DEFAULT_FIXERS } from "./fix/registry.js";
 import { formatFixPreview } from "./fix/preview.js";
 import { formatFixReport } from "./fix/report.js";
@@ -17,7 +18,8 @@ Options:
   --project <path>         Project root (default: current directory)
   --dry-run                Propose only: write a patch file (default)
   --apply                  Apply fixes on a new git branch, asking before each one
-  --out <file>             Patch file for propose mode (default: muraqib-agent.patch)
+  --out <file>             Patch file for propose mode (default: a new file in the OS temp folder, so the
+                           working tree stays clean; the path is printed)
   --choose <id>=<option>   Answer a decision (repeatable)
   --max-fixes <n>          Stop after n accepted fixes
   --verify-cmd <command>   Also run this shell command on the fixed copy (repeatable, in order);
@@ -33,7 +35,7 @@ disappears and no new issue appears. That verification is always offline, even w
 interface FixArgs {
   project: string;
   mode: FixMode;
-  out: string;
+  out?: string;
   choices: Map<string, string>;
   maxFixes?: number;
   verifyCommands: string[];
@@ -53,7 +55,7 @@ function applySwitch(parsed: FixArgs, arg: string | undefined): boolean {
 }
 
 function parseFixArgs(args: readonly string[]): FixArgs | string {
-  const parsed: FixArgs = { project: process.cwd(), mode: "propose", out: "muraqib-agent.patch", choices: new Map(), verifyCommands: [], osv: false, docker: false };
+  const parsed: FixArgs = { project: process.cwd(), mode: "propose", choices: new Map(), verifyCommands: [], osv: false, docker: false };
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     const next = (): string | undefined => {
@@ -116,6 +118,14 @@ async function askApproval(fix: ProposedFix, projectRoot: string): Promise<boole
   }
 }
 
+/**
+ * Where `fix` writes its patch when `--out` is not given: a new private folder in the OS temp directory,
+ * never the project, so a dry run leaves the working tree clean and `fix --apply` can follow it.
+ */
+export function defaultPatchPath(): string {
+  return join(mkdtempSync(join(tmpdir(), "muraqib-agent-")), "fix.patch");
+}
+
 /** `muraqib-agent fix`: returns the process exit code. */
 export async function runFixCli(args: readonly string[]): Promise<number> {
   if (args.includes("-h") || args.includes("--help")) {
@@ -136,7 +146,8 @@ export async function runFixCli(args: readonly string[]): Promise<number> {
       process.stderr.write("apply mode asks for approval of every fix and needs an interactive terminal\n");
       return 2;
     }
-    const branch = createFixBranch(parsed.project);
+    const own = parsed.out === undefined ? undefined : insideProject(parsed.project, resolve(parsed.out));
+    const branch = createFixBranch(parsed.project, new Date(), own === undefined ? [] : [own]);
     if (!branch.ok) {
       process.stderr.write(`${branch.reason}\n`);
       return 2;
@@ -148,7 +159,7 @@ export async function runFixCli(args: readonly string[]): Promise<number> {
   const result = await runFixSession({ projectRoot: parsed.project, mode: parsed.mode, choices: parsed.choices, fixers: DEFAULT_FIXERS, approve: (fix) => askApproval(fix, parsed.project), maxFixes: parsed.maxFixes, verifyCommands: parsed.verifyCommands, verifyTimeoutMs: parsed.verifyTimeoutMs, scan: { osv: parsed.osv, docker: parsed.docker } });
   let patchPath: string | undefined;
   if (parsed.mode === "propose" && result.patch !== "") {
-    patchPath = resolve(parsed.out);
+    patchPath = parsed.out === undefined ? defaultPatchPath() : resolve(parsed.out);
     writeFileSync(patchPath, result.patch, "utf-8");
   }
   process.stdout.write(formatFixReport(result, patchPath));
