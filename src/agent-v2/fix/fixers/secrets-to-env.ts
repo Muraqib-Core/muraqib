@@ -14,6 +14,7 @@ import { buildEnvExample } from "./env-example.js";
 const SCAN = { includeHeuristics: false, ignorePlaceholders: true } as const;
 const GIT_MAX_BUFFER = 512 * 1024 * 1024;
 const MIN_IDENTIFIER_LENGTH = 2;
+const MIN_KEY_LENGTH = 4;
 // A quoted string literal on one line: 'a', "b" or `c` (escapes allowed).
 const LITERAL = /'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g;
 // Identifier directly before the literal: `const a = `, `a: string = `, `a: `, `"a": `.
@@ -47,6 +48,40 @@ function pickSecretLiteral(line: string): { literal: Literal; type: SecretType }
   const only = qualifying.length === 1 ? qualifying[0] : undefined;
   const type = matches[0]?.type;
   return only === undefined || type === undefined ? undefined : { literal: only, type };
+}
+
+/** Names of types and classes a schema or a typed config writes as a value (`password: 'String'`); never a credential. */
+const TYPE_NAMES: ReadonlySet<string> = new Set(["string", "number", "boolean", "object", "array", "date", "int", "float", "bigint", "symbol", "any", "unknown", "null", "undefined", "id", "text", "json", "buffer"]);
+
+/** A value made only of letters and the separators `-`, `_`, `.` and space. */
+const WORDS_ONLY = /^[A-Za-z]+(?:[-_. ][A-Za-z]+)*$/;
+
+/** A lower-case letter followed by an upper-case one inside a word (`UsedFor`, `fooBar`): the shape of a chosen password, not of a plain word. */
+const MIXED_CASE = /[a-z][A-Z]/;
+
+const lettersOf = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/**
+ * Why a literal assigned to a password-like key is an ordinary word and not a credential, or undefined when it may be one.
+ * Applies only to the weak `password` type (`password: "..."`, `secret = "..."`): a known token format
+ * (Stripe, GitHub, AWS, Google, Slack, a JWT, a PEM key) and every other type are never screened. Ordinary means:
+ * - a type or class name (`String`, `Number`, `Boolean`);
+ * - letters and separators only, with no digit and no inner capital (`forgot-password`, `reset-password`);
+ * - a value equal to or containing its own key name (`password: "password"`, `RESET_PASSWORD: "reset-password"`).
+ *
+ * @param type - What the secret detector called the match
+ * @param inner - The literal between its quotes
+ * @param key - The identifier the literal is assigned to, if any
+ * @returns The reason to leave the issue manual, or undefined
+ */
+export function ordinaryValueReason(type: SecretType, inner: string, key: string | undefined): string | undefined {
+  if (type !== "password" || knownTokenFormat(inner) !== undefined) return undefined;
+  const why = (what: string): string => `the value "${inner}" looks like ${what}, not a credential: the audit may be a false positive, check it by hand`;
+  if (TYPE_NAMES.has(inner.toLowerCase())) return why("a type name");
+  const own = key === undefined ? "" : lettersOf(key);
+  if (own.length >= MIN_KEY_LENGTH && lettersOf(inner).includes(own)) return why("its own key name");
+  if (WORDS_ONLY.test(inner) && !MIXED_CASE.test(inner)) return why("an ordinary word");
+  return undefined;
 }
 
 /** `stripeKey` -> `STRIPE_KEY`, `API-key` -> `API_KEY`. */
@@ -179,6 +214,18 @@ export class SecretsToEnvFixer implements Fixer {
   }
 
   /**
+   * Why a handled issue is left manual in this project: its literal is an ordinary word assigned to a
+   * password-like key (see {@link ordinaryValueReason}), so the audit finding is probably a false positive.
+   * Known token formats are never screened. The planner prints the reason on the `why:` line.
+   */
+  screen(issue: AgentIssue, projectRoot: string): string | undefined {
+    if (issue.file === undefined || issue.line === undefined) return undefined;
+    const line = this.read(projectRoot, issue.file.replaceAll("\\", "/"))?.split("\n")[issue.line - 1];
+    const picked = line === undefined ? undefined : pickSecretLiteral(line);
+    return picked === undefined || line === undefined ? undefined : ordinaryValueReason(picked.type, picked.literal.inner, IDENT_BEFORE.exec(line.slice(0, picked.literal.start))?.[1]);
+  }
+
+  /**
    * Proposes replacing each hardcoded secret literal with a `process.env` lookup.
    *
    * @param steps - Auto-fixable `hardcoded-secret` plan steps
@@ -206,6 +253,8 @@ export class SecretsToEnvFixer implements Fixer {
     if (picked === undefined) return "no single quoted literal on the line is unambiguously the secret";
     const { literal, type } = picked;
     const before = line.slice(0, literal.start);
+    const ordinary = ordinaryValueReason(type, literal.inner, IDENT_BEFORE.exec(before)?.[1]);
+    if (ordinary !== undefined) return ordinary;
     const schemeMatch = SCHEME_LITERAL.exec(literal.inner);
     const decision = schemeMatch?.[1] === undefined || schemeMatch[2] === undefined ? undefined : decideScheme(literal.inner, schemeMatch[1], schemeMatch[2], before, step.file);
     if (decision?.kind === "skip") return decision.reason;

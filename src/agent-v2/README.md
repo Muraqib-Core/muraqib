@@ -24,7 +24,7 @@
 
 ## How a fix is accepted
 
-Each fix is applied to a temporary copy of the project and the audit is run again. It is kept only if the issue it targets disappears **and** no new issue appears. A fix that fails this is reported as rejected and never applied.
+Each fix is applied to a temporary copy of the project and the audit is run again. It is kept only if the issue it targets disappears **and** no new issue appears. A fix that fails this is reported as rejected and never applied. Two things are deliberately not compared, because they are not about the code: the folder the audit ran in (a guard that writes a path relative to the working directory, such as `image-guard`, reads differently in the project and in each temp copy, so the folder is removed from every path before two issues are compared; `/` and `\` count as the same), and the findings of `memory-guard` and `network-latency-guard`, which measure the running process or a server and can differ between two audits of the same tree. Every other guard, and the issue the fix targets, stay strict.
 
 ## Modes and safety
 
@@ -111,6 +111,7 @@ What the audit sees was measured on small test files (2 November 2026; the secre
 | `const p = fetch(...)` that is never awaited | **no** |
 | `db.query(...);` or any call on an object (`repo.save(x)`, `this.repo.save(x)`) | **no** (the type of the object is unknown; only `this.name()` of the same file is checked) |
 | `Promise.all([...]);`, `allSettled`, `race` or `any` as a statement, not awaited, returned, assigned, voided or handled | yes, as a `warning`; the fixer leaves it to you |
+| a memory problem (`memory-guard`, heap, RSS) or a slow server (`network-latency-guard`) caused by a fix | **not checked by `fix`**: those findings measure the running process, so verification leaves them out of the "no new issue" comparison |
 | a `.then(...)` chain with no `.catch()` | yes, as a `warning`, unless the chain is returned, awaited, assigned or passed as an argument; the fixer appends a logging `.catch()` when the chain is a statement of its own and leaves every other shape to you (see "The three fixes") |
 | the same code in a `.js`, `.mjs` or `.cjs` file | **no** (v1 scans `.ts` files only) |
 | `process.env.NAME`, `process.env["NAME"]`, `import.meta.env.NAME` missing from `.env.example` (not when written inside a comment or a string literal) | yes |
@@ -119,6 +120,7 @@ What the audit sees was measured on small test files (2 November 2026; the secre
 | `process.env[someVariable]` | **no** |
 | a secret in a known format (Stripe, GitHub, AWS, Slack, `sk-`, JWT, PEM) or `password = "..."` | yes |
 | a secret-named key (`apiKey`, `secret`, `clientSecret`, `accessToken`, quoted or not) assigned a random-looking value of at least 32 characters (`apiKey: "<random>"`) | yes, as a `warning`; the fixer moves it to `process.env.NAME` |
+| a plain word assigned to a password-like key (`RESET_PASSWORD: 'reset-password'`, `password: 'String'`, `password: 'password'`) | the audit can report it (a known false positive of the secret rules, to be fixed there); the agent does **not** auto-fix it: `plan` marks it manual and says why. Only letters and `-`, `_`, `.` or space with no digit and no inner capital, a type name, or a value equal to or containing its key name are screened; known token formats and strong passwords are not |
 | a long random token with no known prefix that is not assigned to a secret-named key, or a value shorter than 32 characters, or without a digit | **no** |
 | `Authorization: "Bearer <token>"` (the token may be followed by a space, a quote, a backtick, `)`, `,` or `;`) | yes, as a `warning`; when the token has a known format the fixer writes `` `Bearer ${process.env.NAME}` `` (the prefix is kept; the variable holds the token only), any other shape is left to you |
 | `Authorization: "Basic <base64>"` whose value decodes to `user:password` (printable, a real password) | yes, as a `warning` (`SECRET_BASIC_AUTH`); the fixer leaves it to you |
