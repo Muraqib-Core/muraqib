@@ -38,6 +38,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `async-guard` copies the rest of the file for every line it checks (`following()`, `nextWindow`), so a single file with tens of thousands of lines is slower than linear. Not changed in this release.
 
+### Security
+
+- `muraqib-agent fix` no longer copies a secret value into the patch file. The patch showed up to three lines of context around each change, so a hardcoded key on a nearby line could end up in `muraqib-agent.patch` (which people attach to PRs and chats). The patch now shrinks the context, and leaves a file out of the patch (it is still applied by `--apply`) if a secret would still appear.
+- The explainer (`plan --explain`, which sends step text to Gemini when `GEMINI_API_KEY` is set; added in 1.2.0, so 1.2.0 and 1.3.0 are affected) now redacts masked previews such as `sk***678`. Before, the first and last characters of a detected secret were still sent. Nothing is sent without `--explain` and a key.
+
 ### Fixed
 
 - The redaction applied to issue text before it is sent to an AI provider (`redactSecretsInText`) now hides `NAME_SECRET_KEY=value` and `ADMIN_PASSWORD=value` (an underscore before the word no longer hides it) and Stripe `sk_live_` / `sk_test_` keys.
