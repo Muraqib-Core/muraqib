@@ -6,6 +6,7 @@
 
 | Command | What you get |
 |---|---|
+| `muraqib-agent run` | The whole loop in one command: plan, verified fixes, one question, apply on a new branch, re-audit the real project, Markdown report. `--dry-run` writes nothing, `--yes` skips the question (CI), `--report <file>`, `--pr-description`. Exit codes: 0 completed, 1 error or a new issue appeared, 2 usage error. See `muraqib-agent run --help` and docs/agent-v2.md. |
 | `muraqib-agent plan` | A ranked list of what to fix first. Works offline, no LLM. `--json` for machines. |
 | `muraqib-agent plan --osv --docker` | Also lists dependency advisories (OSV) and Docker findings from the v1 scan layer. Network, off by default; the same two flags work on `fix` and `pr-description`. Their steps are always `manual` and show the scan layer's advice. A fix's verification audit never uses them, so it stays offline. |
 | `muraqib-agent plan --explain [--lang ar\|en]` | The same plan plus a short explanation per step. Gemini if a key is set, built-in text otherwise. |

@@ -43,6 +43,27 @@ function dirtyReason(changes: readonly string[]): string {
 }
 
 /**
+ * Why apply mode cannot start in this project, or `undefined` when it can: it needs a git repository with a clean
+ * working tree. Only reads (`git rev-parse`, `git status`); nothing is changed. Lets a caller refuse before any slow work.
+ *
+ * @param projectRoot - Project root
+ * @param ownFiles - Project-relative `/` paths of files the agent wrote itself (see {@link insideProject})
+ */
+export function applyBlocker(projectRoot: string, ownFiles: readonly string[] = []): string | undefined {
+  try {
+    git(projectRoot, ["rev-parse", "--is-inside-work-tree"]);
+  } catch {
+    return "apply mode needs a git repository (nothing was changed)";
+  }
+  try {
+    const changes = foreignChanges(projectRoot, ownFiles);
+    return changes.length > 0 ? dirtyReason(changes) : undefined;
+  } catch (error) {
+    return `could not read the git status: ${error instanceof Error ? error.message.split("\n")[0] ?? "git error" : "git error"}`;
+  }
+}
+
+/**
  * Apply mode safety: needs a git repository with a clean working tree, then switches to a new
  * branch `agent/fix-<timestamp>` so every change can be reviewed or thrown away with the branch.
  * The agent's own output file (`muraqib-agent.patch` from older versions, or `ownFiles`) never counts as a change.
@@ -52,14 +73,9 @@ function dirtyReason(changes: readonly string[]): string {
  * @param ownFiles - Project-relative `/` paths of files the agent wrote itself (see {@link insideProject})
  */
 export function createFixBranch(projectRoot: string, now: Date = new Date(), ownFiles: readonly string[] = []): BranchResult {
+  const blocker = applyBlocker(projectRoot, ownFiles);
+  if (blocker !== undefined) return { ok: false, reason: blocker };
   try {
-    git(projectRoot, ["rev-parse", "--is-inside-work-tree"]);
-  } catch {
-    return { ok: false, reason: "apply mode needs a git repository (nothing was changed)" };
-  }
-  try {
-    const changes = foreignChanges(projectRoot, ownFiles);
-    if (changes.length > 0) return { ok: false, reason: dirtyReason(changes) };
     const previous = git(projectRoot, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
     const stamp = now.toISOString().replace(/[-:T]/g, "").slice(0, 14);
     const branch = `agent/fix-${stamp}`;
