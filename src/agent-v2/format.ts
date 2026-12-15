@@ -1,4 +1,5 @@
-import type { AgentPlan, PlanStep } from "./types.js";
+import type { AgentSeverity } from "../agent/types.js";
+import type { AgentPlan, FixClass, PlanStep } from "./types.js";
 
 function location(step: PlanStep): string {
   if (step.file === undefined) return "(no file)";
@@ -10,18 +11,51 @@ function explanationRepeats(step: PlanStep): boolean {
   return step.recommendation !== undefined && step.explanation !== undefined && step.explanation.includes(step.recommendation);
 }
 
+function countOf(steps: readonly PlanStep[], fixClass: FixClass): number {
+  return steps.filter((s) => s.fixClass === fixClass).length;
+}
+
+function noun(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+function severityCounts(plan: AgentPlan): Record<AgentSeverity, number> {
+  if (plan.summary.bySeverity !== undefined) return plan.summary.bySeverity;
+  const counts: Record<AgentSeverity, number> = { critical: 0, error: 0, warning: 0, info: 0 };
+  for (const step of plan.steps) counts[step.severity] += 1;
+  return counts;
+}
+
+/**
+ * One line that says what the verdict is based on. The rule is the audit's own: `fail` when at least one
+ * issue is `critical` or `error`; warnings and info never change it, so a project can pass with many warnings.
+ */
+export function verdictLine(plan: AgentPlan): string {
+  const counts = severityCounts(plan);
+  const blocking = counts.critical + counts.error;
+  const warnings = noun(counts.warning, "warning", "warnings");
+  if (blocking > 0) return `Verdict: fail - ${noun(blocking, "critical/error issue blocks", "critical/error issues block")}; warnings never block (${warnings})`;
+  if (counts.warning === 0) return "Verdict: pass - no critical/error issue and no warning";
+  return `Verdict: pass - no critical/error issue, but ${warnings} still ${counts.warning === 1 ? "needs" : "need"} attention`;
+}
+
 /** Plain-text plan (no colour codes), stable across runs so it can be diffed. */
 export function formatPlanText(plan: AgentPlan): string {
   if (!plan.ok) return `Muraqib agent plan failed: ${plan.error ?? "audit could not run"}\n`;
-  const { summary } = plan;
+  const steps = plan.steps;
+  const auto = steps.filter((s) => s.autoFixable).length;
+  const counts = severityCounts(plan);
+  const reported = counts.critical + counts.error + counts.warning + counts.info;
   const lines = [
     `Muraqib agent plan for ${plan.projectRoot}`,
-    `Verdict: ${plan.verdict} | ${summary.total} step(s): ${summary.autoFixable} auto-fixable, ${summary.manual} manual`,
-    `Fix classes: floating-promise=${summary.byFixClass["floating-promise"]}, hardcoded-secret=${summary.byFixClass["hardcoded-secret"]}, env-documentation=${summary.byFixClass["env-documentation"]}, manual=${summary.byFixClass.manual}`,
-    "",
+    verdictLine(plan),
+    `Steps: ${steps.length} (${auto} auto-fixable, ${steps.length - auto} manual)`,
+    `Fix classes: floating-promise=${countOf(steps, "floating-promise")}, hardcoded-secret=${countOf(steps, "hardcoded-secret")}, env-documentation=${countOf(steps, "env-documentation")}, manual=${countOf(steps, "manual")}`,
   ];
-  if (plan.steps.length === 0) lines.push("Nothing to fix.");
-  for (const step of plan.steps) {
+  if (reported > plan.steps.length) lines.push(`Showing the first ${plan.steps.length} of ${reported} issue(s) (--max-steps)`);
+  lines.push("");
+  if (steps.length === 0) lines.push("Nothing to fix.");
+  for (const step of steps) {
     lines.push(`${step.rank}. [${step.severity}] ${step.code} - ${step.title}`);
     lines.push(`   ${location(step)} | ${step.fixClass}${step.autoFixable ? "" : " (manual)"}`);
     lines.push(`   why: ${step.reasons.join("; ")}`);

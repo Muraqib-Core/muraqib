@@ -92,6 +92,18 @@ export function rankIssues(issues: readonly AgentIssue[], maxSteps?: number): Pl
   return entries.slice(0, limit).map(({ step }, index) => ({ ...step, rank: index + 1 }));
 }
 
+/** Issues per severity, each issue id counted once. */
+function countBySeverity(issues: readonly AgentIssue[]): Record<AgentSeverity, number> {
+  const counts: Record<AgentSeverity, number> = { critical: 0, error: 0, warning: 0, info: 0 };
+  const seen = new Set<string>();
+  for (const issue of issues) {
+    if (seen.has(issue.id)) continue;
+    seen.add(issue.id);
+    counts[issue.severity] += 1;
+  }
+  return counts;
+}
+
 function summarize(steps: readonly PlanStep[]): AgentPlan["summary"] {
   const byFixClass = Object.fromEntries(FIX_CLASSES.map((c) => [c, 0])) as Record<FixClass, number>;
   for (const step of steps) byFixClass[step.fixClass] += 1;
@@ -127,7 +139,7 @@ export function planFromIssues(projectRoot: string, issues: readonly AgentIssue[
     projectRoot,
     verdict: failing ? "fail" : "pass",
     ok: true,
-    summary: summarize(steps),
+    summary: { ...summarize(steps), bySeverity: countBySeverity(issues) },
     steps,
   };
 }

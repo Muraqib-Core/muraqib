@@ -61,7 +61,14 @@ export interface AgentPlan {
   /** False when the underlying audit could not run. */
   ok: boolean;
   error?: string;
-  summary: { total: number; autoFixable: number; manual: number; byFixClass: Record<FixClass, number> };
+  summary: {
+    total: number;
+    autoFixable: number;
+    manual: number;
+    byFixClass: Record<FixClass, number>;
+    /** Issues the audit reported, by severity, counted before `--max-steps` cuts the list. The verdict is based on these. */
+    bySeverity?: Record<AgentSeverity, number>;
+  };
   steps: PlanStep[];
   /** Present only when explanations were requested. */
   explainer?: ExplainerInfo;
