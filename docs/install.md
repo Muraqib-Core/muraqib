@@ -12,6 +12,10 @@ verified_at: f39b88d
 
 > Part of the [Muraqib documentation](../README.md).
 
+## 🖥️ Requirements and supported platforms
+
+Node >= 20.12 and npm >= 9; Git is required for the hooks and the git-tracked-file checks. CI tests Linux (Node 20.12 and 22); on Windows the agent test suite runs in CI; macOS is expected to work but is not tested. The full list of supported project types is in the [README](../README.md#️-supported-platforms).
+
 ## 📦 Usage from npm
 
 The npm package is `@muraqib/core`; the CLI command it installs is `muraqib`.
