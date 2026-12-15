@@ -75,7 +75,7 @@ describe("collectAuditResults with .muraqibignore", () => {
 describe("reporting what was hidden", () => {
   test("the agent report carries `ignored` only when something was hidden", () => {
     const withIgnored = buildAgentReport("/p", [], {}, null, { issues: 2, files: 1 });
-    expect(withIgnored).toMatchObject({ schemaVersion: "1.1", ignored: { issues: 2, files: 1 } });
+    expect(withIgnored).toMatchObject({ schemaVersion: "1.2", ignored: { issues: 2, files: 1 } });
     expect("ignored" in buildAgentReport("/p", [], {}, null, { issues: 0, files: 0 })).toBe(false);
     expect("ignored" in buildAgentReport("/p", [])).toBe(false);
   });

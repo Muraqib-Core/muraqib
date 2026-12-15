@@ -2,7 +2,8 @@ import fs from "fs";
 import path from "path";
 import { globSync } from "glob";
 import { SOURCE_SCAN_IGNORED_DIRS, STATIC_ASSET_DIR } from "../shared/constants.js";
-import { isGeneratedSource, MAX_SOURCE_FILE_BYTES } from "./generated-file.js";
+import { generatedSourceKind, MAX_SOURCE_FILE_BYTES } from "./generated-file.js";
+import { recordSkippedFile, type SkipReason } from "./skipped-files.js";
 import { isTestPath } from "./non-production-path.js";
 
 /**
@@ -50,6 +51,34 @@ function inStaticAssetDir(relativePath: string, hasPackageJson: (dir: string) =>
  */
 const TEST_IGNORED = ["**/tests/**", "**/test/**", "**/__tests__/**"];
 
+/** Whether the bytes start with a UTF-16 byte-order mark, which UTF-8 decoding would turn into garbage. */
+function hasUtf16Mark(bytes: Buffer): boolean {
+  const [first, second] = bytes;
+  return (first === UTF16_BOM_HIGH && second === UTF16_BOM_LOW) || (first === UTF16_BOM_LOW && second === UTF16_BOM_HIGH);
+}
+
+/** Bytes at the start of a file searched for a NUL, which text never contains. */
+const BINARY_PROBE_BYTES = 8192;
+const UTF16_BOM_HIGH = 0xff;
+const UTF16_BOM_LOW = 0xfe;
+
+/**
+ * Reads one source file as UTF-8 text.
+ *
+ * @param file - Absolute path
+ * @returns The text, or the reason it must be skipped: over the size limit, unreadable, or not UTF-8 text
+ */
+function readSourceText(file: string): { text: string } | { skipped: SkipReason } {
+  try {
+    if (fs.statSync(file).size > MAX_SOURCE_FILE_BYTES) return { skipped: "tooLarge" };
+    const bytes = fs.readFileSync(file);
+    if (hasUtf16Mark(bytes) || bytes.subarray(0, BINARY_PROBE_BYTES).includes(0)) return { skipped: "undecodable" };
+    return { text: bytes.toString("utf-8") };
+  } catch {
+    return { skipped: "unreadable" };
+  }
+}
+
 /**
  * Reads the project's source files matching the given extensions.
  * Files that cannot be read (broken symlink, permissions, deleted mid-scan) are skipped
@@ -57,6 +86,10 @@ const TEST_IGNORED = ["**/tests/**", "**/test/**", "**/__tests__/**"];
  * skipped, a `src/pages/public/` route folder is not. Generated, minified and vendored files (a `.min.js` name, a generated
  * banner, a `sourceMappingURL` comment, a line over 2000 characters, a size over 1 MB) are skipped too, and
  * unless `includeTests` is set so are test files of every extension (`*.test.*`, `*.spec.*`, `__tests__/`, `tests/`).
+ *
+ * Files the scan could not analyse for a reason the reader cares about (over the size limit, a line over 2000
+ * characters, unreadable, not UTF-8 text) are noted in the running audit's skipped-files ledger, which the
+ * audit report prints; a file that is skipped on purpose (a generated banner, a `sourceMappingURL`) is not.
  *
  * @param targetPath - Project root
  * @param fileExtensions - Extensions without the dot, e.g. `["ts", "js"]`
@@ -91,14 +124,17 @@ export function scanProjectFiles(
     const relativePath = path.relative(targetPath, file).split(path.sep).join("/");
     if (inStaticAssetDir(relativePath, hasPackageJson)) continue;
     if (options.includeTests !== true && isTestPath(relativePath)) continue;
-    let content: string;
-    try {
-      if (fs.statSync(file).size > MAX_SOURCE_FILE_BYTES) continue;
-      content = fs.readFileSync(file, "utf-8");
-    } catch {
+    const read = readSourceText(file);
+    if ("skipped" in read) {
+      recordSkippedFile(file, read.skipped);
       continue;
     }
-    if (isGeneratedSource(content)) continue;
+    const content = read.text;
+    const generated = generatedSourceKind(content);
+    if (generated !== undefined) {
+      if (generated === "longLine") recordSkippedFile(file, "longLine");
+      continue;
+    }
     scannedFiles.push({ path: file, relativePath, content });
   }
 

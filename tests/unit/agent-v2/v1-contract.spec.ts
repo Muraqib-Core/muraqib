@@ -32,7 +32,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 describe("v1 contract: audit report (runAuditForAgent)", () => {
   test("report shape and the issue fields agent-v2 reads", async () => {
     const report = await runAuditForAgent({ projectRoot: root });
-    expect(report.schemaVersion).toBe("1.1");
+    expect(report.schemaVersion).toBe("1.2");
     expect(report.ok).toBe(true);
     const issue = report.issues.find((i) => i.code === "ASYNC_FLOATING_PROMISE");
     expect(issue).toBeDefined();
