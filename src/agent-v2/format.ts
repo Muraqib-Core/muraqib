@@ -1,6 +1,15 @@
 import type { AgentSeverity } from "../agent/types.js";
 import type { AgentPlan, FixClass, PlanStep } from "./types.js";
 
+/** What `formatPlanText` prints besides the plan itself. */
+export interface PlanTextOptions {
+  /** Also list `info` steps and `UNUSED_EXPORT`; by default they are only counted. */
+  all?: boolean | undefined;
+}
+
+/** Code of the dead-code finding that is listed only with `--all`: it never has a file and no fixer repairs it. */
+const UNUSED_EXPORT = "UNUSED_EXPORT";
+
 function location(step: PlanStep): string {
   if (step.file === undefined) return "(no file)";
   return step.line === undefined ? step.file : `${step.file}:${step.line}`;
@@ -9,6 +18,11 @@ function location(step: PlanStep): string {
 /** True when the explanation already contains the audit's advice, so printing both would say it twice. */
 function explanationRepeats(step: PlanStep): boolean {
   return step.recommendation !== undefined && step.explanation !== undefined && step.explanation.includes(step.recommendation);
+}
+
+/** Steps that `plan` only counts by default: `info` severity and the unused-export finding. */
+function isLowValue(step: PlanStep): boolean {
+  return step.severity === "info" || step.code === UNUSED_EXPORT;
 }
 
 function countOf(steps: readonly PlanStep[], fixClass: FixClass): number {
@@ -40,9 +54,10 @@ export function verdictLine(plan: AgentPlan): string {
 }
 
 /** Plain-text plan (no colour codes), stable across runs so it can be diffed. */
-export function formatPlanText(plan: AgentPlan): string {
+export function formatPlanText(plan: AgentPlan, options: PlanTextOptions = {}): string {
   if (!plan.ok) return `Muraqib agent plan failed: ${plan.error ?? "audit could not run"}\n`;
-  const steps = plan.steps;
+  const hidden = options.all === true ? [] : plan.steps.filter(isLowValue);
+  const steps = options.all === true ? plan.steps : plan.steps.filter((s) => !isLowValue(s));
   const auto = steps.filter((s) => s.autoFixable).length;
   const counts = severityCounts(plan);
   const reported = counts.critical + counts.error + counts.warning + counts.info;
@@ -63,6 +78,7 @@ export function formatPlanText(plan: AgentPlan): string {
     if (step.recommendation !== undefined && !explanationRepeats(step)) lines.push(`   advice: ${step.recommendation}`);
     if (step.explanation !== undefined) lines.push(`   explain: ${step.explanation}`);
   }
+  if (hidden.length > 0) lines.push("", `${hidden.length} info item(s) hidden (use --all)`);
   if (plan.explainer !== undefined) {
     const { mode, model, calls, cached, notice } = plan.explainer;
     lines.push("", `Explanations: ${mode} (${model}, ${calls} request(s), ${cached} from cache)`);
@@ -71,7 +87,7 @@ export function formatPlanText(plan: AgentPlan): string {
   return `${lines.join("\n")}\n`;
 }
 
-/** Plan as pretty-printed JSON. */
+/** Plan as pretty-printed JSON. Always complete: `--all` only changes the text. */
 export function formatPlanJson(plan: AgentPlan): string {
   return `${JSON.stringify(plan, null, 2)}\n`;
 }

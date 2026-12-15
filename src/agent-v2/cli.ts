@@ -18,7 +18,8 @@ const USAGE = `Usage: muraqib-agent <plan|fix|pr-description|eval> [options]   (
 
 Options of plan:
   --project <path>   Project root (default: current directory)
-  --json             Print the plan as JSON instead of text
+  --json             Print the plan as JSON instead of text (always complete)
+  --all              List info-level steps and UNUSED_EXPORT too (text only; they are hidden by default and counted)
   --max-steps <n>    Keep only the first n steps
   --module <name>    Limit the audit to a module, or a part of its name such as "secret" (repeatable; an unknown name is an error)
   --explain          Add explanations (uses Gemini if GEMINI_API_KEY is set, built-in text otherwise)
@@ -34,6 +35,7 @@ Exit codes: 0 plan produced, 2 usage error, 3 audit could not run.
 interface ParsedArgs {
   project: string;
   json: boolean;
+  all: boolean;
   maxSteps?: number;
   explain: boolean;
   lang: ExplainLang;
@@ -43,19 +45,27 @@ interface ParsedArgs {
   docker: boolean;
 }
 
+/** The flags that take no value; false when `arg` is another flag. */
+function applySwitch(parsed: ParsedArgs, arg: string | undefined): boolean {
+  if (arg === "--json") parsed.json = true;
+  else if (arg === "--all") parsed.all = true;
+  else if (arg === "--osv") parsed.osv = true;
+  else if (arg === "--docker") parsed.docker = true;
+  else if (arg === "--explain") parsed.explain = true;
+  else return false;
+  return true;
+}
+
 function parseArgs(args: readonly string[]): ParsedArgs | string {
-  const parsed: ParsedArgs = { project: process.cwd(), json: false, modules: [], explain: false, lang: DEFAULT_LANG, osv: false, docker: false };
+  const parsed: ParsedArgs = { project: process.cwd(), json: false, all: false, modules: [], explain: false, lang: DEFAULT_LANG, osv: false, docker: false };
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     const value = (): string | undefined => {
       i += 1;
       return args[i];
     };
-    if (arg === "--json") parsed.json = true;
-    else if (arg === "--osv") parsed.osv = true;
-    else if (arg === "--docker") parsed.docker = true;
-    else if (arg === "--explain") parsed.explain = true;
-    else if (arg === "--lang") {
+    if (applySwitch(parsed, arg)) continue;
+    if (arg === "--lang") {
       const v = value();
       if (v !== "ar" && v !== "en") return "--lang must be ar or en";
       parsed.lang = v;
@@ -114,7 +124,7 @@ async function runPlanCli(args: readonly string[]): Promise<number> {
     docker: parsed.docker,
   });
   const finalPlan = parsed.explain && plan.ok ? await explainPlan(plan, { lang: parsed.lang, top: parsed.explainTop }) : plan;
-  process.stdout.write(parsed.json ? formatPlanJson(finalPlan) : formatPlanText(finalPlan));
+  process.stdout.write(parsed.json ? formatPlanJson(finalPlan) : formatPlanText(finalPlan, { all: parsed.all }));
   return plan.ok ? 0 : 3;
 }
 
