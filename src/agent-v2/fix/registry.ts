@@ -16,3 +16,11 @@ export const DEFAULT_FIXERS: readonly Fixer[] = [new FloatingPromiseFixer(), new
 export function fixClassFor(issue: AgentIssue, fixers: readonly Fixer[] = DEFAULT_FIXERS): FixClass {
   return fixers.find((fixer) => fixer.handles(issue))?.fixClass ?? "manual";
 }
+
+/**
+ * Why an issue that a fixer handles cannot be fixed in this project, or `undefined`. Asks the fixer that handles it
+ * (see {@link Fixer.screen}); an issue nobody handles has no reason to give.
+ */
+export function manualReasonFor(issue: AgentIssue, projectRoot: string, fixers: readonly Fixer[] = DEFAULT_FIXERS): string | undefined {
+  return fixers.find((fixer) => fixer.handles(issue))?.screen?.(issue, projectRoot);
+}

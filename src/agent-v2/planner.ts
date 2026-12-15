@@ -2,7 +2,7 @@ import { runAuditForAgent } from "../agent/run-audit-for-agent.js";
 import type { AgentIssue, AgentSeverity } from "../agent/types.js";
 import { isNonProductionPath } from "../utils/non-production-path.js";
 import { redactText } from "./explain/redact.js";
-import { fixClassFor } from "./fix/registry.js";
+import { fixClassFor, manualReasonFor } from "./fix/registry.js";
 import {
   AGENT_PLAN_SCHEMA_VERSION,
   type AgentPlan,
@@ -43,7 +43,12 @@ function locationTier(rawFile: string | undefined): number {
   return productionRoot(file) === undefined ? 1 : 0;
 }
 
-function toStep(issue: AgentIssue, fixClass: FixClass): PlanStep {
+/**
+ * A step for `issue`. `manualReason` is set when a fixer handles the issue's code but not this issue's shape:
+ * the step is then `manual` and says why.
+ */
+function toStep(issue: AgentIssue, handledClass: FixClass, manualReason?: string): PlanStep {
+  const fixClass = manualReason === undefined ? handledClass : "manual";
   const autoFixable = fixClass !== "manual";
   const tier = locationTier(issue.file);
   const step: PlanStep = {
@@ -58,7 +63,7 @@ function toStep(issue: AgentIssue, fixClass: FixClass): PlanStep {
     autoFixable,
     reasons: [
       `severity ${issue.severity}`,
-      autoFixable ? `auto-fixable (${fixClass})` : "needs manual fix",
+      autoFixable ? `auto-fixable (${fixClass})` : manualReason === undefined ? "needs manual fix" : `needs manual fix: ${manualReason}`,
       tier === 0 ? `in ${productionRoot(toPosix(issue.file ?? ""))}/` : tier === 2 ? "in tests/examples/docs" : "outside src/",
     ],
   };
@@ -72,12 +77,20 @@ function toStep(issue: AgentIssue, fixClass: FixClass): PlanStep {
  * Pure, deterministic ranking. Fixed rule order: severity (critical first), then auto-fixable
  * before manual, then location (src/ before other paths before tests/docs), then file, line, id.
  * Duplicate issue ids are collapsed.
+ *
+ * With `projectRoot`, a fixer may look at the project and turn an issue it handles into a `manual` step with the
+ * reason (a `.then()` chain that is returned or assigned has no safe `.catch()` to append). Without it, the class
+ * depends only on the issue's module and code.
  */
-export function rankIssues(issues: readonly AgentIssue[], maxSteps?: number): PlanStep[] {
+export function rankIssues(issues: readonly AgentIssue[], maxSteps?: number, projectRoot?: string): PlanStep[] {
   const unique = new Map<string, AgentIssue>();
   for (const issue of issues) if (!unique.has(issue.id)) unique.set(issue.id, issue);
 
-  const entries = [...unique.values()].map((issue) => ({ issue, step: toStep(issue, classifyIssue(issue)) }));
+  const entries = [...unique.values()].map((issue) => {
+    const fixClass = classifyIssue(issue);
+    const manualReason = projectRoot === undefined || fixClass === "manual" ? undefined : manualReasonFor(issue, projectRoot);
+    return { issue, step: toStep(issue, fixClass, manualReason) };
+  });
   entries.sort(
     (a, b) =>
       SEVERITY_RANK[a.issue.severity] - SEVERITY_RANK[b.issue.severity] ||
@@ -132,7 +145,7 @@ export async function collectIssues(projectRoot: string, modules?: string[], sca
  * Lets callers that hold a fresh, trustworthy issue list skip the audit. Pure and deterministic.
  */
 export function planFromIssues(projectRoot: string, issues: readonly AgentIssue[], maxSteps?: number): AgentPlan {
-  const steps = rankIssues(issues, maxSteps);
+  const steps = rankIssues(issues, maxSteps, projectRoot);
   const failing = issues.some((i) => i.severity === "critical" || i.severity === "error");
   return {
     schemaVersion: AGENT_PLAN_SCHEMA_VERSION,

@@ -63,6 +63,13 @@ export interface Fixer {
    */
   handles(issue: AgentIssue): boolean;
   /**
+   * Optional second look at an issue this fixer handles, once the project is known: a reason when this particular
+   * issue cannot be repaired (its code is handled, its shape is not). The planner then reports the step as `manual`
+   * and shows the reason, instead of promising a fix that `propose` would skip. Must return the reason `propose`
+   * would give, and `undefined` when it cannot tell (an unreadable file).
+   */
+  screen?(issue: AgentIssue, projectRoot: string): string | undefined;
+  /**
    * Reads the project and proposes repairs; never writes.
    *
    * @param steps - Plan steps of this fixer's class

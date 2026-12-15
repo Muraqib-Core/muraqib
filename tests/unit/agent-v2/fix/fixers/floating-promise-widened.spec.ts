@@ -89,9 +89,16 @@ describe("the fixer on the widened async findings", () => {
     expect(asked.decision.options.map((o) => o.key)).toEqual(["catch"]);
   });
 
-  test("a .then chain without .catch is a manual step", async () => {
+  test("a .then chain without .catch that is a statement of its own is auto-fixable", async () => {
     const root = project({ "src/app.ts": "export function run(): void {\n  fetch('/a').then(use);\n}\n" });
     const steps = await stepsOf(root);
-    expect(steps.find((s) => s.code === "ASYNC_THEN_WITHOUT_CATCH")).toMatchObject({ fixClass: "manual", autoFixable: false });
+    expect(steps.find((s) => s.code === "ASYNC_THEN_WITHOUT_CATCH")).toMatchObject({ fixClass: "floating-promise", autoFixable: true });
+  });
+
+  test("a .then chain without .catch that is part of a ternary is a manual step, with the reason", async () => {
+    const root = project({ "src/app.ts": "export function run(ok: boolean): void {\n  ok ? fetch('/a').then(use) : undefined;\n}\n" });
+    const step = (await stepsOf(root)).find((s) => s.code === "ASYNC_THEN_WITHOUT_CATCH");
+    expect(step).toMatchObject({ fixClass: "manual", autoFixable: false });
+    expect(step?.reasons.join(" ")).toContain("ternary or logical");
   });
 });
