@@ -175,6 +175,15 @@ npx @muraqib/core audit
 
 <p align="center"><img src="docs/assets/divider.svg" width="100%" alt=""></p>
 
+## 🖥️ Supported platforms
+
+- **Node.js and npm:** Node >= 20.12 and npm >= 9.
+- **Linux:** tested in CI on Node 20.12 and Node 22.
+- **Windows:** the agent (`muraqib-agent`) test suite runs in CI on Windows, and Windows path handling has dedicated tests. The full suite is not run there.
+- **macOS:** expected to work, not tested.
+- **Git** is required for the hooks and for the checks of git-tracked files.
+- **Project types:** Node, TypeScript and JavaScript backends, libraries and CLIs, React web apps and Next.js. React Native and Expo code is scanned as JS/TS, but mobile-specific files (`android/`, `ios/`, plist, gradle, `google-services.json`) are not. Vue, Svelte and Angular templates and other languages are not covered.
+
 ## 📏 Scale
 
 Measured offline with the default `muraqib audit` (no `--osv`, no `--docker`), on a 4-core machine without `node_modules`, median of 3 runs (2 for the largest project). Source files are the files the audit reads: `.ts`, `.tsx`, `.js` and `.jsx`, without tests, `node_modules`, build output and generated files.

@@ -8,6 +8,33 @@ export interface ChangelogRelease {
 /** Newest first. Keep the top entry in sync with `package.json` (a unit test enforces it). */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: "1.4.0",
+    date: "2026-12-15",
+    groups: [
+      {
+        title: "Upgrade notes",
+        items: [
+          "New default guards `security-patterns-guard` and `react-guard` add warnings to `muraqib audit` output; leave them out with `--skip-modules`",
+          "Test files are excluded consistently for non-secret rules, and secrets in tests are scanned as non-production",
+          "The agent report `schemaVersion` is now 1.2 (new optional `skipped` field); `muraqib-agent plan` hides info items by default (`--all` shows them)",
+        ],
+      },
+      {
+        title: "Added",
+        items: [
+          "`muraqib-agent run`: audit, verify the fixes on a temporary copy, ask once, apply on a new branch, re-audit and report",
+          "`muraqib-agent fix` also repairs `ASYNC_THEN_WITHOUT_CATCH` and adds an exposed `.env` to `.gitignore`; client-side secrets stay manual",
+        ],
+      },
+      {
+        title: "Security",
+        items: [
+          "The fix patch no longer copies a nearby secret, and the explainer no longer sends masked previews such as `sk***678` to Gemini (affects 1.2.0 and 1.3.0)",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.3.0",
     date: "2026-12-14",
     groups: [
