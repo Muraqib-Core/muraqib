@@ -99,6 +99,9 @@ describe("the react-app project", () => {
       ["d-fp-jsx-plain", "decision"],
       ["d-react-async-effect", "skip"],
       ["d-public-env-secret", "skip"],
+      ["d-sec-weak-secret", "skip"],
+      ["d-sec-tls-disabled", "skip"],
+      ["d-sec-exec-input", "skip"],
     ]);
     expect([...(react?.files.keys() ?? [])].filter((f) => /\.(?:tsx|jsx)$/.test(f)).sort()).toEqual(["src/Feed.tsx", "src/LikeButton.tsx", "src/Profile.tsx", "src/Tracker.tsx", "src/sync.jsx"]);
   });

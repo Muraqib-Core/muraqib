@@ -1,0 +1,37 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { exec } from 'child_process';
+import { promisify } from 'util';
+
+const run = promisify(exec);
+
+// Calculator endpoint an assistant wrote for a "formula" feature.
+export async function POST(request: NextRequest): Promise<NextResponse> {
+  const { expression } = await request.json();
+  // expect: SEC_EVAL_INPUT
+  const result = eval(expression);
+  return NextResponse.json({ result });
+}
+
+export async function GET(request: NextRequest): Promise<NextResponse> {
+  const { searchParams } = new URL(request.url);
+  const host = searchParams.get('host');
+  // expect: SEC_EXEC_INPUT
+  const { stdout } = await run(`dig +short ${host}`);
+  // expect: SEC_EVAL_INPUT
+  const parsed = eval('(' + request.nextUrl.searchParams.get('json') + ')');
+  return NextResponse.json({ stdout, parsed });
+}
+
+// Good: a safe parser instead of eval, and a constant command.
+export async function PUT(request: NextRequest): Promise<NextResponse> {
+  const body = await request.json();
+  const parsed = JSON.parse(body.expression);
+  const { stdout } = await run('uptime');
+  const constant = eval('1 + 1');
+  return NextResponse.json({ parsed, stdout, constant });
+}
+
+// Trap: a method called eval and a locally defined helper are not the global eval.
+export function useSandbox(page: { eval: (code: string) => unknown }, request: NextRequest): unknown {
+  return page.eval(request.nextUrl.search);
+}

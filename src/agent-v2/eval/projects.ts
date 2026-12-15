@@ -8,7 +8,7 @@
  * never adjusted to match what they do).
  */
 
-export type ProblemKind = "floating-promise" | "hardcoded-secret" | "env-documentation" | "react-async-effect" | "public-env-secret";
+export type ProblemKind = "floating-promise" | "hardcoded-secret" | "env-documentation" | "react-async-effect" | "public-env-secret" | "security-pattern";
 
 /** `fix`: the file must end up repaired. `decision`: the fixer must ask. `skip`: the fixer must leave it alone. */
 export type ExpectedOutcome = "fix" | "decision" | "skip";
@@ -391,6 +391,20 @@ function projectD(): EvalProject {
       "}",
       "",
     ].join("\n"),
+    "src/server.js": [
+      'const https = require("https");',
+      'const { exec } = require("child_process");',
+      "",
+      'const jwtSecret = process.env.JWT_SECRET || "dev-secret";',
+      "const agent = new https.Agent({ rejectUnauthorized: false });",
+      "",
+      "function ping(req, res) {",
+      "  exec(`ping -c 1 ${req.query.host}`, () => res.end());",
+      "}",
+      "",
+      "module.exports = { jwtSecret, agent, ping };",
+      "",
+    ].join("\n"),
     "src/sync.jsx": [
       "export async function syncAll(url) {",
       "  fetch(url);",
@@ -404,7 +418,7 @@ function projectD(): EvalProject {
   });
   return {
     id: "react-app",
-    description: "A React app: an await in an async helper, hook and handler callbacks left manual, an async effect and a public secret variable left manual, and a .jsx file that must stay plain JavaScript",
+    description: "A React app: an await in an async helper, hook and handler callbacks left manual, an async effect, a public secret variable and insecure server patterns left manual, and a .jsx file that must stay plain JavaScript",
     files,
     secrets: [publicSecret],
     problems: [
@@ -415,6 +429,9 @@ function projectD(): EvalProject {
       unchanged("d-fp-jsx-plain", "floating-promise", "decision", "src/sync.jsx", "  fetch(`${url}/warm`);", "floating fetch in a plain function of a .jsx file: must ask (only the async choice is offered, a .catch fix needs TypeScript)"),
       unchanged("d-react-async-effect", "react-async-effect", "skip", "src/Feed.tsx", "  useEffect(async () => {", "async useEffect callback: the agent has no fixer for it, must stay manual and untouched"),
       unchanged("d-public-env-secret", "public-env-secret", "skip", ".env.local", `NEXT_PUBLIC_STRIPE_SECRET_KEY=${publicSecret}`, "secret-named NEXT_PUBLIC_ variable in .env.local: the value is public once bundled, must stay manual (the agent never rewrites an env file)"),
+      unchanged("d-sec-weak-secret", "security-pattern", "skip", "src/server.js", 'const jwtSecret = process.env.JWT_SECRET || "dev-secret";', "weak literal fallback for a signing secret: a person must choose the secret, must stay manual and untouched"),
+      unchanged("d-sec-tls-disabled", "security-pattern", "skip", "src/server.js", "const agent = new https.Agent({ rejectUnauthorized: false });", "TLS verification disabled: must stay manual and untouched"),
+      unchanged("d-sec-exec-input", "security-pattern", "skip", "src/server.js", "  exec(`ping -c 1 ${req.query.host}`, () => res.end());", "shell command built from request input: must stay manual and untouched"),
     ],
   };
 }

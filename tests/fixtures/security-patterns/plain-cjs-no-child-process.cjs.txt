@@ -1,0 +1,11 @@
+// A file that never loads child_process: exec here is somebody else's function.
+const exec = (query) => database.run(query);
+const express = require('express');
+const app = express();
+
+app.get('/search', (req, res) => {
+  const rows = exec(`SELECT * FROM notes WHERE title = '${req.query.q}'`);
+  res.json(rows);
+});
+
+module.exports = app;

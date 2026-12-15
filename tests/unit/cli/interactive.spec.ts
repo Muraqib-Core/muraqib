@@ -137,7 +137,7 @@ describe("prompts and rendering", () => {
   test("promptCategories maps ids to a module filter", async () => {
     clack.multiselect.mockResolvedValue(["security", "performance"]);
     const picked = await promptCategories();
-    expect(picked?.modules).toEqual(["security-guard", "image-guard", "memory-guard", "async-guard"]);
+    expect(picked?.modules).toEqual(["security-guard", "security-patterns-guard", "image-guard", "memory-guard", "async-guard"]);
     clack.multiselect.mockResolvedValue(["full"]);
     expect((await promptCategories())?.modules).toBeUndefined();
     clack.multiselect.mockResolvedValue("CANCEL");

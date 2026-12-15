@@ -144,6 +144,8 @@ export {
 /** Guard that scans added lines (for example the staged diff) for hardcoded secrets */
 export * from "./core/secret-guard.js";
 export * from "./core/react-guard.js";
+/** Guard that finds insecure code patterns (disabled TLS verification, weak signing secrets, eval / shell input, SQL concatenation) */
+export * from "./core/security-patterns-guard.js";
 /** Git hooks: pre-commit secret scan and opt-in pre-push audit (what `muraqib hook install` manages) */
 export { installHooks, uninstallHooks, resolveHooksLocation, type HookOutcome, type HooksLocation, type InstallOptions } from "./hooks/install.js";
 /** AI-powered recommendations and issue advisory */
@@ -215,6 +217,7 @@ export async function runGuardAudit(options: { projectRoot?: string; securityUrl
     secretsProjectRoot: root,
     envDocsProjectRoot: root,
     reactProjectRoot: root,
+    securityPatternsProjectRoot: root,
     securityTargetUrl: options.securityUrl,
   });
   const unified = await orchestrator.execute();

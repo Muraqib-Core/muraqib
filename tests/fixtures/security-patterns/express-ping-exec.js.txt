@@ -1,0 +1,73 @@
+const express = require('express');
+const { exec, execFile, execSync, spawn } = require('child_process');
+const util = require('util');
+const execAsync = util.promisify(exec);
+
+const app = express();
+app.use(express.json());
+
+const BIN_DIR = '/usr/local/bin';
+
+// Network diagnostics endpoint.
+app.get('/api/ping', (req, res) => {
+  // expect: SEC_EXEC_INPUT
+  exec(`ping -c 1 ${req.query.host}`, (err, stdout) => {
+    res.send(stdout);
+  });
+});
+
+// The same bug one step removed: destructure first, interpolate later.
+app.post('/api/lookup', async (req, res) => {
+  const { domain } = req.body;
+  // expect: SEC_EXEC_INPUT
+  const { stdout } = await execAsync('nslookup ' + domain);
+  res.json({ stdout });
+});
+
+app.get('/api/files', (req, res) => {
+  const dir = req.query.dir;
+  const cmd = 'ls -la ' + dir;
+  // expect: SEC_EXEC_INPUT
+  const out = execSync(cmd).toString();
+  res.send(out);
+});
+
+app.post('/api/convert', (req, res) => {
+  // expect: SEC_EXEC_INPUT
+  spawn('convert', [req.body.input, 'out.png'], { shell: true }).on('close', () => res.end());
+});
+
+// Good: arguments are passed as an array and no shell parses them.
+app.get('/api/safe-ping', (req, res) => {
+  execFile('ping', ['-c', '1', req.query.host], (err, stdout) => res.send(stdout));
+  spawn('convert', [req.body.input, 'out.png']);
+});
+
+// Good: a static command and constants are fine.
+app.get('/api/version', (req, res) => {
+  res.send(execSync('node --version').toString());
+  exec(`${BIN_DIR}/tool --version`, () => {});
+});
+
+// Good: the number is coerced before it reaches the shell.
+app.get('/api/kill', (req, res) => {
+  const pid = Number(req.query.pid);
+  exec(`kill -0 ${pid}`, () => res.end());
+  exec(`kill -0 ${parseInt(req.params.pid, 10)}`, () => res.end());
+});
+
+// Trap: .exec on a regular expression or a query builder is not a shell.
+app.get('/api/match', (req, res) => {
+  const m = /^(\d+)-(\d+)$/.exec(req.query.range);
+  const rows = Model.find({ owner: req.query.owner }).exec();
+  res.json({ m, rows });
+});
+
+// Trap: the pattern in text and comments.
+// exec(`rm -rf ${req.query.path}`);
+const warning = 'never call exec(`rm ${req.query.path}`)';
+
+// Reviewed: only ever called with a value from our own admin tool.
+exec(`backup ${req.query.name}`); // muraqib-ignore-security
+
+module.exports = { app, warning };

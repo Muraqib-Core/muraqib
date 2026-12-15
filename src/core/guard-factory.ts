@@ -21,6 +21,7 @@ import { EnvGuard, type EnvGuardOptions } from "./env-guard.js";
 import { EnvDocsGuard } from "./env-docs-guard.js";
 import { SecretGuard } from "./secret-guard.js";
 import { ReactGuard } from "./react-guard.js";
+import { SecurityPatternsGuard } from "./security-patterns-guard.js";
 import { DeadCodeGuard } from "../rules/dead-code-guard.js";
 import { BundleBudgetGuard } from "../rules/bundle-budget-guard.js";
 
@@ -40,6 +41,8 @@ export interface GuardConfig {
   envDocsProjectRoot?: string;
   /** Project root whose `.tsx` / `.jsx` files are checked for React mistakes ({@link ReactGuard}). */
   reactProjectRoot?: string;
+  /** Project root whose JavaScript and TypeScript source is checked for insecure code patterns ({@link SecurityPatternsGuard}). */
+  securityPatternsProjectRoot?: string;
   networkTargetUrl?: string;
   /** Opt-in guards: they are only created when their setting is present. */
   bundleTargetPath?: string;
@@ -203,6 +206,17 @@ export class GuardFactory {
   }
 
   /**
+   * Create the guard that finds insecure code patterns (disabled TLS verification, weak signing secrets, `eval` and
+   * shell commands built from request input, SQL built by concatenation) in a project's source.
+   *
+   * @param projectRoot - Project root to scan
+   * @returns A {@link SecurityPatternsGuard}
+   */
+  createSecurityPatternsGuard(projectRoot: string): SecurityPatternsGuard {
+    return new SecurityPatternsGuard(projectRoot, this.context);
+  }
+
+  /**
    * Create the guard that finds hardcoded secrets in a project's source.
    *
    * @param projectRoot - Project root to scan
@@ -298,6 +312,7 @@ export class GuardFactory {
       ...(config.secretsProjectRoot ? [this.createSecretGuard(config.secretsProjectRoot)] : []),
       ...(config.envDocsProjectRoot ? [this.createEnvDocsGuard(config.envDocsProjectRoot)] : []),
       ...(config.reactProjectRoot ? [this.createReactGuard(config.reactProjectRoot)] : []),
+      ...(config.securityPatternsProjectRoot ? [this.createSecurityPatternsGuard(config.securityPatternsProjectRoot)] : []),
       ...(config.bundleTargetPath ? [this.createBundleBudgetGuard(config.bundleTargetPath)] : []),
       ...(config.renderBlockingTargetPath ? [this.createRenderBlockingGuard(config.renderBlockingTargetPath)] : []),
       ...(config.httpOptimizer ? [this.createHttpOptimizerGuard(config.httpOptimizer.targetPath, config.httpOptimizer.url)] : []),
