@@ -41,6 +41,8 @@ const DEAD_CODE_RULE_EXTENSIONS: Readonly<Record<"EMPTY_FUNCTION" | "UNREACHABLE
   UNREACHABLE_CODE: DEAD_CODE_EXTENSIONS,
   UNUSED_EXPORT: DEAD_CODE_EXTENSIONS,
 };
+/** Every extension at least one dead-code rule is enabled on: the files `dead-code-guard` reads. */
+export const DEAD_CODE_RULE_ENABLED_EXTENSIONS: readonly string[] = extensionsToScan(Object.values(DEAD_CODE_RULE_EXTENSIONS));
 const IDENTIFIER_REGEX = /[A-Za-z_$][\w$]*/g;
 const JUMP_STATEMENT_REGEX = /^(?:return|throw|break|continue)\b/;
 
@@ -427,7 +429,7 @@ function performDeadCodeAuditInternal(targetPath: string): DeadCodeAuditResult {
   const out: DeadCodeAuditResult = { isClean: true, reports: [], emptyFunctions: [], unreachableBranches: [], unusedExports: [] };
 
   // JSX text (`<p>return to the list</p>`, an apostrophe, `//`) is not code: blank it, keeping lines and offsets.
-  const scannedFiles: ScannedFile[] = scanProjectFiles(targetPath, extensionsToScan(Object.values(DEAD_CODE_RULE_EXTENSIONS))).map((file) => {
+  const scannedFiles: ScannedFile[] = scanProjectFiles(targetPath, [...DEAD_CODE_RULE_ENABLED_EXTENSIONS]).map((file) => {
     const content = mayContainJsx(file.relativePath) ? blankJsxText(file.content) : file.content;
     return { ...file, content, code: maskLiteralsAndComments(content) };
   });

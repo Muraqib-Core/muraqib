@@ -79,6 +79,51 @@ function readSourceText(file: string): { text: string } | { skipped: SkipReason 
   }
 }
 
+/** A source file the scanner would read, found by name only. */
+export interface ListedFile {
+  /** Absolute path. */
+  path: string;
+  /** Project-relative path with `/` separators. */
+  relativePath: string;
+}
+
+/**
+ * Lists the project's source files matching the given extensions, by name only (no file is opened): the same
+ * glob, the same ignored folders (`node_modules`, build output, `.d.ts`, `.min.js`), the same `public/` static-asset
+ * rule and the same test-file rule as {@link scanProjectFiles}. Generated and unreadable files can only be told apart
+ * by reading them, so they are still listed here.
+ *
+ * @param targetPath - Project root
+ * @param fileExtensions - Extensions without the dot, e.g. `["ts", "js"]`
+ * @param options - Scan options (`includeTests`)
+ * @returns The files in glob order
+ */
+export function listProjectFiles(targetPath: string, fileExtensions: readonly string[], options: ScanOptions = {}): ListedFile[] {
+  const pattern = fileExtensions.length === 1 ? `**/*.${fileExtensions[0]}` : `**/*.{${fileExtensions.join(",")}}`;
+  const files = globSync(pattern, {
+    cwd: targetPath,
+    absolute: true,
+    ignore: options.includeTests ? ALWAYS_IGNORED : [...ALWAYS_IGNORED, ...TEST_IGNORED],
+  });
+  const packageDirs = new Map<string, boolean>();
+  const hasPackageJson = (dir: string): boolean => {
+    let found = packageDirs.get(dir);
+    if (found === undefined) {
+      found = fs.existsSync(path.join(targetPath, dir, "package.json"));
+      packageDirs.set(dir, found);
+    }
+    return found;
+  };
+  const listed: ListedFile[] = [];
+  for (const file of files) {
+    const relativePath = path.relative(targetPath, file).split(path.sep).join("/");
+    if (inStaticAssetDir(relativePath, hasPackageJson)) continue;
+    if (options.includeTests !== true && isTestPath(relativePath)) continue;
+    listed.push({ path: file, relativePath });
+  }
+  return listed;
+}
+
 /**
  * Reads the project's source files matching the given extensions.
  * Files that cannot be read (broken symlink, permissions, deleted mid-scan) are skipped
@@ -101,29 +146,9 @@ export function scanProjectFiles(
   fileExtensions: string[] = ["ts", "js"],
   options: ScanOptions = {}
 ): ScannedFile[] {
-  const pattern = fileExtensions.length === 1 ? `**/*.${fileExtensions[0]}` : `**/*.{${fileExtensions.join(",")}}`;
-
-  const files = globSync(pattern, {
-    cwd: targetPath,
-    absolute: true,
-    ignore: options.includeTests ? ALWAYS_IGNORED : [...ALWAYS_IGNORED, ...TEST_IGNORED],
-  });
-
   const scannedFiles: ScannedFile[] = [];
-  const packageDirs = new Map<string, boolean>();
-  const hasPackageJson = (dir: string): boolean => {
-    let found = packageDirs.get(dir);
-    if (found === undefined) {
-      found = fs.existsSync(path.join(targetPath, dir, "package.json"));
-      packageDirs.set(dir, found);
-    }
-    return found;
-  };
 
-  for (const file of files) {
-    const relativePath = path.relative(targetPath, file).split(path.sep).join("/");
-    if (inStaticAssetDir(relativePath, hasPackageJson)) continue;
-    if (options.includeTests !== true && isTestPath(relativePath)) continue;
+  for (const { path: file, relativePath } of listProjectFiles(targetPath, fileExtensions, options)) {
     const read = readSourceText(file);
     if ("skipped" in read) {
       recordSkippedFile(file, read.skipped);
