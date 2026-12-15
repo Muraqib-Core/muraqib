@@ -6,6 +6,7 @@ import { scanProjectFiles } from "../utils/file-scanner.js";
 import { toPosix } from "../shared/paths.js";
 import { maskLiteralsAndComments } from "../utils/code-mask.js";
 import { blankJsxText, mayContainJsx } from "../utils/jsx-text.js";
+import { createLazyLineLocator, type LineLocator } from "../utils/line-index.js";
 import { extensionsToScan, ruleAppliesTo } from "../utils/rule-extensions.js";
 
 /**
@@ -276,9 +277,6 @@ function readSuppressions(content: string): Suppressions {
   return suppressions;
 }
 
-/** 1-based line of a character offset. */
-const lineOf = (content: string, index: number): number => content.slice(0, index).split("\n").length;
-
 /**
  * Inverted identifier index: each identifier maps to the set of project files that mention it, built once per audit.
  * An export counts as used when its name appears in ANY other project file: sources, specs,
@@ -343,7 +341,7 @@ function isIntentionalNoop(code: string, index: number, name: string, isArrow: b
   return before.endsWith("{") || before.endsWith(",") || before.endsWith("(") || /(?:^|[^\w$])(?:let|var)$/.test(before);
 }
 
-function reportEmptyFunctions({ relativePath, content, code }: ScannedFile, suppressed: Set<number>, out: DeadCodeAuditResult): void {
+function reportEmptyFunctions({ relativePath, content, code }: ScannedFile, lineAt: LineLocator, suppressed: Set<number>, out: DeadCodeAuditResult): void {
   const emptyFuncRegex = new RegExp(EMPTY_FUNCTION_REGEX.source, "g");
   let match: RegExpExecArray | null;
   while ((match = emptyFuncRegex.exec(code)) !== null) {
@@ -351,7 +349,7 @@ function reportEmptyFunctions({ relativePath, content, code }: ScannedFile, supp
     if (isIntentionalNoop(code, match.index, name, match[1] === undefined)) continue;
     // A comment in the body (`() => { /* noop */ }`) says the emptiness is deliberate; it is blanked in `code`.
     if (!/\{\s*\}$/.test(content.slice(match.index, match.index + match[0].length))) continue;
-    const lineNum = lineOf(content, match.index);
+    const lineNum = lineAt(match.index);
     if (suppressed.has(lineNum)) continue;
     out.emptyFunctions.push(`${relativePath}:${lineNum} (${name})`);
     out.reports.push(`Empty function body: ${relativePath}:${lineNum} — "${name}" does nothing`);
@@ -388,6 +386,7 @@ function isExportUsed(
 
 function findUnusedExports(
   file: ScannedFile,
+  lineAt: LineLocator,
   filesByIdentifier: Map<string, Set<string>>
 ): Array<{ name: string; line: number }> {
   const unused: Array<{ name: string; line: number }> = [];
@@ -397,7 +396,7 @@ function findUnusedExports(
     const exportedName = match[2];
     if (!exportedName || exportedName === "default") continue;
     if (!isExportUsed(file, match[1], exportedName, filesByIdentifier)) {
-      unused.push({ name: exportedName, line: lineOf(file.content, match.index) });
+      unused.push({ name: exportedName, line: lineAt(match.index) });
     }
   }
   return unused;
@@ -406,6 +405,7 @@ function findUnusedExports(
 /** One summary entry per file keeps unused-export noise from burying real findings. */
 function reportUnusedExports(
   file: ScannedFile,
+  lineAt: LineLocator,
   suppressed: Set<number>,
   publicFiles: Set<string>,
   filesByIdentifier: Map<string, Set<string>>,
@@ -413,7 +413,7 @@ function reportUnusedExports(
 ): void {
   const { relativePath } = file;
   if (isEntryOrBarrel(relativePath) || isFrameworkEntry(relativePath) || publicFiles.has(toPosix(relativePath))) return;
-  const unusedInFile = findUnusedExports(file, filesByIdentifier).filter((e) => !suppressed.has(e.line));
+  const unusedInFile = findUnusedExports(file, lineAt, filesByIdentifier).filter((e) => !suppressed.has(e.line));
   const [first] = unusedInFile;
   if (!first) return;
   const names = unusedInFile.map((e) => e.name).join(", ");
@@ -437,10 +437,12 @@ function performDeadCodeAuditInternal(targetPath: string): DeadCodeAuditResult {
   for (const file of scannedFiles) {
     const suppressions = readSuppressions(file.content);
     if (suppressions.wholeFile) continue;
-    if (ruleAppliesTo(DEAD_CODE_RULE_EXTENSIONS.EMPTY_FUNCTION, file.relativePath)) reportEmptyFunctions(file, suppressions.lines, out);
+    // One line table per file, built on the first finding that needs a line number.
+    const lineAt = createLazyLineLocator(file.content);
+    if (ruleAppliesTo(DEAD_CODE_RULE_EXTENSIONS.EMPTY_FUNCTION, file.relativePath)) reportEmptyFunctions(file, lineAt, suppressions.lines, out);
     if (ruleAppliesTo(DEAD_CODE_RULE_EXTENSIONS.UNREACHABLE_CODE, file.relativePath)) reportUnreachable(file, suppressions.lines, out);
     if (ruleAppliesTo(DEAD_CODE_RULE_EXTENSIONS.UNUSED_EXPORT, file.relativePath)) {
-      reportUnusedExports(file, suppressions.lines, publicFiles, filesByIdentifier, out);
+      reportUnusedExports(file, lineAt, suppressions.lines, publicFiles, filesByIdentifier, out);
     }
   }
 
