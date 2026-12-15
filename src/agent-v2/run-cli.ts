@@ -204,7 +204,8 @@ function printVerification(result: FixSessionResult, io: RunIo): void {
   for (const o of verified) io.out(`${fixLines(o).join("\n")}\n`);
   if (rejected.length > 0) io.out(`Rejected fixes: ${rejected.length}\n`);
   for (const o of rejected) io.out(`  - ${o.fix.title}: ${o.note ?? "rejected by the verification"}\n`);
-  for (const d of result.decisions) io.out(`Decision needed: ${d.question}\n    ${d.options.map((opt) => `--choose ${d.issueId}=${opt.key}`).join("   ")}\n`);
+  for (const d of result.decisions.slice(0, MAX_LISTED)) io.out(`Decision needed: ${d.question}\n    ${d.options.map((opt) => `--choose ${d.issueId}=${opt.key}`).join("   ")}\n`);
+  if (result.decisions.length > MAX_LISTED) io.out(`... and ${result.decisions.length - MAX_LISTED} more decision(s): run muraqib-agent fix to see them all\n`);
 }
 
 /** Prints the manual items with a reason (at most {@link MAX_LISTED}), the secret advice and the pointer to the rest. */
@@ -311,7 +312,7 @@ async function execute(parsed: RunArgs, io: RunIo): Promise<number> {
   if (!parsed.dryRun) {
     const blocker = applyBlocker(parsed.project, own === undefined ? [] : [own]);
     if (blocker !== undefined) {
-      io.err(`${blocker}\n`);
+      io.err(`${blocker}\nTip: --dry-run shows what would be fixed without touching the project.\n`);
       return 1;
     }
   }
