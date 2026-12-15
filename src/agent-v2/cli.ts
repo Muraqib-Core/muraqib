@@ -7,6 +7,7 @@ import { runPrDescriptionCli } from "./pr-description-cli.js";
 import { runAgent } from "./loop.js";
 import { DEFAULT_LANG, type ExplainLang } from "./explain/config.js";
 import { explainPlan } from "./explain/explainer.js";
+import { unknownModuleMessage } from "./modules.js";
 
 const USAGE = `Usage: muraqib-agent <plan|fix|pr-description|eval> [options]   (each command has its own: muraqib-agent <command> --help)
 
@@ -19,7 +20,7 @@ Options of plan:
   --project <path>   Project root (default: current directory)
   --json             Print the plan as JSON instead of text
   --max-steps <n>    Keep only the first n steps
-  --module <name>    Limit the v1 audit to a module (repeatable)
+  --module <name>    Limit the audit to a module, or a part of its name such as "secret" (repeatable; an unknown name is an error)
   --explain          Add explanations (uses Gemini if GEMINI_API_KEY is set, built-in text otherwise)
   --lang <ar|en>     Language of the explanations (default: en)
   --explain-top <n>  Explain only the top n steps (default: 10)
@@ -79,31 +80,30 @@ function parseArgs(args: readonly string[]): ParsedArgs | string {
   return parsed;
 }
 
-/** CLI entry for `muraqib-agent`. Returns the process exit code; writes the plan to stdout. */
-export async function runAgentCli(args: readonly string[]): Promise<number> {
-  const [command, ...rest] = args;
-  if (command === undefined || command === "-h" || command === "--help") {
-    process.stdout.write(USAGE);
-    return command === undefined ? 2 : 0;
+/** A usage error found before the audit starts: bad arguments, an unknown module or a missing folder. */
+function planUsageProblem(parsed: ParsedArgs): { message: string } | undefined {
+  const moduleProblem = unknownModuleMessage(parsed.modules);
+  if (moduleProblem !== undefined) return { message: moduleProblem };
+  if (!existsSync(parsed.project) || !statSync(parsed.project).isDirectory()) {
+    return { message: `Project path not found or not a directory: ${parsed.project}` };
   }
-  if (command === "plan" && (rest.includes("-h") || rest.includes("--help"))) {
+  return undefined;
+}
+
+/** `muraqib-agent plan`: returns the process exit code. */
+async function runPlanCli(args: readonly string[]): Promise<number> {
+  if (args.includes("-h") || args.includes("--help")) {
     process.stdout.write(USAGE);
     return 0;
   }
-  if (command === "fix") return runFixCli(rest);
-  if (command === "pr-description") return runPrDescriptionCli(rest);
-  if (command === "eval") return runEvalCli(rest);
-  if (command !== "plan") {
-    process.stderr.write(`Unknown command: ${command}\n${USAGE}`);
-    return 2;
-  }
-  const parsed = parseArgs(rest);
+  const parsed = parseArgs(args);
   if (typeof parsed === "string") {
     process.stderr.write(`${parsed}\n${USAGE}`);
     return 2;
   }
-  if (!existsSync(parsed.project) || !statSync(parsed.project).isDirectory()) {
-    process.stderr.write(`Project path not found or not a directory: ${parsed.project}\n`);
+  const problem = planUsageProblem(parsed);
+  if (problem !== undefined) {
+    process.stderr.write(`${problem.message}\n`);
     return 2;
   }
   const { plan } = await runAgent("plan", {
@@ -116,4 +116,19 @@ export async function runAgentCli(args: readonly string[]): Promise<number> {
   const finalPlan = parsed.explain && plan.ok ? await explainPlan(plan, { lang: parsed.lang, top: parsed.explainTop }) : plan;
   process.stdout.write(parsed.json ? formatPlanJson(finalPlan) : formatPlanText(finalPlan));
   return plan.ok ? 0 : 3;
+}
+
+/** CLI entry for `muraqib-agent`. Returns the process exit code; writes the plan to stdout. */
+export async function runAgentCli(args: readonly string[]): Promise<number> {
+  const [command, ...rest] = args;
+  if (command === undefined || command === "-h" || command === "--help") {
+    process.stdout.write(USAGE);
+    return command === undefined ? 2 : 0;
+  }
+  if (command === "plan") return runPlanCli(rest);
+  if (command === "fix") return runFixCli(rest);
+  if (command === "pr-description") return runPrDescriptionCli(rest);
+  if (command === "eval") return runEvalCli(rest);
+  process.stderr.write(`Unknown command: ${command}\n${USAGE}`);
+  return 2;
 }
