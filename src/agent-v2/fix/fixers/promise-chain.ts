@@ -142,9 +142,10 @@ function shapeReason(text: string): string | undefined {
 
 /**
  * A call to `done`, `cb`, `callback`, `next`, `resolve` or `reject` inside the chain: something waits to be told the
- * result (`pool.afterCreate`, an Express `next`, a `new Promise` executor). Not `it.next()` or `obj.callback()`.
+ * result (`pool.afterCreate`, an Express `next`, a `new Promise` executor), also when called through a cast
+ * (`(resolve as Resolver)(value)`). Not `it.next()` or `obj.callback()`.
  */
-const COMPLETION_CALLBACK = /(?<![\w$.])(?:done|cb|callback|next|resolve|reject)\s*\(/;
+const COMPLETION_CALLBACK = /(?<![\w$.])(?:(?:done|cb|callback|next|resolve|reject)\s*\(|(?:resolve|reject)(?:\s+as\s|!\s*\)))/;
 
 /** Why the chain is better left alone although it is a plain statement, or undefined. */
 function handlingReason(text: string): string | undefined {
