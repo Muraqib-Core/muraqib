@@ -104,6 +104,58 @@ function isRequireAllowed(posixPath: string): boolean {
   return posixPath.split("/").slice(0, -1).some((segment) => REQUIRE_ALLOWED_SEGMENTS.has(segment));
 }
 
+/**
+ * Whether a file is CommonJS by its extension or its package: a `.cjs` file always is, a `.js` file is when the nearest
+ * `package.json` (its own folder first, then each parent up to the project root) does not say `"type": "module"`.
+ * `.mjs`, `.ts` and every other extension are not, so `require()` stays reported there.
+ *
+ * @param file - Absolute path of the source file
+ * @param root - Project root; the search for a `package.json` stops there
+ * @param typeCache - Folder to "its package.json declares an ES module" answers, shared by the files of one audit
+ * @returns `true` when `require()` is the file's native module system
+ */
+export function isCommonJsFile(file: string, root: string, typeCache: Map<string, boolean>): boolean {
+  const extension = path.extname(file).toLowerCase();
+  if (extension === ".cjs") return true;
+  if (extension !== ".js") return false;
+  const visited: string[] = [];
+  let dir = path.dirname(file);
+  let isModule = false;
+  for (;;) {
+    const cached = typeCache.get(dir);
+    if (cached !== undefined) {
+      isModule = cached;
+      break;
+    }
+    visited.push(dir);
+    const manifest = readTextFile(path.join(dir, "package.json"));
+    if (manifest !== undefined) {
+      isModule = declaresEsModule(manifest);
+      break;
+    }
+    const parent = path.dirname(dir);
+    if (dir === root || parent === dir) break;
+    dir = parent;
+  }
+  for (const folder of visited) typeCache.set(folder, isModule);
+  return !isModule;
+}
+
+/** Whether the text of a `package.json` has `"type": "module"`; an unreadable manifest does not. */
+function declaresEsModule(manifest: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(manifest);
+    return typeof parsed === "object" && parsed !== null && (parsed as Record<string, unknown>)["type"] === "module";
+  } catch {
+    return false;
+  }
+}
+
+/** Whether `require()` is fine in a file: a scripts, config or tests folder, `src/index`, or a CommonJS file. */
+function isRequireExpected(file: { path: string; posix: string }, root: string, typeCache: Map<string, boolean>): boolean {
+  return isRequireAllowed(file.posix) || isCommonJsFile(file.path, root, typeCache);
+}
+
 function readTextFile(filePath: string): string | undefined {
   try {
     return fs.readFileSync(filePath, "utf-8");
@@ -137,6 +189,7 @@ function performDependencyAuditInternal(targetPath: string): DependencyAuditResu
   }
 
   const graph: Map<string, Set<string>> = new Map();
+  const moduleTypeCache = new Map<string, boolean>();
 
   for (const file of analysed) {
     const edges = new Set<string>();
@@ -156,7 +209,7 @@ function performDependencyAuditInternal(targetPath: string): DependencyAuditResu
       const matchesCode = dp.pattern.test(maskedContent);
       const matchesModule = dp.modules?.some((moduleName) => specifiers.includes(moduleName)) ?? false;
       if (!matchesCode && !matchesModule) continue;
-      if (dp.id === "require" && isRequireAllowed(file.posix)) continue;
+      if (dp.id === "require" && isRequireExpected(file, targetPath, moduleTypeCache)) continue;
 
       const message = `Deprecated API usage in ${file.posix}: ${dp.pattern} -> ${dp.suggestion}`;
       deprecatedImports.push(message);

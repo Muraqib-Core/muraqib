@@ -27,12 +27,14 @@ describe("Config Guard", () => {
     ).toBe(true);
   });
 
-  it("requires .eslintignore when there is no flat ESLint config", () => {
+  it("requires .eslintignore when ESLint is used without a flat config", () => {
+    writeFileSync(join(tempDir, "package.json"), JSON.stringify({ devDependencies: { eslint: "^8.0.0" } }));
     const result = performConfigAudit(tempDir);
     expect(result.configFiles.missing).toContain(".eslintignore");
   });
 
   it("reports a missing .eslintignore as a warning-level issue, not an error", async () => {
+    writeFileSync(join(tempDir, "package.json"), JSON.stringify({ devDependencies: { eslint: "^8.0.0" } }));
     const issue = performConfigAudit(tempDir).issues.find((i) => i.file === ".eslintignore");
     expect(issue?.severity).toBe("medium");
     const result = await new ConfigGuard({ projectRoot: tempDir }).execute();
@@ -56,6 +58,51 @@ describe("Config Guard", () => {
       expect(result.configFiles.found).toContain(name);
     }
   );
+
+  describe(".eslintignore only matters when the project uses ESLint", () => {
+    const missingEslintIgnore = (): boolean => performConfigAudit(tempDir).configFiles.missing.includes(".eslintignore");
+    const writePackage = (pkg: Record<string, unknown>): void => writeFileSync(join(tempDir, "package.json"), JSON.stringify(pkg));
+
+    it("does not ask for it when there is no ESLint at all", () => {
+      writePackage({ name: "cjs-app", dependencies: { express: "^4.0.0" } });
+      expect(missingEslintIgnore()).toBe(false);
+      expect(performConfigAudit(tempDir).issues.some((i) => i.file === ".eslintignore")).toBe(false);
+    });
+
+    it("does not ask for it without a package.json either", () => {
+      expect(missingEslintIgnore()).toBe(false);
+    });
+
+    it.each([
+      ["eslint in dependencies", { dependencies: { eslint: "^8.0.0" } }],
+      ["eslint in devDependencies", { devDependencies: { eslint: "^8.0.0" } }],
+      ["an eslintConfig field", { eslintConfig: { root: true } }],
+    ])("asks for it with %s", (_label, pkg) => {
+      writePackage(pkg);
+      expect(missingEslintIgnore()).toBe(true);
+    });
+
+    it.each([".eslintrc", ".eslintrc.json", ".eslintrc.cjs", ".eslintrc.yml"])("asks for it with a %s file", (name) => {
+      writeFileSync(join(tempDir, name), "{}");
+      expect(missingEslintIgnore()).toBe(true);
+    });
+
+    it("does not treat a file that only starts like an eslintrc as ESLint", () => {
+      writeFileSync(join(tempDir, ".eslintrcfoo"), "{}");
+      expect(missingEslintIgnore()).toBe(false);
+    });
+
+    it("does not ask for it with a flat config, even when eslint is a dependency", () => {
+      writePackage({ devDependencies: { eslint: "^9.0.0" } });
+      writeFileSync(join(tempDir, "eslint.config.mjs"), "export default [];");
+      expect(missingEslintIgnore()).toBe(false);
+    });
+
+    it("keeps an existing .eslintignore in the found list", () => {
+      writeFileSync(join(tempDir, ".eslintignore"), "dist\n");
+      expect(performConfigAudit(tempDir).configFiles.found).toContain(".eslintignore");
+    });
+  });
 
   it("validates valid package.json", () => {
     const packageJson = {

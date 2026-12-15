@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { DependencyGuard, performDependencyAudit } from "../../../src/core/dependency-guard.js";
+import { DependencyGuard, isCommonJsFile, performDependencyAudit } from "../../../src/core/dependency-guard.js";
 
 describe("dependency guard", () => {
   let dir = "";
@@ -70,6 +70,82 @@ describe("dependency guard", () => {
       write("scripts/build.js", `const x = require("x");\n`);
       const result = performDependencyAudit(dir);
       expect(result.deprecatedImports.some((d) => d.includes("require"))).toBe(false);
+    });
+
+    describe("require() is the native module system of CommonJS files", () => {
+      const requiresReported = (file: string): boolean =>
+        performDependencyAudit(dir).deprecatedImports.some((d) => d.includes("require") && d.includes(file));
+      const REQUIRE = `const express = require("express");\n`;
+
+      test("a .cjs file is CommonJS whatever the package type; .mjs and .ts never are", () => {
+        write("package.json", JSON.stringify({ type: "module" }));
+        const cache = new Map<string, boolean>();
+        expect(isCommonJsFile(path.join(dir, "src", "a.cjs"), dir, cache)).toBe(true);
+        expect(isCommonJsFile(path.join(dir, "src", "a.mjs"), dir, cache)).toBe(false);
+        expect(isCommonJsFile(path.join(dir, "src", "a.ts"), dir, cache)).toBe(false);
+        expect(isCommonJsFile(path.join(dir, "src", "a.js"), dir, cache)).toBe(false);
+        write("src/package.json", JSON.stringify({ type: "commonjs" }));
+        expect(isCommonJsFile(path.join(dir, "src", "b.js"), dir, new Map())).toBe(true);
+      });
+
+      test("is not reported in a .js file of a project without \"type\"", () => {
+        write("package.json", JSON.stringify({ name: "cjs-app" }));
+        write("src/server.js", REQUIRE);
+        expect(requiresReported("src/server.js")).toBe(false);
+      });
+
+      test("is not reported in a .js file of a project with \"type\": \"commonjs\" or no package.json", () => {
+        write("package.json", JSON.stringify({ type: "commonjs" }));
+        write("src/a.js", REQUIRE);
+        expect(requiresReported("src/a.js")).toBe(false);
+        fs.rmSync(path.join(dir, "package.json"));
+        expect(requiresReported("src/a.js")).toBe(false);
+      });
+
+      test("is still reported in a .js file of an ES module project", () => {
+        write("package.json", JSON.stringify({ type: "module" }));
+        write("src/server.js", REQUIRE);
+        expect(requiresReported("src/server.js")).toBe(true);
+      });
+
+      test("uses the nearest package.json: a CommonJS package inside an ES module project", () => {
+        write("package.json", JSON.stringify({ type: "module" }));
+        write("packages/legacy/package.json", JSON.stringify({ name: "legacy" }));
+        write("packages/legacy/src/a.js", REQUIRE);
+        write("src/b.js", REQUIRE);
+        expect(requiresReported("packages/legacy/src/a.js")).toBe(false);
+        expect(requiresReported("src/b.js")).toBe(true);
+      });
+
+      test("several files of one folder share one answer, and src/index.js keeps its allowance in an ES module project", () => {
+        write("package.json", JSON.stringify({ type: "module" }));
+        write("src/x.js", REQUIRE);
+        write("src/y.js", REQUIRE);
+        write("src/index.js", REQUIRE);
+        expect(requiresReported("src/x.js")).toBe(true);
+        expect(requiresReported("src/y.js")).toBe(true);
+        expect(requiresReported("src/index.js")).toBe(false);
+      });
+
+      test("an unreadable package.json does not make the project an ES module", () => {
+        write("package.json", "{ not json");
+        write("src/a.js", REQUIRE);
+        expect(requiresReported("src/a.js")).toBe(false);
+      });
+
+      test("is still reported in a .ts file, even in a project without \"type\"", () => {
+        write("package.json", JSON.stringify({ name: "cjs-app" }));
+        write("src/b.ts", REQUIRE);
+        expect(requiresReported("src/b.ts")).toBe(true);
+      });
+
+      test("other deprecated APIs are still reported in a CommonJS file", () => {
+        write("package.json", JSON.stringify({ name: "cjs-app" }));
+        write("src/a.js", `const u = url.parse("x");\n${REQUIRE}`);
+        const result = performDependencyAudit(dir);
+        expect(result.deprecatedImports.some((d) => d.includes("Use new URL() constructor instead"))).toBe(true);
+        expect(result.deprecatedImports.some((d) => d.includes("require"))).toBe(false);
+      });
     });
 
     test("skips generated and declaration files", () => {

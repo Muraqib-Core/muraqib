@@ -52,6 +52,24 @@ function hasTypeScriptSignals(root: string, pkg: Record<string, unknown> | undef
   return hasTypeScriptFiles(root) || hasTypeScriptFiles(join(root, "src"));
 }
 
+/** A legacy ESLint config file in the project root: `.eslintrc`, `.eslintrc.js`, `.eslintrc.cjs`, `.eslintrc.json`, `.eslintrc.yml`, ... */
+const ESLINTRC_FILE = /^\.eslintrc(?:\.|$)/;
+
+/**
+ * Whether the project uses ESLint at all: `eslint` in `dependencies` or `devDependencies`, an `eslintConfig` field,
+ * or an `.eslintrc*` file in the root. A flat config (`eslint.config.*`) is checked separately by the caller.
+ */
+function usesEslint(root: string, pkg: PackageJson | undefined): boolean {
+  if (pkg !== undefined) {
+    if ("eslintConfig" in pkg) return true;
+    for (const field of ["dependencies", "devDependencies"] as const) {
+      const deps = pkg[field];
+      if (isRecord(deps) && "eslint" in deps) return true;
+    }
+  }
+  return readDirEntries(root).some((entry) => entry.isFile() && ESLINTRC_FILE.test(entry.name));
+}
+
 /** Severity of a missing critical config; anything not listed is `high`. */
 const MISSING_CONFIG_SEVERITY: Readonly<Record<string, ConfigIssue["severity"]>> = {
   // .eslintignore is only a convenience for legacy eslintrc setups, never a blocker
@@ -150,12 +168,13 @@ function auditCriticalConfigs(
   sink: AuditSink,
   configFiles: ConfigFiles
 ): CompilerOptions | undefined {
-  // .eslintignore is meaningless next to a flat config, so it is not required then.
+  // .eslintignore is meaningless next to a flat config, and without ESLint there is nothing for it to ignore.
   const usesFlatEslintConfig = ESLINT_FLAT_CONFIGS.some((name) => existsSync(join(root, name)));
+  const eslintIgnoreIsUseful = !usesFlatEslintConfig && usesEslint(root, pkg);
   let compilerOptions: CompilerOptions | undefined;
 
   for (const config of criticalConfigs) {
-    if (config === ".eslintignore" && usesFlatEslintConfig) continue;
+    if (config === ".eslintignore" && !eslintIgnoreIsUseful && !existsSync(join(root, config))) continue;
     const configPath = join(root, config);
     if (!existsSync(configPath)) {
       configFiles.missing.push(config);
