@@ -53,6 +53,28 @@ npx -p @muraqib/core muraqib audit
 
 > The output above is `muraqib audit` on [`examples/demo-app`](examples/demo-app/README.md), a project with seeded flaws. Flags and optional peer dependencies are in [docs/install.md](docs/install.md) and [docs/cli.md](docs/cli.md).
 
+## Try it in 60 seconds
+
+Audit the seeded demo project with the published package. No build step is needed:
+
+```bash
+git clone --depth 1 https://github.com/Muraqib-Core/muraqib.git
+cd muraqib/examples/demo-app
+npx -p @muraqib/core muraqib audit --no-interactive
+```
+
+Expected result (checked from a fresh clone against `@muraqib/core` 1.4.1): the exit code is `1` and the summary reads:
+
+```text
+  Total Issues:  14
+  🔴 Critical:   1
+  🟠 Error:      3
+  🟡 Warning:    7
+  🔵 Info:       3
+```
+
+Exit code `1` is expected here: the demo is built to contain a critical and error findings. To see the expected `--report` without running anything, open [tests/golden/demo-app/expected-report.md](tests/golden/demo-app/expected-report.md).
+
 ## Demo walkthrough
 
 `examples/demo-app` is an audit target with 14 deliberately seeded findings. It is not meant to compile. From a clone of this repository, after `npm ci && npm run build`:
