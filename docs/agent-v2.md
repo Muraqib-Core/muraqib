@@ -5,7 +5,7 @@ created: 2026-11-04
 updated: 2026-12-14
 sources:
   - code: src/agent-v2/cli.ts
-verified_at: f39b88d
+verified_at: f8df45f
 ---
 
 # 🛠️ Agent v2: ranked plan, verified fixes, optional Gemini

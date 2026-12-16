@@ -7,7 +7,7 @@ sources:
   - code: scripts/check-commit-identity.mjs
   - code: .github/workflows/commit-identity.yml
   - code: tests/unit/check-commit-identity.spec.ts
-verified_at: f39b88d
+verified_at: f8df45f
 ---
 
 # Commit identity check
