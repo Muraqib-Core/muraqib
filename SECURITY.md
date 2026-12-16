@@ -4,7 +4,7 @@
 
 **Please do not open public GitHub issues for security vulnerabilities.** This could expose the vulnerability before a fix is available.
 
-Instead, please email security concerns to: **aya.alaasel123@gmail.com**
+Instead, report it privately through GitHub: open the repository's **Security** tab and choose **Report a vulnerability** (<https://github.com/Muraqib-Core/muraqib/security/advisories/new>).
 
 Include the following information:
 - Description of the vulnerability
@@ -14,6 +14,16 @@ Include the following information:
 - Suggested fix (if available)
 
 We will acknowledge your report within 48 hours and provide updates on our progress toward a fix.
+
+## Scope
+
+In scope: vulnerabilities in the published `@muraqib/core` package, its CLI, the VS Code extension in `extension/`, and the CI workflows in `.github/`.
+
+Out of scope:
+- Findings in a project that Muraqib audits (that is what the tool reports, not a flaw in the tool)
+- Vulnerabilities in third-party dependencies with no demonstrated impact on Muraqib (report those upstream)
+- Issues in `examples/` and `tests/fixtures/`, which contain intentionally vulnerable code
+- Denial of service through unrealistically large inputs, and social engineering
 
 ## Supported Versions
 
@@ -42,12 +52,11 @@ We will acknowledge your report within 48 hours and provide updates on our progr
 
 ## Dependencies
 
-Muraqib depends on the following security-critical packages:
+Runtime dependencies are listed under `dependencies` in `package.json`. Security-relevant ones:
 - **zod** — Runtime schema validation
-- **valibot** — Alternative validation library
-- **arktype** — Type-safe validation
-- **axios** — HTTP client with security headers
-- **chalk** — Terminal styling (no security impact)
+- **yaml** — Parsing of configuration files
+- **glob** and **ignore** — File discovery and ignore rules
+- **semver** — Version comparison for dependency checks
 
 All dependencies are:
 - Regularly updated
