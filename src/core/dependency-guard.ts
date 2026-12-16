@@ -32,7 +32,7 @@ type DependencyFindingCode = "DEPENDENCY_CIRCULAR" | "DEPENDENCY_DEPRECATED_API"
 /** One structured dependency finding (mirrors an entry of `reports`). */
 interface DependencyFinding {
   code: DependencyFindingCode;
-  severity: "error" | "warning";
+  severity: "error" | "warning" | "info";
   message: string;
   file?: string;
 }
@@ -242,7 +242,7 @@ function performDependencyAuditInternal(targetPath: string): DependencyAuditResu
       reports.push(message);
       findings.push({
         code: "DEPENDENCY_DUPLICATE_PACKAGE",
-        severity: "warning",
+        severity: "info",
         message,
         ...(lockFilesUsed[0] === undefined ? {} : { file: lockFilesUsed[0] }),
       });
@@ -274,7 +274,7 @@ const FINDING_RECOMMENDATIONS: Readonly<Record<DependencyFindingCode, string>> =
 
 /**
  * Analyses dependencies for circular imports, duplicate and outdated packages, and deprecated APIs.
- * Severity levels used: warning, error.
+ * Severity levels used: info (duplicate packages), warning, error.
  */
 export class DependencyGuard extends BaseGuard {
   private options: DependencyAuditOptions;
