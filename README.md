@@ -112,7 +112,7 @@ A plain `muraqib audit` runs 12 modules. The rest need a URL, a flag or an envir
 |---|---|---|
 | `secret-guard` | Hardcoded secrets, in source and in staged lines | critical (live-looking), warning (ambiguous) |
 | `async-guard` | Floating promises, missing `await`, callback hell | error, warning |
-| `dependency-guard` | Circular imports, duplicate and outdated packages, deprecated APIs | error, warning |
+| `dependency-guard` | Circular imports, duplicate and outdated packages, deprecated APIs | error, warning (duplicate packages: info) |
 | `compatibility-guard` | Node engine ranges, end-of-life runtimes, peer dependencies, deprecated packages | error, warning |
 | `config-guard` | Config and env files: missing or invalid values, unsafe settings, missing `package.json` fields | critical, error, warning, info |
 | `env-docs-guard` | Variables read in source but missing from `.env.example` | warning |

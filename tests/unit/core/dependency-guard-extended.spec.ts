@@ -370,5 +370,22 @@ describe("dependency-guard (import graph, lock files, patterns)", () => {
       expect(byCode.get("DEPENDENCY_DEPRECATED_API")?.location?.file).toBe("src/a.ts");
       expect(byCode.get("DEPENDENCY_DUPLICATE_PACKAGE")?.location?.file).toBe("package-lock.json");
     });
+
+    test("reports duplicate packages as info and keeps the result status ok", async () => {
+      write("package.json", "{}");
+      write(
+        "package-lock.json",
+        JSON.stringify({
+          lockfileVersion: 3,
+          packages: { "node_modules/ms": { version: "1.0.0" }, "node_modules/x/node_modules/ms": { version: "2.0.0" } },
+        })
+      );
+      const result = await new DependencyGuard({ targetPath: dir }).execute();
+      expect(result.issues).toHaveLength(1);
+      expect(result.issues[0]?.code).toBe("DEPENDENCY_DUPLICATE_PACKAGE");
+      expect(result.issues[0]?.severity).toBe("info");
+      expect(result.issues[0]?.message).toContain("Duplicate package versions: ms appears 2 times");
+      expect(result.status).toBe("ok");
+    });
   });
 });
