@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { maskLiteralsAndComments } from "../../../src/utils/code-mask.js";
-import { chainIsConsumed, continuesThenChain, isMicrotaskDeferral } from "../../../src/utils/promise-chain-context.js";
+import { chainIsConsumed, continuesThenChain, isMicrotaskDeferral, receiverCannotReject } from "../../../src/utils/promise-chain-context.js";
 
 /** Whether the promise of the last `.then(` in `source` is handed on by the surrounding code. */
 function consumed(source: string): boolean {
@@ -87,5 +87,29 @@ describe("chainIsConsumed: a line that starts with `:` or `?`", () => {
 
   it("still ends a statement before an unrelated line", () => {
     expect(consumed("const a = 1\nload().then((r) => use(r));")).toBe(false);
+  });
+});
+
+describe("receiverCannotReject", () => {
+  const cannot = (source: string): boolean => {
+    const masked = maskLiteralsAndComments(source);
+    return receiverCannotReject(masked, masked.lastIndexOf(".then("));
+  };
+
+  it.each([
+    "const closing = new Promise((resolve) => { done = resolve; });\nclosing.then((err) => report(err));",
+    "const closing = new Promise(resolve => { done = resolve; });\nclosing\n  .then((err) => report(err));",
+    "this.ready = new Promise(function (resolve) { this.go = resolve; });\nthis.ready.then(() => start());",
+  ])("has no reject path: %s", (source) => {
+    expect(cannot(source)).toBe(true);
+  });
+
+  it.each([
+    "const p = new Promise((resolve, reject) => { run(resolve, reject); });\np.then((v) => use(v));",
+    "const p = load();\np.then((v) => use(v));",
+    "const other = new Promise((resolve) => { go(resolve); });\np.then((v) => use(v));",
+    "const p = new Promise((resolve) => { go(resolve); });\nobj.p.then((v) => use(v));",
+  ])("may reject, or is another promise: %s", (source) => {
+    expect(cannot(source)).toBe(false);
   });
 });

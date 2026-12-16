@@ -129,3 +129,23 @@ export function continuesThenChain(masked: string, thenIndex: number): boolean {
 export function isMicrotaskDeferral(masked: string, thenIndex: number): boolean {
   return /\bPromise\s*\.\s*resolve\s*\(\s*\)\s*$/.test(masked.slice(Math.max(0, thenIndex - 80), thenIndex));
 }
+
+/** Escapes `text` for use inside a regular expression. */
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Whether the `.then(` at `thenIndex` hangs on a promise that has no way to reject: a variable or property of the
+ * same file that is assigned `new Promise((resolve) => ...)` with an executor that takes no `reject` parameter
+ * (`const closing = new Promise((resolve) => ...)`, `this.ready = new Promise(function (resolve) { ... })`).
+ * Nothing has to be caught there, so a missing `.catch()` is not a bug.
+ *
+ * @param masked - Source with strings and comments masked
+ * @param thenIndex - Index of the `.then(` in `masked`
+ * @returns `true` when the receiver is such a promise
+ */
+export function receiverCannotReject(masked: string, thenIndex: number): boolean {
+  const receiver = /([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*$/.exec(masked.slice(Math.max(0, thenIndex - 120), thenIndex))?.[1];
+  if (receiver === undefined) return false;
+  const executor = "(?:async\\s+)?(?:\\(\\s*\\w+\\s*\\)\\s*=>|\\w+\\s*=>|function\\s*\\w*\\s*\\(\\s*\\w+\\s*\\))";
+  return new RegExp(`(?<![\\w$.])${escapeRegExp(receiver)}\\s*=\\s*new\\s+Promise\\s*\\(\\s*${executor}`).test(masked);
+}
