@@ -8,7 +8,7 @@ import { collectBindings } from "../utils/declared-bindings.js";
 import type { FileBindings } from "../utils/declared-bindings.js";
 import type { BareCall } from "../utils/bare-call.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
-import { enclosingFunction, insideJsxAttribute } from "../utils/enclosing-function.js";
+import { enclosingFunction, insideJsxAttribute, insideTypeDeclaration, isDeclarationSignature } from "../utils/enclosing-function.js";
 import type { EnclosingFunction } from "../utils/enclosing-function.js";
 import { mayContainJsx } from "../utils/jsx-text.js";
 import { chainIsConsumed, continuesThenChain, isMicrotaskDeferral, receiverCannotReject } from "../utils/promise-chain-context.js";
@@ -317,10 +317,13 @@ const ASYNC_RULES: readonly AsyncRule[] = [
     extensions: ASYNC_EXTENSIONS,
     severity: "error",
     bucket: "floatingPromises",
-    check: ({ trimmed, isContinuation, following, relativePath, lineNum }) => {
+    check: ({ trimmed, isContinuation, following, relativePath, lineNum, content, offset, line }) => {
       if (!FLOATING_START.test(trimmed) || isContinuation || DECLARATION_END.test(trimmed) || trimmed.includes(".catch(")) {
         return undefined;
       }
+      // `fetch(request: {...}): Promise<X>;` in an interface, a `declare` block or an object type declares a member.
+      const statementStart = offset + (line.length - line.trimStart().length);
+      if (insideTypeDeclaration(content, statementStart) || isDeclarationSignature(content, statementStart)) return undefined;
       return /^\.(?:then|catch|finally)\b/.test(following())
         ? undefined
         : `Floating Promise: ${relativePath}:${lineNum} — Promise result is ignored`;

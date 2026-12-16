@@ -4,6 +4,8 @@
  * blanked), so they are only asked for lines a rule has already flagged: the walk is linear in the offset.
  */
 
+import { findClosingParen } from "./bare-call.js";
+
 /** What encloses a statement. `none` is the top level of the module. */
 export type EnclosingFunction = "async" | "sync" | "none";
 
@@ -115,6 +117,41 @@ export function enclosingFunction(masked: string, offset: number): EnclosingFunc
     if (kind !== undefined) return kind;
   }
   return "none";
+}
+
+/** Header of a block that only describes types: `interface X extends Y`, `declare namespace N`, `type X = {` or `type X = A & {`. */
+const TYPE_BLOCK_HEADER = /(?:^|[\s;}])(?:interface\s+[A-Za-z_$][\w$]*[^{;]*|declare\s+(?:namespace|module|global)\b[^{;]*|type\s+[A-Za-z_$][\w$]*[^=;{]*=[^;{]*)$/;
+
+/**
+ * Whether `offset` is inside an `interface`, a `declare namespace/module/global` or an object type of a `type` alias:
+ * a place where `fetch(request): Promise<X>;` declares a member and never calls anything.
+ *
+ * @param masked - Source with strings, comments and JSX text masked
+ * @param offset - Character offset of the statement
+ * @returns `true` inside a type-only block
+ */
+export function insideTypeDeclaration(masked: string, offset: number): boolean {
+  return openBracesAt(masked, offset).some((brace) => TYPE_BLOCK_HEADER.test(masked.slice(Math.max(0, brace - HEADER_CHARS), brace).trimEnd()));
+}
+
+/** Longest parameter list followed when checking for a declaration signature, in characters. */
+const SIGNATURE_PARAMS_CHARS = 20_000;
+
+/**
+ * Whether the statement starting at `offset` is a method signature rather than a call: its parameter list, which may
+ * span many lines, is followed by a `:` return type (`fetch(request: {\n ...\n }): Promise<X>;`). A call is followed by
+ * `;`, a line break or a `.then`.
+ *
+ * @param masked - Source with strings, comments and JSX text masked
+ * @param offset - Character offset of the first character of the statement's line
+ * @returns `true` for a signature
+ */
+export function isDeclarationSignature(masked: string, offset: number): boolean {
+  const open = masked.indexOf("(", offset);
+  if (open === -1) return false;
+  const close = findClosingParen(masked, open, SIGNATURE_PARAMS_CHARS);
+  if (close === -1) return false;
+  return /^\s*\??\s*:/.test(masked.slice(close + 1, close + 40));
 }
 
 /** `name=` right before a brace: a JSX attribute (`onClick={`), not a declaration (`const x = {`). */
