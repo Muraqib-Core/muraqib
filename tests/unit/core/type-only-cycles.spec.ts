@@ -132,6 +132,12 @@ describe("dropTypeOnlyCycles", () => {
     expect(filter([], () => undefined)).toEqual({ cycles: [], dropped: 0, skipped: false });
   });
 
+  test("cycles of JavaScript files only never load typescript and never report a skipped check", () => {
+    write({ "a.js": 'import "./b.js";\n', "b.js": 'import "./a.js";\n' });
+    const cycles = [["a.js", "b.js", "a.js"]];
+    expect(filter(cycles, () => undefined)).toEqual({ cycles, dropped: 0, skipped: false });
+  });
+
   test("an unreadable tsconfig falls back to safe defaults", () => {
     write({
       "tsconfig.json": "{ this is not json",

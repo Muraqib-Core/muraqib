@@ -160,7 +160,9 @@ function readProjectOptions(ts: TypeScriptApi, configPath: string): Record<strin
  * An edge is judged runtime whenever it cannot be judged (not a TypeScript file, a transpile error).
  */
 export function dropTypeOnlyCycles(input: TypeOnlyFilterInput): TypeOnlyFilterResult {
-  if (input.cycles.length === 0) return { cycles: [], dropped: 0, skipped: false };
+  const involvesTypeScript = input.cycles.some((cycle) => cycle.some((node) => TYPESCRIPT_FILE.test(node)));
+  // Cycles made only of JavaScript files have nothing to erase, so there is nothing to skip either.
+  if (!involvesTypeScript) return { cycles: input.cycles.map((cycle) => [...cycle]), dropped: 0, skipped: false };
   const ts = (input.loadTypeScript ?? loadProjectTypeScript)(input.projectRoot);
   if (ts === undefined) return { cycles: input.cycles.map((cycle) => [...cycle]), dropped: 0, skipped: true };
 
