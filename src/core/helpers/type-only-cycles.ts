@@ -6,8 +6,9 @@
  * importing files are transpiled the way `tsc` would (`ts.transpileModule`, with the compiler options of the
  * audited project's tsconfig) and the cycle is dropped when at least one of its edges is gone from the output.
  *
- * `typescript` is never a dependency of Muraqib: it is resolved from the audited project itself. Without it,
- * nothing is filtered. The filter only ever removes cycles; it cannot add one.
+ * `typescript` is never a dependency of Muraqib: the compiler is resolved from the audited project itself, first
+ * `typescript`, then `@typescript/typescript6` (the 6.x compiler API that Microsoft publishes next to typescript 7).
+ * Without a usable one, nothing is filtered. The filter only ever removes cycles; it cannot add one.
  */
 import fs from "fs";
 import path from "path";
@@ -33,10 +34,25 @@ export interface TypeScriptApi {
   ModuleKind: Record<string, number>;
   ScriptTarget: Record<string, number>;
   JsxEmit: Record<string, number>;
+  /** The compiler's own version (`ts.version`), when it exports one. */
+  version?: string;
 }
 
 /** Loads the compiler API, or returns `undefined` when it cannot be resolved. */
 export type TypeScriptLoader = (projectRoot: string) => TypeScriptApi | undefined;
+
+/** The package that publishes the 6.x compiler API for projects that use typescript 7. */
+export const COMPAT_TYPESCRIPT_PACKAGE = "@typescript/typescript6";
+
+/** A compiler API together with the package it was loaded from. */
+export interface LoadedCompiler {
+  api: TypeScriptApi;
+  /** `typescript` or {@link COMPAT_TYPESCRIPT_PACKAGE}. */
+  packageName: string;
+}
+
+/** Loads the compiler API of the audited project together with the package it came from. */
+export type CompilerLoader = (projectRoot: string) => LoadedCompiler | undefined;
 
 /** The file a cycle node stands for. */
 export interface CycleFile {
@@ -52,7 +68,10 @@ export interface TypeOnlyFilterInput {
   fileOf: (node: string) => CycleFile | undefined;
   /** The graph node that `specifier`, written in `from`, points to. */
   resolveTarget: (from: CycleFile, specifier: string) => string | undefined;
+  /** Replaces the whole lookup with a loader that returns only the API (used by tests and callers that know it). */
   loadTypeScript?: TypeScriptLoader;
+  /** Replaces the default lookup (`typescript`, then `@typescript/typescript6`) and reports which package was used. */
+  loadCompiler?: CompilerLoader;
   /** The version of the `typescript` installed for the project, if any (defaults to reading its package.json). */
   readTypeScriptVersion?: (projectRoot: string) => string | undefined;
 }
@@ -66,6 +85,8 @@ export interface TypeOnlyFilterResult {
   skipped: boolean;
   /** Set with `skipped`: the version of a `typescript` that was found but lacks the compiler API (for example 7.x). */
   unsupportedVersion?: string;
+  /** Set when the filter ran with {@link COMPAT_TYPESCRIPT_PACKAGE}: which package, and the compiler version it exports. */
+  compat?: { packageName: string; version?: string };
 }
 
 /**
@@ -88,12 +109,12 @@ const JSX_FILE = /\.(?:tsx|jsx)$/i;
 /** TypeScript's "No inputs were found in config file": expected, because the file list is not read here. */
 const NO_INPUTS = 18003;
 
-/** The nearest `node_modules/typescript` from a folder upwards; global folders and `NODE_PATH` are not searched. */
-function findInstalledTypeScript(dir: string): string | undefined {
-  const candidate = path.join(dir, "node_modules", "typescript");
+/** The nearest `node_modules/<packageName>` from a folder upwards; global folders and `NODE_PATH` are not searched. */
+function findInstalledPackage(dir: string, packageName: string): string | undefined {
+  const candidate = path.join(dir, "node_modules", ...packageName.split("/"));
   if (fs.existsSync(path.join(candidate, "package.json"))) return candidate;
   const parent = path.dirname(dir);
-  return parent === dir ? undefined : findInstalledTypeScript(parent);
+  return parent === dir ? undefined : findInstalledPackage(parent, packageName);
 }
 
 /** `typescript` versions on which the type-only filter was run and checked; other versions are not promised. */
@@ -102,7 +123,7 @@ export const VERIFIED_TYPESCRIPT_VERSIONS: readonly string[] = ["5.9.3", "6.0.3"
 /** The `version` of the `typescript` package installed for the project, or `undefined` when there is none. */
 export function readInstalledTypeScriptVersion(projectRoot: string): string | undefined {
   try {
-    const installed = findInstalledTypeScript(path.resolve(projectRoot));
+    const installed = findInstalledPackage(path.resolve(projectRoot), "typescript");
     if (installed === undefined) return undefined;
     const manifest: unknown = JSON.parse(fs.readFileSync(path.join(installed, "package.json"), "utf8"));
     const version = (manifest as { version?: unknown } | null)?.version;
@@ -112,17 +133,34 @@ export function readInstalledTypeScriptVersion(projectRoot: string): string | un
   }
 }
 
-/** Resolves `typescript` from the audited project (its own `node_modules`, or those of a parent folder). */
-export function loadProjectTypeScript(projectRoot: string): TypeScriptApi | undefined {
+/** Requires one package folder and returns its compiler API, or `undefined` when it cannot be loaded or lacks the API. */
+function loadApiFrom(installed: string): TypeScriptApi | undefined {
   try {
-    const installed = findInstalledTypeScript(path.resolve(projectRoot));
-    if (installed === undefined) return undefined;
     const loaded: unknown = createRequire(path.join(installed, "package.json"))(installed);
     const candidate = (loaded as { default?: unknown } | null)?.default ?? loaded;
     return isTypeScriptApi(candidate) ? candidate : undefined;
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Resolves the compiler from the audited project (its own `node_modules`, or those of a parent folder), never from
+ * Muraqib's own dependencies: `typescript` when it provides `transpileModule`, otherwise `@typescript/typescript6`.
+ */
+export function loadProjectCompiler(projectRoot: string): LoadedCompiler | undefined {
+  const start = path.resolve(projectRoot);
+  for (const packageName of ["typescript", COMPAT_TYPESCRIPT_PACKAGE]) {
+    const installed = findInstalledPackage(start, packageName);
+    const api = installed === undefined ? undefined : loadApiFrom(installed);
+    if (api !== undefined) return { api, packageName };
+  }
+  return undefined;
+}
+
+/** The compiler API of the audited project (see {@link loadProjectCompiler}), or `undefined` when there is none. */
+export function loadProjectTypeScript(projectRoot: string): TypeScriptApi | undefined {
+  return loadProjectCompiler(projectRoot)?.api;
 }
 
 function isTypeScriptApi(value: unknown): value is TypeScriptApi {
@@ -175,6 +213,11 @@ function readProjectOptions(ts: TypeScriptApi, configPath: string): Record<strin
   }
 }
 
+/** A loader that returns only the API stands for the project's own `typescript`. */
+function toCompiler(api: TypeScriptApi | undefined): LoadedCompiler | undefined {
+  return api === undefined ? undefined : { api, packageName: "typescript" };
+}
+
 /**
  * Drops every cycle in which at least one edge is erased when the importing file is compiled.
  * An edge is judged runtime whenever it cannot be judged (not a TypeScript file, a transpile error).
@@ -183,7 +226,11 @@ export function dropTypeOnlyCycles(input: TypeOnlyFilterInput): TypeOnlyFilterRe
   const involvesTypeScript = input.cycles.some((cycle) => cycle.some((node) => TYPESCRIPT_FILE.test(node)));
   // Cycles made only of JavaScript files have nothing to erase, so there is nothing to skip either.
   if (!involvesTypeScript) return { cycles: input.cycles.map((cycle) => [...cycle]), dropped: 0, skipped: false };
-  const ts = (input.loadTypeScript ?? loadProjectTypeScript)(input.projectRoot);
+  const compiler: LoadedCompiler | undefined =
+    input.loadTypeScript === undefined
+      ? (input.loadCompiler ?? loadProjectCompiler)(input.projectRoot)
+      : toCompiler(input.loadTypeScript(input.projectRoot));
+  const ts = compiler?.api;
   if (ts === undefined) {
     const version = (input.readTypeScriptVersion ?? readInstalledTypeScriptVersion)(input.projectRoot);
     return {
@@ -245,5 +292,13 @@ export function dropTypeOnlyCycles(input: TypeOnlyFilterInput): TypeOnlyFilterRe
     cycle.slice(0, -1).some((from, index) => isErased(from, cycle[index + 1]));
 
   const kept = input.cycles.filter((cycle) => !hasErasedEdge(cycle)).map((cycle) => [...cycle]);
-  return { cycles: kept, dropped: input.cycles.length - kept.length, skipped: false };
+  const version = typeof ts.version === "string" ? ts.version : undefined;
+  return {
+    cycles: kept,
+    dropped: input.cycles.length - kept.length,
+    skipped: false,
+    ...(compiler?.packageName === COMPAT_TYPESCRIPT_PACKAGE
+      ? { compat: { packageName: COMPAT_TYPESCRIPT_PACKAGE, ...(version === undefined ? {} : { version }) } }
+      : {}),
+  };
 }
