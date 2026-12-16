@@ -73,7 +73,7 @@ Expected result (checked from a fresh clone against `@muraqib/core` 1.4.1): the 
   🔵 Info:       3
 ```
 
-Exit code `1` is expected here: the demo is built to contain a critical and error findings. To see the expected `--report` without running anything, open [tests/golden/demo-app/expected-report.md](tests/golden/demo-app/expected-report.md).
+Exit code `1` is expected here: the demo is built to contain one critical finding and several error findings. To see the expected `--report` without running anything, open [tests/golden/demo-app/expected-report.md](tests/golden/demo-app/expected-report.md).
 
 ## Demo walkthrough
 
@@ -175,6 +175,9 @@ Output formats (`--format json|text|html|csv|md`, `--report` for the 0-100 score
 
 CI enforces a minimum of 85% coverage (lines, functions, branches, statements). At v1.4.1 the suite has 4,558 tests in 281 files, with 98.1% line and 92.6% branch coverage. Reproduce with `npm run test:coverage`.
 
+- **Offline:** A default audit makes no network connection (verified, see [docs/validation.md](docs/validation.md)); the flags `--osv`, `--docker`, `--env`, and `--engine` enable the scan layer and need network access.
+- **Validation:** audits of 8 pinned public repositories, the offline evidence and a manual triage of findings are described in [docs/validation.md](docs/validation.md).
+
 ## Limitations
 
 - `memory-guard` measures the Muraqib process itself, not your application.
@@ -219,6 +222,7 @@ Muraqib complements ESLint, CodeQL and `npm audit`; it does not replace them. It
 - [docs/ai.md](docs/ai.md) - Using Muraqib from AI agents (Claude Code, Cursor, MCP clients)
 - [docs/ci.md](docs/ci.md) - Workflow integration and the CI/CD pipeline
 - [docs/limitations.md](docs/limitations.md) - The full list of limitations
+- [docs/validation.md](docs/validation.md) - Real-project runs, offline evidence, manual triage
 - [docs/development.md](docs/development.md) - Local development, scripts, tests
 - [docs/REFERENCE.md](docs/REFERENCE.md) - Generated reference
 - [ARCHITECTURE.md](ARCHITECTURE.md), [API.md](API.md), [CHANGELOG.md](CHANGELOG.md)

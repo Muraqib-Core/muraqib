@@ -49,6 +49,7 @@ _None yet._
 - [[ci]] -- CI/CD workflows
 - [[development]] -- local development and contributing
 - [[testing]] -- running the suite, git and Windows pitfalls
+- [[validation]] -- real-project runs, offline evidence and manual triage
 
 ## history
 
