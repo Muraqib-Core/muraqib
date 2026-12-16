@@ -74,3 +74,18 @@ describe("isMicrotaskDeferral", () => {
     },
   );
 });
+
+describe("chainIsConsumed: a line that starts with `:` or `?`", () => {
+  it("reads the arms of a ternary written on several lines as one expression", () => {
+    const source = "const rows = isRoot\n  ? tree\n  : await tree.find(path).then((r) => r[0]);";
+    expect(consumed(source)).toBe(true);
+  });
+
+  it("does it for a `?` arm too", () => {
+    expect(consumed("const rows = isRoot\n  ? load().then((r) => r[0])\n  : null;")).toBe(true);
+  });
+
+  it("still ends a statement before an unrelated line", () => {
+    expect(consumed("const a = 1\nload().then((r) => use(r));")).toBe(false);
+  });
+});

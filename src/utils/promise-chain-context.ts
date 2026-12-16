@@ -75,6 +75,8 @@ const CONTINUES_AFTER = /(?:[=(,?:|&+\-<>!{[]|\b(?:return|await|void|yield|throw
 function isStatementBreak(masked: string, newline: number, thenIndex: number): boolean {
   const next = masked.slice(newline + 1, thenIndex).trimStart();
   if (next.length === 0 || next.startsWith(".") || next.startsWith("?.")) return false;
+  // A line that opens with `:` or a conditional `?` continues the expression above it (the arms of a ternary).
+  if (next.startsWith(":") || (next.startsWith("?") && !next.startsWith("??"))) return false;
   const lineBefore = masked.slice(Math.max(0, newline - 400), newline).trimEnd();
   return lineBefore.length > 0 && !CONTINUES_AFTER.test(lineBefore);
 }
