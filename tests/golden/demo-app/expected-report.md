@@ -1,0 +1,38 @@
+![Security Score](https://img.shields.io/badge/security%20score-17%2F100%20(F)-red)
+
+# Muraqib Security Scorecard
+
+**Overall score: 17/100 (grade F)**
+
+## Severity breakdown
+
+| Severity | Findings | Penalty |
+| --- | ---: | ---: |
+| Critical | 1 | -25 |
+| High | 3 | -30 |
+| Medium | 7 | -28 |
+| Low | 0 | 0 |
+
+_3 informational finding(s) are not scored._
+
+## Domain breakdown
+
+| Domain | Score | Grade | Critical / High / Medium / Low |
+| --- | ---: | :---: | :---: |
+| Security | 59/100 | F | 1 / 0 / 2 / 0 |
+| Dependencies | 76/100 | C | 0 / 2 / 1 / 0 |
+| Code Quality | 74/100 | C | 0 / 1 / 4 / 0 |
+
+## Blocking findings
+
+- **Critical** · Hardcoded secret (`src/server.ts:4`) · `secret-guard`
+- **High** · Compatibility Issue · `compatibility-guard`
+- **High** · Async Pattern Issue (`src/users.ts:4`) · `async-guard`
+- **High** · Circular dependency (`src/helper.ts`) · `dependency-guard`
+
+## Method
+
+Starting from 100, each finding subtracts 25 (critical), 10 (high), 4 (medium), 1 (low); the score never goes below 0. Any critical finding caps the score at 59. Informational findings are not scored.
+
+Modules evaluated: `memory-guard`, `compatibility-guard`, `async-guard`, `config-guard`, `dependency-guard`, `docker-guard`, `image-guard`, `dead-code-guard`, `secret-guard`, `env-docs-guard`, `react-guard`, `security-patterns-guard`. Modules that were not run do not affect the score.
+
