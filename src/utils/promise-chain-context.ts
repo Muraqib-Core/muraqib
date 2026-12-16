@@ -79,9 +79,14 @@ function isStatementBreak(masked: string, newline: number, thenIndex: number): b
   return lineBefore.length > 0 && !CONTINUES_AFTER.test(lineBefore);
 }
 
+/** `if (cond) return`, `else if (...) return`, `while (...) throw`: a control header whose one-line body consumes the promise. */
+const CONTROL_THEN_CONSUMING = /^(?:else\s+)?(?:if|while|for)\s*\([^]*\)\s*(?:return|await|throw|yield)\b/;
+
 function startsConsumed(prefix: string, afterBrace: boolean): boolean {
   const text = prefix.trim();
-  if (CONSUMING_KEYWORD.test(text)) return true;
+  if (CONSUMING_KEYWORD.test(text) || CONTROL_THEN_CONSUMING.test(text)) return true;
+  // An arrow function's expression body (`load: () => load().then(...)`) is its return value.
+  if (text.endsWith("=>")) return true;
   if (afterBrace && PROPERTY_VALUE.test(text)) return true;
   return hasTopLevelAssignment(text);
 }

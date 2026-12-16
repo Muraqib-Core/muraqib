@@ -19,3 +19,22 @@ describe("chainIsConsumed: how far back the statement start is searched", () => 
     expect(consumed(`function f() {\n${filler}  load()\n  .then((y) => y);\n}`)).toBe(false);
   });
 });
+
+describe("chainIsConsumed: one-line control bodies and arrow bodies", () => {
+  it.each([
+    "if (watcher) return watcher.stop().then(() => done());",
+    "if (a) { x(); } else if (b) return b.stop().then(() => done());",
+    "const o = { load: () => load().then((v) => wrap(v)) };",
+    "run(() =>\n  load().then((v) => wrap(v)));",
+  ])("hands the promise on: %s", (source) => {
+    expect(consumed(source)).toBe(true);
+  });
+
+  it.each([
+    "if (watcher) watcher.stop().then(() => done());",
+    "if (ready) { load().then((v) => use(v)); }",
+    "while (more()) poll().then((v) => use(v));",
+  ])("still reports a chain that nobody receives: %s", (source) => {
+    expect(consumed(source)).toBe(false);
+  });
+});
