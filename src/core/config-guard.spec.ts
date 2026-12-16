@@ -44,6 +44,26 @@ describe("Config Guard", () => {
 
   it("keeps other missing critical configs at error severity", async () => {
     writeFileSync(join(tempDir, "package.json"), JSON.stringify({ name: "ts-project", devDependencies: { typescript: "^5.0.0" } }));
+    mkdirSync(join(tempDir, "lib"));
+    writeFileSync(join(tempDir, "lib", "index.ts"), "export const a = 1;\n");
+    const result = await new ConfigGuard({ projectRoot: tempDir }).execute();
+    expect(result.issues.find((i) => i.title.includes("tsconfig.json"))?.severity).toBe("error");
+  });
+
+  it("reports a missing tsconfig.json as info for a JavaScript project that only type-tests declarations", async () => {
+    writeFileSync(join(tempDir, "package.json"), JSON.stringify({ name: "js-lib", devDependencies: { typescript: "^5.0.0" } }));
+    writeFileSync(join(tempDir, "index.d.ts"), "export declare const a: number;\n");
+    mkdirSync(join(tempDir, "test", "types"), { recursive: true });
+    writeFileSync(join(tempDir, "test", "types", "a.test-d.ts"), "export {};\n");
+    mkdirSync(join(tempDir, "examples"));
+    writeFileSync(join(tempDir, "examples", "demo.ts"), "export {};\n");
+    const result = await new ConfigGuard({ projectRoot: tempDir }).execute();
+    expect(result.issues.find((i) => i.title.includes("tsconfig.json"))?.severity).toBe("info");
+  });
+
+  it("still reports a missing tsconfig.json as error when TypeScript sources exist in src", async () => {
+    mkdirSync(join(tempDir, "src"));
+    writeFileSync(join(tempDir, "src", "main.ts"), "export const a = 1;\n");
     const result = await new ConfigGuard({ projectRoot: tempDir }).execute();
     expect(result.issues.find((i) => i.title.includes("tsconfig.json"))?.severity).toBe("error");
   });

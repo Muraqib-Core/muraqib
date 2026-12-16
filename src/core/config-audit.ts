@@ -38,18 +38,53 @@ function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-/** True when the directory holds at least one `.ts`/`.tsx` file directly inside it. */
-function hasTypeScriptFiles(dir: string): boolean {
-  return readDirEntries(dir).some((d) => d.isFile() && /\.tsx?$/.test(d.name));
+/** True for a TypeScript source file name; declaration files (`.d.ts`) only describe JavaScript and do not count. */
+function isTypeScriptSourceName(name: string): boolean {
+  return /\.[cm]?tsx?$/.test(name) && !/\.d\.[cm]?ts$/.test(name);
 }
 
-/** A project is considered TypeScript when package.json lists `typescript` or `.ts`/`.tsx` files exist in the root or `src`. */
+/** True when the directory holds at least one TypeScript source file (not a declaration file) directly inside it. */
+function hasTypeScriptFiles(dir: string): boolean {
+  return readDirEntries(dir).some((d) => d.isFile() && isTypeScriptSourceName(d.name));
+}
+
+/**
+ * Folders whose TypeScript files are about the project, not part of it: type tests, examples, docs, fixtures and
+ * build output. A JavaScript library that only type-tests its `.d.ts` files in `test/` is still a JavaScript project.
+ */
+const NON_SOURCE_DIRS: ReadonlySet<string> = new Set([
+  "node_modules", "dist", "build", "coverage", "out", "test", "tests", "__tests__", "example", "examples",
+  "docs", "doc", "benchmark", "benchmarks", "fixtures", "types",
+]);
+
+/** How many folder levels below the project root the TypeScript source search goes. */
+const TYPESCRIPT_SEARCH_DEPTH = 4;
+
+/** True when a TypeScript source file exists below `dir`, skipping hidden and non-source folders. */
+function hasTypeScriptSourceBelow(dir: string, depth: number): boolean {
+  if (hasTypeScriptFiles(dir)) return true;
+  if (depth <= 0) return false;
+  return readDirEntries(dir).some(
+    (d) =>
+      d.isDirectory() &&
+      !d.name.startsWith(".") &&
+      !NON_SOURCE_DIRS.has(d.name) &&
+      hasTypeScriptSourceBelow(join(dir, d.name), depth - 1)
+  );
+}
+
+/**
+ * A project is considered TypeScript when `.ts`/`.tsx` source files exist in the root or `src`, or when package.json lists
+ * `typescript` and the project has TypeScript source files of its own. Declaration files, and TypeScript that only lives
+ * in tests, examples or docs, do not count: a `typescript` devDependency alone does not make a JavaScript project one.
+ */
 function hasTypeScriptSignals(root: string, pkg: Record<string, unknown> | undefined): boolean {
+  if (hasTypeScriptFiles(root) || hasTypeScriptFiles(join(root, "src"))) return true;
   for (const field of ["dependencies", "devDependencies"] as const) {
     const deps = pkg?.[field];
-    if (isRecord(deps) && "typescript" in deps) return true;
+    if (isRecord(deps) && "typescript" in deps) return hasTypeScriptSourceBelow(root, TYPESCRIPT_SEARCH_DEPTH);
   }
-  return hasTypeScriptFiles(root) || hasTypeScriptFiles(join(root, "src"));
+  return false;
 }
 
 /** A legacy ESLint config file in the project root: `.eslintrc`, `.eslintrc.js`, `.eslintrc.cjs`, `.eslintrc.json`, `.eslintrc.yml`, ... */
