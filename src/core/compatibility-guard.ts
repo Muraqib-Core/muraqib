@@ -41,10 +41,6 @@ const deprecatedPackages: Record<
     alternative: "Built-in fetch (Node 18+)",
     reason: "Native fetch is available in modern Node.js",
   },
-  uuid: {
-    alternative: "crypto.randomUUID() for native support",
-    reason: "Built-in crypto provides UUID generation",
-  },
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
