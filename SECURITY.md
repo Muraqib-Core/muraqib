@@ -4,7 +4,7 @@
 
 **Please do not open public GitHub issues for security vulnerabilities.** This could expose the vulnerability before a fix is available.
 
-Instead, please email security concerns to: **aya.alaasel123@gmail.com**
+Instead, report it privately through GitHub: open the repository's **Security** tab and choose **Report a vulnerability** (<https://github.com/Muraqib-Core/muraqib/security/advisories/new>).
 
 Include the following information:
 - Description of the vulnerability
@@ -13,7 +13,7 @@ Include the following information:
 - Potential impact
 - Suggested fix (if available)
 
-We will acknowledge your report within 48 hours and provide updates on our progress toward a fix. GitHub's private vulnerability reporting is not enabled for this repository, so email is the only private channel.
+We will acknowledge your report within 48 hours and provide updates on our progress toward a fix.
 
 ## Scope
 
