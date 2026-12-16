@@ -5,7 +5,7 @@ created: 2026-11-04
 updated: 2026-12-16
 sources:
   - code: package.json
-verified_at: f8df45f
+verified_at: 0919ec0
 ---
 
 # Installation
@@ -52,3 +52,16 @@ Generated from `package.json` (`peerDependencies`):
 Used for: `valibot` → `--engine valibot` / `ValibotEngine`; `arktype` → `--engine arktype` / `ArktypeEngine`; `@google/genai` → AI advisor (`--ai-advisory`, Gemini).
 
 `zod` is installed with `@muraqib/core` because the built-in environment presets use it internally. If an optional package is missing, Muraqib fails with an actionable message such as `install valibot to use engine 'valibot'`; the AI advisor degrades gracefully (a one-time warning, audit continues). HTTP probes use the built-in `fetch`, so there is no HTTP client dependency.
+
+### TypeScript for type-only cycle filtering
+
+`typescript` is not a dependency of Muraqib. To ignore import cycles that exist only in types (`DEPENDENCY_CIRCULAR`), the audited project needs one of these setups; the compiler is looked up in the project's `node_modules` (or a parent's), never in Muraqib's own:
+
+| Project has | Type-only filtering |
+|---|---|
+| `typescript` 5.9.3 or 6.0.3 | works |
+| `typescript` 7.0.2 and `@typescript/typescript6` | works: `npm i -D @typescript/typescript6` |
+| `typescript` 7.0.2 alone | not supported yet: the filter is skipped and the module message gives the command above |
+| no `typescript` | skipped (`typescript was not found in the project`) |
+
+Other versions are untested. Details and the side effect on the lock file: [[limitations]].
