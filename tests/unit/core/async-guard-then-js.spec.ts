@@ -25,13 +25,19 @@ const codes = (files: Record<string, string>): string[] => findings(files).map((
 
 const BARE_CHAIN = "const db = require('./db');\ndb.connect().then(() => {\n  start();\n});\n";
 
-describe("ASYNC_THEN_WITHOUT_CATCH on .js, .mjs and .cjs", () => {
-  it.each(["js", "mjs", "cjs"])("reports a chain nobody handles in .%s, as a warning", (ext) => {
-    expect(findings({ [`src/a.${ext}`]: BARE_CHAIN })).toEqual([{ code: "ASYNC_THEN_WITHOUT_CATCH", file: `src/a.${ext}`, severity: "warning" }]);
+describe("plain JavaScript is off for the promise-chain rule until a fresh sample passes", () => {
+  it.each(["js", "mjs", "cjs"])("an unhandled chain in .%s gives nothing", (ext) => {
+    expect(findings({ [`src/a.${ext}`]: BARE_CHAIN })).toEqual([]);
+  });
+});
+
+describe("ASYNC_THEN_WITHOUT_CATCH: the shapes the detector now reads (in .ts, where the rule runs)", () => {
+  it("reports a chain nobody handles, as a warning", () => {
+    expect(findings({ "src/a.ts": BARE_CHAIN })).toEqual([{ code: "ASYNC_THEN_WITHOUT_CATCH", file: "src/a.ts", severity: "warning" }]);
   });
 
   it("reports it in a sync callback and at module top level too (the fix is a .catch, not an await)", () => {
-    expect(codes({ "src/a.js": "app.get('/a', function (req, res) {\n  load().then((x) => res.json(x));\n});\nload().then(use);\n" })).toEqual(["ASYNC_THEN_WITHOUT_CATCH", "ASYNC_THEN_WITHOUT_CATCH"]);
+    expect(codes({ "src/a.ts": "app.get('/a', function (req, res) {\n  load().then((x) => res.json(x));\n});\nload().then(use);\n" })).toEqual(["ASYNC_THEN_WITHOUT_CATCH", "ASYNC_THEN_WITHOUT_CATCH"]);
   });
 
   it.each([
@@ -45,24 +51,24 @@ describe("ASYNC_THEN_WITHOUT_CATCH on .js, .mjs and .cjs", () => {
     ["a microtask deferral", "Promise.resolve().then(() => flush());\n"],
     ["a promise with no reject path", "const closing = new Promise((resolve) => { done = resolve; });\nclosing.then((err) => report(err));\n"],
   ])("does not report a chain that is %s", (_name, body) => {
-    expect(codes({ "src/a.js": body })).toEqual([]);
+    expect(codes({ "src/a.ts": body })).toEqual([]);
   });
 
   it("judges a chain once: an unhandled one gives one finding, however many .then it has", () => {
-    expect(codes({ "src/a.js": "load()\n  .then(a)\n  .then(b)\n  .then(c);\n" })).toEqual(["ASYNC_THEN_WITHOUT_CATCH"]);
+    expect(codes({ "src/a.ts": "load()\n  .then(a)\n  .then(b)\n  .then(c);\n" })).toEqual(["ASYNC_THEN_WITHOUT_CATCH"]);
   });
 
   it("still reports Promise.resolve(value).then, which may hold a rejected promise", () => {
-    expect(codes({ "src/a.js": "Promise.resolve(value).then(use);\n" })).toEqual(["ASYNC_THEN_WITHOUT_CATCH"]);
+    expect(codes({ "src/a.ts": "Promise.resolve(value).then(use);\n" })).toEqual(["ASYNC_THEN_WITHOUT_CATCH"]);
   });
 
   it("finds a chain that follows a regex literal holding a backtick", () => {
-    expect(codes({ "src/a.js": "const ticks = /`/;\nload().then(use);\n" })).toEqual(["ASYNC_THEN_WITHOUT_CATCH"]);
+    expect(codes({ "src/a.ts": "const ticks = /`/;\nload().then(use);\n" })).toEqual(["ASYNC_THEN_WITHOUT_CATCH"]);
   });
 
-  it("reads JSX text with an apostrophe in .js without losing the chain after it", () => {
+  it("reads JSX text with an apostrophe in .tsx without losing the chain after it", () => {
     const source = "export function C() {\n  return <p>Don't stop</p>;\n}\nload().then(use);\n";
-    expect(codes({ "src/C.js": source })).toEqual(["ASYNC_THEN_WITHOUT_CATCH"]);
+    expect(codes({ "src/C.tsx": source })).toEqual(["ASYNC_THEN_WITHOUT_CATCH"]);
   });
 });
 
@@ -103,11 +109,11 @@ describe("the .then( prefilter for plain JavaScript", () => {
 });
 
 describe("the extension of each async rule, as the not-analysed notice reads it", () => {
-  it("lists plain JavaScript for the promise-chain rule only", () => {
+  it("lists plain JavaScript for no async rule", () => {
     const onJavaScript = Object.entries(ASYNC_RULE_EXTENSIONS_BY_CODE)
       .filter(([, extensions]) => extensions.includes("js") && extensions.includes("mjs") && extensions.includes("cjs"))
       .map(([code]) => code);
-    expect(onJavaScript).toEqual(["ASYNC_THEN_WITHOUT_CATCH"]);
+    expect(onJavaScript).toEqual([]);
     expect(Object.keys(ASYNC_RULE_EXTENSIONS_BY_CODE).sort()).toEqual([
       "ASYNC_CALLBACK_HELL",
       "ASYNC_FLOATING_PROMISE",
