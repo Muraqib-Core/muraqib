@@ -22,7 +22,7 @@ export const CHANGELOG: readonly ChangelogRelease[] = [
         title: "Changed",
         items: [
           "Duplicate packages are reported as info",
-          "Import cycles that exist only in types are ignored when the audited project's `typescript` can be resolved",
+          "Import cycles that exist only in types are ignored when the audited project's `typescript` (5.9.3 or 6.0.3), or `@typescript/typescript6` installed next to typescript 7, can be resolved",
         ],
       },
     ],

@@ -29,3 +29,7 @@ Append-only. Newest entries at the bottom.
 
 - New page: [[validation]]. Sources are the new `validation/` folder (corpus pinned by SHA, runner, offline check, 60-finding triage).
 - Index: linked under operations.
+
+## [2026-12-16] update | type-only filter compiler lookup
+
+- Prose fixed: [[limitations]] (compiler lookup, supported setups, TypeScript 7 alone, future work), [[install]] (new section on TypeScript for type-only filtering). [[validation]] checked against the code: still accurate.

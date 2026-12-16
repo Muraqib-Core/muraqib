@@ -10,7 +10,7 @@ sources:
   - code: validation/triage.csv
   - code: src/core/helpers/type-only-cycles.ts
   - code: src/core/async-guard.ts
-verified_at: 6bc8cd1
+verified_at: 0919ec0
 ---
 
 # Real-project validation
