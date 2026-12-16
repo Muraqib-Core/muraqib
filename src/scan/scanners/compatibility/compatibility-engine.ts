@@ -72,7 +72,9 @@ export class CompatibilityEngine implements ScannerEngine {
     };
 
     try {
-      packageJson = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+      const parsed: unknown = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+      // A package.json holding null, a scalar or an array has no fields to check.
+      packageJson = typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? parsed : {};
     } catch {
       return {
         scanner: this.name,
