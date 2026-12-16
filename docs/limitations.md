@@ -7,10 +7,11 @@ sources:
   - code: src/core/memory-guard.ts
   - code: src/core/performance/image-guard.ts
   - code: src/core/audit-exit-code.ts
+  - code: src/utils/jsx-text.ts
   - code: src/scan/scanners/docker/image-engine.ts
   - code: src/scan/config/osv.config.ts
   - code: .github/workflows/ci.yml
-verified_at: 19aafe3
+verified_at: 9ca5776
 ---
 
 # Limitations
@@ -25,6 +26,8 @@ verified_at: 19aafe3
 - **Skipped files.** Files over 1 MB, with a line over 2,000 characters, unreadable or not UTF-8 are counted in the report as skipped, not analysed.
 - **False positives exist.** A plain word assigned to a password-like key can be reported as a hardcoded secret. No precision or false-positive rate has been measured, so the repository makes no such claim.
 - **`async-guard` is line based.** On a single file of tens of thousands of lines it slows down more than linearly.
+- **A scan budget limits JSX masking in pathological files.** `src/utils/jsx-text.ts` counts the work it spends on opening tags that turn out not to be JSX. In a single file with a very large number of failed JSX starts (roughly 200 or more generic arrows, or similar `<T>` patterns right after `=`), the budget (32 x file length + 200,000 characters) is used up, and every later `<` in that file is treated as not JSX. JSX text after that point is not masked, so an apostrophe or `//` in it can again confuse the line-based rules.
+- **Very deep JSX nesting can overflow the stack.** The JSX scanner is recursive; around 8,000 nested levels it throws `RangeError: Maximum call stack size exceeded` (found during testing, and older than the budget). Real code does not nest that deeply.
 
 ## Guards that measure the machine
 

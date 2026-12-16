@@ -151,7 +151,7 @@ Output formats (`--format json|text|html|csv|md`, `--report` for the 0-100 score
 
 ## Quality
 
-CI enforces a minimum of 85% coverage (lines, functions, branches, statements). At v1.4.1 the suite has 4,554 tests in 281 files, with 98.1% line and 92.6% branch coverage. Reproduce with `npm run test:coverage`.
+CI enforces a minimum of 85% coverage (lines, functions, branches, statements). At v1.4.1 the suite has 4,558 tests in 281 files, with 98.1% line and 92.6% branch coverage. Reproduce with `npm run test:coverage`.
 
 ## Limitations
 

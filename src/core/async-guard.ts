@@ -210,16 +210,17 @@ function severityFor(rule: AsyncRule, file: string): AsyncFinding["severity"] {
 }
 
 /**
- * Extensions the async rules are enabled on: `.ts` plus `.tsx`, `.mts`, `.cts` and `.jsx`. Trial on 14 projects
- * (about 6,000 `.tsx` files): THEN_WITHOUT_CATCH 32 findings, MISSING_AWAIT 3, FLOATING_PROMISE 1, none a false
- * positive once the rules skip what cannot be fixed there; UNHANDLED_PROMISE and CALLBACK_HELL had no finding left.
+ * Extensions the async rules are enabled on: `.ts` plus `.tsx`, `.mts`, `.cts` and `.jsx`. An extension is added only
+ * after a manual review of the findings on real projects showed that the rules skip what cannot be fixed there
+ * (a historical review, not reproducible by a single command).
  * `.js`, `.mjs` and `.cjs` are not on the list yet (see below).
  */
 const ASYNC_EXTENSIONS: readonly string[] = ["ts", "tsx", "mts", "cts", "jsx"];
 
 /**
  * Plain JavaScript (`.js`, `.mjs`, `.cjs`) is off for every async rule. `ASYNC_THEN_WITHOUT_CATCH` was tried on it in a
- * fresh sample of 12 public projects (56 findings read by hand): 19 right, 19 doubtful, 18 wrong. The wrong ones were
+ * manual review of public projects (a historical review, not reproducible by a single command): too many findings were
+ * doubtful or wrong. The wrong ones were
  * Cypress and Protractor commands (`cy.window().then(...)`), which are not promises, an intentional `void`, an object
  * property value and promises that cannot reject. To switch it on, list `js`, `mjs` and `cjs` in the `extensions` of that
  * rule: the prefilter, the top-level-await check and the not-analysed notice already handle those files.

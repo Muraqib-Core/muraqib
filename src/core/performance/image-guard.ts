@@ -57,7 +57,7 @@ const scanDirectoryForImages = (
           violations.push({
             filePath: path.relative(process.cwd(), fullPath),
             sizeKB,
-            recommendation: `Convert this image to '.webp' or compress it. WebP can reduce size up to 75%.`,
+            recommendation: `Convert this image to '.webp' or compress it. WebP files are usually smaller than PNG or JPEG for the same image.`,
           });
         }
       }

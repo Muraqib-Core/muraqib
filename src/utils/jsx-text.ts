@@ -37,11 +37,43 @@ const NAME_START = /[A-Za-z_$]/;
 /** Longest stretch an element may span; an opening tag that is not closed within it is not treated as JSX. */
 const MAX_ELEMENT_SPAN = 200_000;
 
+/**
+ * Work budget for opening tags that turn out not to be JSX, as a multiple of the file length.
+ *
+ * Every `<` that looks like the start of an element (`type F = <T>(x: T) => T;`) is scanned forward until its element
+ * is closed or {@link MAX_ELEMENT_SPAN} is reached. When it is not closed, scanning restarts at the next `<`, so a file
+ * with many such starts costs (number of starts x file length). The scanner counts the characters it visits in failed
+ * attempts; once that count passes `WORK_BUDGET_FACTOR x file length + WORK_BUDGET_BASE`, every later `<` is treated
+ * as "not JSX", exactly as an element that overflows {@link MAX_ELEMENT_SPAN} is. This bounds the total work by a
+ * constant times the file length.
+ *
+ * The factor 32 means that a file may waste 32 full passes over itself before the budget applies; an ordinary file
+ * with a few generic arrow functions in a `.tsx` file wastes a handful of passes at most, so its result is unchanged.
+ */
+const WORK_BUDGET_FACTOR = 32;
+
+/**
+ * Constant part of the work budget: one worst-case failed attempt ({@link MAX_ELEMENT_SPAN}), so a small file is
+ * never limited by a budget smaller than a single legitimate attempt.
+ */
+const WORK_BUDGET_BASE = MAX_ELEMENT_SPAN;
+
 class Scanner {
   /** Text ranges to blank. A range is only kept once its element is known to be closed. */
   private readonly ranges: Array<[number, number]> = [];
 
-  constructor(private readonly source: string) {}
+  /** Characters visited by the scanning loops so far; a failed attempt is measured as the difference before and after. */
+  private work = 0;
+
+  /** Characters visited by attempts to scan an element that was not closed (see {@link WORK_BUDGET_FACTOR}). */
+  private wasted = 0;
+
+  /** Wasted work after which no further `<` is taken for the start of an element. */
+  private readonly budget: number;
+
+  constructor(private readonly source: string) {
+    this.budget = WORK_BUDGET_FACTOR * source.length + WORK_BUDGET_BASE;
+  }
 
   result(): string {
     const out = this.source.split("");
@@ -123,6 +155,7 @@ class Scanner {
     let before = "";
     let i = from;
     while (i < this.source.length) {
+      this.work++;
       const token = this.tokenEnd(i);
       if (token !== -1) {
         i = Math.max(token, i + 1);
@@ -131,8 +164,10 @@ class Scanner {
         continue;
       }
       const ch = this.at(i);
-      if (ch === "<" && this.startsJsx(i, previous, before)) {
+      if (ch === "<" && this.wasted <= this.budget && this.startsJsx(i, previous, before)) {
         const mark = this.ranges.length;
+        const workBefore = this.work;
+        const wastedBefore = this.wasted;
         const end = this.element(i, i + MAX_ELEMENT_SPAN);
         if (end !== -1) {
           i = end;
@@ -141,6 +176,8 @@ class Scanner {
           continue;
         }
         this.ranges.length = mark;
+        // The failed attempt already includes the failed attempts nested in it, so they are replaced, not added.
+        this.wasted = wastedBefore + (this.work - workBefore);
       }
       if (ch === "{") depth++;
       else if (ch === "}") {
@@ -165,6 +202,7 @@ class Scanner {
     let i = tag.end;
     let textStart = i;
     while (i < this.source.length && i < limit) {
+      this.work++;
       const ch = this.at(i);
       if (ch === "{") {
         this.blank(textStart, i);
@@ -189,6 +227,7 @@ class Scanner {
   private tag(open: number): { end: number; selfClosing: boolean } | undefined {
     let i = open + 1;
     while (i < this.source.length) {
+      this.work++;
       const ch = this.at(i);
       if (ch === "/" && this.at(i + 1) === ">") return { end: i + 2, selfClosing: true };
       if (ch === ">") return { end: i + 1, selfClosing: false };
