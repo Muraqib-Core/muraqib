@@ -25,6 +25,9 @@ verified_at: 9ca5776
 - **Plain JavaScript is partial.** `async-guard` and `dead-code-guard` read `.ts`, `.tsx`, `.mts`, `.cts` and `.jsx`; `.js`, `.mjs` and `.cjs` are skipped by every async rule (see `CHANGELOG.md`, Unreleased). The report says so (`N .js file(s) not analysed by ...`), and the exit code does not change.
 - **Skipped files.** Files over 1 MB, with a line over 2,000 characters, unreadable or not UTF-8 are counted in the report as skipped, not analysed.
 - **False positives exist.** A plain word assigned to a password-like key can be reported as a hardcoded secret. No precision or false-positive rate has been measured, so the repository makes no such claim.
+- **Circular-import detection counts every import without the `type` modifier as a runtime import.** Only `import type` and `export type` statements are left out of the graph (`src/core/dependency-guard.ts:190`). A TypeScript project that imports types with a plain `import` can therefore get cycles that do not exist at runtime: in the NestJS sample checked by hand, 7 of 7 reported cycles were of this kind. Use `import type`, or set `verbatimModuleSyntax` in `tsconfig.json` so the compiler enforces it.
+- **Recall was not measured on real projects.** Detection of the seeded flaws in `examples/demo-app` is tested; how many real problems a rule misses in other projects is unknown.
+- **Duplicate packages are reported as `info`.** Several versions of one package in a lock file are normal in lock files and monorepos, so `DEPENDENCY_DUPLICATE_PACKAGE` does not affect the score or `--fail-on-warning`.
 - **`async-guard` is line based.** On a single file of tens of thousands of lines it slows down more than linearly.
 - **A scan budget limits JSX masking in pathological files.** `src/utils/jsx-text.ts` counts the work it spends on opening tags that turn out not to be JSX. In a single file with a very large number of failed JSX starts (roughly 200 or more generic arrows, or similar `<T>` patterns right after `=`), the budget (32 x file length + 200,000 characters) is used up, and every later `<` in that file is treated as not JSX. JSX text after that point is not masked, so an apostrophe or `//` in it can again confuse the line-based rules.
 - **Very deep JSX nesting can overflow the stack.** The JSX scanner is recursive; around 8,000 nested levels it throws `RangeError: Maximum call stack size exceeded` (found during testing, and older than the budget). Real code does not nest that deeply.
@@ -38,6 +41,7 @@ verified_at: 9ca5776
 ## External tools and network
 
 - **Docker.** `--docker` runs the `docker` binary (`src/scan/scanners/docker/docker-shared.ts:21`); image checks with `--docker-native` also run `trivy` (`src/scan/scanners/docker/image-engine.ts:87`). Both must be installed.
+- **`--docker`, `--env` and `--engine` turn on the scan layer** (`src/cli/commands.ts:158`), the same layer as `--osv`, so they also query OSV and need network access. A default `muraqib audit` does not use it.
 - **`--osv` needs the network.** It queries `https://api.osv.dev` (`src/scan/config/osv.config.ts:1`; the URL can be overridden by `OSV_API_URL`). Offline, the scan is incomplete.
 - **Gemini features are optional.** `--ai-advisory` and `muraqib-agent ... --explain` need `@google/genai`, an API key and network access. Without them the audit still runs.
 
