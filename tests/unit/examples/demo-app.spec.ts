@@ -40,6 +40,7 @@ interface AuditJson {
   readonly modules: Readonly<Record<string, AuditModule>>;
 }
 
+// eslint-disable-next-line no-control-regex
 const ANSI = /\u001b\[[0-9;]*m/g;
 
 /** Runs `muraqib audit <args>` from TypeScript source with the demo folder as the working directory. */
