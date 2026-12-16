@@ -35,6 +35,31 @@ interface AsyncAuditOptions {
 /** `callback` or `cb` passed as an argument (`(callback, ...`, `, cb)`) or called with arguments (`callback(null, result)`); not `callback.mock` and not a bare `cb()`. */
 const CALLBACK_ARGUMENT = /[(,]\s*(?:callback|cb)\s*(?=[,)])|\b(?:callback|cb)\s*\(\s*[^)\s]/;
 
+/**
+ * An arrow whose whole body is the call of the callback (`(...args) => callback(type, ...args)`, `html => callback(null, html)`):
+ * it forwards its arguments (an event listener, a promise bridged to a node-style callback), so nothing is nested.
+ * Accepts "(...args) => callback(type, ...args)" and "x =>cb(x)"; rejects "(err) => { callback(err) }" and "=> callbacks(x)".
+ * Tester: https://regex101.com/?regex=%3D%3E%5Cs*(%3F%3Acallback%7Ccb)%5Cs*%5C(&flags=g
+ */
+const FORWARDING_ARROW_CALL = /=>\s*(?:callback|cb)\s*\(/g;
+
+/**
+ * The same `callback` handed on as the last argument of a promise chain (`.then(html => callback(null, html), callback)`).
+ * Accepts ", callback);" and ",cb)"; rejects "(callback, a)".
+ * Tester: https://regex101.com/?regex=%2C%5Cs*(%3F%3Acallback%7Ccb)%5Cs*%5C)%5Cs*%3B%3F%24
+ */
+const PROMISE_BRIDGE_TAIL = /,\s*(?:callback|cb)\s*\)\s*;?$/;
+
+/**
+ * The line without its forwarding calls: `x => callback(a)` becomes `x => (a)`, so a `callback` that only forwards is not
+ * counted as a callback argument. A `callback` that appears anywhere else on the line (`run(callback, ...)`, a block body
+ * that calls `callback(err)`) is kept and still counts.
+ */
+function withoutForwardingCalls(line: string): string {
+  const stripped = line.replace(FORWARDING_ARROW_CALL, "=> (");
+  return stripped !== line && /\.then\s*\(/.test(line) ? stripped.replace(PROMISE_BRIDGE_TAIL, ")") : stripped;
+}
+
 /** The inline arrow's own parameter is the callback (`(cb) => setTimeout(cb, 0)`, `callback => run(callback)`): it is handed on, not nested. */
 const OWN_CALLBACK_PARAMETER = /(?:\(\s*(?:callback|cb)\s*\)|\b(?:callback|cb))\s*=>/;
 
@@ -302,10 +327,11 @@ const ASYNC_RULES: readonly AsyncRule[] = [
     // Three or more closing parentheses and a `callback` / `cb` handed on (`run(callback, ...)`) or called with
     // arguments (`callback(null, result)`). `callback.mock`, `callbacks` and a bare `cb()` are not a nested callback.
     // A `cb` that is the inline arrow's own parameter (`(cb) => setTimeout(cb, 0)`) is handed on, not nested, and
-    // a handler passed as a JSX prop (`onChange={...}`) is React plumbing, not a callback pyramid.
+    // a handler passed as a JSX prop (`onChange={...}`) is React plumbing, not a callback pyramid. An arrow that only
+    // forwards to the callback (`client.on(event, (...args) => callback(type, ...args))`) is no nesting either.
     check: ({ trimmed, relativePath, lineNum, inJsxAttribute }) => {
       const callbackDepth = (trimmed.match(/\)/g) ?? []).length;
-      if (callbackDepth < 3 || !CALLBACK_ARGUMENT.test(trimmed) || OWN_CALLBACK_PARAMETER.test(trimmed)) return undefined;
+      if (callbackDepth < 3 || !CALLBACK_ARGUMENT.test(withoutForwardingCalls(trimmed)) || OWN_CALLBACK_PARAMETER.test(trimmed)) return undefined;
       if (mayContainJsx(relativePath) && (JSX_PROP_START.test(trimmed) || inJsxAttribute())) return undefined;
       return `Potential callback hell: ${relativePath}:${lineNum} — consider async/await`;
     },
