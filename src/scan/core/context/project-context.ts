@@ -28,7 +28,9 @@ export function createProjectContext(projectPath: string = process.cwd()): Proje
   let packageJson: Record<string, unknown> = {};
   if (fs.existsSync(pkgPath)) {
     try {
-      packageJson = JSON.parse(fs.readFileSync(pkgPath, "utf8")) as Record<string, unknown>;
+      const parsed: unknown = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+      // A package.json holding null, a scalar or an array has no fields to read.
+      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) packageJson = parsed as Record<string, unknown>;
     } catch {
       throw new Error(`Unable to parse package.json at ${pkgPath}`);
     }
