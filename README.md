@@ -63,7 +63,7 @@ cd muraqib/examples/demo-app
 npx -p @muraqib/core muraqib audit --no-interactive
 ```
 
-Expected result (checked from a fresh clone against `@muraqib/core` 1.4.1): the exit code is `1` and the summary reads:
+Expected result (checked from a fresh clone against the `@muraqib/core` 1.4.2 package): the exit code is `1` and the summary reads:
 
 ```text
   Total Issues:  14
