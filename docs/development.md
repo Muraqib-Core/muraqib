@@ -219,12 +219,3 @@ See [Adding a New Guard](guards.md#adding-a-new-guard).
 Example: `fix(secret-guard): ignore placeholder tokens in .env.example`
 
 Types: `feat`, `fix`, `refactor`, `docs`, `test`, `chore`
-
-## 🎯 Performance Targets
-| Metric | Target |
-|--------|--------|
-| Test Coverage | ≥85% |
-| Build Time | <30s |
-| Lint Time | <10s |
-| Full Audit Time | <5s |
-| Memory Usage | <100MB |
