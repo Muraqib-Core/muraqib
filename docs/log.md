@@ -24,3 +24,8 @@ Append-only. Newest entries at the bottom.
 - Moved `verified_at` after reading the code diffs: [[install]], [[agent-v2]], [[ci]], [[ci-commit-identity]], [[ai]], [[cli]], [[guards]], [[webview]], [[testing]], [[REFERENCE]].
 - Prose fixed: [[testing]] (specs under `src/`), [[guards]] (`statusForIssues`), [[ci]] (the scorecard image is an illustration), [[development]] (scripts, test coverage claim, project structure), [[cli-routing]] (`--skip-modules` versus the legacy `--skip-<module>` flags, hidden, skipped and not-analysed lines).
 - New pages: [[limitations]], [[README.ar]].
+
+## [2026-12-16] new | real-project validation
+
+- New page: [[validation]]. Sources are the new `validation/` folder (corpus pinned by SHA, runner, offline check, 60-finding triage).
+- Index: linked under operations.
