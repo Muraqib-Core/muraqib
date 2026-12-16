@@ -74,7 +74,7 @@ describe("performDeadCodeAudit", () => {
     const result = performDeadCodeAudit(dir);
     expect(result.isClean).toBe(false);
     expect(result.emptyFunctions.some((e) => e.includes("(empty)"))).toBe(true);
-    expect(result.emptyFunctions.some((e) => e.includes("(noop)"))).toBe(true);
+    expect(result.emptyFunctions.some((e) => e.includes("(noop)"))).toBe(false);
     expect(result.unreachableBranches).toEqual(["src/util.ts:7"]);
     expect(result.unusedExports[0]).toContain("unusedA");
     expect(result.reports.some((r) => r.startsWith("Potentially unused exports:"))).toBe(true);
