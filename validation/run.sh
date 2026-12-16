@@ -5,6 +5,9 @@
 # Env:   VALIDATION_WORKDIR  where clones go   (default: new temp dir)
 #        VALIDATION_OUT      where results go  (default: $VALIDATION_WORKDIR/results)
 #        VALIDATION_ONLY     space-separated repo names to run (default: all)
+#        VALIDATION_TYPESCRIPT  folder of a `typescript` package; made resolvable from the clones (their parent
+#                            folder gets node_modules/typescript) so the type-only cycle filter can run. Without it the
+#                            clones have no typescript, the filter is skipped and the cycle counts are the unfiltered ones.
 set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -12,6 +15,13 @@ ROOT=$(cd "$HERE/.." && pwd)
 WORK=${VALIDATION_WORKDIR:-$(mktemp -d)}
 OUT=${VALIDATION_OUT:-$WORK/results}
 mkdir -p "$WORK/repos" "$OUT"
+# The clones have no node_modules: typescript is resolvable for them only when asked for.
+if [ -n "${VALIDATION_TYPESCRIPT:-}" ]; then
+  mkdir -p "$WORK/repos/node_modules"
+  ln -sfn "$(cd "$VALIDATION_TYPESCRIPT" && pwd)" "$WORK/repos/node_modules/typescript"
+else
+  rm -f "$WORK/repos/node_modules/typescript"
+fi
 
 echo "== Muraqib checkout: $(git -C "$ROOT" rev-parse HEAD)"
 if [ ! -d "$ROOT/node_modules" ]; then (cd "$ROOT" && npm ci --silent); fi

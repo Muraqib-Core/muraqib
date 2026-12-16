@@ -28,7 +28,7 @@ Dependencies of the audited repositories are **not** installed: Muraqib audits t
 sh validation/run.sh
 ```
 
-Optional environment variables: `VALIDATION_WORKDIR` (where clones go, default a new temp dir), `VALIDATION_OUT` (results folder, default `$VALIDATION_WORKDIR/results`), `VALIDATION_ONLY` (space-separated repo names).
+Optional environment variables: `VALIDATION_WORKDIR` (where clones go, default a new temp dir), `VALIDATION_OUT` (results folder, default `$VALIDATION_WORKDIR/results`), `VALIDATION_ONLY` (space-separated repo names). `VALIDATION_TYPESCRIPT` (folder of a `typescript` package, for example `$PWD/node_modules/typescript`): it is made resolvable from the clones (a `node_modules/typescript` link in the folder that holds them) so that the type-only cycle filter of `dependency-guard` can run. Without it the clones have no `typescript`, the filter is skipped, and the `DEPENDENCY_CIRCULAR` counts are the unfiltered ones (the module message says so).
 
 ## Determinism check
 
