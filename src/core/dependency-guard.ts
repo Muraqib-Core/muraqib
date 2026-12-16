@@ -17,7 +17,7 @@ import { toPosix } from "../shared/paths.js";
 import { isCommonJsFile, isEsModuleFile } from "../utils/module-kind.js";
 import { BaseGuard } from "./base-guard.js";
 import { extractImportSpecifiers, findCycles, resolveImportTarget } from "./helpers/import-graph.js";
-import { dropTypeOnlyCycles } from "./helpers/type-only-cycles.js";
+import { VERIFIED_TYPESCRIPT_VERSIONS, dropTypeOnlyCycles } from "./helpers/type-only-cycles.js";
 import {
   collectNpmLockVersions,
   collectPnpmLockVersions,
@@ -46,6 +46,8 @@ export interface DependencyAuditResult { // muraqib-ignore-dead: auto-suppressed
   typeOnlyCyclesIgnored: number;
   /** `true` when cycles were found but `typescript` was not resolvable from the project, so none could be ignored. */
   typeOnlyFilterSkipped: boolean;
+  /** Set with `typeOnlyFilterSkipped`: a `typescript` was found but does not provide the compiler API (its version). */
+  typeOnlyFilterUnsupportedVersion?: string;
   outdatedPackages: string[];
   duplicatePackages: string[];
   deprecatedImports: string[];
@@ -272,6 +274,9 @@ function performDependencyAuditInternal(targetPath: string): DependencyAuditResu
     circularDependencies,
     typeOnlyCyclesIgnored: typeOnly.dropped,
     typeOnlyFilterSkipped: typeOnly.skipped,
+    ...(typeOnly.unsupportedVersion === undefined
+      ? {}
+      : { typeOnlyFilterUnsupportedVersion: typeOnly.unsupportedVersion }),
     outdatedPackages,
     duplicatePackages,
     deprecatedImports,
@@ -293,6 +298,10 @@ const FINDING_RECOMMENDATIONS: Readonly<Record<DependencyFindingCode, string>> =
 
 /** One short line for the module message: how many type-only cycles were ignored, or that the check was skipped. */
 function typeOnlyNote(result: DependencyAuditResult): string {
+  if (result.typeOnlyFilterSkipped && result.typeOnlyFilterUnsupportedVersion !== undefined) {
+    const supported = VERIFIED_TYPESCRIPT_VERSIONS.join(", ");
+    return `; type-only import filtering skipped (typescript ${result.typeOnlyFilterUnsupportedVersion} was found but does not provide the API needed for type-only filtering; verified: ${supported}), so cycles that exist only in types may be reported`;
+  }
   if (result.typeOnlyFilterSkipped) {
     return "; type-only import filtering skipped (typescript was not found in the project), so cycles that exist only in types may be reported";
   }

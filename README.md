@@ -63,7 +63,7 @@ cd muraqib/examples/demo-app
 npx -p @muraqib/core muraqib audit --no-interactive
 ```
 
-Expected result (checked from a fresh clone against `@muraqib/core` 1.4.1): the exit code is `1` and the summary reads:
+Expected result (checked from a fresh clone against the `@muraqib/core` 1.4.2 package): the exit code is `1` and the summary reads:
 
 ```text
   Total Issues:  14
@@ -173,7 +173,7 @@ Output formats (`--format json|text|html|csv|md`, `--report` for the 0-100 score
 
 ## Quality
 
-CI enforces a minimum of 85% coverage (lines, functions, branches, statements). At v1.4.1 the suite has 4,558 tests in 281 files, with 98.1% line and 92.6% branch coverage. Reproduce with `npm run test:coverage`.
+CI enforces a minimum of 85% coverage (lines, functions, branches, statements). At v1.4.2 the suite has 4,652 tests in 288 files, with 98.1% line and 92.7% branch coverage. Reproduce with `npm run test:coverage`.
 
 - **Offline:** A default audit makes no network connection (verified, see [docs/validation.md](docs/validation.md)); the flags `--osv`, `--docker`, `--env`, and `--engine` enable the scan layer and need network access.
 - **Validation:** audits of 8 pinned public repositories, the offline evidence and a manual triage of findings are described in [docs/validation.md](docs/validation.md).

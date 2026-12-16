@@ -36,7 +36,22 @@ describe("dependency audit with type-only cycles", () => {
     expect(performDependencyAudit(root).circularDependencies).toHaveLength(1);
     const result = await new DependencyGuard({ targetPath: root }).execute();
     expect(result.issues.some((issue) => issue.code === "DEPENDENCY_CIRCULAR")).toBe(true);
-    expect(result.message).toContain("type-only import filtering skipped");
+    expect(result.message).toContain("type-only import filtering skipped (typescript was not found in the project)");
+    expect(result.message).not.toContain("was found but");
+  });
+
+  test("a typescript without the compiler API is named with its version and the verified versions", async () => {
+    write(files);
+    write({
+      "node_modules/typescript/package.json": '{ "name": "typescript", "version": "7.0.2", "main": "index.js" }',
+      "node_modules/typescript/index.js": 'module.exports = { version: "7.0.2" };\n',
+    });
+    const result = await new DependencyGuard({ targetPath: root }).execute();
+    expect(result.issues.some((issue) => issue.code === "DEPENDENCY_CIRCULAR")).toBe(true);
+    expect(result.message).toContain(
+      "typescript 7.0.2 was found but does not provide the API needed for type-only filtering; verified: 5.9.3, 6.0.3"
+    );
+    expect(result.message).not.toContain("was not found");
   });
 
   test("with typescript the type-only cycle is dropped and counted in one line", async () => {
