@@ -8,6 +8,26 @@ export interface ChangelogRelease {
 /** Newest first. Keep the top entry in sync with `package.json` (a unit test enforces it). */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: "1.4.2",
+    date: "2026-12-16",
+    groups: [
+      {
+        title: "Fixed",
+        items: [
+          "Fewer false positives: `__dirname`, `tsconfig.json` on JavaScript projects, empty noop functions, well-known environment variables, floating promises on interface signatures, `uuid`, and callbacks that only forward to a callback",
+          "`docker-compose` and `package.json` files that parse to nothing or to a non-object no longer crash the audit",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "Duplicate packages are reported as info",
+          "Import cycles that exist only in types are ignored when the audited project's `typescript` can be resolved",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.4.1",
     date: "2026-12-15",
     groups: [
