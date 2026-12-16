@@ -4,8 +4,8 @@
  * Works on source whose strings and comments are already masked (see `maskLiteralsAndComments`).
  */
 
-/** How far back from `.then(` the statement start is searched; beyond it the chain is judged as a statement (the old behavior). */
-const MAX_LOOKBACK = 4000;
+/** How far back from `.then(` the statement start is searched; beyond it the chain is judged as a statement. A promise chain of a long route handler or a `return` several hundred lines up still fits. */
+const MAX_LOOKBACK = 30_000;
 
 const CLOSERS = ")]}";
 
