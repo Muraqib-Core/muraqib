@@ -49,3 +49,35 @@ It compares the `issues` of every guard (timestamps, durations and the memory-gu
 | `measure.py` | wall time / peak RSS / exit code wrapper |
 | `summarize.mjs` | builds the table and `summary.json` from the results folder |
 | `compare.mjs` | compares the findings of two result folders (determinism check) |
+| `offline-check.sh` | offline claim: network namespace + strace checks |
+
+## Offline check
+
+`offline-check.sh` verifies, with the current build, that a default audit and `muraqib-agent run --yes` make no network connection and that `--osv` needs one. Requirements: `unshare` (user namespaces allowed), `strace`.
+
+```bash
+npm run build && sh validation/offline-check.sh
+```
+
+The exact commands it runs (`$DEMO` is `examples/demo-app`; the agent runs on a throw-away git copy of it):
+
+```bash
+# 1. network namespace with no connectivity: only a down loopback "lo"
+unshare -rn node bin/muraqib.js audit --no-interactive --project $DEMO
+
+# 2. every connect() of the process tree; AF_UNIX (local sockets) is ignored
+strace -f -e trace=connect -o audit.strace node bin/muraqib.js audit --no-interactive --project $DEMO
+grep 'connect(' audit.strace | grep -v AF_UNIX
+
+# 3. the agent loop on a git copy, inside the namespace and under strace
+strace -f -e trace=connect -o agent.strace unshare -rn node bin/muraqib-agent.js run --yes --project <git copy of demo-app>
+grep 'connect(' agent.strace | grep -v AF_UNIX
+
+# 4. --osv with no connectivity must fail closed (exit 3, "OSV scan failed")
+unshare -rn node bin/muraqib.js audit --no-interactive --osv --project $DEMO
+
+# 5. control: strace must see a deliberate local TCP connect (shows the method can detect one)
+strace -f -e trace=connect -o control.strace node -e 'require("node:net").connect(65000,"127.0.0.1").on("error",()=>{})'
+```
+
+Expected: steps 1-2 print the same 14 findings as with a network (1 critical, 3 error, 7 warning, 3 info) and 0 non-AF_UNIX `connect()` calls; step 3 exits 0 with 0 such calls; step 4 exits 3; step 5 reports 1 such call.
