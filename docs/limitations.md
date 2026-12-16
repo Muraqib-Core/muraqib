@@ -7,11 +7,13 @@ sources:
   - code: src/core/memory-guard.ts
   - code: src/core/performance/image-guard.ts
   - code: src/core/audit-exit-code.ts
+  - code: src/core/helpers/type-only-cycles.ts
+  - code: src/core/async-guard.ts
   - code: src/utils/jsx-text.ts
   - code: src/scan/scanners/docker/image-engine.ts
   - code: src/scan/config/osv.config.ts
   - code: .github/workflows/ci.yml
-verified_at: 9ca5776
+verified_at: 6bc8cd1
 ---
 
 # Limitations
@@ -25,7 +27,8 @@ verified_at: 9ca5776
 - **Plain JavaScript is partial.** `async-guard` and `dead-code-guard` read `.ts`, `.tsx`, `.mts`, `.cts` and `.jsx`; `.js`, `.mjs` and `.cjs` are skipped by every async rule (see `CHANGELOG.md`, Unreleased). The report says so (`N .js file(s) not analysed by ...`), and the exit code does not change.
 - **Skipped files.** Files over 1 MB, with a line over 2,000 characters, unreadable or not UTF-8 are counted in the report as skipped, not analysed.
 - **False positives exist.** A plain word assigned to a password-like key can be reported as a hardcoded secret. No precision or false-positive rate has been measured, so the repository makes no such claim.
-- **Circular-import detection counts every import without the `type` modifier as a runtime import.** Only `import type` and `export type` statements are left out of the graph (`src/core/dependency-guard.ts:190`). A TypeScript project that imports types with a plain `import` can therefore get cycles that do not exist at runtime: in the NestJS sample checked by hand, 7 of 7 reported cycles were of this kind. Use `import type`, or set `verbatimModuleSyntax` in `tsconfig.json` so the compiler enforces it.
+- **Circular-import detection ignores type-only cycles only when the project's `typescript` can be found.** Each candidate cycle is checked with `ts.transpileModule` and the options of the nearest `tsconfig.json`, and is dropped when `tsc` would erase one of its imports (`src/core/helpers/type-only-cycles.ts`). `typescript` is loaded from the audited project's `node_modules`, or from a parent folder's; it is not a dependency of Muraqib, and global folders are not searched. If it cannot be found, the module message says that type-only filtering was skipped and the old rule applies: only `import type`, `export type` and `import { type A }` are left out of the graph, so a plain `import` of a type can still give a cycle that does not exist at runtime (in the NestJS sample, 81 of 93 reported cycles). Even with `typescript`, JavaScript files and files that cannot be transpiled always count as runtime imports, and a cycle through a lazy `import()` is reported. With `verbatimModuleSyntax` or decorator metadata the import stays, so the cycle stays too.
+- **`ASYNC_CALLBACK_HELL` is a one-line heuristic, not a nesting measure.** It needs three closing parentheses and a `callback` or `cb` handed on or called with arguments on the same line. Not reported: an arrow that is only a forwarding call (`(...args) => callback(type, ...args)`, `x => callback(null, x)`), and a `callback` that is the arrow's only parameter. Other shapes that merely mention the callback (for example `callback(data, ack)` inside `defer(() => ...)`) can still be reported without any nesting; 4 such lines remain in the validation corpus ([[validation]]).
 - **Recall was not measured on real projects.** Detection of the seeded flaws in `examples/demo-app` is tested; how many real problems a rule misses in other projects is unknown.
 - **Duplicate packages are reported as `info`.** Several versions of one package in a lock file are normal in lock files and monorepos, so `DEPENDENCY_DUPLICATE_PACKAGE` does not affect the score or `--fail-on-warning`.
 - **`async-guard` is line based.** On a single file of tens of thousands of lines it slows down more than linearly.
