@@ -28,7 +28,7 @@ verified_at: f39b88d
 ```yaml
 # .github/workflows/audit.yml (excerpt)
 - name: Muraqib audit
-  run: npx @muraqib/core audit --no-interactive --report -o "$GITHUB_STEP_SUMMARY"
+  run: npx -p @muraqib/core muraqib audit --no-interactive --report -o "$GITHUB_STEP_SUMMARY"
 ```
 
 Prefer the editor? The [VS Code extension](../extension/README.md) runs the same engine, fills the **Problems** panel and

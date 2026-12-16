@@ -72,17 +72,19 @@ reports what an assistant, or a tired human, missed, in a form both people and t
 ## 🚀 Quick start
 
 ```bash
-npx @muraqib/core audit        # audit the current project
-npx @muraqib/core audit -i     # guided, interactive mode
+npm i -D @muraqib/core && npx muraqib audit   # install, then audit the current project
+npx muraqib audit -i                          # guided, interactive mode
 ```
 
+No install? Run it once with `npx -p @muraqib/core muraqib audit`. The `-p` is required: the package has two commands (`muraqib` and `muraqib-agent`), so `npx` cannot choose which one to run.
+
 <p align="center">
-  <img src="docs/assets/terminal.svg" width="100%" alt="Terminal running npx @muraqib/core audit: eight guards report one by one, ending with 0 critical, 5 warnings, 4 info and exit code 0.">
+  <img src="docs/assets/terminal.svg" width="100%" alt="Terminal running muraqib audit: eight guards report one by one, ending with 0 critical, 5 warnings, 4 info and exit code 0.">
 </p>
 
 > Illustrative output (a real run of `muraqib audit` on this repository). Install, flags and CI setup are in [Installation](docs/install.md), [CLI usage](docs/cli.md) and [CI/CD](docs/ci.md).
 
-Install locally with `npm install -D @muraqib/core`, then run `npx muraqib audit`. In CI, pass `--no-interactive`
+In CI, pass `--no-interactive`
 (and `--fail-on-warning` when warnings should block the build). Details, optional peer dependencies and local
 development are in [docs/install.md](docs/install.md) and [docs/development.md](docs/development.md).
 
@@ -129,7 +131,7 @@ The full list of checks and the guard architecture are in [docs/guards.md](docs/
 ```yaml
 # .github/workflows/audit.yml (excerpt)
 - name: Muraqib audit
-  run: npx @muraqib/core audit --no-interactive --report -o "$GITHUB_STEP_SUMMARY"
+  run: npx -p @muraqib/core muraqib audit --no-interactive --report -o "$GITHUB_STEP_SUMMARY"
 ```
 
 Prefer the editor? The [VS Code extension](extension/README.md) runs the same engine, fills the **Problems** panel and
@@ -162,7 +164,7 @@ shows a status-bar counter. It never edits your code.
 </div>
 
 ```bash
-npx @muraqib/core audit
+npm i -D @muraqib/core && npx muraqib audit
 ```
 
 <div dir="rtl" align="right">
@@ -251,5 +253,5 @@ Built as an **AI-complementary DevTool** to enhance AI-generated code quality, s
 - ✅ Extensible through custom guards
 
 <p align="center">
-  <a href="https://github.com/Muraqib-Core/muraqib"><img src="docs/assets/footer.svg" width="100%" alt="Trust the code. Check it anyway. npx @muraqib/core audit"></a>
+  <a href="https://github.com/Muraqib-Core/muraqib"><img src="docs/assets/footer.svg" width="100%" alt="Trust the code. Check it anyway. npx muraqib audit"></a>
 </p>
