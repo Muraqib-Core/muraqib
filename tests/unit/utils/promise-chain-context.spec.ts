@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { maskLiteralsAndComments } from "../../../src/utils/code-mask.js";
-import { chainIsConsumed } from "../../../src/utils/promise-chain-context.js";
+import { chainIsConsumed, continuesThenChain } from "../../../src/utils/promise-chain-context.js";
 
 /** Whether the promise of the last `.then(` in `source` is handed on by the surrounding code. */
 function consumed(source: string): boolean {
@@ -37,4 +37,22 @@ describe("chainIsConsumed: one-line control bodies and arrow bodies", () => {
   ])("still reports a chain that nobody receives: %s", (source) => {
     expect(consumed(source)).toBe(false);
   });
+});
+
+describe("continuesThenChain", () => {
+  const continues = (source: string): boolean => {
+    const masked = maskLiteralsAndComments(source);
+    return continuesThenChain(masked, masked.lastIndexOf(".then("));
+  };
+
+  it.each(["load()\n  .then((a) => a, () => null)\n  .then((b) => b);", "load().then(first).then(second);"])("follows another .then: %s", (source) => {
+    expect(continues(source)).toBe(true);
+  });
+
+  it.each(["load().catch(log).then(second);", "load().finally(done).then(second);", "Promise.all([a, b]).then(second);", "load().then(second);"])(
+    "starts a chain of its own: %s",
+    (source) => {
+      expect(continues(source)).toBe(false);
+    },
+  );
 });

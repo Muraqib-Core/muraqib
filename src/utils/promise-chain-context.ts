@@ -90,3 +90,28 @@ function startsConsumed(prefix: string, afterBrace: boolean): boolean {
   if (afterBrace && PROPERTY_VALUE.test(text)) return true;
   return hasTopLevelAssignment(text);
 }
+
+/** How far back a chain's earlier call is searched for its opening parenthesis. */
+const CONTINUATION_LOOKBACK = 20_000;
+
+/**
+ * Whether the `.then(` at `thenIndex` directly continues an earlier `.then(...)` of the same chain
+ * (`a.then(f, g)\n  .then(h)`). The chain is judged once, at its first `.then(`, which reads on to the end of
+ * the chain; judging every later `.then(` again ignores a handler given earlier and reports the same chain twice.
+ *
+ * @param masked - Source with strings and comments masked
+ * @param thenIndex - Index of the `.then(` in `masked`
+ * @returns `true` when the text right before it is the closing parenthesis of another `.then(...)` call
+ */
+export function continuesThenChain(masked: string, thenIndex: number): boolean {
+  let end = thenIndex - 1;
+  while (end >= 0 && /\s/.test(masked.charAt(end))) end--;
+  if (masked.charAt(end) !== ")") return false;
+  let depth = 0;
+  for (let i = end; i >= Math.max(0, end - CONTINUATION_LOOKBACK); i--) {
+    const ch = masked.charAt(i);
+    if (ch === ")") depth++;
+    else if (ch === "(" && --depth === 0) return /\.\s*then\s*$/.test(masked.slice(Math.max(0, i - 20), i));
+  }
+  return false;
+}
