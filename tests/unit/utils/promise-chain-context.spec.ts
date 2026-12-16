@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { maskLiteralsAndComments } from "../../../src/utils/code-mask.js";
-import { chainIsConsumed, continuesThenChain } from "../../../src/utils/promise-chain-context.js";
+import { chainIsConsumed, continuesThenChain, isMicrotaskDeferral } from "../../../src/utils/promise-chain-context.js";
 
 /** Whether the promise of the last `.then(` in `source` is handed on by the surrounding code. */
 function consumed(source: string): boolean {
@@ -53,6 +53,24 @@ describe("continuesThenChain", () => {
     "starts a chain of its own: %s",
     (source) => {
       expect(continues(source)).toBe(false);
+    },
+  );
+});
+
+describe("isMicrotaskDeferral", () => {
+  const deferral = (source: string): boolean => {
+    const masked = maskLiteralsAndComments(source);
+    return isMicrotaskDeferral(masked, masked.lastIndexOf(".then("));
+  };
+
+  it.each(["Promise.resolve().then(() => flush());", "Promise.resolve()\n  .then(() => flush());"])("is a deferral: %s", (source) => {
+    expect(deferral(source)).toBe(true);
+  });
+
+  it.each(["Promise.resolve(load(a, b)).then(use);", "Promise.resolve(value).then(use);", "fetchAll().then(use);", "MyPromise.resolve().then(use);", "Promise.reject(e).then(use);"])(
+    "is a real request or something else: %s",
+    (source) => {
+      expect(deferral(source)).toBe(false);
     },
   );
 });

@@ -11,7 +11,7 @@ import { scanProjectFiles } from "../utils/file-scanner.js";
 import { enclosingFunction, insideJsxAttribute } from "../utils/enclosing-function.js";
 import type { EnclosingFunction } from "../utils/enclosing-function.js";
 import { mayContainJsx } from "../utils/jsx-text.js";
-import { chainIsConsumed, continuesThenChain } from "../utils/promise-chain-context.js";
+import { chainIsConsumed, continuesThenChain, isMicrotaskDeferral } from "../utils/promise-chain-context.js";
 import { extensionOf, extensionsToScan, ruleAppliesTo } from "../utils/rule-extensions.js";
 import { BaseGuard } from "./base-guard.js";
 import type { AuditResult, AuditContext, GuardFinding } from "./types.js";
@@ -317,7 +317,7 @@ const ASYNC_RULES: readonly AsyncRule[] = [
     check: ({ trimmed, nextWindow, content, offset, line, relativePath, lineNum }) => {
       if (!trimmed.includes(".then(") || nextWindow.includes(".catch(")) return undefined;
       const thenIndex = offset + line.indexOf(".then(");
-      if (continuesThenChain(content, thenIndex)) return undefined;
+      if (continuesThenChain(content, thenIndex) || isMicrotaskDeferral(content, thenIndex)) return undefined;
       return chainHandlesRejection(content, thenIndex) || chainIsConsumed(content, thenIndex)
         ? undefined
         : `Promise chain without .catch(): ${relativePath}:${lineNum}`;

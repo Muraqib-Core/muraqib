@@ -115,3 +115,15 @@ export function continuesThenChain(masked: string, thenIndex: number): boolean {
   }
   return false;
 }
+
+/**
+ * Whether the `.then(` at `thenIndex` is attached to `Promise.resolve()`: a microtask used to defer work, whose
+ * callback is plain code that nobody awaits. The promise is already settled and nothing in it can be retried or caught.
+ *
+ * @param masked - Source with strings and comments masked
+ * @param thenIndex - Index of the `.then(` in `masked`
+ * @returns `true` right after `Promise.resolve()`; `Promise.resolve(value)` may hold a rejected promise and is not matched
+ */
+export function isMicrotaskDeferral(masked: string, thenIndex: number): boolean {
+  return /\bPromise\s*\.\s*resolve\s*\(\s*\)\s*$/.test(masked.slice(Math.max(0, thenIndex - 80), thenIndex));
+}
