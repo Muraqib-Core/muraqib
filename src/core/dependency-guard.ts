@@ -17,6 +17,7 @@ import { toPosix } from "../shared/paths.js";
 import { isCommonJsFile, isEsModuleFile } from "../utils/module-kind.js";
 import { BaseGuard } from "./base-guard.js";
 import { extractImportSpecifiers, findCycles, resolveImportTarget } from "./helpers/import-graph.js";
+import { dropTypeOnlyCycles } from "./helpers/type-only-cycles.js";
 import {
   collectNpmLockVersions,
   collectPnpmLockVersions,
@@ -41,6 +42,10 @@ export interface DependencyAuditResult { // muraqib-ignore-dead: auto-suppressed
   isClean: boolean;
   reports: string[];
   circularDependencies: string[][];
+  /** Cycles left out because TypeScript erases one of their imports (they exist only in types). */
+  typeOnlyCyclesIgnored: number;
+  /** `true` when cycles were found but `typescript` was not resolvable from the project, so none could be ignored. */
+  typeOnlyFilterSkipped: boolean;
   outdatedPackages: string[];
   duplicatePackages: string[];
   deprecatedImports: string[];
@@ -210,7 +215,19 @@ function performDependencyAuditInternal(targetPath: string): DependencyAuditResu
     }
   }
 
-  const circularDependencies = findCycles(graph);
+  const fileByNode = new Map(analysed.map((file) => [file.posix, { path: file.path, content: file.content }]));
+  const typeOnly = dropTypeOnlyCycles({
+    cycles: findCycles(graph),
+    projectRoot: targetPath,
+    fileOf: (node) => fileByNode.get(node),
+    resolveTarget: (from, specifier) => {
+      const resolved = resolveImportTarget(from.path, specifier, (candidate) =>
+        relativeByAbsolute.has(path.normalize(candidate))
+      );
+      return resolved === undefined ? undefined : relativeByAbsolute.get(path.normalize(resolved));
+    },
+  });
+  const circularDependencies = typeOnly.cycles;
   for (const cycle of circularDependencies) {
     const message = `Circular dependency detected: ${cycle.join(" \u2192 ")}`;
     reports.push(message);
@@ -253,6 +270,8 @@ function performDependencyAuditInternal(targetPath: string): DependencyAuditResu
     isClean: reports.length === 0,
     reports,
     circularDependencies,
+    typeOnlyCyclesIgnored: typeOnly.dropped,
+    typeOnlyFilterSkipped: typeOnly.skipped,
     outdatedPackages,
     duplicatePackages,
     deprecatedImports,
@@ -271,6 +290,16 @@ const FINDING_RECOMMENDATIONS: Readonly<Record<DependencyFindingCode, string>> =
   DEPENDENCY_DEPRECATED_API: "Replace the deprecated API with the suggested modern alternative",
   DEPENDENCY_DUPLICATE_PACKAGE: "Dedupe the lock file (for example `npm dedupe`) or align version ranges",
 };
+
+/** One short line for the module message: how many type-only cycles were ignored, or that the check was skipped. */
+function typeOnlyNote(result: DependencyAuditResult): string {
+  if (result.typeOnlyFilterSkipped) {
+    return "; type-only import filtering skipped (typescript was not found in the project), so cycles that exist only in types may be reported";
+  }
+  return result.typeOnlyCyclesIgnored > 0
+    ? `; ${result.typeOnlyCyclesIgnored} import cycle(s) that exist only in types were ignored`
+    : "";
+}
 
 /**
  * Analyses dependencies for circular imports, duplicate and outdated packages, and deprecated APIs.
@@ -303,11 +332,12 @@ export class DependencyGuard extends BaseGuard {
       )
     );
 
+    const note = typeOnlyNote(result);
     if (issues.length === 0) {
-      return this.ok("No dependency issues detected");
+      return this.ok(`No dependency issues detected${note}`);
     }
 
-    return this.issues(issues, `Found ${issues.length} dependency issue(s)`);
+    return this.issues(issues, `Found ${issues.length} dependency issue(s)${note}`);
   }
 }
 

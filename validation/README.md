@@ -42,7 +42,7 @@ It compares the `issues` of every guard (timestamps, durations and the memory-gu
 
 ## Manual triage
 
-`triage.csv` holds 60 findings labelled by hand (single labeler). The sample is drawn with:
+`triage.csv` holds 60 findings labelled by hand (single labeler), followed by 12 rows whose reason starts with "Second pass": the 12 `DEPENDENCY_CIRCULAR` cycles of nest that remain after the type-only filter, every edge checked again (all 12 have only runtime edges; 3 of them use a lazy dynamic `import()` and are labelled UNCLEAR). Those 12 rows are not part of the random sample. The sample is drawn with:
 
 ```bash
 node validation/sample.mjs <resultsDir> 20261216 60

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `DEPENDENCY_CIRCULAR` no longer reports a cycle in which at least one import is erased by TypeScript (its bindings are used only as types). Each candidate cycle is checked with the audited project's own `typescript` (`ts.transpileModule`, with the options of its tsconfig: `verbatimModuleSyntax`, `importsNotUsedAsValues`, `emitDecoratorMetadata`); `typescript` is not a dependency of Muraqib. Without it nothing changes and the module message says the check was skipped. The message also says how many cycles were ignored.
 - `ASYNC_THEN_WITHOUT_CATCH` no longer reports, in `.ts`/`.tsx`/`.mts`/`.cts`/`.jsx`: a chain that is the body of an arrow function or follows a one-line `if (...) return`; a `.then` that continues an earlier `.then` chain (one finding per chain); `Promise.resolve().then(...)` (a microtask deferral; `Promise.resolve(value).then` is still reported); a line starting with `:` or `?` (continuation of a ternary); a promise built with `new Promise((resolve) => ...)` that has no reject path. It also looks 30,000 characters back (was 4,000) for the start of a chain. On the three TypeScript projects measured, 5 findings disappeared (3 in etherpad-lite, 2 in strapi) and none was added; Ghost and this repository are unchanged.
 - The source mask no longer reads a quote or backtick inside a regex literal (`/`/`) as the start of a string or template, which hid the code after it.
 
