@@ -65,7 +65,7 @@ Pool: every critical/error/warning finding of the corpus (170), info excluded, s
 
 ## Offline check
 
-`offline-check.sh` verifies, with the current build, that a default audit and `muraqib-agent run --yes` make no network connection and that `--osv` needs one. Requirements: `unshare` (user namespaces allowed), `strace`.
+`offline-check.sh` verifies, with the current build, that a default audit and `muraqib-agent run --yes` make no network connection and that the scan-layer flags (`--osv`, `--docker`, `--env`, `--engine`) need one. Requirements: `unshare` (user namespaces allowed), `strace`.
 
 ```bash
 npm run build && sh validation/offline-check.sh
@@ -85,11 +85,11 @@ grep 'connect(' audit.strace | grep -v AF_UNIX
 strace -f -e trace=connect -o agent.strace unshare -rn node bin/muraqib-agent.js run --yes --project <git copy of demo-app>
 grep 'connect(' agent.strace | grep -v AF_UNIX
 
-# 4. --osv with no connectivity must fail closed (exit 3, "OSV scan failed")
-unshare -rn node bin/muraqib.js audit --no-interactive --osv --project $DEMO
+# 4. the scan-layer flags with no connectivity must fail closed (exit 3, "OSV scan failed")
+unshare -rn node bin/muraqib.js audit --no-interactive --osv --project $DEMO     # same for --docker, --env build, --engine zod
 
 # 5. control: strace must see a deliberate local TCP connect (shows the method can detect one)
 strace -f -e trace=connect -o control.strace node -e 'require("node:net").connect(65000,"127.0.0.1").on("error",()=>{})'
 ```
 
-Expected: steps 1-2 print the same 14 findings as with a network (1 critical, 3 error, 7 warning, 3 info) and 0 non-AF_UNIX `connect()` calls; step 3 exits 0 with 0 such calls; step 4 exits 3; step 5 reports 1 such call.
+Expected: steps 1-2 print the same 14 findings as with a network (1 critical, 3 error, 7 warning, 3 info) and 0 non-AF_UNIX `connect()` calls; step 3 exits 0 with 0 such calls; step 4 exits 3 for each of the four flags; step 5 reports 1 such call.

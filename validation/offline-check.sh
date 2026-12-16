@@ -32,9 +32,11 @@ tail -n 12 "$T/agent.txt"
 echo "connect() calls total: $(grep -c 'connect(' "$T/agent.strace")"
 echo "non-AF_UNIX connect() calls: $(net_connects "$T/agent.strace" | wc -l | tr -d ' ')"
 
-echo; echo "## 4. --osv needs the network: with no connectivity it must fail closed"
-unshare -rn $M audit --no-interactive --osv --project "$DEMO" > "$T/osv.txt" 2>&1; echo "exit code: $?"
-grep -E 'OSV scan failed|^osv:|Diagnostic: OSV' "$T/osv.txt" | head -n 4
+echo; echo "## 4. the scan-layer flags need the network: with no connectivity they must fail closed"
+for flags in "--osv" "--docker" "--env build" "--engine zod"; do
+  unshare -rn $M audit --no-interactive $flags --project "$DEMO" > "$T/scan.txt" 2>&1; code=$?
+  echo "$flags: exit code $code; $(grep -c 'OSV scan failed' "$T/scan.txt") 'OSV scan failed' finding(s); $(grep -m1 'Diagnostic: OSV' "$T/scan.txt" | sed 's/^ *//' | cut -c1-110)"
+done
 
 echo; echo "## 5. control: strace does see a network connect() (proves the method is not vacuous)"
 strace -f -e trace=connect -o "$T/control.strace" node -e 'require("node:net").connect(65000, "127.0.0.1").on("error", () => {})' > /dev/null 2>&1
