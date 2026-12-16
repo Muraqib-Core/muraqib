@@ -2,10 +2,10 @@
 title: CI/CD and workflow integration
 type: operation
 created: 2026-11-04
-updated: 2026-11-04
+updated: 2026-12-16
 sources:
   - code: .github/workflows/ci.yml
-verified_at: f39b88d
+verified_at: f8df45f
 ---
 
 # CI/CD and workflow integration
@@ -37,8 +37,10 @@ shows a status-bar counter. It never edits your code.
 ### 📊 Know where you stand
 
 <p align="center">
-  <img src="assets/scorecard.svg" width="100%" alt="Security scorecard: 80 out of 100, grade B. Security 100, Dependencies 88, Code Quality 92.">
+  <img src="assets/scorecard.svg" width="100%" alt="Illustrative security scorecard: 80 out of 100, grade B. Security 100, Dependencies 88, Code Quality 92.">
 </p>
+
+_The image is an illustration of the layout, not the result of a real run._
 
 `muraqib audit --report` turns findings into a single **0–100 score** with a grade, broken down by severity and domain.
 The score is a pure function of the findings, so the same report always yields the same number. The full method is under

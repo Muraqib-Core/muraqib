@@ -2,10 +2,10 @@
 title: Guards and checks
 type: reference
 created: 2026-11-04
-updated: 2026-11-04
+updated: 2026-12-16
 sources:
   - code: src/core/base-guard.ts
-verified_at: f39b88d
+verified_at: f8df45f
 ---
 
 # Guards and checks
@@ -228,6 +228,8 @@ protected parseJSON<T>(json: string, fallback: T): T
 protected formatDuration(ms: number): string
 protected formatBytes(bytes: number): string
 ```
+
+The status that a list of issues implies (the most severe issue wins; `info` alone stays `ok`) is also exported as `statusForIssues(issues)` from `src/core/base-guard.ts:49`, so code outside a guard can compute it the same way.
 
 ### AuditContext
 

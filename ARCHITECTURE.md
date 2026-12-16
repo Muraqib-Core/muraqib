@@ -518,17 +518,6 @@ Each guard has unit tests covering:
 
 ---
 
-## Performance Characteristics
-
-| Operation | Typical Time | Target |
-|-----------|--------------|--------|
-| Single guard execution | 50-500ms | <1s |
-| Parallel 7 guards | 300-800ms | <2s |
-| Full audit pipeline | 500-1000ms | <5s |
-| Lint + Build + Test | <30s | <1min |
-
----
-
 ## Future Enhancements
 
 1. **Orchestrator Pattern**: Centralized guard coordination with Promise.allSettled

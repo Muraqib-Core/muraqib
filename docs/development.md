@@ -2,10 +2,10 @@
 title: Development
 type: operation
 created: 2026-11-04
-updated: 2026-11-04
+updated: 2026-12-16
 sources:
   - code: package.json
-verified_at: f39b88d
+verified_at: 2508943
 ---
 
 # Development
@@ -39,15 +39,23 @@ npm run self-audit
 # Run test suite
 npm test
 
-# Run tests with coverage
-npm test -- --coverage
+# Run tests with coverage (fails below the 85% thresholds)
+npm run test:coverage
 
 # Lint code
 npm run lint
 
-# Type check
-npm run type-check
+# Type check the sources and the tests
+npm run type-check && npm run type-check:tests
+
+# Check that the generated docs are current (npm run docs:generate rewrites them)
+npm run docs:check
+
+# Audit this repository with the OSV advisory scan added (needs network)
+npm run scan
 ```
+
+The scripts `dev` and `audit:demo` no longer exist (they pointed at files that are not there). To try the audit on a project with known flaws, use `examples/demo-app` as described in its README; `.muraqibignore` keeps it out of the repository's own self-audit.
 
 > `npm run audit` runs the CLI with `--url http://localhost:3000 --security-url http://localhost:3000`, so it **requires a server listening on localhost:3000**. Without one the Network and Security modules fail (`ECONNREFUSED`) and the command exits with code 1. Start the sample server first with `npm run dev-server` in another terminal, or use `npm run self-audit`, which needs no server.
 
@@ -66,16 +74,18 @@ npm test -- --watch
 npm test -- tests/unit/core/base-guard.spec.ts
 
 # Generate coverage report
-npm test -- --coverage
+npm run test:coverage
 ```
 
 ### Test Coverage
 
 Target: **85%+ coverage** on all modules
 
-- **BaseGuard**: 100% coverage (256 test cases)
-- **All Guards**: Comprehensive unit and integration tests
-- **CLI**: E2E testing for command execution
+CI runs `npm run test:coverage`, which fails when lines, functions, branches or statements drop below 85% (`vitest.config.ts`). The current figures are printed by that command and are not recorded here.
+
+- **Guards**: unit specs under `tests/unit/core` and `tests/unit/rules`, plus specs next to their source in `src/`.
+- **CLI**: routing and exit codes under `tests/unit/cli`.
+- **Demo app**: `tests/unit/examples/demo-app.spec.ts` audits `examples/demo-app` and compares the result and the agent fixes with the golden files in `tests/golden/demo-app`.
 
 ### Test Structure
 
@@ -86,7 +96,8 @@ tests/
 │       ├── base-guard.spec.ts
 │       ├── guard-factory.spec.ts
 │       └── orchestrator.spec.ts
-├── integration/             # Integration tests
+├── fixtures/                # Sample projects used by the specs
+├── golden/                  # Expected output (demo app, scorecard)
 └── fixtures.ts              # Shared test data
 ```
 
@@ -94,7 +105,7 @@ tests/
 
 The project has two layers that share the unified `AuditIssue` model:
 the **guard layer** (`src/core`, `src/rules`, `src/orchestrator`, ...) runs the
-13-module audit, and the **scan layer** (`src/scan`) provides OSV, Docker,
+default audit (12 modules), and the **scan layer** (`src/scan`) provides OSV, Docker,
 dependency resolution and AI advisory scanning.
 
 ```

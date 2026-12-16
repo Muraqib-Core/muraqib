@@ -2,10 +2,10 @@
 title: Installation
 type: operation
 created: 2026-11-04
-updated: 2026-11-04
+updated: 2026-12-16
 sources:
   - code: package.json
-verified_at: f39b88d
+verified_at: f8df45f
 ---
 
 # Installation
@@ -14,7 +14,7 @@ verified_at: f39b88d
 
 ## 🖥️ Requirements and supported platforms
 
-Node >= 20.12 and npm >= 9; Git is required for the hooks and the git-tracked-file checks. CI tests Linux (Node 20.12 and 22); on Windows the agent test suite runs in CI; macOS is expected to work but is not tested. The full list of supported project types is in the [README](../README.md#️-supported-platforms).
+Node >= 20.12 and npm >= 9; Git is required for the hooks and the git-tracked-file checks. CI tests Linux (Node 20.12 and 22); on Windows the agent test suite runs in CI; macOS is expected to work but is not tested. Supported project types and the platform limits are listed in [[limitations]].
 
 ## 📦 Usage from npm
 

@@ -1,0 +1,61 @@
+---
+title: Limitations
+type: reference
+created: 2026-12-16
+updated: 2026-12-16
+sources:
+  - code: src/core/memory-guard.ts
+  - code: src/core/performance/image-guard.ts
+  - code: src/core/audit-exit-code.ts
+  - code: src/scan/scanners/docker/image-engine.ts
+  - code: src/scan/config/osv.config.ts
+  - code: .github/workflows/ci.yml
+verified_at: 19aafe3
+---
+
+# Limitations
+
+> Part of the [Muraqib documentation](../README.md). The README keeps the five that matter most; this page is the full list. Each item names the file that shows it.
+
+## What the checks can and cannot see
+
+- **Regex analysis, not data flow.** `security-patterns-guard` is a lexical check. A value that reaches `eval`, a shell command or SQL through a function parameter, another function or another file is not seen. The rules and what they miss are listed in [[guards]].
+- **Languages.** Node, TypeScript and JavaScript only. Vue, Svelte and Angular templates and other languages are not analysed. React has one rule (`REACT_ASYNC_EFFECT`, `src/core/react-guard.ts`).
+- **Plain JavaScript is partial.** `async-guard` and `dead-code-guard` read `.ts`, `.tsx`, `.mts`, `.cts` and `.jsx`; `.js`, `.mjs` and `.cjs` are skipped by every async rule (see `CHANGELOG.md`, Unreleased). The report says so (`N .js file(s) not analysed by ...`), and the exit code does not change.
+- **Skipped files.** Files over 1 MB, with a line over 2,000 characters, unreadable or not UTF-8 are counted in the report as skipped, not analysed.
+- **False positives exist.** A plain word assigned to a password-like key can be reported as a hardcoded secret. No precision or false-positive rate has been measured, so the repository makes no such claim.
+- **`async-guard` is line based.** On a single file of tens of thousands of lines it slows down more than linearly.
+
+## Guards that measure the machine
+
+- **`memory-guard` measures its own process.** It reads `process.memoryUsage()` (`src/core/memory-guard.ts:82`), so it reports the memory of the Muraqib run, not of your application.
+- **`image-guard` paths are relative to the working directory.** The folder to scan is `--project`/`--path` (it reaches the guard through `targetPath`, `src/cli/workflow.ts:107`), but each reported file path is made relative to `process.cwd()` (`src/core/performance/image-guard.ts:58`). Run from another directory and the paths in the report start with `../`. Without a target the scan root is the working directory (`:71`).
+- **URL-based guards need a live server.** `security-guard`, network latency and the HTTP checks probe a URL; the default is `http://localhost:3000` (`src/cli/workflow.ts:290`). With nothing listening, the HTTP optimizer reports an unreachable URL as an error rather than a pass. `npm run audit` assumes such a server ([[development]]).
+
+## External tools and network
+
+- **Docker.** `--docker` runs the `docker` binary (`src/scan/scanners/docker/docker-shared.ts:21`); image checks with `--docker-native` also run `trivy` (`src/scan/scanners/docker/image-engine.ts:87`). Both must be installed.
+- **`--osv` needs the network.** It queries `https://api.osv.dev` (`src/scan/config/osv.config.ts:1`; the URL can be overridden by `OSV_API_URL`). Offline, the scan is incomplete.
+- **Gemini features are optional.** `--ai-advisory` and `muraqib-agent ... --explain` need `@google/genai`, an API key and network access. Without them the audit still runs.
+
+## Platforms
+
+- **Linux is the tested platform for the CLI.** CI runs the full suite on Linux with Node 20.12 and 22 (`.github/workflows/ci.yml`).
+- **Windows:** only the `muraqib-agent` test suite runs there (`.github/workflows/agent-v2-windows.yml`).
+- **macOS:** expected to work, never tested.
+
+## Exit codes
+
+- **Warnings do not fail the run.** Exit `1` needs a critical or error finding, or any warning with `--fail-on-warning` (`src/core/audit-exit-code.ts`). `npm run self-audit` therefore exits `0` while reporting warnings and info items.
+- **A guard crash exits `1`**: it is reported as a `GUARD_ERROR` of severity error.
+
+## The fixer, `muraqib-agent fix`
+
+- **Verification ignores memory and latency.** `memory-guard` and `network-latency-guard` findings are left out when checking that a fix introduced nothing new, because they measure the machine. A fix that made memory worse would not be caught.
+- **The `.catch()` fix only logs.** `ASYNC_THEN_WITHOUT_CATCH` is repaired by appending a `.catch()` that calls `console.error`; it does not retry or rethrow. In a script, the program no longer ends with an error code.
+- **Secrets in client code stay manual**, and an exposed `.env` is added to `.gitignore` only when git does not track it. Rotate any secret that was committed.
+- **Cost grows with the number of fixes**: every fix re-audits the project, so use `--max-fixes <n>` on large projects.
+
+## The demo
+
+- **`examples/demo-app` is intentionally not buildable.** `express`, `db` and the API it calls do not exist there. Its only job is to be audited (see its README).

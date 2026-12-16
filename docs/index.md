@@ -40,6 +40,8 @@ _None yet._
 - [[guards]] -- guard lists and BaseGuard API
 - [[webview]] -- documentation web view
 - [[REFERENCE]] -- generated project reference
+- [[limitations]] -- the full list of what Muraqib cannot see or needs
+- [[README.ar]] -- Arabic overview
 
 ## operations
 

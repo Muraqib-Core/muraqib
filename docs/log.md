@@ -18,3 +18,9 @@ Append-only. Newest entries at the bottom.
 ## [2026-11-04] lint | wiki cleanup
 
 - Gave the hand-written docs pages wiki frontmatter and linked them from the index; renamed the CLI wiki page to [[cli-routing]] to avoid clashing with the `cli` user doc.
+
+## [2026-12-16] sync | stale pages brought up to date
+
+- Moved `verified_at` after reading the code diffs: [[install]], [[agent-v2]], [[ci]], [[ci-commit-identity]], [[ai]], [[cli]], [[guards]], [[webview]], [[testing]], [[REFERENCE]].
+- Prose fixed: [[testing]] (specs under `src/`), [[guards]] (`statusForIssues`), [[ci]] (the scorecard image is an illustration), [[development]] (scripts, test coverage claim, project structure), [[cli-routing]] (`--skip-modules` versus the legacy `--skip-<module>` flags, hidden, skipped and not-analysed lines).
+- New pages: [[limitations]], [[README.ar]].
