@@ -200,3 +200,52 @@ describe("robustness", () => {
     }
   });
 });
+
+describe("work budget for opening tags that are not JSX", () => {
+  const falseStarts = (count: number): string => "type F = <T>(x: T) => T;\n".repeat(count);
+  const jsxLine = "const a = <p>it's text</p>;\n";
+
+  /** Median wall time of `blankJsxText` on `source`, after one warm-up call. */
+  const medianMs = (source: string): number => {
+    blankJsxText(source);
+    const times: number[] = [];
+    for (let run = 0; run < 3; run++) {
+      const start = performance.now();
+      blankJsxText(source);
+      times.push(performance.now() - start);
+    }
+    return times.sort((a, b) => a - b)[1] ?? 0;
+  };
+
+  it("finishes a pathological file quickly and returns text of the same length", () => {
+    const source = falseStarts(4000);
+    const start = performance.now();
+    const out = blankJsxText(source);
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(out).toHaveLength(source.length);
+    expect(out).toBe(source);
+  });
+
+  it("below the budget the JSX after many false starts is still blanked, as before", () => {
+    const source = falseStarts(100) + jsxLine;
+    const out = blankJsxText(source);
+    expect(out).toHaveLength(source.length);
+    expect(out).not.toContain("it's text");
+    expect(out.endsWith("const a = <p>         </p>;\n")).toBe(true);
+    expect(out.slice(0, -jsxLine.length)).toBe(falseStarts(100));
+  });
+
+  it("above the budget later `<` are treated as not JSX, like an element that is never closed", () => {
+    const source = falseStarts(400) + jsxLine;
+    const out = blankJsxText(source);
+    expect(out).toHaveLength(source.length);
+    expect(out).toBe(source);
+  });
+
+  it("the time grows far less than quadratically with the number of false starts", () => {
+    const small = medianMs(falseStarts(1000));
+    const large = medianMs(falseStarts(4000));
+    // Four times the input: linear is about 4, quadratic is 16. The bound is generous on purpose.
+    expect(large / Math.max(small, 5)).toBeLessThan(10);
+  });
+});
