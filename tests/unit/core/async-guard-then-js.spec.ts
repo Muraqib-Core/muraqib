@@ -19,7 +19,7 @@ function findings(files: Record<string, string>): { code: string; file: string; 
     fs.mkdirSync(path.dirname(full), { recursive: true });
     fs.writeFileSync(full, content);
   }
-  return performAsyncAudit(dir).findings.map((f) => ({ code: f.code, file: f.file, severity: f.severity }));
+  return performAsyncAudit(dir).findings.map((f) => ({ code: f.code, file: f.file ?? "", severity: f.severity }));
 }
 const codes = (files: Record<string, string>): string[] => findings(files).map((f) => f.code);
 

@@ -114,7 +114,7 @@ Run `muraqib --help` for the description of each flag.
 - **Generated Docs** (`docs-check`)
 - **Security Scan** (`security-scan`)
 
-## Public API (`src/index.ts`, 219 exports)
+## Public API (`src/index.ts`, 220 exports)
 
 ### Class (25)
 
@@ -146,7 +146,7 @@ Run `muraqib --help` for the description of each flag.
 | `ValibotEngine` | Valibot Validation Engine - Unified validation interface for Valibot schemas | `src/guard/engines/valibot-engine.ts` |
 | `ZodEngine` | Zod Validation Engine - Unified validation interface for Zod schemas | `src/guard/engines/zod-engine.ts` |
 
-### Const (15)
+### Const (16)
 
 | Export | Description | Source |
 |--------|-------------|--------|
@@ -154,6 +154,7 @@ Run `muraqib --help` for the description of each flag.
 | `AGENT_REPORT_SCHEMA_VERSION` | Agent-facing report model: a small, stable, deterministic JSON contract that LLM agents (Claude Code, Cursor, MCP clients, custom pipelines) can parse without scraping terminal text. | `src/agent/types.ts` |
 | `AGENT_TOOL_DEFINITIONS` | - | `src/agent/tool-definitions.ts` |
 | `ASYNC_RULE_EXTENSIONS` | Every extension at least one async rule is enabled on: the files `async-guard` reads. | `src/core/async-guard.ts` |
+| `ASYNC_RULE_EXTENSIONS_BY_CODE` | Each async rule code with the extensions it is enabled on, so a report can say which rules a file type is not checked by. | `src/core/async-guard.ts` |
 | `cachePerformanceSchema` | - | `src/rules/cache-guard.ts` |
 | `commonValidators` | Common validators for reuse | `src/guard/engines/custom-validators.ts` |
 | `CRITICAL_SCORE_CAP` | Maximum overall (and per-domain) score while at least one critical finding exists. | `src/core/scorecard.ts` |

@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `ASYNC_THEN_WITHOUT_CATCH` no longer reports, in `.ts`/`.tsx`/`.mts`/`.cts`/`.jsx`: a chain that is the body of an arrow function or follows a one-line `if (...) return`; a `.then` that continues an earlier `.then` chain (one finding per chain); `Promise.resolve().then(...)` (a microtask deferral; `Promise.resolve(value).then` is still reported); a line starting with `:` or `?` (continuation of a ternary); a promise built with `new Promise((resolve) => ...)` that has no reject path. It also looks 30,000 characters back (was 4,000) for the start of a chain. On the three TypeScript projects measured, 5 findings disappeared (3 in etherpad-lite, 2 in strapi) and none was added; Ghost and this repository are unchanged.
+- The source mask no longer reads a quote or backtick inside a regex literal (`/`/`) as the start of a string or template, which hid the code after it.
+
+### Changed
+
+- `isCommonJsFile` moved from `dependency-guard` to `src/utils/module-kind.ts`, with no behaviour change.
+- Plain JavaScript (`.js`, `.mjs`, `.cjs`) stays unread by every async rule. A study enabled `ASYNC_THEN_WITHOUT_CATCH` there, but on 56 findings read by hand in 12 new repositories 19 were right, 19 doubtful and 18 wrong (the bar was at most 10% wrong and 20% doubtful), so the extensions line was left out. Turning it on is the revert of one commit (`chore: keep plain JavaScript off ...`).
+- In plain JavaScript files, the promise-chain prefilter (`.then(`) and the JSX prefilter skip work that cannot find anything; TypeScript output is byte-identical.
+- The not-analysed notice reads the extensions rule by rule (`rulesNotApplied`, optional and additive: `schemaVersion` is unchanged).
+- `muraqib-agent fix`: the message for a chain it cannot fix in a `.jsx` file no longer says the file needs TypeScript.
+
 ## [1.4.1] - 2026-12-15
 
 > Release note: `v1.3.0` was tagged but never published to npm, and 1.4.0 was published by hand. From 1.4.1 the Release workflow stages the package and the owner approves it.
