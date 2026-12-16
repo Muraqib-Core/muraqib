@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { performCompatibilityAudit, CompatibilityGuard } from "../../../src/core/compatibility-guard.js";
-import { writeFileSync, mkdirSync, rmSync, mkdtempSync } from "fs";
+import { writeFileSync, rmSync, mkdtempSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 
@@ -8,8 +8,7 @@ describe("Compatibility Guard", () => {
   let tempDir: string;
 
   beforeEach(() => {
-    tempDir = join(process.cwd(), `.temp-compat-test-${Date.now()}`);
-    mkdirSync(tempDir, { recursive: true });
+    tempDir = mkdtempSync(join(tmpdir(), "muraqib-compat-test-"));
   });
 
   afterEach(() => {
