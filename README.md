@@ -20,12 +20,15 @@ performance issues, architecture violations and configuration problems, and tell
 
 <br>
 
-[🚀 Quick start](#-quick-start) &nbsp;·&nbsp; [🎬 Video](#-see-it-in-action) &nbsp;·&nbsp; [🔎 Key features](#-key-features) &nbsp;·&nbsp; [🔌 Workflow](#-fits-where-you-work) &nbsp;·&nbsp; [📟 CLI](docs/cli.md) &nbsp;·&nbsp; [📖 Docs](#-documentation) &nbsp;·&nbsp; [🌙 العربية](#arabic)
+[🚀 Quick start](#-quick-start) &nbsp;·&nbsp; [🔎 Key features](#-key-features) &nbsp;·&nbsp; [🔌 Workflow](#-fits-where-you-work) &nbsp;·&nbsp; [📟 CLI](docs/cli.md) &nbsp;·&nbsp; [📖 Docs](#-documentation) &nbsp;·&nbsp; [🌙 العربية](#arabic)
 
 </div>
 
 
 <p align="center"><img src="docs/assets/divider.svg" width="100%" alt=""></p>
+
+<!-- Promo video and GIF are hidden: they still show an install command that does not work.
+     The files stay in docs/assets/ (muraqib-promo.mp4, promo-trailer.gif) until they are re-rendered.
 
 ## 🎬 See it in action
 
@@ -39,11 +42,6 @@ performance issues, architecture violations and configuration problems, and tell
   <a href="docs/assets/muraqib-promo.mp4"><b>▶ Watch the full 65-second video</b></a> <sub>(1080p, no sound needed)</sub>
 </p>
 
-<!--
-  Want the video to play right here, inline, with controls? GitHub only does that for files
-  uploaded through its own editor. Edit this README on github.com, drag docs/assets/muraqib-promo.mp4
-  into the editor, and GitHub inserts a https://github.com/user-attachments/assets/... link on its own
-  line. Paste that line in place of the GIF block above.
 -->
 
 <p align="center"><img src="docs/assets/divider.svg" width="100%" alt=""></p>
