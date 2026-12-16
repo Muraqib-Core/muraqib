@@ -1,0 +1,9 @@
+# name	url	sha	kind
+chalk	https://github.com/chalk/chalk.git	72110019e147683f60e13fa0ff5c14a0c27cd9fe	small CLI/terminal library (ESM)
+execa	https://github.com/sindresorhus/execa.git	6f856d55bd3ea8b3f240a7fc4502d2ac50697eec	medium Node library (TypeScript types, process spawning)
+express	https://github.com/expressjs/express.git	43fca52d28a422c8be48fd489cbd4f2d6152bab6	Express framework (JavaScript)
+fastify	https://github.com/fastify/fastify.git	87b14fe8c2320ec9cbb3c1c3e09a62f07640916f	Fastify framework (JavaScript + types)
+bulletproof-nodejs	https://github.com/santiq/bulletproof-nodejs.git	7ce1b4690c4e96659cb1ed0d367b08b3ab35a24b	Express + TypeScript API application
+bulletproof-react	https://github.com/alan2207/bulletproof-react.git	9506629ed003a561c6627735480cce4994244bb4	React application samples (TypeScript, several apps)
+trpc	https://github.com/trpc/trpc.git	5f78df5dc8a689833d593c1fad25422e1b9914b0	TypeScript monorepo (pnpm workspaces)
+nest	https://github.com/nestjs/nest.git	5fefcc536abc0033743da546962589e98aa1c90b	large TypeScript monorepo (framework)
