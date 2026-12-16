@@ -20,7 +20,6 @@ The full text is in [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). In short:
 - npm 9.0.0+
 - TypeScript 6.x for development (the published package ships compiled JavaScript and `.d.ts` files)
 <!-- AUTO:requirements:end -->
-- npm or yarn
 
 ### Setup Development Environment
 
@@ -44,13 +43,13 @@ npm test
 ### 1. Create a Feature Branch
 
 ```bash
-git checkout -b feature/your-feature-name
+git checkout -b feat/your-feature-name
 # or
 git checkout -b fix/your-bug-fix
 ```
 
 Use descriptive names:
-- `feature/memory-leak-detection`
+- `feat/memory-leak-detection`
 - `fix/docker-image-validation`
 - `docs/api-reference`
 
@@ -65,9 +64,8 @@ Use descriptive names:
 **File Organization:**
 ```
 src/
-├── core/          # Core audit modules
+├── core/          # Guards (extend BaseGuard) and shared audit types
 ├── cli/           # CLI interface
-├── performance/   # Performance auditors
 ├── rules/         # Specific rule validators
 ├── ai/            # AI integration
 └── utils/         # Shared utilities
@@ -81,7 +79,7 @@ All new features must include tests:
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
 describe("Feature Name", () => {
-  let setup: any;
+  let setup: unknown;
 
   beforeEach(() => {
     // Setup before each test
@@ -124,8 +122,8 @@ npm test
 # Linting
 npm run lint
 
-# Full check
-npm run build && npm test
+# Docs freshness (see Pull Request Process)
+npm run docs:check
 ```
 
 ### 5. Commit Your Changes
@@ -162,7 +160,7 @@ test(compatibility): add EOL version tests
 ### 6. Push and Create Pull Request
 
 ```bash
-git push origin feature/your-feature-name
+git push origin feat/your-feature-name
 ```
 
 **PR Title:** Clear and descriptive
@@ -172,24 +170,16 @@ git push origin feature/your-feature-name
 - Any breaking changes?
 - Testing instructions
 
-**Example PR Description:**
+The [pull request template](.github/PULL_REQUEST_TEMPLATE.md) asks for **Problem**, **Solution** and **Testing**. Example:
 ```markdown
-## Summary
-Adds Docker configuration validation to detect security risks.
+## Problem
+Docker configuration risks (unpinned base images, root user) were not detected.
 
-## Changes
-- `src/core/docker-guard.ts` - New Docker analyzer module
-- Detects unpinned base images, root user execution, hardcoded secrets
-- Integrates with main audit pipeline
+## Solution
+`src/core/docker-guard.ts` flags unpinned base images, root user execution and hardcoded secrets, and is wired into the audit pipeline.
 
 ## Testing
-Run: `npm test -- docker-guard.spec.ts`
-
-## Checklist
-- [x] Tests added/updated
-- [x] Documentation updated
-- [x] Build passes
-- [x] Tests pass
+Ran `npm run lint`, `npm run docs:check` and `npm test -- docker-guard.spec.ts`; all pass.
 ```
 
 ## Adding a New Audit Module
@@ -198,19 +188,14 @@ Run: `npm test -- docker-guard.spec.ts`
 
 ```typescript
 // src/core/new-feature-guard.ts
-export interface NewFeatureResult {
-  isClean: boolean;
-  reports: string[];
-  issues: NewFeatureIssue[];
-}
+import { BaseGuard } from "./base-guard.js";
+import type { AuditResult } from "./types.js";
 
-export function performNewFeatureAudit(path: string): NewFeatureResult {
-  const reports: string[] = [];
-  const issues: NewFeatureIssue[] = [];
-
-  // Implementation here
-
-  return { isClean: issues.length === 0, reports, issues };
+export class NewFeatureGuard extends BaseGuard {
+  async execute(): Promise<AuditResult> {
+    // Implementation here: collect issues with this.createIssue(...)
+    return this.ok("No issues found");
+  }
 }
 ```
 
@@ -219,9 +204,9 @@ export function performNewFeatureAudit(path: string): NewFeatureResult {
 ```typescript
 // tests/unit/core/new-feature-guard.spec.ts
 describe("New Feature Guard", () => {
-  it("should detect issues", () => {
-    const result = performNewFeatureAudit("./test");
-    expect(result.isClean).toBe(false);
+  it("should detect issues", async () => {
+    const result = await new NewFeatureGuard().run();
+    expect(result.status).not.toBe("ok");
   });
 });
 ```
@@ -230,7 +215,7 @@ describe("New Feature Guard", () => {
 
 ```typescript
 // src/index.ts
-export * from "./core/new-feature-guard.js";
+export { NewFeatureGuard } from "./core/new-feature-guard.js";
 ```
 
 ### 4. Update Documentation
@@ -254,14 +239,14 @@ Submit PR with:
 3. **Approval:** PR is approved by at least one maintainer
 4. **Tests:** All CI checks must pass
 5. **Docs:** Run `npm run docs:generate` and commit the result when you change a guard, CLI flag, public export, script, workflow or `package.json`. Never edit `docs/REFERENCE.md` or `<!-- AUTO:... -->` blocks by hand.
-5. **Merge:** Squash and merge to main
+6. **Merge:** A maintainer merges with a regular merge commit
 
 ## Testing Guidelines
 
 ### Unit Tests
 ```typescript
 it("should handle valid input", () => {
-  const result = perform Audit("valid");
+  const result = performAudit("valid");
   expect(result.isClean).toBe(true);
 });
 
@@ -327,7 +312,6 @@ export function performSecurityAudit(targetPath: string): SecurityAuditResult
 ## Questions?
 
 - 📖 Check [API.md](API.md) for API details
-- 💬 Open a [GitHub Discussion](https://github.com/Muraqib-Core/muraqib/discussions)
 - 🐛 Report issues in [GitHub Issues](https://github.com/Muraqib-Core/muraqib/issues)
 
 ## License
