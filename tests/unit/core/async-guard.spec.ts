@@ -757,7 +757,7 @@ db.query('SELECT', (err, result) => {
       expect(result.issues.length).toBeGreaterThanOrEqual(1);
     });
 
-    it("scans the extensions its rules are enabled on and no compiled JavaScript", () => {
+    it("scans the extensions its rules are enabled on (plain JavaScript for the promise-chain rule) and no build output", () => {
       const guard = new AsyncGuard({ targetPath: "/project" });
 
       vi.mocked(fileScanner.scanProjectFiles).mockReturnValue([]);
@@ -766,8 +766,8 @@ db.query('SELECT', (err, result) => {
 
       guard.execute();
 
-      // `.ts` plus the extensions the rules are enabled on; `.js`, `.mjs` and `.cjs` stay out
-      expect(fileScanner.scanProjectFiles).toHaveBeenCalledWith("/project", ["ts", "tsx", "mts", "cts", "jsx"]);
+      // `.ts` plus the extensions the rules are enabled on; `.js`, `.mjs` and `.cjs` only because ASYNC_THEN_WITHOUT_CATCH lists them
+      expect(fileScanner.scanProjectFiles).toHaveBeenCalledWith("/project", ["ts", "tsx", "mts", "cts", "jsx", "js", "mjs", "cjs"]);
     });
 
     it("should include module name in result", async () => {

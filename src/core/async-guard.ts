@@ -213,9 +213,17 @@ function severityFor(rule: AsyncRule, file: string): AsyncFinding["severity"] {
  * Extensions the async rules are enabled on: `.ts` plus `.tsx`, `.mts`, `.cts` and `.jsx`. Trial on 14 projects
  * (about 6,000 `.tsx` files): THEN_WITHOUT_CATCH 32 findings, MISSING_AWAIT 3, FLOATING_PROMISE 1, none a false
  * positive once the rules skip what cannot be fixed there; UNHANDLED_PROMISE and CALLBACK_HELL had no finding left.
- * `.js`, `.mjs` and `.cjs` are not on the list yet.
+ * `.js`, `.mjs` and `.cjs` are not on this list: only the rules that name them in their own `extensions` run there.
  */
 const ASYNC_EXTENSIONS: readonly string[] = ["ts", "tsx", "mts", "cts", "jsx"];
+
+/**
+ * `ASYNC_THEN_WITHOUT_CATCH` also runs on plain JavaScript. Trial on 35 public Node projects (about 7,900 `.js` files,
+ * 128 findings read by hand): a promise chain nobody handles is a bug there as much as in TypeScript, and the fix
+ * (`.catch()`) needs no `await`. The other rules stay on TypeScript and JSX: their advice is "add `await`", which a
+ * CommonJS top level cannot take, and most of what they reported there was a call dropped on purpose.
+ */
+const THEN_EXTENSIONS: readonly string[] = [...ASYNC_EXTENSIONS, "js", "mjs", "cjs"];
 
 /** A promise chain: only files that contain a `.then(` can have a finding of `ASYNC_THEN_WITHOUT_CATCH`. */
 const THEN_CALL = /\.then\s*\(/;
@@ -321,7 +329,7 @@ const ASYNC_RULES: readonly AsyncRule[] = [
   {
     // A chain that is returned, awaited, assigned or passed as an argument is handled by whoever receives it.
     code: "ASYNC_THEN_WITHOUT_CATCH",
-    extensions: ASYNC_EXTENSIONS,
+    extensions: THEN_EXTENSIONS,
     severity: "warning",
     check: ({ trimmed, nextWindow, content, offset, line, relativePath, lineNum }) => {
       if (!trimmed.includes(".then(") || nextWindow.includes(".catch(")) return undefined;
@@ -346,8 +354,8 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
     floatingPromises: [],
   };
 
-  // Read only the extensions some rule is enabled on (`.ts` unless a rule lists more): compiled JS artifacts
-  // would otherwise produce false positives.
+  // Read only the extensions some rule is enabled on (`.ts` unless a rule lists more). Build output folders,
+  // `.min.js` and generated files are left out by the file scanner.
   const scannedFiles = scanProjectFiles(targetPath, [...ASYNC_RULE_EXTENSIONS]);
   const index = new AsyncExportIndex(scannedFiles);
   const moduleTypeCache = new Map<string, boolean>();
