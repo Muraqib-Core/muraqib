@@ -40,6 +40,16 @@ node validation/compare.mjs <resultsA> <resultsB>
 
 It compares the `issues` of every guard (timestamps, durations and the memory-guard message differ between runs by design) and exits 1 on any difference.
 
+## Manual triage
+
+`triage.csv` holds 60 findings labelled by hand (single labeler). The sample is drawn with:
+
+```bash
+node validation/sample.mjs <resultsDir> 20261216 60
+```
+
+Pool: every critical/error/warning finding of the corpus (170), info excluded, sorted, shuffled with mulberry32 seeded 20261216. Labels: TRUE POSITIVE (the claim is correct), FALSE POSITIVE (the claim is wrong for this code, or the code is a fixture/example), UNCLEAR (correct claim but whether it matters is a maintainer decision). For `DEPENDENCY_CIRCULAR` every edge of the reported cycle was checked: an edge that imports only types is erased by `tsc`, so the cycle does not exist at runtime. In `triage.csv` the line of a cycle finding is the line of the first import of the cycle (the guard reports line 0).
+
 ## Files
 
 | File | Purpose |
@@ -48,6 +58,8 @@ It compares the `issues` of every guard (timestamps, durations and the memory-gu
 | `run.sh` | the one-line command above |
 | `measure.py` | wall time / peak RSS / exit code wrapper |
 | `summarize.mjs` | builds the table and `summary.json` from the results folder |
+| `sample.mjs` | seeded random sample of findings for manual triage |
+| `triage.csv` | the 60 labelled findings |
 | `compare.mjs` | compares the findings of two result folders (determinism check) |
 | `offline-check.sh` | offline claim: network namespace + strace checks |
 
