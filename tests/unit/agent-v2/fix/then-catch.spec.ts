@@ -124,7 +124,7 @@ describe("the shapes that stay manual", () => {
     expect(hashTree(root)).toBe(before);
   });
 
-  test("a chain that is the body of an arrow function inside a ternary stays manual with a reason (shape seen in strapi)", async () => {
+  test("a chain that is the body of an arrow function inside a ternary is a returned value, so the audit no longer reports it (shape seen in strapi)", async () => {
     const source = [
       "declare const flag: boolean;",
       "declare const dbQuery: { load(a: string): Promise<string>; loadPages(a: string): Promise<string> };",
@@ -139,11 +139,8 @@ describe("the shapes that stay manual", () => {
     ].join("\n");
     const root = project({ "src/a.ts": source });
     const steps = await thenSteps(root);
-    expect(steps.length).toBeGreaterThan(0);
-    for (const step of steps) {
-      expect(step.autoFixable).toBe(false);
-      expect(step.reasons.join(" ")).toMatch(/not a statement of its own|ternary or logical|arrow function/);
-    }
+    // The arrow's expression body is its return value: nothing is dropped, so there is nothing to fix or to explain.
+    expect(steps).toHaveLength(0);
     const before = hashTree(root);
     await apply(root);
     expect(hashTree(root)).toBe(before);

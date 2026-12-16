@@ -118,12 +118,14 @@ describe("floating-promise fixer on .jsx writes no TypeScript", () => {
     expect(content(result)).toBe("export async function warm(url) {\n  await fetch(url);\n}\n");
   });
 
-  test("the .catch choice is refused: it needs TypeScript", async () => {
+  test("the .catch choice is refused for a call in plain JavaScript, with a reason that does not blame TypeScript", async () => {
     const root = project("src/a.jsx", "export function warm(url) {\n  fetch(url);\n}\n");
     const { step } = await proposeOne(root);
     const { result } = await proposeOne(root, new Map([[step.issueId, "catch"]]));
     expect(result.kind).toBe("skip");
-    expect(result.kind === "skip" ? result.reason : "").toContain("TypeScript");
+    const reason = result.kind === "skip" ? result.reason : "";
+    expect(reason).toContain("not offered in a plain JavaScript file");
+    expect(reason).not.toContain("TypeScript");
   });
 
   test("a call at module top level is left to the author", async () => {

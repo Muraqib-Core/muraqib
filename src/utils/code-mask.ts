@@ -101,6 +101,33 @@ const MODE_HANDLERS: Record<Mode, ModeHandler> = {
   "template-text": maskTemplateText,
 };
 
+/** Characters after which a `/` starts a regular expression instead of dividing: `x = /a/`, `f(/a/)`, `[/a/]`, `a && /b/`. */
+const REGEX_PRECEDERS = "(,=:[!&|?{};";
+/** Keywords after which a `/` starts a regular expression. */
+const REGEX_KEYWORD = /(?:^|[^\w$.])(?:return|typeof|case|in|of|void|delete|throw|else|yield|await)$/;
+
+/**
+ * Index of the `/` that closes the regex literal that opens at `start`, or -1 when `/` there is a division or the
+ * literal does not close on its own line. A `/` inside a character class (`[/]`) and an escaped one (`\/`) do not close it.
+ */
+function regexLiteralEnd(source: string, start: number): number {
+  let before = start - 1;
+  while (before >= 0 && (source.charAt(before) === " " || source.charAt(before) === "\t")) before--;
+  const previous = before < 0 ? "\n" : source.charAt(before);
+  const startsExpression = previous === "\n" || REGEX_PRECEDERS.includes(previous) || REGEX_KEYWORD.test(source.slice(Math.max(0, before - 12), before + 1));
+  if (!startsExpression) return -1;
+  let inClass = false;
+  for (let i = start + 1; i < source.length; i++) {
+    const ch = source.charAt(i);
+    if (ch === "\n") return -1;
+    if (ch === "\\") i++;
+    else if (ch === "[") inClass = true;
+    else if (ch === "]") inClass = false;
+    else if (ch === "/" && !inClass) return i > start + 1 ? i : -1;
+  }
+  return -1;
+}
+
 /**
  * Blank out string literals, template-literal text and comments so line-based heuristics only
  * ever look at real code. Code that is merely *data* (for example a browser script held in a
@@ -121,7 +148,17 @@ export function maskLiteralsAndComments(source: string): string {
       if (state.mode === "line-comment" || state.mode === "quote") state.mode = "code";
       continue;
     }
-    i += MODE_HANDLERS[state.mode](state, ch, source.charAt(i + 1));
+    const next = source.charAt(i + 1);
+    if (state.mode === "code" && ch === "/" && next !== "/" && next !== "*") {
+      // A regex literal such as /["'`]/ must not open a string or a template.
+      const end = regexLiteralEnd(source, i);
+      if (end !== -1) {
+        state.out.push("/", " ".repeat(end - i - 1), "/");
+        i = end;
+        continue;
+      }
+    }
+    i += MODE_HANDLERS[state.mode](state, ch, next);
   }
   return state.out.join("");
 }

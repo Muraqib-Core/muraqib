@@ -11,7 +11,8 @@ import { scanProjectFiles } from "../utils/file-scanner.js";
 import { enclosingFunction, insideJsxAttribute } from "../utils/enclosing-function.js";
 import type { EnclosingFunction } from "../utils/enclosing-function.js";
 import { mayContainJsx } from "../utils/jsx-text.js";
-import { chainIsConsumed } from "../utils/promise-chain-context.js";
+import { chainIsConsumed, continuesThenChain, isMicrotaskDeferral, receiverCannotReject } from "../utils/promise-chain-context.js";
+import { isJavaScriptFamily, topLevelAwaitAllowed } from "../utils/module-kind.js";
 import { extensionOf, extensionsToScan, ruleAppliesTo } from "../utils/rule-extensions.js";
 import { BaseGuard } from "./base-guard.js";
 import type { AuditResult, AuditContext, GuardFinding } from "./types.js";
@@ -168,6 +169,8 @@ interface LineContext {
   enclosing: () => EnclosingFunction;
   /** Whether the line is inside a JSX attribute value (`onClick={() => { ... }}`). Computed on first use. */
   inJsxAttribute: () => boolean;
+  /** Whether `await` is legal at module top level in this file (computed on first use): not in a CommonJS `.js` or `.cjs` file. */
+  topLevelAwait: () => boolean;
 }
 
 /** Whether the file is plain TypeScript, where the rules keep their original behaviour. */
@@ -178,8 +181,11 @@ const isPlainTs = (file: string): boolean => extensionOf(file) === "ts";
  * the other extensions a call dropped inside a plain callback (a `useEffect` body, a JSX handler) is not reported,
  * because the advice "add await" cannot be followed there: the callback is not async and must not be made async.
  */
-function awaitIsPossible(ctx: Pick<LineContext, "relativePath" | "enclosing">): boolean {
-  return isPlainTs(ctx.relativePath) || ctx.enclosing() !== "sync";
+function awaitIsPossible(ctx: Pick<LineContext, "relativePath" | "enclosing" | "topLevelAwait">): boolean {
+  if (isPlainTs(ctx.relativePath)) return true;
+  const where = ctx.enclosing();
+  // Top-level `await` is a syntax error in CommonJS, so a call there cannot be fixed by awaiting it.
+  return where === "none" ? ctx.topLevelAwait() : where !== "sync";
 }
 
 type FindingBucket = "unhandledPromises" | "missingAwait" | "callbackHell" | "floatingPromises";
@@ -207,9 +213,19 @@ function severityFor(rule: AsyncRule, file: string): AsyncFinding["severity"] {
  * Extensions the async rules are enabled on: `.ts` plus `.tsx`, `.mts`, `.cts` and `.jsx`. Trial on 14 projects
  * (about 6,000 `.tsx` files): THEN_WITHOUT_CATCH 32 findings, MISSING_AWAIT 3, FLOATING_PROMISE 1, none a false
  * positive once the rules skip what cannot be fixed there; UNHANDLED_PROMISE and CALLBACK_HELL had no finding left.
- * `.js`, `.mjs` and `.cjs` are not on the list yet.
+ * `.js`, `.mjs` and `.cjs` are not on the list yet (see below).
  */
 const ASYNC_EXTENSIONS: readonly string[] = ["ts", "tsx", "mts", "cts", "jsx"];
+
+/**
+ * Plain JavaScript (`.js`, `.mjs`, `.cjs`) is off for every async rule. `ASYNC_THEN_WITHOUT_CATCH` was tried on it in a
+ * fresh sample of 12 public projects (56 findings read by hand): 19 right, 19 doubtful, 18 wrong. The wrong ones were
+ * Cypress and Protractor commands (`cy.window().then(...)`), which are not promises, an intentional `void`, an object
+ * property value and promises that cannot reject. To switch it on, list `js`, `mjs` and `cjs` in the `extensions` of that
+ * rule: the prefilter, the top-level-await check and the not-analysed notice already handle those files.
+ */
+/** A promise chain: only files that contain a `.then(` can have a finding of `ASYNC_THEN_WITHOUT_CATCH`. */
+const THEN_CALL = /\.then\s*\(/;
 
 const ASYNC_RULES: readonly AsyncRule[] = [
   {
@@ -317,12 +333,18 @@ const ASYNC_RULES: readonly AsyncRule[] = [
     check: ({ trimmed, nextWindow, content, offset, line, relativePath, lineNum }) => {
       if (!trimmed.includes(".then(") || nextWindow.includes(".catch(")) return undefined;
       const thenIndex = offset + line.indexOf(".then(");
+      if (continuesThenChain(content, thenIndex) || isMicrotaskDeferral(content, thenIndex) || receiverCannotReject(content, thenIndex)) return undefined;
       return chainHandlesRejection(content, thenIndex) || chainIsConsumed(content, thenIndex)
         ? undefined
         : `Promise chain without .catch(): ${relativePath}:${lineNum}`;
     },
   },
 ];
+
+/** Each async rule code with the extensions it is enabled on, so a report can say which rules a file type is not checked by. */
+export const ASYNC_RULE_EXTENSIONS_BY_CODE: Readonly<Record<string, readonly string[]>> = Object.fromEntries(
+  ASYNC_RULES.map((rule) => [rule.code, rule.extensions ?? ["ts"]] as const),
+);
 
 /** Every extension at least one async rule is enabled on: the files `async-guard` reads. */
 export const ASYNC_RULE_EXTENSIONS: readonly string[] = extensionsToScan(ASYNC_RULES.map((rule) => rule.extensions));
@@ -336,14 +358,17 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
     floatingPromises: [],
   };
 
-  // Read only the extensions some rule is enabled on (`.ts` unless a rule lists more): compiled JS artifacts
-  // would otherwise produce false positives.
+  // Read only the extensions some rule is enabled on (`.ts` unless a rule lists more). Build output folders,
+  // `.min.js` and generated files are left out by the file scanner.
   const scannedFiles = scanProjectFiles(targetPath, [...ASYNC_RULE_EXTENSIONS]);
   const index = new AsyncExportIndex(scannedFiles);
+  const moduleTypeCache = new Map<string, boolean>();
   for (const scannedFile of scannedFiles) {
     const { relativePath } = scannedFile;
     // Skip scanning the guard and related guards themselves to avoid self-matching callback patterns
     if (SELF_SKIP.test(relativePath.replace(/\\/g, "/"))) continue;
+    // Only `ASYNC_THEN_WITHOUT_CATCH` runs on plain JavaScript, and it needs a `.then(`: no need to mask the rest.
+    if (isJavaScriptFamily(relativePath) && !THEN_CALL.test(scannedFile.content)) continue;
     // Strings, template text and comments are data, not executed code (e.g. a browser script
     // embedded in a template literal); mask them so only real statements are inspected.
     const content = index.maskedSource(relativePath);
@@ -351,6 +376,7 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
     const callables = collectCallables(content);
     const imported = index.importedAsyncNames(relativePath);
     let bindingsCache: FileBindings | undefined;
+    let topLevelAwaitCache: boolean | undefined;
     let lineStart = 0;
     let previous = "";
 
@@ -387,6 +413,7 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
         },
         enclosing: () => (enclosingCache ??= enclosingFunction(content, offset)),
         inJsxAttribute: () => (jsxAttributeCache ??= insideJsxAttribute(content, offset)),
+        topLevelAwait: () => (topLevelAwaitCache ??= topLevelAwaitAllowed(scannedFile.path, targetPath, moduleTypeCache)),
       };
 
       for (const rule of ASYNC_RULES) {

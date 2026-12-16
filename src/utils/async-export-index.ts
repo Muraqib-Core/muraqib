@@ -7,6 +7,7 @@
 import path from "node:path";
 import { maskLiteralsAndComments } from "./code-mask.js";
 import { blankJsxText, mayContainJsx } from "./jsx-text.js";
+import { isJavaScriptFamily } from "./module-kind.js";
 
 /** A source file as the file scanner reads it. */
 interface IndexedFile {
@@ -49,6 +50,12 @@ function parseClause(clause: string): { defaultName: string | undefined; named: 
   return { defaultName, named };
 }
 
+/** A JSX closing or self-closing tag (`</div>`, `<br />`). */
+const JSX_TAG = /<\/[A-Za-z][\w.:-]*\s*>|\/>/;
+
+/** Plain `.js`, `.mjs` and `.cjs` files without a JSX tag need no JSX pass (it is a costly scan); every other extension always gets it. */
+const hasJsxTag = (file: string, content: string): boolean => !isJavaScriptFamily(file) || JSX_TAG.test(content);
+
 /** Lazy index over the scanned files of one audit run. */
 export class AsyncExportIndex {
   private readonly byPath = new Map<string, IndexedFile>();
@@ -66,7 +73,7 @@ export class AsyncExportIndex {
     if (cached === undefined) {
       const content = this.byPath.get(key)?.content ?? "";
       // JSX text (an apostrophe, `//`, a lone backtick) is not code: blank it so it cannot open a string or comment.
-      cached = maskLiteralsAndComments(mayContainJsx(key) ? blankJsxText(content) : content);
+      cached = maskLiteralsAndComments(mayContainJsx(key) && hasJsxTag(key, content) ? blankJsxText(content) : content);
       this.masked.set(key, cached);
     }
     return cached;

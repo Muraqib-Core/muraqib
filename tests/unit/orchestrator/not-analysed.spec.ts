@@ -129,6 +129,20 @@ describe("not-analysed notice", () => {
       ).toEqual(["12 .js, 3 .mjs file(s) not analysed by async-guard", "12 .js file(s) not analysed by dead-code-guard"]);
     });
 
+    it("says which rules are not applied to files a module does read, and does not call those files unread", () => {
+      const rules = ["ASYNC_CALLBACK_HELL", "ASYNC_FLOATING_PROMISE", "ASYNC_MISSING_AWAIT", "ASYNC_UNHANDLED_PROMISE"];
+      const skipped = Object.fromEntries(rules.map((code) => [code, { files: 15, extensions: { js: TWELVE, mjs: 3 } }]));
+      const lines = formatNotAnalysedLines({
+        "async-guard": { files: 0, extensions: {}, rulesNotApplied: skipped },
+        "dead-code-guard": { files: 15, extensions: { js: TWELVE, mjs: 3 } },
+      });
+      expect(lines).toEqual([
+        "12 .js, 3 .mjs file(s) not analysed by dead-code-guard",
+        `${rules.join(", ")} not applied to 12 .js, 3 .mjs file(s) by async-guard (its other rules do read them)`,
+      ]);
+      expect(lines.join("\n")).not.toContain("not analysed by async-guard");
+    });
+
     it("prints nothing without a summary", () => {
       expect(formatNotAnalysedLines(undefined)).toEqual([]);
     });

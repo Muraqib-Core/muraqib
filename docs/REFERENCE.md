@@ -146,7 +146,7 @@ Run `muraqib --help` for the description of each flag.
 | `ValibotEngine` | Valibot Validation Engine - Unified validation interface for Valibot schemas | `src/guard/engines/valibot-engine.ts` |
 | `ZodEngine` | Zod Validation Engine - Unified validation interface for Zod schemas | `src/guard/engines/zod-engine.ts` |
 
-### Const (15)
+### Const (16)
 
 | Export | Description | Source |
 |--------|-------------|--------|
@@ -154,6 +154,7 @@ Run `muraqib --help` for the description of each flag.
 | `AGENT_REPORT_SCHEMA_VERSION` | Agent-facing report model: a small, stable, deterministic JSON contract that LLM agents (Claude Code, Cursor, MCP clients, custom pipelines) can parse without scraping terminal text. | `src/agent/types.ts` |
 | `AGENT_TOOL_DEFINITIONS` | - | `src/agent/tool-definitions.ts` |
 | `ASYNC_RULE_EXTENSIONS` | Every extension at least one async rule is enabled on: the files `async-guard` reads. | `src/core/async-guard.ts` |
+| `ASYNC_RULE_EXTENSIONS_BY_CODE` | Each async rule code with the extensions it is enabled on, so a report can say which rules a file type is not checked by. | `src/core/async-guard.ts` |
 | `cachePerformanceSchema` | - | `src/rules/cache-guard.ts` |
 | `commonValidators` | Common validators for reuse | `src/guard/engines/custom-validators.ts` |
 | `CRITICAL_SCORE_CAP` | Maximum overall (and per-domain) score while at least one critical finding exists. | `src/core/scorecard.ts` |
@@ -166,7 +167,7 @@ Run `muraqib --help` for the description of each flag.
 | `SECRET_IGNORE_MARKER` | Inline marker that suppresses findings on its line. | `src/core/secret-guard.ts` |
 | `SEVERITY_PENALTY` | Points removed from 100 per finding of each severity. | `src/core/scorecard.ts` |
 
-### Function (84)
+### Function (83)
 
 | Export | Description | Source |
 |--------|-------------|--------|
@@ -215,7 +216,6 @@ Run `muraqib --help` for the description of each flag.
 | `getWebviewHtml` | Complete HTML for the Muraqib documentation page, ready to assign to the html property of a VS Code webview. Pass the nonce your extension also puts in the webview's CSP; the page's inline style and script carry it. No `vscode` dependency is involved. | `src/webview/index.ts` |
 | `gradeFor` | Letter grade for a 0-100 score. | `src/core/scorecard.ts` |
 | `installHooks` | Install the Muraqib hooks (idempotent). | `src/hooks/install.ts` |
-| `isCommonJsFile` | Whether a file is CommonJS by its extension or its package: a `.cjs` file always is, a `.js` file is when the nearest `package.json` (its own folder first, then each parent up to the project root) does not say `"type": "module"`. `.mjs`, `.ts` and every other extension are not, so `require()` stays reported there. | `src/core/dependency-guard.ts` |
 | `isFrameworkEntry` | Whether a file is loaded by a framework convention rather than imported (backslash paths work too). | `src/rules/dead-code-guard.ts` |
 | `isLocalHostname` | Whether a hostname (as produced by `new URL().hostname`, brackets allowed) is a loopback host: `localhost`, `*.localhost`, `::1` / `[::1]` and the whole `127.0.0.0/8` block. | `src/core/security-guard.ts` |
 | `isScannableFile` | Whether a file's content is worth scanning (lockfiles, minified bundles and binaries are not). Backslash paths work like POSIX ones. | `src/core/secret-guard.ts` |

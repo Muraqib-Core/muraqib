@@ -53,3 +53,41 @@ describe("maskLiteralsAndComments", () => {
     expect(out).toContain("z();");
   });
 });
+
+describe("maskLiteralsAndComments: regular expression literals", () => {
+  it("does not let a backtick in a regex open a template that swallows the next lines", () => {
+    const out = maskLiteralsAndComments("const re = /`/;\nsave();\nconst x = 1;");
+    expect(out).toContain("save();");
+    expect(out).toContain("const x = 1;");
+  });
+
+  it("does not let a quote in a regex open a string", () => {
+    const out = maskLiteralsAndComments("const q = url.replace(/[\"'`]/g, ''); save();");
+    expect(out).toContain("save();");
+  });
+
+  it("keeps the length and blanks the regex body", () => {
+    const src = "x = /a\\/b[/]c/gi.test(v);";
+    const out = maskLiteralsAndComments(src);
+    expect(out).toHaveLength(src.length);
+    expect(out).not.toContain("b[");
+    expect(out).toContain(".test(v);");
+  });
+
+  it("does not hide a `//` inside a regex as a comment start", () => {
+    expect(maskLiteralsAndComments("const re = /\\/\\//; run();")).toContain("run();");
+  });
+
+  it("reads a slash after an identifier, a number or a closing bracket as a division", () => {
+    const out = maskLiteralsAndComments("const r = a / b / c; const s = (a + b) / 2; const t = x[0] / 3; go();");
+    expect(out).toBe("const r = a / b / c; const s = (a + b) / 2; const t = x[0] / 3; go();");
+  });
+
+  it("reads a regex after return and typeof", () => {
+    expect(maskLiteralsAndComments("function f(s) { return /`/.test(s); }\nok();")).toContain("ok();");
+  });
+
+  it("leaves JSX closing tags alone", () => {
+    expect(maskLiteralsAndComments("const el = <b>x</b>; const y = <i>z</i>; done();")).toContain("done();");
+  });
+});
