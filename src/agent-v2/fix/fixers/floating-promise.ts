@@ -1,4 +1,5 @@
 import { maskLiteralsAndComments } from "../../../utils/code-mask.js";
+import { isJavaScriptFamily } from "../../../utils/module-kind.js";
 import { extensionOf } from "../../../utils/rule-extensions.js";
 import type { AgentIssue } from "../../../agent/types.js";
 import type { FixClass, PlanStep } from "../../types.js";
@@ -9,6 +10,14 @@ import type { FixContext, FixDecision, Fixer, FixerResult, ProposedFix } from ".
 
 /** The audit finding for a `.then()` chain that nobody handles. Its fix is a `.catch()` at the end of the chain. */
 const THEN_CODE = "ASYNC_THEN_WITHOUT_CATCH";
+
+/**
+ * Why a finding in a `.js`, `.mjs` or `.cjs` file is left to the author. The audit reports promise chains there
+ * (`ASYNC_THEN_WITHOUT_CATCH`), but the fixer has not been measured on plain JavaScript yet: whether a `.catch()` that
+ * only logs is the right handler depends on the program (a script that should exit with an error code, a server that
+ * should not start without its database), and nothing here can tell.
+ */
+const JAVASCRIPT_MANUAL = "JavaScript auto-fix not enabled yet: add the .catch() by hand";
 
 /** v1 async-guard codes this fixer understands. */
 const SUPPORTED_CODES: ReadonlySet<string> = new Set(["ASYNC_FLOATING_PROMISE", "ASYNC_MISSING_AWAIT", "ASYNC_THEN_WITHOUT_CATCH"]);
@@ -344,7 +353,7 @@ function proposeSynchronous(sc: StepContext, choices: ReadonlyMap<string, string
   const choice = choices.get(sc.step.issueId);
   if (choice === undefined) return makeDecision(sc);
   if (choice === "async") return proposeAsyncChoice(sc);
-  if (choice === "catch") return sc.typed ? proposeCatch(sc) : skip(sc.step, "the .catch() fix needs TypeScript syntax, which a plain JavaScript file cannot hold; add it by hand");
+  if (choice === "catch") return sc.typed ? proposeCatch(sc) : skip(sc.step, "the .catch() fix for a call is not offered in a plain JavaScript file; add it by hand");
   return skip(sc.step, `unknown choice "${choice}" (valid: async, catch)`);
 }
 
@@ -429,6 +438,8 @@ const PROMISE_COMBINATOR_FINDING = /^Missing await for Promise\./;
  *   (`useEffect`, `useCallback`, ...) or a JSX prop handler is never touched: it is a manual step.
  * - In `.jsx` (plain JavaScript) the fixer emits no TypeScript syntax: `await` in an async function and
  *   making a declared function async are possible, the `.catch((error: unknown) => ...)` fix is not (manual).
+ * - In `.js`, `.mjs` and `.cjs` nothing is changed: those findings stay manual with the reason "JavaScript auto-fix not
+ *   enabled yet" (the audit reports a promise chain there, the fixer has not been measured on plain JavaScript).
  * - A statement that already awaits/returns/voids the promise or assigns it is skipped.
  * - A `.then()` chain that is a statement of its own (`ASYNC_THEN_WITHOUT_CATCH`, and a floating `fetch(...).then(...)`)
  *   gets `.catch((error: unknown) => { console.error(error); })` at the end (no annotation in plain JavaScript): the
@@ -451,6 +462,7 @@ export class FloatingPromiseFixer implements Fixer {
    * argument, part of a larger expression or already handled in part. Everything else is left to {@link propose}.
    */
   screen(issue: AgentIssue, projectRoot: string): string | undefined {
+    if (isJavaScriptFamily(issue.file ?? "")) return JAVASCRIPT_MANUAL;
     const outcome = chainOutcome(issue.code, issue.file, issue.line, projectRoot);
     return outcome?.analysis.kind === "skip" ? outcome.analysis.reason : undefined;
   }
@@ -464,6 +476,7 @@ export class FloatingPromiseFixer implements Fixer {
    */
   propose(steps: readonly PlanStep[], context: FixContext): FixerResult[] {
     return steps.map((step) => {
+      if (isJavaScriptFamily(step.file ?? "")) return skip(step, JAVASCRIPT_MANUAL);
       const chain = proposeChain(step, context.projectRoot);
       if (chain !== undefined) return chain;
       const sc = buildContext(step, context.projectRoot);
@@ -471,7 +484,7 @@ export class FloatingPromiseFixer implements Fixer {
       if (sc.fn?.isAsync === true) return proposeAwait(sc);
       const manual = reactCallbackReason(sc);
       if (manual !== undefined) return skip(step, manual);
-      if (!sc.typed && sc.fn === undefined) return skip(step, "the call is at module top level and a .catch() fix needs TypeScript syntax; add it by hand");
+      if (!sc.typed && sc.fn === undefined) return skip(step, "the call is at module top level of a plain JavaScript file, where `await` is not available in CommonJS and no .catch() fix is offered for a call; add the handler by hand");
       return proposeSynchronous(sc, context.choices);
     });
   }
