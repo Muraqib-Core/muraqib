@@ -35,7 +35,9 @@ export const PLATFORM_VARIABLES: ReadonlySet<string> = new Set([
   // Runtime and tooling
   "NODE_ENV", "CI",
   // Terminal and shell
-  "TERM", "NO_COLOR", "FORCE_COLOR", "COLORTERM", "HOME", "USER", "SHELL", "TMPDIR", "PATH",
+  "TERM", "NO_COLOR", "FORCE_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "COLORTERM", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "PATH", "PWD",
+  // Locale, time zone and editor
+  "LANG", "LC_ALL", "TZ", "EDITOR", "VISUAL",
   // CI provider detection
   "GITHUB_ACTIONS", "CIRCLECI", "GITLAB_CI", "TRAVIS", "BUILDKITE", "JENKINS_URL", "TF_BUILD", "TEAMCITY_VERSION", "APPVEYOR", "CODEBUILD_BUILD_ID",
   // Set by GitHub Actions for every job
@@ -43,12 +45,29 @@ export const PLATFORM_VARIABLES: ReadonlySet<string> = new Set([
   "GITHUB_RUN_ID", "GITHUB_RUN_NUMBER", "GITHUB_EVENT_NAME", "GITHUB_REPOSITORY", "GITHUB_ACTOR",
   "ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
 ]);
+/**
+ * Variables Windows sets for every process, in lower case. Windows treats environment variable names as case-insensitive
+ * and code spells them differently (`SystemRoot`, `SYSTEMROOT`, `comspec`, `windir`), so they are matched case-insensitively.
+ */
+const WINDOWS_VARIABLES: ReadonlySet<string> = new Set([
+  "systemroot", "windir", "comspec", "userprofile", "appdata", "localappdata", "programfiles", "programdata", "pathext", "temp", "tmp",
+]);
 /** Prefixes of variables the platform sets: XDG base directories and the ones npm exports to scripts. */
 const PLATFORM_PREFIXES: readonly string[] = ["XDG_", "npm_config_", "npm_package_", "npm_lifecycle_"];
 
-/** Tells whether a variable is provided by the platform and so never needs a `.env.example` entry. */
+/**
+ * Tells whether a variable is provided by the operating system, the shell, a terminal convention or a CI provider, so it
+ * never needs a `.env.example` entry. Windows system variables match in any letter case.
+ *
+ * @param name - Environment variable name as written in the source
+ * @returns `true` for a platform variable
+ */
 export function isPlatformVariable(name: string): boolean {
-  return PLATFORM_VARIABLES.has(name) || PLATFORM_PREFIXES.some((prefix) => name.startsWith(prefix));
+  return (
+    PLATFORM_VARIABLES.has(name) ||
+    WINDOWS_VARIABLES.has(name.toLowerCase()) ||
+    PLATFORM_PREFIXES.some((prefix) => name.startsWith(prefix))
+  );
 }
 const ENV_USAGE = /(?:process\.env|import\.meta\.env)(?:\.([A-Za-z_][A-Za-z0-9_]*)|\[\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*\])/g;
 

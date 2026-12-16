@@ -25,7 +25,7 @@ describe("EMPTY_FUNCTION still reports a function that does nothing", () => {
     ["an async declaration", "export async function warmUp() {}", "warmUp"],
     ["an arrow function constant", "export const reset = () => {};", "reset"],
     ["an arrow with a type annotation", "export const reset: () => void = () => {};", "reset"],
-    ["a declaration named noop", "export function noop() {}", "noop"],
+    ["a declaration named like noop but not starting with it", "export function isNoop() {}", "isNoop"],
   ])("%s", (_name, source, expected) => {
     expect(emptyNames(source)).toEqual([expected]);
   });
@@ -36,6 +36,10 @@ describe("EMPTY_FUNCTION skips a deliberate no-op", () => {
     ["a destructured default prop", "export function Dialog({ onClose = () => {} }: Props): void {\n  onClose();\n}"],
     ["a default parameter", "export function run(job: Job, done = () => {}): void {\n  job(done);\n}"],
     ["a default after other props", "export function Row({ id, onSelect = () => {}, onHover = () => {} }: P): void {\n  use(id, onSelect, onHover);\n}"],
+    ["a declaration named noop", "export function noop() {}"],
+    ["an arrow named noop", "const noop = () => {};\nexport default noop;"],
+    ["a name that starts with _noop", "export const _noopLogger = () => {};"],
+    ["a name that starts with Noop in any case", "export const NoopRef = () => {};"],
     ["an onX handler", "export const onChange = () => {};"],
     ["a handleX handler", "const handleSubmit = () => {};\nuse(handleSubmit);"],
     ["a handler named handler", "export const handler = () => {};"],

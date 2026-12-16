@@ -17,10 +17,15 @@ describe("extractImportSpecifiers", () => {
     expect(extractImportSpecifiers(source)).toEqual(["./a.js", "./b.js", "./c.js", "./side.js", "./d.js", "./e.cjs"]);
   });
 
-  it("drops statement-level type-only edges only when asked", () => {
+  it("drops type-only edges (statement-level and all-type inline specifiers) only when asked", () => {
     const source = 'import type { T } from "./t.js";\nexport type { U } from "./u.js";\nimport { type V } from "./v.js";\nimport type, { w } from "./w.js";';
     expect(extractImportSpecifiers(source)).toEqual(["./t.js", "./u.js", "./v.js", "./w.js"]);
-    expect(extractImportSpecifiers(source, { includeTypeOnly: false })).toEqual(["./v.js", "./w.js"]);
+    expect(extractImportSpecifiers(source, { includeTypeOnly: false })).toEqual(["./w.js"]);
+  });
+
+  it("keeps an inline import that mixes type and value specifiers when type-only edges are dropped", () => {
+    const source = 'import { type V, v } from "./v.js";\nimport { type X } from "./x.js";';
+    expect(extractImportSpecifiers(source, { includeTypeOnly: false })).toEqual(["./v.js"]);
   });
 
   it("ignores empty, unterminated and multi-line specifiers", () => {

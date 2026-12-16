@@ -117,6 +117,40 @@ describe("dependency-guard (import graph, lock files, patterns)", () => {
       expect(extractImportSpecifiers(source)).toHaveLength(5);
     });
 
+    test("inline import { type A, type B } and export type { } from are type-only; mixed or plain imports are not", () => {
+      const only = (source: string): string[] => extractImportSpecifiers(source, { includeTypeOnly: false });
+      expect(only(`import { type A } from "./a";`)).toEqual([]);
+      expect(only(`import {\n  type A,\n  type B as C,\n} from "./a";`)).toEqual([]);
+      expect(only(`export type { A } from "./a";`)).toEqual([]);
+      expect(only(`export { type A, type B } from "./a";`)).toEqual([]);
+      expect(only(`import { type A, b } from "./a";`)).toEqual(["./a"]);
+      expect(only(`import D, { type A } from "./a";`)).toEqual(["./a"]);
+      expect(only(`import { A } from "./a";`)).toEqual(["./a"]);
+      expect(only(`import {} from "./a";`)).toEqual(["./a"]);
+      expect(only(`import { typeof_x } from "./a";`)).toEqual(["./a"]);
+    });
+
+    test("a cycle closed by an import whose specifiers are all type-modified is not reported", async () => {
+      write("src/a.ts", `import { type B, type C } from "./b.js";\nexport interface A { b: B; c: C }\n`);
+      write("src/b.ts", `import { x } from "./a.js";\nexport interface B { a: typeof x }\nexport type C = number;\n`);
+      const result = await new DependencyGuard({ targetPath: dir }).run();
+      expect(result.issues.filter((i) => i.code === "DEPENDENCY_CIRCULAR")).toHaveLength(0);
+    });
+
+    test("a cycle closed by an inline import that also has a value specifier is still reported", async () => {
+      write("src/a.ts", `import { type B, run } from "./b.js";\nexport const a = run;\nexport type A = B;\n`);
+      write("src/b.ts", `import { a } from "./a.js";\nexport type B = number;\nexport const run = a;\n`);
+      const result = await new DependencyGuard({ targetPath: dir }).run();
+      expect(result.issues.filter((i) => i.code === "DEPENDENCY_CIRCULAR")).toHaveLength(1);
+    });
+
+    test("a cycle closed only by export type { } from is not reported", async () => {
+      write("src/a.ts", `export type { B } from "./b.js";\nexport type A = number;\n`);
+      write("src/b.ts", `import { x } from "./a.js";\nexport type B = typeof x;\n`);
+      const result = await new DependencyGuard({ targetPath: dir }).run();
+      expect(result.issues.filter((i) => i.code === "DEPENDENCY_CIRCULAR")).toHaveLength(0);
+    });
+
     test("a cycle closed only by import type is not reported", async () => {
       write("src/a.ts", `import type { B } from "./b.js";\nexport interface A { b: B }\n`);
       write("src/b.ts", `import { x } from "./a.js";\nexport interface B { a: typeof x }\n`);

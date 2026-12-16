@@ -122,6 +122,7 @@ describe("EnvDocsGuard platform variables and non-production paths", () => {
 
   test.each([
     "GITHUB_ACTIONS", "CIRCLECI", "GITLAB_CI", "TRAVIS", "BUILDKITE", "JENKINS_URL", "TF_BUILD", "TERM", "NO_COLOR", "FORCE_COLOR", "COLORTERM", "HOME", "USER", "SHELL", "TMPDIR", "PATH",
+    "CLICOLOR", "CLICOLOR_FORCE", "SystemRoot", "SYSTEMROOT", "comspec", "ComSpec", "windir", "USERPROFILE", "APPDATA", "LANG", "LC_ALL", "PWD",
     "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "npm_config_tag", "npm_package_name", "npm_lifecycle_event", "GITHUB_OUTPUT", "ACTIONS_ID_TOKEN_REQUEST_URL",
   ])("%s is provided by the platform and not reported", async (name) => {
     const root = project();
@@ -130,7 +131,7 @@ describe("EnvDocsGuard platform variables and non-production paths", () => {
     expect(await detect(root)).toEqual([]);
   });
 
-  test.each(["PORT", "HOST", "GITHUB_TOKEN", "NPM_ID_TOKEN", "STRIPE_API_KEY", "DATABASE_URL", "npm_custom_thing", "XDGX", "MY_HOME"])("%s is still reported", async (name) => {
+  test.each(["PORT", "HOST", "GITHUB_TOKEN", "NPM_ID_TOKEN", "STRIPE_API_KEY", "DATABASE_URL", "npm_custom_thing", "XDGX", "MY_HOME", "MY_SYSTEMROOT", "CLICOLOR_MODE", "TEMP_DIR", "LANGUAGE_API_KEY"])("%s is still reported", async (name) => {
     const root = project();
     writeProjectFile(root, "src/a.ts", reads([name]));
     expect(await reported(root)).toEqual([name]);

@@ -44,6 +44,8 @@ describe("Config Guard", () => {
 
   it("keeps other missing critical configs at error severity (TypeScript project)", async () => {
     writeFileSync(join(tempDir, "package.json"), JSON.stringify({ devDependencies: { typescript: "^5.0.0" } }));
+    mkdirSync(join(tempDir, "lib"));
+    writeFileSync(join(tempDir, "lib", "index.ts"), "export const a = 1;");
     const result = await new ConfigGuard({ projectRoot: tempDir }).execute();
     expect(result.issues.find((i) => i.title.includes("tsconfig.json"))?.severity).toBe("error");
   });
@@ -194,9 +196,20 @@ describe("Config Guard", () => {
   });
 
   describe("missing tsconfig.json severity", () => {
-    it("is high for projects with typescript in devDependencies", () => {
+    it("is high for projects with typescript in devDependencies and TypeScript sources", () => {
       writeFileSync(join(tempDir, "package.json"), JSON.stringify({ devDependencies: { typescript: "^5" } }));
+      mkdirSync(join(tempDir, "lib"));
+      writeFileSync(join(tempDir, "lib", "a.ts"), "export const a = 1;");
       expect(performConfigAudit(tempDir).issues.find((i) => i.file === "tsconfig.json")?.severity).toBe("high");
+    });
+
+    it("is low when typescript is a devDependency but the project has no TypeScript sources", () => {
+      writeFileSync(join(tempDir, "package.json"), JSON.stringify({ devDependencies: { typescript: "^5" } }));
+      writeFileSync(join(tempDir, "index.js"), "module.exports = 1;");
+      writeFileSync(join(tempDir, "index.d.ts"), "export declare const a: number;");
+      mkdirSync(join(tempDir, "test", "types"), { recursive: true });
+      writeFileSync(join(tempDir, "test", "types", "a.ts"), "export {};");
+      expect(performConfigAudit(tempDir).issues.find((i) => i.file === "tsconfig.json")?.severity).toBe("low");
     });
 
     it("is high when .ts files exist in src", () => {

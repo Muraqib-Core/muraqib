@@ -323,11 +323,13 @@ const EMPTY_FUNCTION_REGEX = /(?:function\s+(\w+)\s*\([^)]*\)|(\w+)\s*(?::[^\n;{
 
 /** Names of a callback slot: an empty body there is how "do nothing" is written. */
 const PLACEHOLDER_NAME = /^(?:handler|callback|cb|listener)$/i;
+/** `noop`, `_noop`, `noopRef`, `noopLogger`: a function named after doing nothing is deliberately empty. */
+const NOOP_NAME = /^_?noop/i;
 /** `onClick`, `onChange`, `handleSubmit`: an event handler or callback prop whose default is a no-op. */
 const HANDLER_NAME = /^(?:on|handle)[A-Z_]/;
 
 /**
- * Whether an empty arrow function is a deliberate no-op: a placeholder or handler name, a default value
+ * Whether an empty function is a deliberate no-op: a `noop` name, a placeholder or handler name, a default value
  * (`{ onClose = () => {} }`, `(cb = () => {})`), which is how optional callbacks are written, or a `let` / `var`
  * that is reassigned later (`let unsubscribe = () => {}`).
  *
@@ -338,7 +340,7 @@ const HANDLER_NAME = /^(?:on|handle)[A-Z_]/;
  * @returns `true` when the function is meant to do nothing
  */
 function isIntentionalNoop(code: string, index: number, name: string, isArrow: boolean): boolean {
-  if (PLACEHOLDER_NAME.test(name) || HANDLER_NAME.test(name)) return true;
+  if (NOOP_NAME.test(name) || PLACEHOLDER_NAME.test(name) || HANDLER_NAME.test(name)) return true;
   if (!isArrow) return false;
   const before = code.slice(0, index).trimEnd();
   return before.endsWith("{") || before.endsWith(",") || before.endsWith("(") || /(?:^|[^\w$])(?:let|var)$/.test(before);

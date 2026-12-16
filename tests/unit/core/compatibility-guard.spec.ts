@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { performCompatibilityAudit, CompatibilityGuard } from "../../../src/core/compatibility-guard.js";
-import { writeFileSync, mkdirSync, rmSync, mkdtempSync } from "fs";
+import { writeFileSync, rmSync, mkdtempSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 
@@ -8,8 +8,7 @@ describe("Compatibility Guard", () => {
   let tempDir: string;
 
   beforeEach(() => {
-    tempDir = join(process.cwd(), `.temp-compat-test-${Date.now()}`);
-    mkdirSync(tempDir, { recursive: true });
+    tempDir = mkdtempSync(join(tmpdir(), "muraqib-compat-test-"));
   });
 
   afterEach(() => {
@@ -166,14 +165,21 @@ describe("Compatibility Guard regressions", () => {
   });
 
   it("emits deprecated-package warnings with warning status", async () => {
-    write({ dependencies: { "node-fetch": "^3.0.0", uuid: "^9.0.0" } });
+    write({ dependencies: { "node-fetch": "^3.0.0" } });
     const r = performCompatibilityAudit(dir);
     expect(r.isCompatible).toBe(true);
-    expect(r.issues).toHaveLength(2);
+    expect(r.issues).toHaveLength(1);
     const result = await new CompatibilityGuard(dir).run();
     expect(result.status).toBe("warning");
-    expect(result.issues).toHaveLength(2);
+    expect(result.issues).toHaveLength(1);
     expect(result.issues.every((i) => i.code === "COMPATIBILITY_DEPRECATED_PACKAGE" && i.severity === "warning")).toBe(true);
+  });
+
+  it("does not call the actively maintained uuid package deprecated", () => {
+    write({ dependencies: { uuid: "^9.0.0" }, devDependencies: { uuid: "^11.0.0" } });
+    const r = performCompatibilityAudit(dir);
+    expect(r.issues).toEqual([]);
+    expect(r.findings.some((f) => f.code === "COMPATIBILITY_DEPRECATED_PACKAGE")).toBe(false);
   });
 
   it("emits EOL as error and status ok when clean", async () => {

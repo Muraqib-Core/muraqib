@@ -22,6 +22,21 @@ const CALL_IMPORT = /(?<![.\w$])(?:import|require)\s*\(\s*(['"])/g;
 /** `import type ...` / `export type ...` (but not a default import that is literally named `type`). */
 const TYPE_ONLY_CLAUSE = /^(?:import|export)\s+type\b(?!\s*(?:,|from\b))/;
 
+/** `import { type A, type B } from "` / `export { type A } from "`: braces only, no default or namespace binding. */
+const NAMED_CLAUSE = /^(?:import|export)\s*\{([^}]*)\}\s*from\s*['"]$/;
+
+/**
+ * Whether a `from` clause has named specifiers and every one of them is type-modified (`import { type A, type B }`).
+ * A single value specifier, a default import, a namespace import or empty braces keeps the import a runtime edge.
+ */
+function isInlineTypeOnlyClause(clause: string): boolean {
+  const members = NAMED_CLAUSE.exec(clause)?.[1]
+    ?.split(",")
+    .map((member) => member.trim())
+    .filter((member) => member.length > 0);
+  return members !== undefined && members.length > 0 && members.every((member) => /^type\s+[\w$]/.test(member));
+}
+
 /** Options for {@link extractImportSpecifiers}. */
 export interface ExtractImportOptions {
   /**
@@ -35,8 +50,10 @@ export interface ExtractImportOptions {
  * Extract every module specifier referenced by static imports, re-exports, side-effect imports,
  * dynamic `import("x")` and `require("x")` calls. Comments are ignored. Detection runs on a
  * masked copy of the source (same length), and the specifier text is read back from the original.
- * Only statement-level `import type` / `export type` is treated as type-only; inline
- * `import { type X }` stays a runtime edge because it can survive compilation.
+ * Treated as type-only (when `includeTypeOnly` is `false`): statement-level `import type` / `export type` (including
+ * `export type { X } from`) and `import { type A, type B }` where EVERY specifier is type-modified. An inline
+ * `import { type A, b }` with a value specifier stays a runtime edge, and no type-usage analysis is attempted: a plain
+ * `import { Interface }` is still a runtime edge.
  *
  * @param source - Source code of a TypeScript/JavaScript file
  * @param options - Extraction options
@@ -52,7 +69,13 @@ export function extractImportSpecifiers(source: string, options: ExtractImportOp
       const quote = match[1];
       if (quote === undefined) continue;
       const open = match.index + match[0].length - 1;
-      if (!includeTypeOnly && regex === FROM_CLAUSE && TYPE_ONLY_CLAUSE.test(match[0])) continue;
+      if (
+        !includeTypeOnly &&
+        regex === FROM_CLAUSE &&
+        (TYPE_ONLY_CLAUSE.test(match[0]) || isInlineTypeOnlyClause(match[0]))
+      ) {
+        continue;
+      }
       const close = masked.indexOf(quote, open + 1);
       if (close === -1) continue;
       const specifier = source.slice(open + 1, close);
