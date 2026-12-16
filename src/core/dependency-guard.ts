@@ -14,7 +14,7 @@ import { scanProjectFiles } from "../utils/file-scanner.js";
 import { maskLiteralsAndComments } from "../utils/code-mask.js";
 import { SKIPPED_DIR_NAMES } from "../shared/constants.js";
 import { toPosix } from "../shared/paths.js";
-import { isCommonJsFile } from "../utils/module-kind.js";
+import { isCommonJsFile, isEsModuleFile } from "../utils/module-kind.js";
 import { BaseGuard } from "./base-guard.js";
 import { extractImportSpecifiers, findCycles, resolveImportTarget } from "./helpers/import-graph.js";
 import {
@@ -110,6 +110,44 @@ function isRequireExpected(file: { path: string; posix: string }, root: string, 
   return isRequireAllowed(file.posix) || isCommonJsFile(file.path, root, typeCache);
 }
 
+/** A top-level `const`, `let` or `var` that declares `__dirname` itself, as ES modules do from `import.meta.url`. */
+const LOCAL_DIRNAME_DECLARATION = /\b(?:const|let|var)\s+__dirname\b/;
+
+/**
+ * Whether `__dirname` is a real problem in a file: it only is where the global does not exist (an ES module) and the file
+ * does not declare its own `__dirname`. In CommonJS it is valid, and a local declaration is the recommended replacement.
+ *
+ * @param file - The scanned file
+ * @param maskedContent - File content with comments and string literals blanked out
+ * @param root - Project root
+ * @param typeCache - Shared "package declares an ES module" cache
+ * @returns `true` when a `__dirname` use should be reported
+ */
+function isDirnameMisuse(
+  file: { path: string },
+  maskedContent: string,
+  root: string,
+  typeCache: Map<string, boolean>
+): boolean {
+  return isEsModuleFile(file.path, root, typeCache) && !LOCAL_DIRNAME_DECLARATION.test(maskedContent);
+}
+
+/**
+ * Whether a match of a deprecated-API pattern is how the file's module system is meant to be used, so it is not reported:
+ * `require()` in CommonJS and scripts, `__dirname` in CommonJS or where the file declares it itself.
+ */
+function isExpectedUsage(
+  id: string,
+  file: { path: string; posix: string },
+  maskedContent: string,
+  root: string,
+  typeCache: Map<string, boolean>
+): boolean {
+  if (id === "require") return isRequireExpected(file, root, typeCache);
+  if (id === "dirname") return !isDirnameMisuse(file, maskedContent, root, typeCache);
+  return false;
+}
+
 function readTextFile(filePath: string): string | undefined {
   try {
     return fs.readFileSync(filePath, "utf-8");
@@ -163,7 +201,7 @@ function performDependencyAuditInternal(targetPath: string): DependencyAuditResu
       const matchesCode = dp.pattern.test(maskedContent);
       const matchesModule = dp.modules?.some((moduleName) => specifiers.includes(moduleName)) ?? false;
       if (!matchesCode && !matchesModule) continue;
-      if (dp.id === "require" && isRequireExpected(file, targetPath, moduleTypeCache)) continue;
+      if (isExpectedUsage(dp.id, file, maskedContent, targetPath, moduleTypeCache)) continue;
 
       const message = `Deprecated API usage in ${file.posix}: ${dp.pattern} -> ${dp.suggestion}`;
       deprecatedImports.push(message);

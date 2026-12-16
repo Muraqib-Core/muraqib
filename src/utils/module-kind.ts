@@ -16,6 +16,28 @@ export function isCommonJsFile(file: string, root: string, typeCache: Map<string
   const extension = path.extname(file).toLowerCase();
   if (extension === ".cjs") return true;
   if (extension !== ".js") return false;
+  return !nearestPackageIsModule(file, root, typeCache);
+}
+
+/**
+ * Whether a file is evaluated as an ES module, so CommonJS globals such as `__dirname` do not exist in it: `.mjs` and
+ * `.mts` always are, `.cjs` and `.cts` never are, and every other extension is when its nearest `package.json` says
+ * `"type": "module"`. A project with no `package.json` or no `type` field is not an ES module project.
+ *
+ * @param file - Absolute path of the source file
+ * @param root - Project root; the search for a `package.json` stops there
+ * @param typeCache - Folder to "its package.json declares an ES module" answers, shared by the files of one audit
+ * @returns `true` when the file is an ES module
+ */
+export function isEsModuleFile(file: string, root: string, typeCache: Map<string, boolean>): boolean {
+  const extension = path.extname(file).toLowerCase();
+  if (extension === ".mjs" || extension === ".mts") return true;
+  if (extension === ".cjs" || extension === ".cts") return false;
+  return nearestPackageIsModule(file, root, typeCache);
+}
+
+/** Whether the nearest `package.json` (own folder first, then each parent up to `root`) says `"type": "module"`. */
+function nearestPackageIsModule(file: string, root: string, typeCache: Map<string, boolean>): boolean {
   const visited: string[] = [];
   let dir = path.dirname(file);
   let isModule = false;
@@ -36,7 +58,7 @@ export function isCommonJsFile(file: string, root: string, typeCache: Map<string
     dir = parent;
   }
   for (const folder of visited) typeCache.set(folder, isModule);
-  return !isModule;
+  return isModule;
 }
 
 /** Whether the text of a `package.json` has `"type": "module"`; an unreadable manifest does not. */
