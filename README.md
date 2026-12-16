@@ -4,10 +4,9 @@
 
 <br>
 
-**Unified Developer Environment Guardian &amp; Performance Auditor**
+**Muraqib is a CLI audit for Node.js and TypeScript projects. It checks secrets, async bugs, dependencies, config, Docker, and performance in one report, with CI-ready exit codes.**
 
-Comprehensive audit framework for Node.js/TypeScript projects. It finds security vulnerabilities,
-performance issues, architecture violations and configuration problems, and tells you how to fix them.
+[العربية](docs/README.ar.md)
 
 <!-- AUTO:badges:start -->
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.x-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -17,114 +16,165 @@ performance issues, architecture violations and configuration problems, and tell
 [![License](https://img.shields.io/badge/License-ISC-yellow.svg)](LICENSE)
 <!-- AUTO:badges:end -->
 
-
 <br>
 
-[🚀 Quick start](#-quick-start) &nbsp;·&nbsp; [🔎 Key features](#-key-features) &nbsp;·&nbsp; [🔌 Workflow](#-fits-where-you-work) &nbsp;·&nbsp; [📟 CLI](docs/cli.md) &nbsp;·&nbsp; [📖 Docs](#-documentation) &nbsp;·&nbsp; [🌙 العربية](#arabic)
+[Install](#install-in-30-seconds) &nbsp;·&nbsp; [Demo](#demo-walkthrough) &nbsp;·&nbsp; [Checks](#what-it-checks) &nbsp;·&nbsp; [Exit codes](#exit-codes) &nbsp;·&nbsp; [Limitations](#limitations) &nbsp;·&nbsp; [Docs](#documentation)
 
 </div>
-
-
-<p align="center"><img src="docs/assets/divider.svg" width="100%" alt=""></p>
 
 <!-- Promo video and GIF are hidden: they still show an install command that does not work.
      The files stay in docs/assets/ (muraqib-promo.mp4, promo-trailer.gif) until they are re-rendered.
 
-## 🎬 See it in action
-
 <p align="center">
   <a href="docs/assets/muraqib-promo.mp4" title="Watch the full video">
-    <img src="docs/assets/promo-trailer.gif" width="860" alt="Muraqib promo, sped up: AI writes code fast, but who is watching? Muraqib audits the project, covers security, performance, architecture and agent-ready reports, and fits Write, Commit, Review, Ship.">
+    <img src="docs/assets/promo-trailer.gif" width="860" alt="Muraqib promo, sped up.">
   </a>
-</p>
-
-<p align="center">
-  <a href="docs/assets/muraqib-promo.mp4"><b>▶ Watch the full 65-second video</b></a> <sub>(1080p, no sound needed)</sub>
 </p>
 
 -->
 
-<p align="center"><img src="docs/assets/divider.svg" width="100%" alt=""></p>
+## Install in 30 seconds
 
-
-## 🧭 Why Muraqib
-
-<p align="center">
-  <img src="docs/assets/problem.svg" width="100%" alt="AI writes code. Fast. But who is watching? A code editor shows a hard-coded secret, an SQL injection and a floating promise flagged in red.">
-</p>
-
-AI assistants write code in seconds. They also hard-code a key, concatenate a query, or forget an `await`, and the
-code still runs. **Muraqib** (Arabic *مراقب*, "the one who watches") is the second pair of eyes: it audits your project and
-reports what an assistant, or a tired human, missed, in a form both people and tools can act on.
-
-| Principle | In practice |
-|-----------|-------------|
-| 🤝 **Complementary** | Built to sit beside AI coding tools and check their output, not to replace them. |
-| 🎯 **Actionable** | Every finding carries a severity, a file and line, and a recommended fix. |
-| 🤖 **Machine-readable** | The agent report is versioned JSON with stable issue ids, so an agent can confirm a fix by re-running. |
-| 🛟 **Safe by design** | Git hooks fail open and never trap a commit; secrets are masked in output and redacted before any AI request. |
-
-<p align="center"><img src="docs/assets/divider.svg" width="100%" alt=""></p>
-
-
-## 🚀 Quick start
+Needs Node.js >= 20.12 and npm >= 9. Git is needed for the hooks and for checks of git-tracked files.
 
 ```bash
-npm i -D @muraqib/core && npx muraqib audit   # install, then audit the current project
-npx muraqib audit -i                          # guided, interactive mode
+npm i -D @muraqib/core && npx muraqib audit
 ```
 
-No install? Run it once with `npx -p @muraqib/core muraqib audit`. The `-p` is required: the package has two commands (`muraqib` and `muraqib-agent`), so `npx` cannot choose which one to run.
-
-<p align="center">
-  <img src="docs/assets/terminal.svg" width="100%" alt="Terminal running muraqib audit: eight guards report one by one, ending with 0 critical, 5 warnings, 4 info and exit code 0.">
-</p>
-
-> Illustrative output (a real run of `muraqib audit` on this repository). Install, flags and CI setup are in [Installation](docs/install.md), [CLI usage](docs/cli.md) and [CI/CD](docs/ci.md).
-
-In CI, pass `--no-interactive`
-(and `--fail-on-warning` when warnings should block the build). Details, optional peer dependencies and local
-development are in [docs/install.md](docs/install.md) and [docs/development.md](docs/development.md).
-
-**Fix what it finds, in one command.** `muraqib-agent run` audits, verifies the fixes on a temporary copy, asks once, applies them on a new git branch, audits the real project again and writes a report. Nothing is committed or pushed.
+No install? Run it once with the `-p` form. The `-p` is required: the package has two commands (`muraqib` and `muraqib-agent`), so `npx` cannot choose one.
 
 ```bash
-muraqib-agent run --dry-run   # see what would be fixed; nothing is written to the project
-muraqib-agent run             # ask once, then apply on a new branch (clean git tree needed)
-muraqib-agent run --yes       # CI: no question
+npx -p @muraqib/core muraqib audit
 ```
 
-Review with `git status && git diff`, keep with `git add -A && git commit`, undo with `git restore . && git clean -fd && git switch <previous branch>`. Exit codes: 0 completed, 1 error or a new issue appeared, 2 usage error. Details in [Agent v2](docs/agent-v2.md).
-
-<p align="center"><img src="docs/assets/divider.svg" width="100%" alt=""></p>
-
-## 🔎 Key features
-
 <p align="center">
-  <img src="docs/assets/pillars.svg" width="100%" alt="Four pillars: Security, Performance, Architecture and Agent-ready.">
+  <img src="docs/assets/terminal.svg" width="100%" alt="Terminal running muraqib audit on the demo app: twelve guards report one by one, ending with 14 issues: 1 critical, 3 errors, 7 warnings, 3 info, and exit code 1.">
 </p>
 
-- 🔐 **Security:** injection prevention, secret detection, auth/crypto validation, security header analysis.
-- ⚡ **Performance:** memory, bundle budget (14 KB default), network latency, dead code, dependencies, async patterns, caching, images, render blocking, HTTP/2.
-- 🏗️ **Architecture:** configuration validation, Docker best practices, compatibility checking, AI-powered recommendations.
-- 🤖 **AI integration:** AI-complementary checks, advanced secret detection, intelligent fix suggestions, agent-ready JSON reports ([AI agents](docs/ai.md), [Agent v2](docs/agent-v2.md)).
+> The output above is `muraqib audit` on [`examples/demo-app`](examples/demo-app/README.md), a project with seeded flaws. Flags and optional peer dependencies are in [docs/install.md](docs/install.md) and [docs/cli.md](docs/cli.md).
 
-The full list of checks and the guard architecture are in [docs/guards.md](docs/guards.md).
+## Demo walkthrough
 
-<p align="center"><img src="docs/assets/divider.svg" width="100%" alt=""></p>
+`examples/demo-app` is an audit target with 14 deliberately seeded findings. It is not meant to compile. From a clone of this repository, after `npm ci && npm run build`:
 
-## 🔌 Fits where you work
+**1. Audit it.**
 
-<p align="center">
-  <img src="docs/assets/pipeline.svg" width="100%" alt="Write, Commit, Review, Ship: muraqib agent, muraqib hook install, muraqib audit --report, exit code 0.">
-</p>
+```bash
+cd examples/demo-app
+node ../../bin/muraqib.js audit --no-interactive
+```
+
+```text
+  Total Issues:  14
+  🔴 Critical:   1
+  🟠 Error:      3
+  🟡 Warning:    7
+  🔵 Info:       3
+```
+
+The exit code is `1` (a critical or error finding exists).
+
+**2. Read the score.**
+
+```bash
+node ../../bin/muraqib.js audit --report
+```
+
+```text
+**Overall score: 17/100 (grade F)**
+```
+
+**3. Fix what is safe to fix, on a copy.** The agent changes files and creates a branch, so never run it on the repository itself:
+
+```bash
+cp -r . /tmp/demo-copy && cd /tmp/demo-copy
+git init && git add -A && git commit -m init
+node /path/to/muraqib/bin/muraqib-agent.js run --yes
+node /path/to/muraqib/bin/muraqib.js audit --report
+```
+
+```text
+Issues: 14 -> 10  (critical 1 -> 0, error 3 -> 2, warning 7 -> 5, info 3 -> 3)
+Fixes applied: 3 of 4 verified (1 no longer needed: an applied fix already covered it)
+```
+
+```text
+**Overall score: 60/100 (grade D)**
+```
+
+`muraqib-agent run` audits, verifies each fix on a temporary copy, asks once (`--yes` skips the question), applies the fixes on a new git branch and audits again. Nothing is committed or pushed. Run `muraqib-agent run --dry-run` first to see the plan without writing anything. Details: [docs/agent-v2.md](docs/agent-v2.md).
+
+## What it checks
+
+A plain `muraqib audit` runs 12 modules. The rest need a URL, a flag or an environment variable. The full list is in [docs/REFERENCE.md](docs/REFERENCE.md) (generated) and [docs/guards.md](docs/guards.md).
+
+| Guard | Looks for | Severity |
+|---|---|---|
+| `secret-guard` | Hardcoded secrets, in source and in staged lines | critical (live-looking), warning (ambiguous) |
+| `async-guard` | Floating promises, missing `await`, callback hell | error, warning |
+| `dependency-guard` | Circular imports, duplicate and outdated packages, deprecated APIs | error, warning |
+| `compatibility-guard` | Node engine ranges, end-of-life runtimes, peer dependencies, deprecated packages | error, warning |
+| `config-guard` | Config and env files: missing or invalid values, unsafe settings, missing `package.json` fields | critical, error, warning, info |
+| `env-docs-guard` | Variables read in source but missing from `.env.example` | warning |
+| `security-patterns-guard` | Disabled TLS, weak signing secrets, `eval`, shell and SQL built from request input | warning |
+| `docker-guard` | Dockerfile, compose and `.dockerignore` rules | varies by rule |
+| `dead-code-guard` | Empty functions, unreachable branches, unused exports | warning, info |
+| `react-guard` | `async` callback given to `useEffect` | warning |
+| `image-guard` | Oversized images and non-optimal formats | warning |
+| `memory-guard` | Heap, RSS and external memory of the Muraqib process | warning, error, critical |
+
+Opt-in or URL-based: `bundle-budget-guard` (14 KB first-round-trip budget), `security-guard`, `network-latency-guard`, `http-optimizer-guard`, `render-blocking-guard`, `cache-performance-guard`, `env-guard`; and the scan layer behind `--osv`, `--docker` and `--ai-advisory`.
+
+## Exit codes
+
+| Code | Meaning |
+|---:|---|
+| `0` | No blocking findings. Warnings and info items do not fail the run. |
+| `1` | At least one `critical` or `error` finding. With `--fail-on-warning`, any `warning` too. A guard that crashes is reported as a `GUARD_ERROR` (severity error), so it also exits `1`. |
+| `3` | A scanner failed, so the result is not reliable. Takes precedence over `1`. |
+| `130` | Interactive mode (`-i`) cancelled by the user. |
+
+Codes `0`, `1` and `3` are computed in `src/core/audit-exit-code.ts`; `130` is the interactive cancel ([docs/cli.md](docs/cli.md)). `muraqib-agent` has its own codes: see [docs/agent-v2.md](docs/agent-v2.md).
+
+## Configuration
+
+| What | How |
+|---|---|
+| Hide files or paths | List them in `.muraqibignore` at the project root (gitignore syntax). The report prints how many issues it hid. |
+| Silence one line | Add `muraqib-ignore-secret`, `muraqib-ignore-env`, `muraqib-ignore-security`, `muraqib-ignore-react` or `muraqib-ignore-dead` on that line (or the line above it, where the guard page says so). |
+| Leave modules out | `--skip-modules secret-guard,env-docs-guard`. `--modules a,b` runs only those. |
+| Fail on warnings | `--fail-on-warning`. |
+| No prompts or spinner (CI) | `--no-interactive`. |
+| Choose the folder | `-p, --project <path>`. |
+
+Output formats (`--format json|text|html|csv|md`, `--report` for the 0-100 scorecard) and every other flag: [docs/cli.md](docs/cli.md) or `muraqib --help`.
+
+## Quality
+
+CI enforces a minimum of 85% coverage (lines, functions, branches, statements). At v1.4.1 the suite has 4,554 tests in 281 files, with 98.1% line and 92.6% branch coverage. Reproduce with `npm run test:coverage`.
+
+## Limitations
+
+- `memory-guard` measures the Muraqib process itself, not your application.
+- `image-guard` reports file paths relative to the current working directory, not to `--project`.
+- Docker image checks need `docker` and `trivy`; `--osv` needs network access.
+- Linux is the tested platform for the CLI. On Windows only the agent tests run in CI; macOS is untested.
+- Analysis is regex-based, not data-flow: a value that reaches `eval` or SQL through another function is not seen.
+
+The full list, with the file behind each item, is in [docs/limitations.md](docs/limitations.md).
+
+## Positioning
+
+Muraqib complements ESLint, CodeQL and `npm audit`; it does not replace them. It adds one report that also covers configuration, Docker, environment variables and project health, with exit codes for CI and a JSON report for AI agents. It does not do data-flow analysis and it covers only Node.js, TypeScript and JavaScript.
+
+## Fits where you work
 
 | Stage | Command | What happens |
-|-------|---------|--------------|
-| **Write** | `muraqib agent -p . --osv` | Your assistant gets a deterministic JSON report: issues sorted by severity, stable ids, no timestamps. |
+|---|---|---|
+| **Write** | `muraqib agent -p .` | A deterministic JSON report for your assistant: issues sorted by severity with stable ids. Add `--osv` to include dependency advisories (needs network). |
 | **Commit** | `muraqib hook install` | The pre-commit hook scans only the lines you stage and blocks credentials that are almost certainly real. |
-| **Review** | `muraqib audit --report -o "$GITHUB_STEP_SUMMARY"` | A Markdown scorecard lands in the CI job summary; add `--fail-on-warning` to gate on warnings. |
-| **Ship** | `muraqib audit --no-interactive` | Exit code `0` means nothing blocks the build; `1` means blocking findings; `3` means a scanner failed. |
+| **Review** | `muraqib audit --report -o "$GITHUB_STEP_SUMMARY"` | A Markdown scorecard in the CI job summary. |
+| **Ship** | `muraqib audit --no-interactive` | The exit code gates the build. |
 
 ```yaml
 # .github/workflows/audit.yml (excerpt)
@@ -132,94 +182,33 @@ The full list of checks and the guard architecture are in [docs/guards.md](docs/
   run: npx -p @muraqib/core muraqib audit --no-interactive --report -o "$GITHUB_STEP_SUMMARY"
 ```
 
-Prefer the editor? The [VS Code extension](extension/README.md) runs the same engine, fills the **Problems** panel and
-shows a status-bar counter. It never edits your code.
+- The pre-commit hook does not block when Muraqib itself cannot run: a missing binary or exit status 2, 3 or 127 is allowed with a warning (`tests/unit/hooks/hook-script.spec.ts`).
+- AI features are opt-in (`--ai-advisory`, `muraqib-agent --explain`). Text is redacted before it is sent, and a call is aborted if a secret survives redaction (`tests/unit/agent-v2/explain/explainer.spec.ts`).
+- The [VS Code extension](extension/README.md) runs the same engine and fills the Problems panel. It never edits your code.
 
-`muraqib audit --report` turns findings into a single **0–100 score** with a grade; the method is under
-[Security scorecard](docs/cli.md#security-scorecard---report----format-md). More in [docs/ci.md](docs/ci.md).
-
-<p align="center"><img src="docs/assets/divider.svg" width="100%" alt=""></p>
-
-<a id="arabic"></a>
-
-<details>
-<summary><b>🌙 بالعربية: ما هو مراقب؟</b></summary>
-
-<br>
-
-<div dir="rtl" align="right">
-
-**مراقب** هو حارس بيئة التطوير. الذكاء الاصطناعي يكتب الشيفرة بسرعة، فمن يراجعها؟
-مراقب أداة تدقيق لمشاريع Node.js وTypeScript، تفحص مشروعك وتخبرك بما فاتك وكيف تصلحه:
-
-- 🔐 **الأمان:** الأسرار المكتوبة داخل الشيفرة، وحقن SQL وXSS، والمصادقة والتشفير، وترويسات HTTP الأمنية.
-- ⚡ **الأداء:** الذاكرة، وحجم الحزمة، والأنماط غير المتزامنة، والشيفرة الميتة، وزمن الاستجابة.
-- 🏗️ **البنية:** الإعدادات، وDocker، والتبعيات، والتوافق، والتحقق من متغيرات البيئة.
-- 🤖 **جاهز للوكلاء:** تقارير JSON ومخططات أدوات تستطيع أدوات الذكاء الاصطناعي قراءتها.
-
-يعمل في الطرفية، وفي خطافات Git قبل الإيداع، وفي أنظمة التكامل المستمر، وداخل VS Code.
-
-</div>
-
-```bash
-npm i -D @muraqib/core && npx muraqib audit
-```
-
-<div dir="rtl" align="right">
-
-**ثق بالشيفرة. وتحقّق منها على أي حال.**
-
-</div>
-
-</details>
-
-<p align="center"><img src="docs/assets/divider.svg" width="100%" alt=""></p>
-
-## 🖥️ Supported platforms
-
-- **Node.js and npm:** Node >= 20.12 and npm >= 9.
-- **Linux:** tested in CI on Node 20.12 and Node 22.
-- **Windows:** the agent (`muraqib-agent`) test suite runs in CI on Windows, and Windows path handling has dedicated tests. The full suite is not run there.
-- **macOS:** expected to work, not tested.
-- **Git** is required for the hooks and for the checks of git-tracked files.
-- **Project types:** Node, TypeScript and JavaScript backends, libraries and CLIs, React web apps and Next.js. React Native and Expo code is scanned as JS/TS, but mobile-specific files (`android/`, `ios/`, plist, gradle, `google-services.json`) are not. Vue, Svelte and Angular templates and other languages are not covered.
-
-## ⚠️ Known limits
-
-- The async and dead-code rules read `.ts`, `.tsx`, `.mts`, `.cts` and `.jsx`; `.js`, `.mjs` and `.cjs` are not scanned by them yet, and `DEPRECATED_API` stays `.ts` only. Outside `.ts` their findings are warnings.
-- `muraqib-agent fix` verification ignores `memory-guard` and `network-latency-guard` findings (they measure the machine, not the code) when it checks that a fix introduced nothing new; a fix that made your memory worse would not be caught by it. Static guards are compared strictly.
-- The audit can report a plain-word value assigned to a password-like key (`RESET_PASSWORD: 'reset-password'`, `password: 'String'`) as a hardcoded secret: a known false positive of the secret rules. `muraqib-agent fix` does not move such a value to `process.env`: when it is only letters and separators with no digit and no inner capital, a type name (`String`, `Number`), or equal to or containing its own key name, `plan` says why and leaves it manual. Known token formats (Stripe, GitHub, AWS, Google, Slack, JWT, PEM) and strong passwords are not screened. A plain word that is a real password is left manual too, so decide by hand.
-- `muraqib-agent fix` repairs `ASYNC_THEN_WITHOUT_CATCH` only for a chain that is a statement of its own (`fetch(url).then(a).then(b);`). It appends a `.catch()` that **logs** the error with `console.error`; it does not retry, rethrow or report the error anywhere else, so check that a log line is the handling you want. It leaves a returned, awaited, assigned or argument chain, a chain inside a ternary or a logical expression, an arrow-function body, a chain whose callback calls `done`, `next`, `resolve` and the like, and a chain that already has a `.catch()` or a two-argument `.then()` alone, and `plan` names the reason. In a script or CLI the logged error no longer ends the program with an error code.
-- `muraqib-agent fix` adds an exposed `.env` file to `.gitignore` only when git does not track it (decided on your real project, not on the verification copy, which has no `.git`). A tracked file, a `!.env` negation or a folder without git stays manual: adding a tracked file to `.gitignore` would not untrack it, so run `git rm --cached <file>` yourself and rotate the secrets (they stay in history). Only a `.env`-style file in the project root is handled; the audit still reports `CONFIG_TRACKED_ENV_FILE` (tracked, no secret-looking values) as manual.
-- `muraqib-agent fix` does not move a secret that sits in client-side code (a React, Vue, Svelte or Angular file, a `"use client"` file, a `frontend`, `client`, `web`, `public`, `mobile`, `ios` or `android` folder, or code that uses `window`, `document`, `localStorage` or `import.meta.env`). An environment variable cannot protect a key that ships to a browser or an app: `plan` marks it manual and says to move the call behind a server or API route and rotate the key. The test is deliberately generous: when a file might run in a browser it counts, so a server file that imports React for server rendering or checks `typeof window` also stays manual.
-- A name that appears only in JSX text still counts as a consumer of an export (`UNUSED_EXPORT`).
-- React checks are deliberately few: `react-guard` finds an `async` effect callback (`REACT_ASYNC_EFFECT`), and `secret-guard` finds secret-named `NEXT_PUBLIC_*` / `VITE_*` / `REACT_APP_*` variables. **Not detected:** `dangerouslySetInnerHTML` with a dynamic value, `async` JSX handlers without `try`/`catch`, stale closures and missing hook dependencies, `target="_blank"` without `rel`, and tokens in `localStorage`. An async function passed by name (`useEffect(load, [])`) is not seen either.
-- `REACT_PUBLIC_ENV_SECRET` reads the `.env*` files of the project root only: nested files such as `apps/web/.env` are not scanned (reads of such a variable in source are still reported).
-- `async-guard` still works line by line: on a single file with tens of thousands of lines it slows down more than linearly (`following()` and `nextWindow` copy the rest of the file for every line). It is not a problem at normal file sizes.
-- `REACT_ASYNC_EFFECT` is covered by synthetic fixtures only.
-- `security-patterns-guard` is a lexical check, not a data-flow analysis. **Not detected:** a value that reaches `eval`, a shell command or a SQL statement through a function parameter, another function or another file (a service method `find(name)` that interpolates `name` is not reported, the handler that reads `req.query.name` is); SQL built into a variable and passed later; `new Function`, `vm`, `execa` and `shelljs`; weak hashes (`md5`, `sha1`), `Math.random()` for tokens and `createCipher`; CORS, cookie flags, helmet, open redirects and path traversal; a hardcoded secret that is long and random (`secret-guard` reports it). It reads `.js`, `.mjs` and `.cjs` as well as the TypeScript extensions, and skips tests, `integration/`, `scripts/`, vendored files over 200,000 characters and a `.js` next to a `.ts` of the same name. Silence it with `muraqib-ignore-security` or `--skip-modules security-patterns-guard`.
-
-## 📖 Documentation
+## Documentation
 
 > Facts such as versions, guards, CLI flags, scripts and workflows are **generated** from the source (`npm run docs:generate`). Blocks marked `<!-- AUTO:... -->` and `docs/REFERENCE.md` must not be edited by hand.
 
 - [docs/install.md](docs/install.md) - Install from npm, optional peer dependencies
-- [docs/cli.md](docs/cli.md) - CLI commands, options, scorecard, hooks, interactive mode, exit codes
+- [docs/cli.md](docs/cli.md) - Commands, options, scorecard, hooks, interactive mode
+- [docs/guards.md](docs/guards.md) - What each guard checks, BaseGuard architecture
+- [docs/agent-v2.md](docs/agent-v2.md) - `muraqib-agent`: ranked plan, verified fixes, optional Gemini
 - [docs/ai.md](docs/ai.md) - Using Muraqib from AI agents (Claude Code, Cursor, MCP clients)
-- [docs/agent-v2.md](docs/agent-v2.md) - Agent v2: ranked plan, verified fixes, optional Gemini
-- [docs/guards.md](docs/guards.md) - What it checks, BaseGuard architecture, built-in guards, API
 - [docs/ci.md](docs/ci.md) - Workflow integration and the CI/CD pipeline
-- [docs/development.md](docs/development.md) - Local development, scripts, tests, project structure, contributing
-- [docs/webview.md](docs/webview.md) - Documentation web view
-- [ARCHITECTURE.md](ARCHITECTURE.md) - Detailed architecture guide
-- [API.md](API.md) - Complete API reference
-- [docs/REFERENCE.md](docs/REFERENCE.md) - Generated reference (guards, public API, CLI, scripts, workflows)
-- [CONTRIBUTING.md](CONTRIBUTING.md) - Contribution guidelines
-- [CHANGELOG.md](CHANGELOG.md) - Version history
+- [docs/limitations.md](docs/limitations.md) - The full list of limitations
+- [docs/development.md](docs/development.md) - Local development, scripts, tests
+- [docs/REFERENCE.md](docs/REFERENCE.md) - Generated reference
+- [ARCHITECTURE.md](ARCHITECTURE.md), [API.md](API.md), [CHANGELOG.md](CHANGELOG.md)
 
-## 📄 License
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) first. Before a pull request: `npm run type-check && npm run build && npm run lint && npm test`.
+
+## License
+
 ISC © [Aya Almadhon](https://github.com/Ayaalmadhon2004) & [Jenan](https://github.com/Jenan04)
 
 <p align="center">
-  <a href="https://github.com/Muraqib-Core/muraqib"><img src="docs/assets/footer.svg" width="100%" alt="Trust the code. Check it anyway. npx muraqib audit"></a>
+  <a href="https://github.com/Muraqib-Core/muraqib"><img src="docs/assets/footer.svg" width="100%" alt="Trust the code. Check it anyway. npx -p @muraqib/core muraqib audit"></a>
 </p>
