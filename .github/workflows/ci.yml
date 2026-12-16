@@ -192,10 +192,48 @@ jobs:
           path: extension/*.vsix
           retention-days: 5
 
+  install-smoke:
+    name: Install Smoke (npm pack)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.x
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+        env:
+          CI: true
+
+      - name: Build project
+        run: npm run build
+
+      # Installs the packed tarball in an empty project and runs the bin the way a new user does.
+      # `--no-install` makes npx fail instead of downloading something, so an unresolved bin fails the job.
+      - name: Install the tarball and run the CLI
+        run: |
+          set -euo pipefail
+          TARBALL="$PWD/$(npm pack --silent | tail -n 1)"
+          SMOKE="$(mktemp -d)"
+          cd "$SMOKE"
+          printf '{"name":"smoke-fixture","version":"1.0.0","private":true,"description":"Install smoke fixture","engines":{"node":">=20.12.0"}}\n' > package.json
+          printf '{}\n' > tsconfig.json
+          printf 'node_modules/\n' > .gitignore
+          npm install --no-audit --no-fund "$TARBALL"
+          npx --no-install muraqib --version
+          npx --no-install muraqib audit --no-interactive
+
   quality-gate:
     name: Quality Gate
     runs-on: ubuntu-latest
-    needs: [lint-and-build, test-and-coverage, self-audit, package-contents, security-scan, docs-check, extension]
+    needs: [lint-and-build, test-and-coverage, self-audit, package-contents, security-scan, docs-check, extension, install-smoke]
     if: always()
 
     steps:
@@ -246,6 +284,14 @@ jobs:
             exit 1
           fi
           echo "✓ Generated docs passed"
+
+      - name: Check install smoke status
+        run: |
+          if [ "${{ needs.install-smoke.result }}" != "success" ]; then
+            echo "❌ Install smoke failed (npm pack, install, npx muraqib)"
+            exit 1
+          fi
+          echo "✓ Install smoke passed"
 
       - name: Check VS Code extension status
         run: |
