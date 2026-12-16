@@ -113,3 +113,13 @@ describe("receiverCannotReject", () => {
     expect(cannot(source)).toBe(false);
   });
 });
+
+describe("chainIsConsumed: a conditional that is a statement of its own", () => {
+  it.each(["ok ? load().then((v) => use(v)) : null;", "ok && load().then((v) => use(v));"])("drops the promise, so it is reported: %s", (source) => {
+    expect(consumed(source)).toBe(false);
+  });
+
+  it.each(["const r = ok ? cached : load().then((v) => wrap(v));", "return ok ? cached : load().then((v) => wrap(v));"])("one that is assigned or returned hands it on: %s", (source) => {
+    expect(consumed(source)).toBe(true);
+  });
+});
