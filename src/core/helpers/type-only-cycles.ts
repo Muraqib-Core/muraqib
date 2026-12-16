@@ -53,6 +53,8 @@ export interface TypeOnlyFilterInput {
   /** The graph node that `specifier`, written in `from`, points to. */
   resolveTarget: (from: CycleFile, specifier: string) => string | undefined;
   loadTypeScript?: TypeScriptLoader;
+  /** The version of the `typescript` installed for the project, if any (defaults to reading its package.json). */
+  readTypeScriptVersion?: (projectRoot: string) => string | undefined;
 }
 
 export interface TypeOnlyFilterResult {
@@ -60,8 +62,10 @@ export interface TypeOnlyFilterResult {
   cycles: string[][];
   /** How many cycles were dropped because one of their edges is erased by TypeScript. */
   dropped: number;
-  /** `true` when cycles were found but `typescript` could not be resolved, so nothing was filtered. */
+  /** `true` when cycles were found but `typescript` could not be used, so nothing was filtered. */
   skipped: boolean;
+  /** Set with `skipped`: the version of a `typescript` that was found but lacks the compiler API (for example 7.x). */
+  unsupportedVersion?: string;
 }
 
 /**
@@ -90,6 +94,22 @@ function findInstalledTypeScript(dir: string): string | undefined {
   if (fs.existsSync(path.join(candidate, "package.json"))) return candidate;
   const parent = path.dirname(dir);
   return parent === dir ? undefined : findInstalledTypeScript(parent);
+}
+
+/** `typescript` versions on which the type-only filter was run and checked; other versions are not promised. */
+export const VERIFIED_TYPESCRIPT_VERSIONS: readonly string[] = ["5.9.3", "6.0.3"];
+
+/** The `version` of the `typescript` package installed for the project, or `undefined` when there is none. */
+export function readInstalledTypeScriptVersion(projectRoot: string): string | undefined {
+  try {
+    const installed = findInstalledTypeScript(path.resolve(projectRoot));
+    if (installed === undefined) return undefined;
+    const manifest: unknown = JSON.parse(fs.readFileSync(path.join(installed, "package.json"), "utf8"));
+    const version = (manifest as { version?: unknown } | null)?.version;
+    return typeof version === "string" ? version : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Resolves `typescript` from the audited project (its own `node_modules`, or those of a parent folder). */
@@ -164,7 +184,15 @@ export function dropTypeOnlyCycles(input: TypeOnlyFilterInput): TypeOnlyFilterRe
   // Cycles made only of JavaScript files have nothing to erase, so there is nothing to skip either.
   if (!involvesTypeScript) return { cycles: input.cycles.map((cycle) => [...cycle]), dropped: 0, skipped: false };
   const ts = (input.loadTypeScript ?? loadProjectTypeScript)(input.projectRoot);
-  if (ts === undefined) return { cycles: input.cycles.map((cycle) => [...cycle]), dropped: 0, skipped: true };
+  if (ts === undefined) {
+    const version = (input.readTypeScriptVersion ?? readInstalledTypeScriptVersion)(input.projectRoot);
+    return {
+      cycles: input.cycles.map((cycle) => [...cycle]),
+      dropped: 0,
+      skipped: true,
+      ...(version === undefined ? {} : { unsupportedVersion: version }),
+    };
+  }
 
   const configOptions = new Map<string, Record<string, unknown> | undefined>();
   const optionsFor = (file: CycleFile): Record<string, unknown> => {

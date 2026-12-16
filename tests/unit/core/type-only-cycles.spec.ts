@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import {
   dropTypeOnlyCycles,
   loadProjectTypeScript,
+  readInstalledTypeScriptVersion,
   type CycleFile,
   type TypeScriptApi,
 } from "../../../src/core/helpers/type-only-cycles.js";
@@ -126,6 +127,26 @@ describe("dropTypeOnlyCycles", () => {
       "b.ts": 'import { makeA } from "./a.js";\nexport class B { a = makeA; }\n',
     });
     expect(filter(CYCLE, () => undefined)).toEqual({ cycles: CYCLE, dropped: 0, skipped: true });
+  });
+
+  test("reports the version of a typescript that was found but cannot be used", () => {
+    write({
+      "a.ts": 'import { B } from "./b.js";\nexport interface A { b: B }\n',
+      "b.ts": 'import { makeA } from "./a.js";\nexport class B { a = makeA; }\n',
+    });
+    fs.mkdirSync(path.join(root, "node_modules", "typescript"), { recursive: true });
+    fs.writeFileSync(path.join(root, "node_modules", "typescript", "package.json"), '{ "name": "typescript", "version": "7.0.2" }');
+    expect(readInstalledTypeScriptVersion(root)).toBe("7.0.2");
+    expect(filter(CYCLE, () => undefined)).toEqual({ cycles: CYCLE, dropped: 0, skipped: true, unsupportedVersion: "7.0.2" });
+  });
+
+  test("reports no version when typescript is not installed or its manifest is unreadable", () => {
+    expect(readInstalledTypeScriptVersion(root)).toBeUndefined();
+    fs.mkdirSync(path.join(root, "node_modules", "typescript"), { recursive: true });
+    fs.writeFileSync(path.join(root, "node_modules", "typescript", "package.json"), "{ not json");
+    expect(readInstalledTypeScriptVersion(root)).toBeUndefined();
+    fs.writeFileSync(path.join(root, "node_modules", "typescript", "package.json"), '{ "name": "typescript" }');
+    expect(readInstalledTypeScriptVersion(root)).toBeUndefined();
   });
 
   test("an empty cycle list never reports a skipped check", () => {
