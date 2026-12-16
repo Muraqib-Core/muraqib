@@ -94,8 +94,8 @@ const COUNTED_EXTENSIONS: string[] = ["ts", "tsx", "js", "jsx"];
 
 /**
  * A one-line warning for a project too large for `fix` to finish quickly, or `undefined` for a small one.
- * `fix` re-runs the full audit before and after each fix, so its time grows with (source files x fixes): a
- * 4,500-file project took about 19 minutes, while one with a few hundred files takes seconds.
+ * `fix` re-runs the full audit before and after each fix, so its time grows with the number of source files
+ * and with the number of fixes.
  *
  * @param projectRoot - Project root
  * @returns The notice to print, or `undefined` when the project has at most {@link LARGE_PROJECT_FILE_COUNT} source files
@@ -103,7 +103,7 @@ const COUNTED_EXTENSIONS: string[] = ["ts", "tsx", "js", "jsx"];
 export function largeProjectNotice(projectRoot: string): string | undefined {
   const files = scanProjectFiles(projectRoot, COUNTED_EXTENSIONS).length;
   if (files <= LARGE_PROJECT_FILE_COUNT) return undefined;
-  return `Note: ${files} source files found. fix audits the whole project again after every fix, so it can take many minutes here (about 19 minutes for 4,500 files). Use --max-fixes <n> to limit it.\n`;
+  return `Note: ${files} source files found. fix audits the whole project again after every fix, so the total time grows with the project size and the number of fixes. Use --max-fixes <n> to limit it.\n`;
 }
 
 async function askApproval(fix: ProposedFix, projectRoot: string): Promise<boolean> {
