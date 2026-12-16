@@ -8,7 +8,9 @@ sources:
   - code: validation/corpus.tsv
   - code: validation/offline-check.sh
   - code: validation/triage.csv
-verified_at: dcdd3de
+  - code: src/core/helpers/type-only-cycles.ts
+  - code: src/core/async-guard.ts
+verified_at: 6bc8cd1
 ---
 
 # Real-project validation
@@ -21,9 +23,9 @@ Answer four questions with measurements rather than claims: does Muraqib finish 
 
 ## Method
 
-- **Code under test:** Muraqib 1.4.1 built from commit `dcdd3de` (`origin/main` when the run was made), via `npm ci && npm run build` and `node bin/muraqib.js`.
-- **Command per repository:** `muraqib audit --project <clone> --no-interactive --format json`, wrapped by `validation/measure.py` for wall time and peak resident memory (`wait4`, largest process of the tree). Dependencies of the audited repositories are not installed.
-- **Reproduce:** `sh validation/run.sh` (needs git, node >= 22, python3, network access to github.com).
+- **Code under test:** Muraqib 1.4.1 built from commit `6bc8cd1` (`origin/main` when this page was refreshed, after the three fixes described below), via `npm ci && npm run build` and `node bin/muraqib.js`. The first version of this page was made on `dcdd3de`; its numbers are kept below as "before".
+- **Command per repository:** `muraqib audit --project <clone> --no-interactive --format json`, wrapped by `validation/measure.py` for wall time and peak resident memory (`wait4`, largest process of the tree). Dependencies of the audited repositories are not installed; `typescript` is made resolvable for the clones with `VALIDATION_TYPESCRIPT` (see the type-only filter below), and the table reports that run.
+- **Reproduce:** `VALIDATION_TYPESCRIPT=$PWD/node_modules/typescript sh validation/run.sh` (needs git, node >= 22, python3, network access to github.com). Without the variable the type-only cycle filter is skipped.
 - **Machine:** cloud container, 4 vCPU Intel Xeon @ 2.30 GHz, 15 GiB RAM, Linux 6.18, Node v22.23.5. One machine only.
 - **Corpus:** 8 public repositories, each fetched at a pinned full commit SHA (`validation/corpus.tsv`; the script aborts on a SHA mismatch).
 
@@ -42,29 +44,45 @@ None is an intentionally vulnerable application. The set was chosen for variety 
 
 ## Results
 
-The full run was made twice on a fresh clone of the branch. Time and memory are shown as run 1 / run 2. "Source files" counts git-tracked `.ts .tsx .js .jsx .mjs .cjs .mts .cts` files, `.d.ts` excluded. Exit code `1` means at least one critical or error finding exists ([cli](cli.md)).
+The full run was made twice on the same clones (`6bc8cd1`, `typescript` resolvable). Time and memory are shown as run 1 / run 2. "Source files" counts git-tracked `.ts .tsx .js .jsx .mjs .cjs .mts .cts` files, `.d.ts` excluded. Exit code `1` means at least one critical or error finding exists ([cli](cli.md)).
 
 | Repository | Source files | Time (s) | Peak RSS (MiB) | Exit | Critical | Error | Warning | Info | Total |
 |---|---|---|---|---|---|---|---|---|---|
-| chalk | 16 | 0.31 / 0.28 | 82.8 / 83.8 | 0 | 0 | 0 | 0 | 1 | 1 |
-| execa | 605 | 0.66 / 0.65 | 118.7 / 118.4 | 1 | 0 | 5 | 0 | 0 | 5 |
-| express | 142 | 0.38 / 0.38 | 108.7 / 109.4 | 0 | 0 | 0 | 1 | 1 | 2 |
-| fastify | 294 | 0.51 / 0.56 | 115.6 / 115.1 | 0 | 0 | 0 | 4 | 1 | 5 |
-| bulletproof-nodejs | 28 | 0.29 / 0.31 | 88.5 / 88.0 | 0 | 0 | 0 | 10 | 89 | 99 |
-| bulletproof-react | 440 | 0.84 / 0.65 | 106.0 / 111.6 | 1 | 0 | 3 | 8 | 4 | 15 |
-| trpc | 1327 | 1.61 / 1.53 | 154.0 / 153.0 | 1 | 1 | 5 | 8 | 374 | 388 |
-| nest | 2397 | 2.36 / 2.09 | 166.6 / 168.8 | 1 | 0 | 94 | 31 | 228 | 353 |
-| **Total** | 5249 | | | | 1 | 107 | 62 | 698 | 868 |
+| chalk | 16 | 0.42 / 0.35 | 84.4 / 84.7 | 0 | 0 | 0 | 0 | 1 | 1 |
+| execa | 605 | 0.87 / 0.83 | 117.7 / 118.7 | 1 | 0 | 5 | 0 | 0 | 5 |
+| express | 142 | 0.55 / 0.53 | 103.3 / 104.9 | 0 | 0 | 0 | 1 | 1 | 2 |
+| fastify | 294 | 0.72 / 0.72 | 118.9 / 118.0 | 0 | 0 | 0 | 4 | 1 | 5 |
+| bulletproof-nodejs | 28 | 0.39 / 0.44 | 86.5 / 87.4 | 0 | 0 | 0 | 10 | 89 | 99 |
+| bulletproof-react | 440 | 0.81 / 0.93 | 110.5 / 109.4 | 1 | 0 | 3 | 8 | 4 | 15 |
+| trpc | 1327 | 1.94 / 2.14 | 159.1 / 156.5 | 1 | 1 | 4 | 8 | 374 | 387 |
+| nest | 2397 | 3.41 / 3.93 | 228.8 / 227.8 | 1 | 0 | 13 | 19 | 228 | 260 |
+| **Total** | 5249 | | | | 1 | 25 | 50 | 698 | 774 |
 
-- **Determinism:** the finding counts of run 2 equal run 1 for every repository and guard, and `node validation/compare.mjs` reports identical `issues` for all eight (only timestamps, durations and the memory-guard message differ).
-- **By guard (all repositories):** dependency-guard 701, dead-code-guard 102, async-guard 24, config-guard 20, secret-guard 11, env-docs-guard 7, compatibility-guard 1, docker-guard 1, security-patterns-guard 1.
-- **Crash found:** on trpc `docker-guard` crashed with `Cannot read properties of null (reading 'services')`, reported as a `GUARD_ERROR`. The cause is `examples/tanstack-start-sse-chat/docker-compose.yaml`, which contains only comments. It is a defect in Muraqib, not in trpc, and is counted in the error total above.
+- **Determinism:** the finding counts of run 2 equal run 1 for every repository and guard, and `node validation/compare.mjs` reports identical findings for all eight (only timestamps, durations and the memory-guard message differ).
+- **By guard (all repositories):** dependency-guard 620, dead-code-guard 102, config-guard 20, async-guard 12, secret-guard 11, env-docs-guard 7, compatibility-guard 1, security-patterns-guard 1.
+- **Before the fixes below** (first version of this page, `dcdd3de`): 868 findings, of which 107 errors and 62 warnings; dependency-guard 701, async-guard 24, docker-guard 1. Exit codes of the eight repositories are the same before and after.
+- **Time:** the machine was noisy. On nest, the first version measured 2.36 / 2.09 s; the runs above 3.41 / 3.93 s with `typescript` resolvable and 3.33 s (one run) without it. The pull request that added the type-only filter measured, in one session, 2.94 s on main, 2.65 s without `typescript` and 3.68 / 3.44 s with it, so the filter costs about 1 s on nest, and about 55 MiB more peak memory because `typescript` is loaded (171.6 MiB without it, 228 MiB with it). The other seven repositories are unchanged within noise.
+
+## Fixes made after the first run
+
+The first run and the manual triage below found three defects. Each was fixed in its own pull request and the kit was run again.
+
+| Finding | Fix | Before | After, `typescript` resolvable | After, no `typescript` |
+|---|---|---|---|---|
+| `GUARD_ERROR` (docker-guard on trpc: a compose file that is only comments) | #142: a compose file that parses to null or a non-object has no services; the same null-safety flaw fixed in two `package.json` readers | 1 | 0 | 0 |
+| `DEPENDENCY_CIRCULAR` (imports used only as types counted as runtime imports) | #143: each candidate cycle is checked with the audited project's `typescript` (`ts.transpileModule`, options from its tsconfig) and dropped when an edge is erased | 98 (nest 93, execa 5) | 17 (nest 12, execa 5) | 98 |
+| `ASYNC_CALLBACK_HELL` (an arrow that only forwards to the callback) | #144: `=> callback(...)` as the whole arrow body is not counted as a callback argument | 16 (nest 15, trpc 1) | 4 (nest 3, trpc 1) | 4 |
+
+- **Totals:** 868 to 774 findings (-94: 81 cycles, 12 callback findings, 1 crash). Errors 107 to 25, warnings 62 to 50.
+- **The five confirmed real cycles are still reported** (four on nest, one on execa), each with the same number of edges, in both runs. execa is plain JavaScript, so the filter never touches it.
+- **Without `typescript` in the project** nothing changes for cycles: the counts are the old ones and the module message says that type-only filtering was skipped. That is the case for any project audited from a place where `typescript` is not installed.
+- **What the filter does and does not do:** it erases an edge exactly when `tsc` would (with `verbatimModuleSyntax`, `importsNotUsedAsValues: preserve` or decorator metadata the import stays, so the cycle stays). It judges only TypeScript files; for JavaScript, a transpile error or an unreadable tsconfig it keeps the cycle. A bundler that elides imports differently from `tsc` is not modelled.
 
 ## Offline claim
 
 > A default audit makes no network connection. The flags `--osv`, `--docker`, `--env` and `--engine` enable the scan layer and need network access.
 
-Evidence, produced by `sh validation/offline-check.sh` (commands in [validation/README.md](../validation/README.md#offline-check)), on `examples/demo-app`:
+Evidence, produced by `sh validation/offline-check.sh` (commands in [validation/README.md](../validation/README.md#offline-check)), on `examples/demo-app`. The check was run again on `6bc8cd1` with the same results in checks 1 to 5 (14 findings, 0 `connect()` calls in the audit and in the agent run, the four flags failing closed, the control seeing one); the table is unchanged:
 
 | Check | Result |
 |---|---|
@@ -86,7 +104,7 @@ Limits of this evidence: it covers the demo project and the commands above, on o
 
 For `DEPENDENCY_CIRCULAR`, every edge of the reported cycle was opened. An import that is used only as a type is erased by `tsc` (no `verbatimModuleSyntax` or `isolatedModules` in the nest tsconfig; the classes involved carry no decorators, so `emitDecoratorMetadata` adds no runtime reference), so one such edge means the cycle does not exist at runtime.
 
-**Result: 10 true positive, 46 false positive, 4 unclear.**
+**Result (first run, `dcdd3de`): 10 true positive, 46 false positive, 4 unclear.** The counts in this table describe that run; the three rules with most false positives were fixed afterwards (see above).
 
 | Rule | n | True | False | Unclear | Share true (n) |
 |---|---|---|---|---|---|
@@ -107,13 +125,19 @@ What the labels say:
 - **`DEPENDENCY_CIRCULAR`:** 35 of the 36 sampled findings are in nest, 1 in execa. 31 are false because at least one edge of the cycle imports only types (constructor parameter types, interfaces). 5 are real runtime cycles: execa's `outgoing.js -> strict.js -> send.js` (functions called at runtime), nest's `common/index.ts` barrel cycle through `HttpStatus`, and three that are deliberate `forwardRef` cycles in nest's test fixtures. The sample contains the same underlying cycles several times (the guard reports one finding per file in a cycle), so the 36 are not independent.
 - **`ASYNC_CALLBACK_HELL`:** a single-line heuristic (three closing parentheses and a `callback` argument). In the 8 sampled lines 7 are event-listener wrappers or promise-to-callback bridges that an API contract requires.
 - **`SECRET_PASSWORD`, `CONFIG_TRACKED_ENV_FILE`:** the sampled hits are test and tutorial fixtures or example env files.
-- **`GUARD_ERROR`:** the crash described under Results.
+- **`GUARD_ERROR`:** the crash described under Results; fixed in #142.
+- **`DEPENDENCY_CIRCULAR`, `ASYNC_CALLBACK_HELL`:** see "Fixes made after the first run"; of the sampled rows, 31 of 31 false cycles are removed by the type-only filter (the 5 true ones stay), and 6 of the 7 false `ASYNC_CALLBACK_HELL` lines are removed by the callback exception, together with the unclear one (`server-rmq.ts:234`); the seventh, `createProxy.ts:81` in trpc, remains. These rows are the ones the fixes were written for, so this is not an independent test.
+
+**Second pass: the cycles that remain on nest.** After the type-only filter 12 cycles are left on nest. Each of their edges was opened again (`validation/triage.csv`, 12 rows whose reason starts with "Second pass"; they are not part of the random sample): all 12 have only runtime edges, none is a type-only cycle that the filter missed. 9 are real runtime cycles, labelled TRUE POSITIVE: `forwardRef` thunks and decorator metadata in fixtures, a `HttpStatus` enum read through the `common/index.ts` barrel (two cycles), and two GraphQL sample models that reference each other in decorator thunks. 3 use a lazy dynamic `import()` in both directions and are labelled UNCLEAR, because whether such a cycle should be reported is a maintainer decision. After the second pass the nest cycle findings are 9 true, 3 unclear, 0 false (of 12); before the filter the same rule had 93 findings for nest, of which at least 81 do not exist at runtime.
 
 **Caveats.**
+
+
 
 - One labeler (the author of this page), no second opinion, no inter-rater agreement. Reasonable people would label some `UNCLEAR` and `FALSE POSITIVE` rows differently.
 - 60 findings is a small sample. Shares for rules with n of 1 to 3 carry almost no information, and a rule with n = 0 was not tested at all (for example `ASYNC_FLOATING_PROMISE`, `CONFIG_UNSAFE_SETTING`, `UNREACHABLE_CODE`, `SEC_WEAK_SECRET`).
 - The pool is dominated by nest (93 of the 98 `DEPENDENCY_CIRCULAR` findings come from it), so the overall 10-of-60 figure mostly describes nest's cycles and must not be read as a general precision of Muraqib. No overall precision figure is given for that reason.
+- The second pass covers one repository (nest) and one labeler, and the 4 `ASYNC_CALLBACK_HELL` findings that remain (trpc `createProxy.ts:81`, nest `io-adapter.ts:363`, `disk.storage.ts:87` and `:92`) were looked at but not added to `triage.csv`; they are not nested pyramids but fall outside the forwarding pattern.
 - Only critical, error and warning findings were drawn; the 698 info findings were not triaged. The single critical finding (trpc, `CONFIG_EXPOSED_SECRET` on a tracked `.env`) was not in the sample.
 
 ## What is not measured
@@ -122,4 +146,5 @@ What the labels say:
 - **Secret detection.** Public, clean repositories contain almost no live secrets, so the real-project findings of `secret-guard` can only be false positives or fixtures. Detection of real secrets is not validated here.
 - **Other tools.** No comparison with ESLint, Semgrep, gitleaks or similar.
 - **Other machines and larger inputs.** One machine, runs of at most 2.4 s and 169 MiB, largest corpus project 2397 source files. No Windows or macOS run, no project with dependencies installed.
+- **The type-only filter on other projects.** It was checked on nest and execa and by unit tests (decorator metadata, `verbatimModuleSyntax`, `extends`, unreadable tsconfig, missing `typescript`). Projects with several tsconfig files per package, a `tsconfig` that extends a package, or a build that does not use `tsc` were not in the corpus.
 - **Quality of the scan layer.** Only its offline behaviour (fail closed) was checked, not the correctness of OSV, Docker or env findings.
