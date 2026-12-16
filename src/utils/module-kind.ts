@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { extensionOf } from "./rule-extensions.js";
 
 /**
  * Whether a file is CommonJS by its extension or its package: a `.cjs` file always is, a `.js` file is when the nearest
@@ -54,4 +55,31 @@ function readTextFile(filePath: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** Extensions of plain JavaScript, where TypeScript syntax and the TypeScript-only rules do not apply. */
+const JAVASCRIPT_FAMILY: ReadonlySet<string> = new Set(["js", "mjs", "cjs"]);
+
+/**
+ * Whether a path is plain JavaScript: `.js`, `.mjs` or `.cjs`.
+ *
+ * @param file - Project-relative or absolute path (either separator)
+ * @returns `false` for `.jsx`, `.ts` and every other extension
+ */
+export function isJavaScriptFamily(file: string): boolean {
+  return JAVASCRIPT_FAMILY.has(extensionOf(file));
+}
+
+/**
+ * Whether `await` may be written at the top level of a file. In plain JavaScript that is only so in an ES module
+ * (`.mjs`, or `.js` whose nearest `package.json` says `"type": "module"`): in CommonJS it is a syntax error. Every
+ * other extension keeps the old answer (`true`), so TypeScript and JSX files are judged as before.
+ *
+ * @param file - Absolute path of the source file
+ * @param root - Project root; the search for a `package.json` stops there
+ * @param typeCache - Folder to "its package.json declares an ES module" answers, shared by the files of one audit
+ * @returns `false` for a CommonJS `.js` or `.cjs` file
+ */
+export function topLevelAwaitAllowed(file: string, root: string, typeCache: Map<string, boolean>): boolean {
+  return !isJavaScriptFamily(file) || !isCommonJsFile(file, root, typeCache);
 }
