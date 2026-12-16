@@ -10,7 +10,7 @@
  *
  * Why request input and not "any non-constant part": a trial on database libraries (TypeORM, Sequelize, Strapi) showed
  * that SQL built from internal table and column names is everywhere in them and cannot be told from a vulnerable
- * handler by looking at the text, so reporting every interpolation gave a false-positive rate far above 10%.
+ * handler by looking at the text, so reporting every interpolation flagged mostly safe code.
  *
  * Not reported:
  * - a parameterized query with no interpolation (`query("SELECT ... WHERE id = $1", [id])`);

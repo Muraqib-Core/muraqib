@@ -219,7 +219,8 @@ const ASYNC_EXTENSIONS: readonly string[] = ["ts", "tsx", "mts", "cts", "jsx"];
 
 /**
  * Plain JavaScript (`.js`, `.mjs`, `.cjs`) is off for every async rule. `ASYNC_THEN_WITHOUT_CATCH` was tried on it in a
- * fresh sample of 12 public projects (56 findings read by hand): 19 right, 19 doubtful, 18 wrong. The wrong ones were
+ * manual review of public projects (a historical review, not reproducible by a single command): too many findings were
+ * doubtful or wrong. The wrong ones were
  * Cypress and Protractor commands (`cy.window().then(...)`), which are not promises, an intentional `void`, an object
  * property value and promises that cannot reject. To switch it on, list `js`, `mjs` and `cjs` in the `extensions` of that
  * rule: the prefilter, the top-level-await check and the not-analysed notice already handle those files.
