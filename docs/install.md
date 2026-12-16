@@ -18,23 +18,21 @@ Node >= 20.12 and npm >= 9; Git is required for the hooks and the git-tracked-fi
 
 ## 📦 Usage from npm
 
-The npm package is `@muraqib/core`; the CLI command it installs is `muraqib`.
-The muraqib version will be available after publication:
+The npm package is `@muraqib/core`. It installs two commands: `muraqib` (the audit) and `muraqib-agent`. Only the `latest` tag exists on npm.
 
 ```bash
-# Full audit
-npx @muraqib/core audit
-
-# Guided interactive mode (Clack)
-npx @muraqib/core audit -i
-
-# Install locally, then use the CLI command
+# Install in your project, then audit it
 npm install -D @muraqib/core
 npx muraqib audit
+
+# Guided interactive mode (Clack)
+npx muraqib audit -i
+
+# Without installing (the -p is required: with two commands, npx cannot pick one)
+npx -p @muraqib/core muraqib audit
 ```
 
-> After installing `@muraqib/core`, use `npx muraqib`.
-> Without a local installation, use `npx @muraqib/core@beta`.
+> `npx @muraqib/core audit` does not work: npx looks for a command named `core` and the package has none.
 
 In CI, pass `--no-interactive` and use `--fail-on-warning` when warnings should block the build.
 ### Optional peer dependencies
