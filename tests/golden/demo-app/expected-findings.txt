@@ -1,0 +1,14 @@
+async-guard|error|ASYNC_FLOATING_PROMISE|src/users.ts|4
+async-guard|warning|ASYNC_MISSING_AWAIT|src/server.ts|10
+compatibility-guard|error|COMPATIBILITY_EOL_NODE||
+compatibility-guard|warning|COMPATIBILITY_DEPRECATED_PACKAGE||
+config-guard|info|CONFIG_MISSING_CONFIG|package.json|
+config-guard|info|CONFIG_MISSING_CONFIG|package.json|
+config-guard|warning|CONFIG_MISSING_CONFIG|package.json|
+dead-code-guard|info|UNUSED_EXPORT||
+dependency-guard|error|DEPENDENCY_CIRCULAR|src/helper.ts|
+docker-guard|warning|IM-01|Dockerfile|1
+docker-guard|warning|IM-03|Dockerfile|1
+env-docs-guard|warning|ENV_UNDOCUMENTED|src/server.ts|15
+secret-guard|critical|SECRET_API_KEY|src/server.ts|4
+security-patterns-guard|warning|SEC_SQL_CONCAT|src/server.ts|9
