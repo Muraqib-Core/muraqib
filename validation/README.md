@@ -30,6 +30,16 @@ sh validation/run.sh
 
 Optional environment variables: `VALIDATION_WORKDIR` (where clones go, default a new temp dir), `VALIDATION_OUT` (results folder, default `$VALIDATION_WORKDIR/results`), `VALIDATION_ONLY` (space-separated repo names).
 
+## Determinism check
+
+Run the script twice with the same `VALIDATION_WORKDIR` and different `VALIDATION_OUT`, then:
+
+```bash
+node validation/compare.mjs <resultsA> <resultsB>
+```
+
+It compares the `issues` of every guard (timestamps, durations and the memory-guard message differ between runs by design) and exits 1 on any difference.
+
 ## Files
 
 | File | Purpose |
@@ -38,3 +48,4 @@ Optional environment variables: `VALIDATION_WORKDIR` (where clones go, default a
 | `run.sh` | the one-line command above |
 | `measure.py` | wall time / peak RSS / exit code wrapper |
 | `summarize.mjs` | builds the table and `summary.json` from the results folder |
+| `compare.mjs` | compares the findings of two result folders (determinism check) |
