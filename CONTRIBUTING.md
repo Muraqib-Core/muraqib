@@ -37,9 +37,6 @@ npm run build
 
 # Run tests
 npm test
-
-# Start development mode
-npm run dev
 ```
 
 ## Development Workflow
@@ -318,7 +315,7 @@ export function performSecurityAudit(targetPath: string): SecurityAuditResult
 - Keep audit functions under 1 second for typical projects
 - Cache results when possible
 - Use streaming for large files
-- Profile with `npm run dev`
+- Profile with `node --cpu-prof bin/muraqib.js audit`
 
 ## Security
 

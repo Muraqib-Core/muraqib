@@ -30,14 +30,11 @@ npm test
 
 ## ⚙️ Repository scripts <sub>(from a clone)</sub>
 ```bash
-# Run full audit on current project
+# Audit a running app (needs a server on http://localhost:3000, see below)
 npm run audit
 
-# Run in demo/dry-run mode
-npm run audit:demo
-
-# Development mode with watch
-npm run dev
+# Audit this repository with its own CLI (no server needed)
+npm run self-audit
 
 # Run test suite
 npm test
@@ -51,6 +48,8 @@ npm run lint
 # Type check
 npm run type-check
 ```
+
+> `npm run audit` runs the CLI with `--url http://localhost:3000 --security-url http://localhost:3000`, so it **requires a server listening on localhost:3000**. Without one the Network and Security modules fail (`ECONNREFUSED`) and the command exits with code 1. Start the sample server first with `npm run dev-server` in another terminal, or use `npm run self-audit`, which needs no server.
 
 ## 🧪 Testing
 
@@ -158,7 +157,6 @@ docs/
 
 ```bash
 npm run build              # TypeScript compilation
-npm run dev                # Watch mode
 npm run type-check         # Strict type checking
 ```
 

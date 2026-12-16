@@ -39,9 +39,7 @@ verified_at: c29f4f4
 |--------|---------|
 | `npm run audit` | `tsx src/cli/index.ts audit --url http://localhost:3000 --security-url http://localhost:3000 --silent` |
 | `npm run audit:ci` | `tsx scripts/collect-audit.ts` |
-| `npm run audit:demo` | `tsx src/index.ts --path ./examples/sample-project` |
 | `npm run build` | `node scripts/clean-dist.mjs && tsc && node scripts/build-webview.mjs` |
-| `npm run dev` | `tsx watch src/index.ts` |
 | `npm run dev-server` | `npm --prefix examples/express-prisma run dev` |
 | `npm run docs:check` | `node scripts/generate-docs.mjs --check` |
 | `npm run docs:generate` | `node scripts/generate-docs.mjs` |
