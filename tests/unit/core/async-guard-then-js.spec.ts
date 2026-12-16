@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { performAsyncAudit } from "../../../src/core/async-guard.js";
+import { ASYNC_RULE_EXTENSIONS_BY_CODE, performAsyncAudit } from "../../../src/core/async-guard.js";
 import { AsyncExportIndex } from "../../../src/utils/async-export-index.js";
 
 let dir: string;
@@ -99,5 +99,21 @@ describe("the .then( prefilter for plain JavaScript", () => {
 
   it("returns nothing for a .js file without a promise chain, and keeps looking at .ts files", () => {
     expect(codes({ "src/a.js": "async function f() { await g(); }\nf();\n", "src/b.ts": "load().then(use);\n" })).toEqual(["ASYNC_THEN_WITHOUT_CATCH"]);
+  });
+});
+
+describe("the extension of each async rule, as the not-analysed notice reads it", () => {
+  it("lists plain JavaScript for the promise-chain rule only", () => {
+    const onJavaScript = Object.entries(ASYNC_RULE_EXTENSIONS_BY_CODE)
+      .filter(([, extensions]) => extensions.includes("js") && extensions.includes("mjs") && extensions.includes("cjs"))
+      .map(([code]) => code);
+    expect(onJavaScript).toEqual(["ASYNC_THEN_WITHOUT_CATCH"]);
+    expect(Object.keys(ASYNC_RULE_EXTENSIONS_BY_CODE).sort()).toEqual([
+      "ASYNC_CALLBACK_HELL",
+      "ASYNC_FLOATING_PROMISE",
+      "ASYNC_MISSING_AWAIT",
+      "ASYNC_THEN_WITHOUT_CATCH",
+      "ASYNC_UNHANDLED_PROMISE",
+    ]);
   });
 });

@@ -342,6 +342,11 @@ const ASYNC_RULES: readonly AsyncRule[] = [
   },
 ];
 
+/** Each async rule code with the extensions it is enabled on, so a report can say which rules a file type is not checked by. */
+export const ASYNC_RULE_EXTENSIONS_BY_CODE: Readonly<Record<string, readonly string[]>> = Object.fromEntries(
+  ASYNC_RULES.map((rule) => [rule.code, rule.extensions ?? ["ts"]] as const),
+);
+
 /** Every extension at least one async rule is enabled on: the files `async-guard` reads. */
 export const ASYNC_RULE_EXTENSIONS: readonly string[] = extensionsToScan(ASYNC_RULES.map((rule) => rule.extensions));
 
