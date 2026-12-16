@@ -32,8 +32,9 @@ const DEAD_CODE_EXTENSIONS: readonly string[] = ["ts", "tsx", "mts", "cts", "jsx
 /**
  * File extensions each dead-code rule is enabled on (without the dot). A rule that is not listed, or whose
  * list is `undefined`, runs on `.ts` files only until a trial on real projects shows it is safe elsewhere.
- * Trial on 14 projects (about 6,000 `.tsx` files): UNUSED_EXPORT 42 findings, 2 of them doubtful; EMPTY_FUNCTION
- * and UNREACHABLE_CODE had no finding left once deliberate no-ops and template text were skipped.
+ * An extension is added only after a manual review of the findings on real projects showed that the rule stays
+ * accurate there, with deliberate no-ops and template text skipped (a historical review, not reproducible by a
+ * single command).
  * `.js`, `.mjs` and `.cjs` are not on the list yet.
  */
 const DEAD_CODE_RULE_EXTENSIONS: Readonly<Record<"EMPTY_FUNCTION" | "UNREACHABLE_CODE" | "UNUSED_EXPORT", readonly string[] | undefined>> = {
