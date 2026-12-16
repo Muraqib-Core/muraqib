@@ -11,6 +11,18 @@ const MAX_OUTPUT = 2 * 1024 * 1024;
 
 export type ComposeDocument = { services?: Record<string, Record<string, unknown>> };
 
+/**
+ * Narrows a parsed YAML value to a compose document.
+ * An empty file, a comments-only file or a lone `---` parses to null; scalars and sequences are not
+ * compose documents either. All of these carry no services, so they yield an empty document.
+ */
+export function toComposeDocument(value: unknown): ComposeDocument {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
+  const services = (value as { services?: unknown }).services;
+  if (typeof services !== "object" || services === null || Array.isArray(services)) return {};
+  return { services: services as Record<string, Record<string, unknown>> };
+}
+
 export type DockerCommand = (args: string[], cwd: string) => Promise<string>;
 
 export function safeName(name: string): string {

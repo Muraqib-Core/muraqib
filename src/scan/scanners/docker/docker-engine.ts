@@ -5,7 +5,7 @@ import ignore, { type Ignore } from "ignore";
 import type { ScannerEngine, ScanContext, ScanResult } from "../../core/contracts/scanner-engine.js";
 import { isWithinRoot } from "../../../shared/paths.js";
 import { createScanIssue, type ScanIssueInput } from "../../core/findings/finding.js";
-import { defaultDocker, instructions, safeName } from "./docker-shared.js";
+import { defaultDocker, instructions, safeName, toComposeDocument } from "./docker-shared.js";
 import type { ComposeDocument, DockerCommand, ScanState } from "./docker-shared.js";
 import { endOfLifeRelease, isMutableTag, runsAsRoot } from "./docker-image-rules.js";
 import type { DockerfileState } from "./docker-image-rules.js";
@@ -138,7 +138,7 @@ export class DockerScanner implements ScannerEngine {
       if (!isWithinRoot(root, real)) throw new Error("outside root");
       const content = await fs.readFile(real, "utf8");
       if (content.length > 1024 * 1024) throw new Error("too large");
-      const value = yaml.parse(content) as ComposeDocument;
+      const value = toComposeDocument(yaml.parse(content));
       state.scannedInputs.push(file);
       for (const additional of members.slice(1)) {
         await this.validateOverride(additional, root);
