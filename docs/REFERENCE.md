@@ -39,9 +39,7 @@ verified_at: c29f4f4
 |--------|---------|
 | `npm run audit` | `tsx src/cli/index.ts audit --url http://localhost:3000 --security-url http://localhost:3000 --silent` |
 | `npm run audit:ci` | `tsx scripts/collect-audit.ts` |
-| `npm run audit:demo` | `tsx src/index.ts --path ./examples/sample-project` |
 | `npm run build` | `node scripts/clean-dist.mjs && tsc && node scripts/build-webview.mjs` |
-| `npm run dev` | `tsx watch src/index.ts` |
 | `npm run dev-server` | `npm --prefix examples/express-prisma run dev` |
 | `npm run docs:check` | `node scripts/generate-docs.mjs --check` |
 | `npm run docs:generate` | `node scripts/generate-docs.mjs` |
@@ -96,7 +94,7 @@ Run `muraqib --help` for the description of each flag.
 |----------|------|----------|------|
 | agent-v2 on Windows | `.github/workflows/agent-v2-windows.yml` | pull_request | `windows` |
 | Audit | `.github/workflows/audit.yml` | push, pull_request, workflow_dispatch | `audit` |
-| CI/CD Pipeline | `.github/workflows/ci.yml` | push, pull_request | `lint-and-build`, `test-and-coverage`, `self-audit`, `extension`, `quality-gate`, `package-contents`, `docs-check`, `security-scan` |
+| CI/CD Pipeline | `.github/workflows/ci.yml` | push, pull_request | `lint-and-build`, `test-and-coverage`, `self-audit`, `extension`, `install-smoke`, `quality-gate`, `package-contents`, `docs-check`, `security-scan` |
 | CodeQL | `.github/workflows/codeql.yml` | push, pull_request, schedule | `analyze` |
 | Commit Identity | `.github/workflows/commit-identity.yml` | pull_request | `check-commit-identity` |
 | Docs | `.github/workflows/docs.yml` | push, schedule, workflow_dispatch | `refresh` |
@@ -109,7 +107,8 @@ Run `muraqib --help` for the description of each flag.
 - **Test and Coverage** (`test-and-coverage`)
 - **Self-Audit (muraqib audit)** (`self-audit`)
 - **VS Code extension** (`extension`)
-- **Quality Gate** (`quality-gate`) - needs: `lint-and-build`, `test-and-coverage`, `self-audit`, `package-contents`, `security-scan`, `docs-check`, `extension`
+- **Install Smoke (npm pack)** (`install-smoke`)
+- **Quality Gate** (`quality-gate`) - needs: `lint-and-build`, `test-and-coverage`, `self-audit`, `package-contents`, `security-scan`, `docs-check`, `extension`, `install-smoke`
 - **Package Contents** (`package-contents`)
 - **Generated Docs** (`docs-check`)
 - **Security Scan** (`security-scan`)
