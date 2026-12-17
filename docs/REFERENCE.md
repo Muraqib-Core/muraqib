@@ -203,7 +203,7 @@ Run `muraqib --help` for the description of each flag.
 | `findSecrets` | Find secrets in text, including whether each is strong enough to block a commit. | `src/core/secret-detector.ts` |
 | `findUnreachableLines` | Returns the 1-based line numbers of statements that sit directly after a complete `return`/`throw`/`break`/`continue` statement inside the same block. A closing brace, `case`, `default` or `else` after the jump is normal code, not dead code. | `src/rules/dead-code-guard.ts` |
 | `formatCsv` | Format csv. | `src/cli/formatters.ts` |
-| `formatHtml` | Format html. | `src/cli/formatters.ts` |
+| `formatHtml` | Format html: a self-contained report with every finding, a score card and, when scripting is on, filters and search. | `src/cli/formatters.ts` |
 | `formatJson` | Format json. | `src/cli/formatters.ts` |
 | `formatMarkdown` | Format a CLI audit report as a Markdown compliance report. | `src/cli/scorecard-markdown.ts` |
 | `formatReport` | Format report. | `src/cli/formatters.ts` |

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `muraqib audit --format html` is now a real report. Before, it listed only the module names and the counts. Now it is one self-contained file (no network, works from disk, prints expanded) with the tool version, project root, time and exit code; the score, grade and domain breakdown; a list of blocking findings; and one section per module with every issue: severity, code, title, `file:line`, message and recommendation. Modules with an error or critical finding are open, the others are collapsed (native `<details>`, so this works without JavaScript). Six or more info issues of one code in a module are grouped with a count. Scanner Coverage and the "not analysed" notices are shown. With JavaScript, filter chips, search and expand/collapse all are added. Every project string is HTML-escaped.
+- `muraqib --help` describes the html format as it is. The JSON, text, CSV and Markdown output, the exit codes and the report schema are unchanged.
+
 ### Fixed
 
 - `muraqib-agent --explain` now prints a one-line notice on stderr, naming what it sends (finding id, severity, fix class, file path, line, title and redacted detail), before its Gemini request. Before, only `--ai-advisory` printed a notice, although 1.4.3 said the first AI call of a run did. The notice is printed once, and only when a request is made. Stdout, JSON output and exit codes are unchanged.

@@ -51,6 +51,12 @@ muraqib audit --report -o "$GITHUB_STEP_SUMMARY"  # Markdown security scorecard
 | `--no-interactive` | Disable the spinner and prompts in a terminal |
 | `-v, --verbose` | Verbose logging |
 
+#### HTML report (`--format html`)
+
+A single self-contained file (inline CSS and script, no network, no external font or image) that works when opened from disk and prints with every section expanded. It shows the tool version, project root, generated time and exit code (0 pass / 1 blocking / 3 scanner failed); the score, grade and domain breakdown from the scorecard; the blocking findings (critical and error) first; then one section per module, in the same order as the text report. A module is open when it has an error or critical finding and collapsed otherwise. Every issue is listed with its severity, code, title, `file:line`, full message and recommendation; 6 or more info issues of the same code in a module are grouped under one count and expand to show all of them. The Scanner Coverage section and the "not analysed" notices appear when they apply.
+
+Sections open and close with native `<details>`, so they work without JavaScript. With JavaScript on, a small inline script adds severity filter chips, a search box (code, file, message), expand/collapse all and a "showing X of Y" counter. Everything that comes from the project is HTML-escaped.
+
 #### Security scorecard (`--report` / `--format md`)
 
 The Markdown report opens with a README-ready badge and an overall **0–100 score**, then breaks it down by severity (Critical, High, Medium, Low) and by domain (Security, Dependencies, Code Quality). Paste it into a README or write it to `$GITHUB_STEP_SUMMARY` in CI. The score is a pure function of the findings, so the same report always yields the same score:
