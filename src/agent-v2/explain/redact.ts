@@ -13,7 +13,7 @@ const SECRET_PATTERNS: readonly RegExp[] = [
   /\bsk-[A-Za-z0-9_-]{16,}/g,
   /\bAIza[0-9A-Za-z_-]{20,}/g,
   /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g,
-  /\b[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\s/@:]+:[^\s/@]+@/g,
+  /\b[a-zA-Z][a-zA-Z0-9+.-]{0,31}:\/\/[^\s/@:]+:[^\s/@]+@/g,
   /\bBearer\s+[A-Za-z0-9\-._~+/]{8,}=*/gi,
   /\bBasic\s+[A-Za-z0-9+/]{8,}={0,2}/gi,
   /\b(?:Buffer\.from|btoa)\(\s*(['"])[^'"\n:]*:[^'"\n]+\1/g,
