@@ -94,7 +94,7 @@ function normalizedHtml(html: string): string {
     .replaceAll(DEMO, "<ROOT>")
     .replace(/Heap \d+MB \/ RSS \d+MB/, "Heap <N>MB / RSS <N>MB")
     .replace(/(<span class="version">)[^<]*/, "$1<VERSION>")
-    .replace(/(<time class="mono" datetime=")[^"]*">[^<]*/, "$1<TIME>\">&lt;TIME>");
+    .replace(/(<time datetime=")[^"]*">[^<]*/, "$1<TIME>\">&lt;TIME>");
 }
 
 describe("examples/demo-app HTML report", () => {
@@ -104,9 +104,9 @@ describe("examples/demo-app HTML report", () => {
     expect(run.status).toBe(1);
     expect(run.stdout.match(/<li class="row issue" id="i-\d+"/g)).toHaveLength(14);
     expect(run.stdout).toContain("Showing 14 of 14");
-    expect(run.stdout).toContain("17<small>/100</small>");
-    expect(run.stdout).toContain('grade-sq grade-F"');
-    expect(run.stdout).toContain("<strong>1</strong>");
+    expect(run.stdout).toContain('<span class="v">17</span><span class="of">/100</span>');
+    expect(run.stdout).toContain('grade-sq tone-error strong" role="img" aria-label="Grade F"');
+    expect(run.stdout).toContain('<span class="ec">Exit code 1</span>');
     expect(run.stdout).toContain("src/server.ts:4");
   });
 

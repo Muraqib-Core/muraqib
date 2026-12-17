@@ -7,8 +7,8 @@
 <title>Muraqib Audit Report</title>
 <style>
 :root{--background:#F8F9FA;--surface-lowest:#FFFFFF;--surface-low:#F1F3F5;--surface:#E9ECEF;--surface-high:#DEE2E6;--text:#111827;--text-variant:#4B5563;--outline:#6B7280;--outline-variant:#D1D5DB;--primary:#0F172A;--on-primary:#FFFFFF;--critical:#7F1D1D;--critical-container:#FEE2E2;--on-critical-container:#7F1D1D;--error:#B91C1C;--error-container:#FEF2F2;--on-error-container:#991B1B;--warning:#92400E;--warning-container:#FFFBEB;--on-warning-container:#78350F;--info:#1E40AF;--info-container:#EFF6FF;--on-info-container:#1E3A8A;--pass:#166534;--pass-container:#F0FDF4;--on-pass-container:#14532D;
---r-badge:2px;--r:4px;--r-md:6px;--r-lg:8px;
---s1:4px;--s2:8px;--s3:12px;--s4:16px;--s6:24px;
+--r-sm:2px;--r:4px;--r-md:6px;--r-lg:8px;
+--g1:4px;--g2:8px;--g3:12px;--g4:16px;--g6:24px;
 --font-sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
 --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
 --t-display:700 40px/44px var(--font-sans);
@@ -24,229 +24,238 @@
 --ease:100ms ease-out}
 *,*::before,*::after{box-sizing:border-box}
 html{color-scheme:light}
-body{margin:0;font:var(--t-body-md);background:var(--background);color:var(--text);font-variant-numeric:tabular-nums}
+body{margin:0;font:var(--t-body-md);background:var(--background);color:var(--text);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
 [hidden]{display:none!important}
-a{color:var(--info)}
 h1,h2,h3,p,ul,dl,dd{margin:0}
 ul{padding:0;list-style:none}
-.page{max-width:1120px;margin:0 auto;padding:var(--s6)}
-.stack>*+*{margin-top:var(--s6)}
-:focus-visible{outline:3px solid var(--info);outline-offset:2px;border-radius:var(--r)}
-.mono{font:var(--t-mono-sm)}
-.label{font:var(--t-label-sm);text-transform:uppercase;letter-spacing:.3px;color:var(--text-variant)}
-.num{font-variant-numeric:tabular-nums}
-.chip,.badge{display:inline-flex;align-items:center;gap:var(--s1);white-space:nowrap}
-.badge{font:var(--t-label-sm);text-transform:uppercase;letter-spacing:.3px;padding:2px var(--s2);border-radius:var(--r-badge);color:#fff}
-.badge-critical{background:var(--critical)}.badge-error{background:var(--error)}.badge-warning{background:var(--warning)}.badge-info{background:var(--info)}
-.code{font:var(--t-mono-sm);background:var(--surface-low);color:var(--text);border:1px solid var(--outline-variant);padding:1px var(--s2);border-radius:var(--r);overflow-wrap:anywhere;white-space:normal}
-.status{font:var(--t-label-sm);text-transform:uppercase;letter-spacing:.3px;padding:2px var(--s2);border-radius:var(--r-badge);border:1px solid currentColor}
-.st-blocking,.tone-error{background:var(--error-container);color:var(--on-error-container)}
-.st-critical,.tone-critical{background:var(--critical-container);color:var(--on-critical-container)}
-.st-warning,.tone-warning{background:var(--warning-container);color:var(--on-warning-container)}
-.st-info,.tone-info{background:var(--info-container);color:var(--on-info-container)}
-.st-pass,.tone-pass{background:var(--pass-container);color:var(--on-pass-container)}
-.tone-muted{background:var(--surface-high);color:var(--text)}
-.header{background:var(--surface-lowest);border-bottom:1px solid var(--outline-variant)}
-.header .page{padding-top:var(--s4);padding-bottom:var(--s4)}
-.title-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3)}
-.title-row h1{font:var(--t-headline-lg)}
-.version{font:var(--t-mono-sm);background:var(--surface-high);color:var(--text);padding:2px var(--s2);border-radius:var(--r)}
-.exit-pill{margin-left:auto;display:inline-flex;align-items:center;gap:var(--s2);padding:var(--s1) var(--s3);border-radius:var(--r-lg);border:1px solid currentColor;font:var(--t-label-lg)}
-.exit-pill strong{font:var(--t-title-sm)}
-.meta-row{display:flex;flex-wrap:wrap;gap:var(--s1) var(--s6);margin-top:var(--s3);font:var(--t-body-sm);color:var(--text-variant)}
-.meta-row b{font:var(--t-label-sm);text-transform:uppercase;letter-spacing:.3px;margin-right:var(--s1)}
-.meta-row .mono{color:var(--text);overflow-wrap:anywhere}
-.legend{margin-top:var(--s2);font:var(--t-label-lg);color:var(--text-variant)}
-.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--s6)}
+code,.mono{font:var(--t-mono-sm)}
+:focus-visible{outline:2px solid var(--primary);outline-offset:2px;border-radius:var(--r)}
+.page{max-width:1120px;margin:0 auto;padding:var(--g6) var(--g4);display:flex;flex-direction:column;gap:var(--g6)}
+@media (min-width:768px){.page{padding-left:var(--g6);padding-right:var(--g6)}}
+.card{background:var(--surface-lowest);border:1px solid var(--outline-variant);border-radius:var(--r)}
+.lbl-sm{font:var(--t-label-sm);text-transform:uppercase;letter-spacing:.3px;color:var(--text-variant)}
+.tone-muted{background:var(--surface-high);color:var(--text);border-color:var(--outline-variant)}
+.tone-critical{background:#FEE2E2;color:#7F1D1D;border-color:#7F1D1D4d}.tone-critical.strong{border-color:#7F1D1D66}
+.tone-error{background:#FEF2F2;color:#991B1B;border-color:#B91C1C4d}.tone-error.strong{border-color:#B91C1C66}
+.tone-warning{background:#FFFBEB;color:#78350F;border-color:#92400E4d}.tone-warning.strong{border-color:#92400E66}
+.tone-info{background:#EFF6FF;color:#1E3A8A;border-color:#1E40AF4d}.tone-info.strong{border-color:#1E40AF66}
+.tone-pass{background:#F0FDF4;color:#14532D;border-color:#1665344d}.tone-pass.strong{border-color:#16653466}
+.badge,.tag{display:inline-flex;align-items:center;padding:2px var(--g2);border-radius:var(--r-sm);border-width:1px;border-style:solid;font:var(--t-label-sm);font-family:var(--font-mono);text-transform:uppercase;white-space:nowrap}
+.tag{background:var(--surface-lowest)}
+.code{font:var(--t-mono-sm);background:var(--surface-low);color:var(--text);padding:2px var(--g1);border-radius:var(--r-sm);border:1px solid var(--outline-variant);overflow-wrap:anywhere}
+.header{padding:var(--g4);display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:var(--g3)}
+@media (min-width:768px){.header{padding:var(--g6)}}
+.title-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--g3)}
+.title-row h1{font:var(--t-headline-lg);letter-spacing:-.2px}
+.version{font:var(--t-mono-sm);color:var(--text-variant);background:var(--surface-low);border:1px solid var(--outline-variant);padding:2px var(--g2);border-radius:var(--r-sm)}
+.meta-row{display:flex;flex-wrap:wrap;gap:var(--g1) var(--g6);margin-top:var(--g1);font:var(--t-mono-sm);color:var(--text-variant)}
+.meta-row strong{color:var(--text);font-weight:500;overflow-wrap:anywhere}
+.exit-wrap{display:flex;flex-direction:column;align-items:flex-end;gap:var(--g1)}
+@media (max-width:767px){.exit-wrap{align-items:flex-start}}
+.exit-pill{display:inline-flex;align-items:center;gap:var(--g2);padding:var(--g1) var(--g3);border-radius:var(--r);border-width:1px;border-style:solid}
+.exit-pill .ec{font:var(--t-mono-md);font-weight:600;text-transform:uppercase;letter-spacing:.025em}
+.exit-pill .sep{opacity:.5}
+.exit-pill .meaning{font:var(--t-label-lg)}
+.legend{font:var(--t-mono-sm);color:var(--text-variant)}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--g4);align-items:stretch}
 .col-7{grid-column:span 7}.col-5{grid-column:span 5}
-.panel{background:var(--surface-lowest);border:1px solid var(--outline-variant);border-radius:var(--r-lg);padding:var(--s4)}
-.score-top{display:flex;align-items:center;gap:var(--s4);flex-wrap:wrap}
-.score-value{font:var(--t-display);letter-spacing:-.5px}
-.score-value small{font:var(--t-headline-md);color:var(--text-variant);letter-spacing:0}
-.grade-sq{display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:var(--r-md);font:var(--t-display);font-size:32px;color:#fff}
-.grade-A,.grade-B{background:var(--pass)}.grade-C{background:var(--warning)}.grade-D{background:var(--error)}.grade-F{background:var(--critical)}
-.grade-chip{font:var(--t-label-sm);padding:1px var(--s2);border-radius:var(--r-badge);border:1px solid currentColor}
-.gc-A,.gc-B{background:var(--pass-container);color:var(--on-pass-container)}.gc-C{background:var(--warning-container);color:var(--on-warning-container)}.gc-D{background:var(--error-container);color:var(--on-error-container)}.gc-F{background:var(--critical-container);color:var(--on-critical-container)}
-.subscores{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s3);margin-top:var(--s4);padding-top:var(--s4);border-top:1px solid var(--outline-variant)}
-.sub h3{font:var(--t-label-sm);text-transform:uppercase;letter-spacing:.3px;color:var(--text-variant)}
-.sub .v{font:var(--t-headline-lg);margin:var(--s1) 0}
-.sub .v small{font:var(--t-body-sm);color:var(--text-variant)}
-.sub .c{font:var(--t-body-sm);color:var(--text-variant)}
-.fine.tight{margin:0 0 var(--s2)}
-.card ul.rows.pad{padding:0 var(--s4)}
-.fine{margin-top:var(--s3);font:var(--t-body-sm);color:var(--text-variant)}
-.cap{margin-top:var(--s3);padding:var(--s2) var(--s3);border-radius:var(--r);font:var(--t-body-sm);background:var(--warning-container);color:var(--on-warning-container);border:1px solid var(--warning)}
-.counters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3);height:100%}
-.counter{background:var(--surface-lowest);border:1px solid var(--outline-variant);border-radius:var(--r-lg);padding:var(--s3) var(--s4);border-left-width:4px}
-.counter .n{font:var(--t-headline-lg)}
-.counter .l{font:var(--t-label-sm);text-transform:uppercase;letter-spacing:.3px;color:var(--text-variant)}
-.counter.total{grid-column:span 2;border-left-color:var(--primary)}
-.counter.sev-critical{border-left-color:var(--critical)}.counter.sev-error{border-left-color:var(--error)}.counter.sev-warning{border-left-color:var(--warning)}.counter.sev-info{border-left-color:var(--info)}
-.card{background:var(--surface-lowest);border:1px solid var(--outline-variant);border-radius:var(--r-lg);overflow:hidden}
-.card-head{display:flex;align-items:center;gap:var(--s2);padding:var(--s3) var(--s4);font:var(--t-headline-md)}
-.card-head.red{background:var(--error);color:#fff}
-.card-note{padding:var(--s3) var(--s4);font:var(--t-body-sm);color:var(--text-variant);border-bottom:1px solid var(--outline-variant)}
-.pass-banner{display:flex;gap:var(--s3);align-items:flex-start;padding:var(--s4);border-radius:var(--r-lg);background:var(--pass-container);color:var(--on-pass-container);border:1px solid var(--pass)}
-.pass-banner .tag{font:var(--t-label-sm);letter-spacing:.3px;background:var(--pass);color:#fff;padding:2px var(--s2);border-radius:var(--r-badge)}
-.pass-banner h2{font:var(--t-headline-md)}
-.pass-banner p{font:var(--t-body-sm);margin-top:var(--s1)}
-.alert{padding:var(--s3) var(--s4);border-radius:var(--r-lg);font:var(--t-body-sm);border:1px solid currentColor}
-.notice-bar{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s3);align-items:flex-start;padding:var(--s3) var(--s4);border-radius:var(--r-lg);background:var(--warning-container);color:var(--on-warning-container);border:1px solid var(--warning)}
-.notice-bar .tag{font:var(--t-label-sm);letter-spacing:.3px;background:var(--warning);color:#fff;padding:2px var(--s2);border-radius:var(--r-badge)}
-.notice-bar ul{flex:1;font:var(--t-body-sm)}
-h2.section{font:var(--t-headline-md);margin-bottom:var(--s3)}
-table{width:100%;border-collapse:collapse;font:var(--t-body-sm)}
-th,td{text-align:left;vertical-align:top;padding:var(--s2) var(--s3);border-bottom:1px solid var(--outline-variant);overflow-wrap:anywhere}
-th{font:var(--t-label-sm);text-transform:uppercase;letter-spacing:.3px;color:var(--text-variant);background:var(--surface-low)}
-td ul{display:grid;gap:var(--s1)}
-.toolbar{display:none;flex-wrap:wrap;gap:var(--s2);align-items:center;position:sticky;top:0;z-index:2;background:var(--background);padding:var(--s2) 0}
+@media (max-width:1023px){.col-7,.col-5{grid-column:span 12}}
+.score{padding:var(--g4);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--g4)}
+.score-left{display:flex;align-items:center;gap:var(--g4)}
+.score-num{display:flex;align-items:baseline;gap:var(--g1)}
+.score-num .v{font:var(--t-display);letter-spacing:-.5px}
+.score-num .of{font:var(--t-headline-md);color:var(--text-variant)}
+.cap-chip{display:inline-block;margin-top:var(--g1);font:var(--t-mono-sm);color:var(--on-warning-container);background:var(--warning-container);border:1px solid #92400E4d;border-radius:var(--r-sm);padding:0 var(--g1)}
+.grade-sq{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:var(--r);border-width:1px;border-style:solid;font:var(--t-headline-lg)}
+.subs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--g3);padding-left:var(--g4);border-left:1px solid var(--outline-variant)}
+@media (max-width:639px){.subs{border-left:0;padding-left:0;border-top:1px solid var(--outline-variant);padding-top:var(--g3);width:100%}}
+.sub{display:flex;flex-direction:column;gap:2px}
+.sub .nm{font:var(--t-label-sm);color:var(--text-variant)}
+.sub .val{display:flex;align-items:baseline;gap:var(--g1);font:var(--t-headline-md)}
+.gchip{font:var(--t-mono-sm);padding:2px 6px;border-radius:var(--r-sm)}
+.counters{padding:var(--g4);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--g2);align-items:center}
+@media (max-width:639px){.counters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.counter{display:flex;flex-direction:column;gap:2px}
+.counter .n{font:var(--t-headline-lg);color:var(--text-variant)}
+.counter.total .n{color:var(--text)}
+.counter.total.zero .n{color:var(--on-pass-container)}
+.counter.sev-critical.on .n,.counter.sev-critical.on .lbl-sm{color:var(--on-critical-container)}
+.counter.sev-error.on .n,.counter.sev-error.on .lbl-sm{color:var(--on-error-container)}
+.counter.sev-warning.on .n,.counter.sev-warning.on .lbl-sm{color:var(--on-warning-container)}
+.counter.sev-info.on .n,.counter.sev-info.on .lbl-sm{color:var(--on-info-container)}
+.blocking{border-color:#B91C1C66;overflow:hidden}
+.blocking-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--g2);padding:var(--g3) var(--g4);background:var(--error-container);border-bottom:1px solid #B91C1C4d;color:var(--on-error-container)}
+.blocking-head h2{font:var(--t-headline-md)}
+.blocking-head .count-note{font:var(--t-mono-sm)}
+.banner{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--g2);padding:var(--g3) var(--g4);border-radius:var(--r);border-width:1px;border-style:solid}
+.banner .lead{display:flex;align-items:center;gap:var(--g2)}
+.banner .lead .text{font:var(--t-body-md);font-weight:500}
+.banner .side{font:var(--t-mono-sm)}
+.banner.notice .lead{align-items:flex-start}
+.banner.notice ul{display:grid;gap:2px;font:var(--t-body-md);font-weight:500}
+.notices{display:flex;flex-direction:column;gap:var(--g3)}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;text-align:left}
+thead tr{background:var(--surface-low);border-bottom:1px solid var(--outline-variant)}
+th{padding:var(--g2) var(--g4);font:var(--t-label-sm);text-transform:uppercase;letter-spacing:.3px;color:var(--text-variant);text-align:left}
+tbody tr+tr{border-top:1px solid var(--outline-variant)}
+td,tbody th{padding:var(--g2) var(--g4);vertical-align:middle;font:var(--t-body-sm);color:var(--text-variant);overflow-wrap:anywhere;text-transform:none;letter-spacing:0;background:none}
+td.scanner,tbody th{font:var(--t-mono-sm);color:var(--text)}
+td ul{display:grid;gap:2px}
+.policy{padding:var(--g2) var(--g4);border-top:1px solid var(--outline-variant);font:var(--t-mono-sm);color:var(--text-variant)}
+.toolbar{display:none;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--g3);padding:var(--g3)}
 .js .toolbar{display:flex}
-.toolbar input[type=search]{flex:1 1 220px;min-width:180px;padding:6px var(--s3);border:1px solid var(--outline);border-radius:var(--r);font:var(--t-body-sm);background:var(--surface-lowest);color:var(--text)}
-.toolbar input::placeholder{color:var(--text-variant)}
-button{font:var(--t-label-lg);cursor:pointer;border:1px solid var(--outline);background:var(--surface-lowest);color:var(--text);border-radius:var(--r);padding:5px var(--s3);transition:background var(--ease),color var(--ease),border-color var(--ease)}
+.chips{display:flex;flex-wrap:wrap;align-items:center;gap:var(--g1)}
+.right-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--g2);flex:1}
+button{font:var(--t-label-lg);font-variant-numeric:tabular-nums;cursor:pointer;padding:var(--g1) var(--g3);border-radius:var(--r);border:1px solid var(--outline-variant);background:var(--surface-lowest);color:var(--text);transition:background var(--ease),color var(--ease),border-color var(--ease)}
 button:hover{background:var(--surface-low)}
-button.chip{border-radius:var(--r-lg)}
-button.chip[aria-pressed=true]{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
-button.chip[aria-pressed=false]{text-decoration:line-through}
-.count{margin-left:auto;font:var(--t-label-lg);color:var(--text-variant)}
-.modules>*+*{margin-top:var(--s3)}
-details.module{background:var(--surface-lowest);border:1px solid var(--outline-variant);border-radius:var(--r-lg)}
-details.module.is-blocking{border-left:4px solid var(--error)}
-details.module>summary{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);padding:var(--s3) var(--s4);cursor:pointer;list-style:none;transition:background var(--ease)}
-details.module>summary:hover{background:var(--surface-low)}
+button.fchip[data-filter=critical]{color:var(--on-critical-container)}
+button.fchip[data-filter=error]{color:var(--on-error-container)}
+button.fchip[data-filter=warning]{color:var(--on-warning-container)}
+button.fchip[data-filter=info]{color:var(--on-info-container)}
+button.fchip[aria-pressed=true]{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.toolbar input[type=search]{width:256px;max-width:100%;padding:var(--g1) var(--g3);border-radius:var(--r);border:1px solid var(--outline-variant);background:var(--surface-lowest);color:var(--text);font:var(--t-body-sm)}
+.toolbar input::placeholder{color:var(--text-variant)}
+.toolbar input:focus{border-color:var(--primary)}
+.showing{font:var(--t-mono-sm);color:var(--text-variant)}
+.modules{display:flex;flex-direction:column;gap:var(--g3)}
+details.module{overflow:hidden}
+details.module>summary{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--g3);padding:var(--g3) var(--g4);background:var(--surface-low);cursor:pointer;user-select:none;list-style:none;transition:background var(--ease)}
+details.module>summary:hover{background:var(--surface)}
 summary::-webkit-details-marker{display:none}
-.chev{display:inline-block;width:10px;height:10px;border-right:2px solid var(--text-variant);border-bottom:2px solid var(--text-variant);transform:rotate(-45deg);transition:transform var(--ease)}
-details[open]>summary>.chev{transform:rotate(45deg)}
-.mname{font:var(--t-title-sm)}
-.counts{margin-left:auto;display:flex;flex-wrap:wrap;gap:var(--s2);font:var(--t-label-sm)}
-.counts .status{text-transform:none;letter-spacing:0}
-.module-body{padding:0 var(--s4) var(--s3);border-top:1px solid var(--outline-variant)}
-.module-msg{margin-top:var(--s3);font:var(--t-body-sm);color:var(--text-variant)}
-.empty{margin-top:var(--s3);font:var(--t-body-sm);color:var(--text-variant)}
-ul.rows>li{padding:var(--s3) 0;border-bottom:1px solid var(--outline-variant)}
-ul.rows>li:last-child{border-bottom:0}
-.row-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3)}
+.mhead{display:flex;align-items:center;gap:var(--g2)}
+.chev{width:16px;height:16px;color:var(--text-variant);transition:transform var(--ease)}
+details[open]>summary .chev{transform:rotate(180deg)}
+.mname{font:var(--t-mono-md);font-weight:600}
+.mcounts{display:flex;flex-wrap:wrap;align-items:center;gap:var(--g3);font:var(--t-mono-sm);color:var(--text-variant)}
+.mcounts .c-critical{color:var(--on-critical-container)}.mcounts .c-error{color:var(--on-error-container)}.mcounts .c-warning{color:var(--on-warning-container)}.mcounts .c-info{color:var(--on-info-container)}
+.mcounts .on{font-weight:600}
+.mcounts .clean{color:var(--on-pass-container);font-weight:400}
+.module-body{border-top:1px solid var(--outline-variant)}
+.empty{padding:var(--g4);font:var(--t-body-sm);color:var(--text-variant)}
+ul.rows>li{padding:var(--g4);display:flex;flex-direction:column;gap:var(--g1)}
+ul.rows>li+li{border-top:1px solid var(--outline-variant)}
+.row-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--g2)}
 .row-title{font:var(--t-title-sm);overflow-wrap:anywhere}
 .loc{margin-left:auto;font:var(--t-mono-sm);color:var(--text-variant);overflow-wrap:anywhere;text-align:right}
-.msg{margin-top:var(--s2);font:var(--t-body-sm);color:var(--text-variant);white-space:pre-wrap;overflow-wrap:anywhere}
-.rec{margin-top:var(--s2);font:var(--t-body-sm);overflow-wrap:anywhere}
-.rec b{font:var(--t-label-sm);text-transform:uppercase;letter-spacing:.3px;color:var(--pass)}
-.occ{font:var(--t-label-lg);color:var(--text-variant)}
-details.examples{margin-top:var(--s2);background:var(--surface-low);border:1px solid var(--outline-variant);border-radius:var(--r-md)}
-details.examples>summary{padding:var(--s2) var(--s3);cursor:pointer;font:var(--t-label-lg);display:flex;align-items:center;gap:var(--s2)}
-details.examples ul{padding:0 var(--s3) var(--s2)}
-details.examples li.issue{padding:var(--s2) 0;border-top:1px solid var(--outline-variant)}
-.more-bar{display:none;align-items:center;gap:var(--s2);padding-top:var(--s3);border-top:1px solid var(--outline-variant)}
+.msg{font:var(--t-body-sm);color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere}
+.rec{font:var(--t-body-sm);color:var(--text-variant);overflow-wrap:anywhere}
+.rec strong{color:var(--text);font-weight:500}
+.occ{margin-left:auto;padding:2px var(--g2);background:var(--surface);color:var(--text);border:1px solid var(--outline-variant);border-radius:var(--r);font:var(--t-mono-sm)}
+details.examples{margin-top:var(--g1)}
+details.examples>summary{font:var(--t-label-lg);color:var(--primary);cursor:pointer;user-select:none}
+details.examples>summary:hover{text-decoration:underline}
+.ex-table{margin-top:var(--g1);border:1px solid var(--outline-variant);border-radius:var(--r);overflow:hidden;background:var(--surface-lowest)}
+.ex-table td{padding:var(--g1) var(--g4);font:var(--t-mono-sm);color:var(--text)}
+.ex-table td.idx{width:56px;color:var(--text-variant)}
+.ex-table .exmsg,.ex-table .exrec{font:var(--t-body-sm);color:var(--text-variant);overflow-wrap:anywhere;white-space:pre-wrap}
+.ex-table .row-title{font:var(--t-title-sm)}
+.ex-table .exrec strong{color:var(--text);font-weight:500}
+.more-bar{display:none;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--g3);padding:var(--g3) var(--g4);background:var(--surface-low);border-top:1px solid var(--outline-variant)}
 .js .more-bar{display:flex}
-.more-note{font:var(--t-body-sm);color:var(--text-variant);margin-right:auto}
-.js .beyond{display:none}
-.footer{margin-top:var(--s6);padding-top:var(--s4);border-top:1px solid var(--outline-variant);font:var(--t-body-sm);color:var(--text-variant)}
-.footer pre{margin:var(--s2) 0;background:var(--primary);color:var(--on-primary);padding:var(--s3);border-radius:var(--r-md);font:var(--t-mono-md);white-space:pre-wrap;overflow-wrap:anywhere}
-.footer p+p{margin-top:var(--s2)}
-@media (max-width:820px){.col-7,.col-5{grid-column:span 12}.subscores{grid-template-columns:1fr}.exit-pill{margin-left:0}}
+details.examples>.more-bar{margin-top:var(--g2);border:1px solid var(--outline-variant);border-radius:var(--r)}
+.more-note{font:var(--t-mono-sm);color:var(--text-variant)}
+.more-btns{display:flex;align-items:center;gap:var(--g2)}
+.js .beyond{display:none!important}
+.zero-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--g2)}
+@media (max-width:767px){.zero-grid{grid-template-columns:1fr}}
+.zero-card{display:flex;align-items:center;justify-content:space-between;gap:var(--g2);padding:var(--g3) var(--g4)}
+.zero-card .mcounts{color:var(--on-pass-container)}
+.footer{border-top:1px solid var(--outline-variant);padding-top:var(--g4);display:flex;flex-direction:column;gap:var(--g1);font:var(--t-body-sm);color:var(--text-variant)}
+.footer .cmd{font:var(--t-mono-sm);color:var(--text);overflow-wrap:anywhere}
+.footer .cmd .ps{user-select:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @media print{
-body{background:#fff;font-size:11pt}
+body{background:#fff!important;color:#000!important}
+.page{max-width:none;padding:0}
 .toolbar,.js .toolbar,.more-bar,.js .more-bar{display:none!important}
-.js .beyond,.beyond{display:list-item!important}
-li.row[hidden],li.issue[hidden],details.module[hidden],.modules [hidden]{display:block!important}
-li.row[hidden],li.issue[hidden]{display:list-item!important}
+ul.rows>li.beyond,ul.rows>li[hidden]{display:flex!important}
+tbody.paged>tr.beyond,tbody>tr[hidden]{display:table-row!important}
+details.module[hidden]{display:block!important}
 details::details-content{content-visibility:visible;display:block;block-size:auto}
 .chev{display:none}
-.page{max-width:none;padding:0}
-.card,.panel,.counter,.pass-banner,ul.rows>li,details.module{break-inside:avoid}
-a{color:inherit}
+.card,.banner,details.module,ul.rows>li{break-inside:avoid}
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 </style>
 </head>
 <body>
-<header class="header"><div class="page"><div class="title-row"><h1>Muraqib Audit Report</h1><span class="version"><VERSION></span><span class="exit-pill tone-error">Exit code <strong>1</strong> · Blocking findings</span></div><div class="meta-row"><span><b>Path:</b><span class="mono"><ROOT></span></span><span><b>Scanned:</b><time class="mono" datetime="<TIME>">&lt;TIME></time></span></div><p class="legend">Exit codes: 0 pass · 1 blocking · 3 scanner failed</p></div></header>
-<main class="page stack">
-<section class="grid" aria-label="Score and counters"><div class="panel col-7"><div class="score-top"><div><div class="label">Overall Score</div><div class="score-value">17<small>/100</small></div></div><span class="grade-sq grade-F" role="img" aria-label="Grade F">F</span></div><div class="subscores"><div class="sub"><h3>Security</h3><div class="v">59<small>/100</small> <span class="grade-chip gc-F">Grade F</span></div><div class="c">critical 1 · high 0 · medium 2 · low 0</div></div><div class="sub"><h3>Dependencies</h3><div class="v">76<small>/100</small> <span class="grade-chip gc-C">Grade C</span></div><div class="c">critical 0 · high 2 · medium 1 · low 0</div></div><div class="sub"><h3>Code Quality</h3><div class="v">74<small>/100</small> <span class="grade-chip gc-C">Grade C</span></div><div class="c">critical 0 · high 1 · medium 4 · low 0</div></div></div><p class="fine">Starting from 100, each finding subtracts 25 (critical), 10 (high), 4 (medium) or 1 (low). 3 informational finding(s) are not scored.</p></div><div class="col-5"><div class="counters"><div class="counter total"><div class="n">14</div><div class="l">Total issues</div></div><div class="counter sev-critical"><div class="n">1</div><div class="l">Critical</div></div><div class="counter sev-error"><div class="n">3</div><div class="l">Error</div></div><div class="counter sev-warning"><div class="n">7</div><div class="l">Warning</div></div><div class="counter sev-info"><div class="n">3</div><div class="l">Info</div></div></div></div></section>
-<section class="card" id="blocking" aria-labelledby="h-block"><h2 class="card-head red" id="h-block">Blocking findings (4)</h2><p class="card-note">Critical and error findings make the exit code 1. Fix these first.</p><ul class="rows pad"><li class="issue" data-sev="critical" data-search="secret_api_key critical secret-guard hardcoded secret src/server.ts:4 api secret key (sk- prefix) (sk********************************a2b) at src/server.ts:4 remove the secret from the change and load it from the environment instead. if it was ever pushed, rotate it. for a false positive, add `muraqib-ignore-secret` to the line."><div class="row-head"><span class="badge badge-critical">Critical</span><span class="code">SECRET_API_KEY</span><span class="row-title">Hardcoded secret</span><span class="mono">secret-guard</span><span class="loc">src/server.ts:4 · <a href="#i-12">details</a></span></div><p class="rec"><b>Recommendation:</b> Remove the secret from the change and load it from the environment instead. If it was ever pushed, rotate it. For a false positive, add `muraqib-ignore-secret` to the line.</p></li><li class="issue" data-sev="error" data-search="compatibility_eol_node error compatibility-guard compatibility issue  node.js &gt;=14 is end-of-life. upgrade to 18 or 20 or 22 review and update dependencies to supported versions"><div class="row-head"><span class="badge badge-error">Error</span><span class="code">COMPATIBILITY_EOL_NODE</span><span class="row-title">Compatibility Issue</span><span class="mono">compatibility-guard</span><span class="loc"><a href="#i-1">details</a></span></div><p class="rec"><b>Recommendation:</b> Review and update dependencies to supported versions</p></li><li class="issue" data-sev="error" data-search="async_floating_promise error async-guard async pattern issue src/users.ts:4 floating promise: src/users.ts:4 — promise result is ignored use async/await and proper error handling"><div class="row-head"><span class="badge badge-error">Error</span><span class="code">ASYNC_FLOATING_PROMISE</span><span class="row-title">Async Pattern Issue</span><span class="mono">async-guard</span><span class="loc">src/users.ts:4 · <a href="#i-4">details</a></span></div><p class="rec"><b>Recommendation:</b> Use async/await and proper error handling</p></li><li class="issue" data-sev="error" data-search="dependency_circular error dependency-guard circular dependency src/helper.ts circular dependency detected: src/helper.ts → src/users.ts → src/helper.ts extract the shared code into a separate module to break the import cycle"><div class="row-head"><span class="badge badge-error">Error</span><span class="code">DEPENDENCY_CIRCULAR</span><span class="row-title">Circular dependency</span><span class="mono">dependency-guard</span><span class="loc">src/helper.ts · <a href="#i-8">details</a></span></div><p class="rec"><b>Recommendation:</b> Extract the shared code into a separate module to break the import cycle</p></li></ul></section>
+<div class="page">
+<header class="card header"><div><div class="title-row"><h1>Muraqib Audit Report</h1><span class="version"><VERSION></span></div><div class="meta-row"><span>Path: <strong><ROOT></strong></span><span>Scanned: <strong><time datetime="<TIME>">&lt;TIME></time></strong></span></div></div><div class="exit-wrap"><div class="exit-pill tone-error strong"><span class="ec">Exit code 1</span><span class="sep" aria-hidden="true">|</span><span class="meaning">Blocking findings detected</span></div><span class="legend">0 pass &middot; 1 blocking &middot; 3 scanner failed</span></div></header>
+<section class="grid" aria-label="Audit score and severity summary"><div class="card score col-7"><div class="score-left"><div><span class="lbl-sm">Overall Score</span><div class="score-num"><span class="v">17</span><span class="of">/100</span></div></div><span class="grade-sq tone-error strong" role="img" aria-label="Grade F">F</span></div><div class="subs"><div class="sub"><span class="nm">Security</span><div class="val"><span>59</span><span class="gchip tone-error" aria-label="Grade F">F</span></div></div><div class="sub"><span class="nm">Dependencies</span><div class="val"><span>76</span><span class="gchip tone-warning" aria-label="Grade C">C</span></div></div><div class="sub"><span class="nm">Code Quality</span><div class="val"><span>74</span><span class="gchip tone-warning" aria-label="Grade C">C</span></div></div></div></div><div class="card counters col-5"><div class="counter total"><span class="lbl-sm">Total</span><span class="n">14</span></div><div class="counter sev-critical on"><span class="lbl-sm">Critical</span><span class="n">1</span></div><div class="counter sev-error on"><span class="lbl-sm">Error</span><span class="n">3</span></div><div class="counter sev-warning on"><span class="lbl-sm">Warning</span><span class="n">7</span></div><div class="counter sev-info on"><span class="lbl-sm">Info</span><span class="n">3</span></div></div></section>
+<section class="card blocking" id="blocking" aria-labelledby="h-block"><div class="blocking-head"><h2 id="h-block">Blocking findings (Exit Code 1)</h2><span class="count-note">4 blocking issues must be resolved</span></div><ul class="rows"><li><div class="row-head"><span class="badge tone-critical">Critical</span><code class="code">SECRET_API_KEY</code><span class="row-title">Hardcoded secret</span><code class="loc">src/server.ts:4</code></div><p class="rec"><strong>Recommendation:</strong> Remove the secret from the change and load it from the environment instead. If it was ever pushed, rotate it. For a false positive, add `muraqib-ignore-secret` to the line.</p></li><li><div class="row-head"><span class="badge tone-error">Error</span><code class="code">COMPATIBILITY_EOL_NODE</code><span class="row-title">Compatibility Issue</span></div><p class="rec"><strong>Recommendation:</strong> Review and update dependencies to supported versions</p></li><li><div class="row-head"><span class="badge tone-error">Error</span><code class="code">ASYNC_FLOATING_PROMISE</code><span class="row-title">Async Pattern Issue</span><code class="loc">src/users.ts:4</code></div><p class="rec"><strong>Recommendation:</strong> Use async/await and proper error handling</p></li><li><div class="row-head"><span class="badge tone-error">Error</span><code class="code">DEPENDENCY_CIRCULAR</code><span class="row-title">Circular dependency</span><code class="loc">src/helper.ts</code></div><p class="rec"><strong>Recommendation:</strong> Extract the shared code into a separate module to break the import cycle</p></li></ul></section>
 
-
-<section aria-labelledby="h-mod"><h2 class="section" id="h-mod">Modules</h2>
-<div class="toolbar" role="search" aria-label="Filter findings"><button type="button" class="chip" data-sev="critical" aria-pressed="true">Critical (1)</button><button type="button" class="chip" data-sev="error" aria-pressed="true">Error (3)</button><button type="button" class="chip" data-sev="warning" aria-pressed="true">Warning (7)</button><button type="button" class="chip" data-sev="info" aria-pressed="true">Info (3)</button><input type="search" id="search" placeholder="Search rule code, file, message" aria-label="Search findings by rule code, file or message" autocomplete="off"><button type="button" id="expand-all">Expand all</button><button type="button" id="collapse-all">Collapse all</button><span class="count" id="count" role="status" aria-live="polite">Showing 14 of 14</span></div>
-<div class="modules" id="modules"><details class="module is-blocking" open><summary><span class="chev" aria-hidden="true"></span><span class="mname">compatibility-guard</span><span class="status st-blocking">Blocking</span><span class="counts"><span class="status st-error">1 Error</span><span class="status st-warning">1 Warning</span></span></summary><div class="module-body"><p class="module-msg">❌ 2 compatibility issues found</p><ul class="rows"><li class="row issue" id="i-1" data-sev="error" data-search="compatibility_eol_node error compatibility-guard compatibility issue  node.js &gt;=14 is end-of-life. upgrade to 18 or 20 or 22 review and update dependencies to supported versions"><div class="row-head"><span class="badge badge-error">Error</span><span class="code">COMPATIBILITY_EOL_NODE</span><span class="row-title">Compatibility Issue</span></div><p class="msg">Node.js &gt;=14 is end-of-life. Upgrade to 18 or 20 or 22</p><p class="rec"><b>Recommendation:</b> Review and update dependencies to supported versions</p></li><li class="row issue" id="i-2" data-sev="warning" data-search="compatibility_deprecated_package warning compatibility-guard compatibility warning  package &#39;node-fetch&#39; is deprecated. consider built-in fetch (node 18+) instead. native fetch is available in modern node.js review and update dependencies to supported versions"><div class="row-head"><span class="badge badge-warning">Warning</span><span class="code">COMPATIBILITY_DEPRECATED_PACKAGE</span><span class="row-title">Compatibility Warning</span></div><p class="msg">Package &#39;node-fetch&#39; is deprecated. Consider Built-in fetch (Node 18+) instead. Native fetch is available in modern Node.js</p><p class="rec"><b>Recommendation:</b> Review and update dependencies to supported versions</p></li></ul></div></details>
-<details class="module is-blocking" open><summary><span class="chev" aria-hidden="true"></span><span class="mname">async-guard</span><span class="status st-blocking">Blocking</span><span class="counts"><span class="status st-error">1 Error</span><span class="status st-warning">1 Warning</span></span></summary><div class="module-body"><p class="module-msg">Found 2 async issue(s)</p><ul class="rows"><li class="row issue" id="i-4" data-sev="error" data-search="async_floating_promise error async-guard async pattern issue src/users.ts:4 floating promise: src/users.ts:4 — promise result is ignored use async/await and proper error handling"><div class="row-head"><span class="badge badge-error">Error</span><span class="code">ASYNC_FLOATING_PROMISE</span><span class="row-title">Async Pattern Issue</span><span class="loc">src/users.ts:4</span></div><p class="msg">Floating Promise: src/users.ts:4 — Promise result is ignored</p><p class="rec"><b>Recommendation:</b> Use async/await and proper error handling</p></li><li class="row issue" id="i-3" data-sev="warning" data-search="async_missing_await warning async-guard async pattern issue src/server.ts:10 missing await for async call: src/server.ts:10 — loaduser() returns a promise (imported) use async/await and proper error handling"><div class="row-head"><span class="badge badge-warning">Warning</span><span class="code">ASYNC_MISSING_AWAIT</span><span class="row-title">Async Pattern Issue</span><span class="loc">src/server.ts:10</span></div><p class="msg">Missing await for async call: src/server.ts:10 — loadUser() returns a Promise (imported)</p><p class="rec"><b>Recommendation:</b> Use async/await and proper error handling</p></li></ul></div></details>
-<details class="module is-blocking" open><summary><span class="chev" aria-hidden="true"></span><span class="mname">dependency-guard</span><span class="status st-blocking">Blocking</span><span class="counts"><span class="status st-error">1 Error</span></span></summary><div class="module-body"><p class="module-msg">Found 1 dependency issue(s)</p><ul class="rows"><li class="row issue" id="i-8" data-sev="error" data-search="dependency_circular error dependency-guard circular dependency src/helper.ts circular dependency detected: src/helper.ts → src/users.ts → src/helper.ts extract the shared code into a separate module to break the import cycle"><div class="row-head"><span class="badge badge-error">Error</span><span class="code">DEPENDENCY_CIRCULAR</span><span class="row-title">Circular dependency</span><span class="loc">src/helper.ts</span></div><p class="msg">Circular dependency detected: src/helper.ts → src/users.ts → src/helper.ts</p><p class="rec"><b>Recommendation:</b> Extract the shared code into a separate module to break the import cycle</p></li></ul></div></details>
-<details class="module is-blocking" open><summary><span class="chev" aria-hidden="true"></span><span class="mname">secret-guard</span><span class="status st-blocking">Blocking</span><span class="counts"><span class="status st-critical">1 Critical</span></span></summary><div class="module-body"><p class="module-msg">1 secret(s) found that block the change</p><ul class="rows"><li class="row issue" id="i-12" data-sev="critical" data-search="secret_api_key critical secret-guard hardcoded secret src/server.ts:4 api secret key (sk- prefix) (sk********************************a2b) at src/server.ts:4 remove the secret from the change and load it from the environment instead. if it was ever pushed, rotate it. for a false positive, add `muraqib-ignore-secret` to the line."><div class="row-head"><span class="badge badge-critical">Critical</span><span class="code">SECRET_API_KEY</span><span class="row-title">Hardcoded secret</span><span class="loc">src/server.ts:4</span></div><p class="msg">API secret key (sk- prefix) (sk********************************a2B) at src/server.ts:4</p><p class="rec"><b>Recommendation:</b> Remove the secret from the change and load it from the environment instead. If it was ever pushed, rotate it. For a false positive, add `muraqib-ignore-secret` to the line.</p></li></ul></div></details>
-<details class="module"><summary><span class="chev" aria-hidden="true"></span><span class="mname">memory-guard</span><span class="status st-pass">Pass</span><span class="counts"></span></summary><div class="module-body"><p class="module-msg">Memory usage optimal: Heap <N>MB / RSS <N>MB</p><p class="empty">No issues found.</p></div></details>
-<details class="module"><summary><span class="chev" aria-hidden="true"></span><span class="mname">config-guard</span><span class="status st-warning">Warning</span><span class="counts"><span class="status st-warning">1 Warning</span><span class="status st-info">2 Info</span></span></summary><div class="module-body"><p class="module-msg">Found 3 configuration issue(s)</p><ul class="rows"><li class="row issue" id="i-7" data-sev="warning" data-search="config_missing_config warning config-guard configuration issue: package.json › scripts.test package.json no test script defined add &quot;test&quot; script to scripts section"><div class="row-head"><span class="badge badge-warning">Warning</span><span class="code">CONFIG_MISSING_CONFIG</span><span class="row-title">Configuration Issue: package.json › scripts.test</span><span class="loc">package.json</span></div><p class="msg">No test script defined</p><p class="rec"><b>Recommendation:</b> Add &quot;test&quot; script to scripts section</p></li><li class="row issue" id="i-5" data-sev="info" data-search="config_missing_config info config-guard configuration issue: package.json › description package.json missing package description add a description field to package.json"><div class="row-head"><span class="badge badge-info">Info</span><span class="code">CONFIG_MISSING_CONFIG</span><span class="row-title">Configuration Issue: package.json › description</span><span class="loc">package.json</span></div><p class="msg">Missing package description</p><p class="rec"><b>Recommendation:</b> Add a description field to package.json</p></li><li class="row issue" id="i-6" data-sev="info" data-search="config_missing_config info config-guard configuration issue: package.json › license package.json missing license field add a license field (e.g., &quot;mit&quot;, &quot;isc&quot;, &quot;apache-2.0&quot;)"><div class="row-head"><span class="badge badge-info">Info</span><span class="code">CONFIG_MISSING_CONFIG</span><span class="row-title">Configuration Issue: package.json › license</span><span class="loc">package.json</span></div><p class="msg">Missing license field</p><p class="rec"><b>Recommendation:</b> Add a license field (e.g., &quot;MIT&quot;, &quot;ISC&quot;, &quot;Apache-2.0&quot;)</p></li></ul></div></details>
-<details class="module"><summary><span class="chev" aria-hidden="true"></span><span class="mname">docker-guard</span><span class="status st-warning">Warning</span><span class="counts"><span class="status st-warning">2 Warning</span></span></summary><div class="module-body"><p class="module-msg">Found 2 Docker issue(s)</p><ul class="rows"><li class="row issue" id="i-9" data-sev="warning" data-search="im-01 warning docker-guard mutable base image tag dockerfile:1 base image reference node_latest uses an implicit or explicit latest tag. use an immutable digest for reproducible builds."><div class="row-head"><span class="badge badge-warning">Warning</span><span class="code">IM-01</span><span class="row-title">Mutable base image tag</span><span class="loc">Dockerfile:1</span></div><p class="msg">Base image reference node_latest uses an implicit or explicit latest tag.</p><p class="rec"><b>Recommendation:</b> Use an immutable digest for reproducible builds.</p></li><li class="row issue" id="i-10" data-sev="warning" data-search="im-03 warning docker-guard container runs as root dockerfile:1 the final image stage has no non-root user, so the container runs as root. add a user instruction with a non-root user before the final cmd or entrypoint."><div class="row-head"><span class="badge badge-warning">Warning</span><span class="code">IM-03</span><span class="row-title">Container runs as root</span><span class="loc">Dockerfile:1</span></div><p class="msg">The final image stage has no non-root USER, so the container runs as root.</p><p class="rec"><b>Recommendation:</b> Add a USER instruction with a non-root user before the final CMD or ENTRYPOINT.</p></li></ul></div></details>
-<details class="module"><summary><span class="chev" aria-hidden="true"></span><span class="mname">image-guard</span><span class="status st-pass">Pass</span><span class="counts"></span></summary><div class="module-body"><p class="module-msg">✅ All images optimized (&lt; 500KB)</p><p class="empty">No issues found.</p></div></details>
-<details class="module"><summary><span class="chev" aria-hidden="true"></span><span class="mname">dead-code-guard</span><span class="status st-info">Info</span><span class="counts"><span class="status st-info">1 Info</span></span></summary><div class="module-body"><p class="module-msg">⚠️ Found 1 potential dead code issues</p><ul class="rows"><li class="row issue" id="i-11" data-sev="info" data-search="unused_export info dead-code-guard potentially unused export  export not used elsewhere: src/users.ts:8 (unusedexport) remove if truly unused or import in dependent modules"><div class="row-head"><span class="badge badge-info">Info</span><span class="code">UNUSED_EXPORT</span><span class="row-title">Potentially Unused Export</span></div><p class="msg">Export not used elsewhere: src/users.ts:8 (unusedExport)</p><p class="rec"><b>Recommendation:</b> Remove if truly unused or import in dependent modules</p></li></ul></div></details>
-<details class="module"><summary><span class="chev" aria-hidden="true"></span><span class="mname">env-docs-guard</span><span class="status st-warning">Warning</span><span class="counts"><span class="status st-warning">1 Warning</span></span></summary><div class="module-body"><p class="module-msg">1 undocumented environment variable(s)</p><ul class="rows"><li class="row issue" id="i-13" data-sev="warning" data-search="env_undocumented warning env-docs-guard undocumented environment variable src/server.ts:15 database_url is read in src/server.ts:15 but missing from .env.example add database_url= with a placeholder to .env.example"><div class="row-head"><span class="badge badge-warning">Warning</span><span class="code">ENV_UNDOCUMENTED</span><span class="row-title">Undocumented environment variable</span><span class="loc">src/server.ts:15</span></div><p class="msg">DATABASE_URL is read in src/server.ts:15 but missing from .env.example</p><p class="rec"><b>Recommendation:</b> Add DATABASE_URL= with a placeholder to .env.example</p></li></ul></div></details>
-<details class="module"><summary><span class="chev" aria-hidden="true"></span><span class="mname">react-guard</span><span class="status st-pass">Pass</span><span class="counts"></span></summary><div class="module-body"><p class="module-msg">No async effect callbacks found</p><p class="empty">No issues found.</p></div></details>
-<details class="module"><summary><span class="chev" aria-hidden="true"></span><span class="mname">security-patterns-guard</span><span class="status st-warning">Warning</span><span class="counts"><span class="status st-warning">1 Warning</span></span></summary><div class="module-body"><p class="module-msg">1 insecure code pattern(s)</p><ul class="rows"><li class="row issue" id="i-14" data-sev="warning" data-search="sec_sql_concat warning security-patterns-guard sql built by string concatenation src/server.ts:9 src/server.ts:9 builds a sql statement from request input by concatenation or interpolation, which allows sql injection (the statement is built by interpolation of request input) pass values as parameters (`$1` or `?` placeholders and a values array) or use a tagged template such as sql`...`; pick table and column names from an allow-list. add `muraqib-ignore-security` to the line to keep it as is."><div class="row-head"><span class="badge badge-warning">Warning</span><span class="code">SEC_SQL_CONCAT</span><span class="row-title">SQL built by string concatenation</span><span class="loc">src/server.ts:9</span></div><p class="msg">src/server.ts:9 builds a SQL statement from request input by concatenation or interpolation, which allows SQL injection (the statement is built by interpolation of request input)</p><p class="rec"><b>Recommendation:</b> Pass values as parameters (`$1` or `?` placeholders and a values array) or use a tagged template such as sql`...`; pick table and column names from an allow-list. Add `muraqib-ignore-security` to the line to keep it as is.</p></li></ul></div></details></div>
-</section>
-<footer class="footer"><p>To reproduce this report, run:</p><pre>npx -p @muraqib/core muraqib audit -p <ROOT> -f html -o muraqib-report.html</pre><p>The report does not record which modules or scan flags were used; repeat the ones you used (<span class="mono">--modules</span>, <span class="mono">--skip-modules</span>, <span class="mono">--osv</span>, <span class="mono">--docker</span>, <span class="mono">--env</span>) to get the same scope.</p><p>Muraqib is an estimate: its analysis is regex-based, not data-flow. A value that reaches <span class="mono">eval</span> or SQL through another function is not seen, and a clean report is not proof that the project is safe.</p></footer>
-</main>
+<section class="card toolbar" aria-label="Filter and expand controls"><div class="chips" role="group" aria-label="Filter by severity"><button type="button" class="fchip" data-filter="all" aria-pressed="true">All (14)</button><button type="button" class="fchip" data-filter="critical" aria-pressed="false">Critical (1)</button><button type="button" class="fchip" data-filter="error" aria-pressed="false">Error (3)</button><button type="button" class="fchip" data-filter="warning" aria-pressed="false">Warning (7)</button><button type="button" class="fchip" data-filter="info" aria-pressed="false">Info (3)</button></div><div class="right-tools"><input type="search" id="search" placeholder="Filter rule, file, or message..." aria-label="Filter findings by rule code, file path, or message" autocomplete="off"><button type="button" id="expand-all">Expand all</button><button type="button" id="collapse-all">Collapse all</button><span class="showing" id="count" role="status" aria-live="polite">Showing 14 of 14</span></div></section><main class="modules" id="modules" aria-label="Audit modules"><details class="card module" open><summary><span class="mhead"><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="mname">compatibility-guard</span><span class="badge tone-error strong">Blocking</span></span><span class="mcounts"><span class="c-critical">0 Critical</span><span class="c-error on">1 Error</span><span class="c-warning">1 Warning</span><span class="c-info">0 Info</span></span></summary><div class="module-body"><ul class="rows"><li class="row issue" id="i-1" data-sev="error" data-search="compatibility_eol_node error compatibility-guard compatibility issue  node.js &gt;=14 is end-of-life. upgrade to 18 or 20 or 22 review and update dependencies to supported versions"><div class="row-head"><span class="badge tone-error">Error</span><code class="code">COMPATIBILITY_EOL_NODE</code><span class="row-title">Compatibility Issue</span></div><p class="msg">Node.js &gt;=14 is end-of-life. Upgrade to 18 or 20 or 22</p><p class="rec"><strong>Fix:</strong> Review and update dependencies to supported versions</p></li><li class="row issue" id="i-2" data-sev="warning" data-search="compatibility_deprecated_package warning compatibility-guard compatibility warning  package &#39;node-fetch&#39; is deprecated. consider built-in fetch (node 18+) instead. native fetch is available in modern node.js review and update dependencies to supported versions"><div class="row-head"><span class="badge tone-warning">Warn</span><code class="code">COMPATIBILITY_DEPRECATED_PACKAGE</code><span class="row-title">Compatibility Warning</span></div><p class="msg">Package &#39;node-fetch&#39; is deprecated. Consider Built-in fetch (Node 18+) instead. Native fetch is available in modern Node.js</p><p class="rec"><strong>Fix:</strong> Review and update dependencies to supported versions</p></li></ul></div></details>
+<details class="card module" open><summary><span class="mhead"><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="mname">async-guard</span><span class="badge tone-error strong">Blocking</span></span><span class="mcounts"><span class="c-critical">0 Critical</span><span class="c-error on">1 Error</span><span class="c-warning">1 Warning</span><span class="c-info">0 Info</span></span></summary><div class="module-body"><ul class="rows"><li class="row issue" id="i-4" data-sev="error" data-search="async_floating_promise error async-guard async pattern issue src/users.ts:4 floating promise: src/users.ts:4 — promise result is ignored use async/await and proper error handling"><div class="row-head"><span class="badge tone-error">Error</span><code class="code">ASYNC_FLOATING_PROMISE</code><span class="row-title">Async Pattern Issue</span><code class="loc">src/users.ts:4</code></div><p class="msg">Floating Promise: src/users.ts:4 — Promise result is ignored</p><p class="rec"><strong>Fix:</strong> Use async/await and proper error handling</p></li><li class="row issue" id="i-3" data-sev="warning" data-search="async_missing_await warning async-guard async pattern issue src/server.ts:10 missing await for async call: src/server.ts:10 — loaduser() returns a promise (imported) use async/await and proper error handling"><div class="row-head"><span class="badge tone-warning">Warn</span><code class="code">ASYNC_MISSING_AWAIT</code><span class="row-title">Async Pattern Issue</span><code class="loc">src/server.ts:10</code></div><p class="msg">Missing await for async call: src/server.ts:10 — loadUser() returns a Promise (imported)</p><p class="rec"><strong>Fix:</strong> Use async/await and proper error handling</p></li></ul></div></details>
+<details class="card module" open><summary><span class="mhead"><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="mname">dependency-guard</span><span class="badge tone-error strong">Blocking</span></span><span class="mcounts"><span class="c-critical">0 Critical</span><span class="c-error on">1 Error</span><span class="c-warning">0 Warning</span><span class="c-info">0 Info</span></span></summary><div class="module-body"><ul class="rows"><li class="row issue" id="i-8" data-sev="error" data-search="dependency_circular error dependency-guard circular dependency src/helper.ts circular dependency detected: src/helper.ts → src/users.ts → src/helper.ts extract the shared code into a separate module to break the import cycle"><div class="row-head"><span class="badge tone-error">Error</span><code class="code">DEPENDENCY_CIRCULAR</code><span class="row-title">Circular dependency</span><code class="loc">src/helper.ts</code></div><p class="msg">Circular dependency detected: src/helper.ts → src/users.ts → src/helper.ts</p><p class="rec"><strong>Fix:</strong> Extract the shared code into a separate module to break the import cycle</p></li></ul></div></details>
+<details class="card module" open><summary><span class="mhead"><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="mname">secret-guard</span><span class="badge tone-error strong">Blocking</span></span><span class="mcounts"><span class="c-critical on">1 Critical</span><span class="c-error">0 Error</span><span class="c-warning">0 Warning</span><span class="c-info">0 Info</span></span></summary><div class="module-body"><ul class="rows"><li class="row issue" id="i-12" data-sev="critical" data-search="secret_api_key critical secret-guard hardcoded secret src/server.ts:4 api secret key (sk- prefix) (sk********************************a2b) at src/server.ts:4 remove the secret from the change and load it from the environment instead. if it was ever pushed, rotate it. for a false positive, add `muraqib-ignore-secret` to the line."><div class="row-head"><span class="badge tone-critical">Critical</span><code class="code">SECRET_API_KEY</code><span class="row-title">Hardcoded secret</span><code class="loc">src/server.ts:4</code></div><p class="msg">API secret key (sk- prefix) (sk********************************a2B) at src/server.ts:4</p><p class="rec"><strong>Fix:</strong> Remove the secret from the change and load it from the environment instead. If it was ever pushed, rotate it. For a false positive, add `muraqib-ignore-secret` to the line.</p></li></ul></div></details>
+<details class="card module"><summary><span class="mhead"><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="mname">memory-guard</span><span class="badge tone-pass">Pass</span></span><span class="mcounts"><span class="clean">No issues found</span></span></summary><div class="module-body"><p class="empty">No issues found.</p></div></details>
+<details class="card module"><summary><span class="mhead"><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="mname">config-guard</span><span class="badge tone-warning">Warn</span></span><span class="mcounts"><span class="c-critical">0 Critical</span><span class="c-error">0 Error</span><span class="c-warning">1 Warning</span><span class="c-info">2 Info</span></span></summary><div class="module-body"><ul class="rows"><li class="row issue" id="i-7" data-sev="warning" data-search="config_missing_config warning config-guard configuration issue: package.json › scripts.test package.json no test script defined add &quot;test&quot; script to scripts section"><div class="row-head"><span class="badge tone-warning">Warn</span><code class="code">CONFIG_MISSING_CONFIG</code><span class="row-title">Configuration Issue: package.json › scripts.test</span><code class="loc">package.json</code></div><p class="msg">No test script defined</p><p class="rec"><strong>Fix:</strong> Add &quot;test&quot; script to scripts section</p></li><li class="row issue" id="i-5" data-sev="info" data-search="config_missing_config info config-guard configuration issue: package.json › description package.json missing package description add a description field to package.json"><div class="row-head"><span class="badge tone-info">Info</span><code class="code">CONFIG_MISSING_CONFIG</code><span class="row-title">Configuration Issue: package.json › description</span><code class="loc">package.json</code></div><p class="msg">Missing package description</p><p class="rec"><strong>Fix:</strong> Add a description field to package.json</p></li><li class="row issue" id="i-6" data-sev="info" data-search="config_missing_config info config-guard configuration issue: package.json › license package.json missing license field add a license field (e.g., &quot;mit&quot;, &quot;isc&quot;, &quot;apache-2.0&quot;)"><div class="row-head"><span class="badge tone-info">Info</span><code class="code">CONFIG_MISSING_CONFIG</code><span class="row-title">Configuration Issue: package.json › license</span><code class="loc">package.json</code></div><p class="msg">Missing license field</p><p class="rec"><strong>Fix:</strong> Add a license field (e.g., &quot;MIT&quot;, &quot;ISC&quot;, &quot;Apache-2.0&quot;)</p></li></ul></div></details>
+<details class="card module"><summary><span class="mhead"><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="mname">docker-guard</span><span class="badge tone-warning">Warn</span></span><span class="mcounts"><span class="c-critical">0 Critical</span><span class="c-error">0 Error</span><span class="c-warning">2 Warning</span><span class="c-info">0 Info</span></span></summary><div class="module-body"><ul class="rows"><li class="row issue" id="i-9" data-sev="warning" data-search="im-01 warning docker-guard mutable base image tag dockerfile:1 base image reference node_latest uses an implicit or explicit latest tag. use an immutable digest for reproducible builds."><div class="row-head"><span class="badge tone-warning">Warn</span><code class="code">IM-01</code><span class="row-title">Mutable base image tag</span><code class="loc">Dockerfile:1</code></div><p class="msg">Base image reference node_latest uses an implicit or explicit latest tag.</p><p class="rec"><strong>Fix:</strong> Use an immutable digest for reproducible builds.</p></li><li class="row issue" id="i-10" data-sev="warning" data-search="im-03 warning docker-guard container runs as root dockerfile:1 the final image stage has no non-root user, so the container runs as root. add a user instruction with a non-root user before the final cmd or entrypoint."><div class="row-head"><span class="badge tone-warning">Warn</span><code class="code">IM-03</code><span class="row-title">Container runs as root</span><code class="loc">Dockerfile:1</code></div><p class="msg">The final image stage has no non-root USER, so the container runs as root.</p><p class="rec"><strong>Fix:</strong> Add a USER instruction with a non-root user before the final CMD or ENTRYPOINT.</p></li></ul></div></details>
+<details class="card module"><summary><span class="mhead"><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="mname">image-guard</span><span class="badge tone-pass">Pass</span></span><span class="mcounts"><span class="clean">No issues found</span></span></summary><div class="module-body"><p class="empty">No issues found.</p></div></details>
+<details class="card module"><summary><span class="mhead"><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="mname">dead-code-guard</span><span class="badge tone-info">Info</span></span><span class="mcounts"><span class="c-critical">0 Critical</span><span class="c-error">0 Error</span><span class="c-warning">0 Warning</span><span class="c-info">1 Info</span></span></summary><div class="module-body"><ul class="rows"><li class="row issue" id="i-11" data-sev="info" data-search="unused_export info dead-code-guard potentially unused export  export not used elsewhere: src/users.ts:8 (unusedexport) remove if truly unused or import in dependent modules"><div class="row-head"><span class="badge tone-info">Info</span><code class="code">UNUSED_EXPORT</code><span class="row-title">Potentially Unused Export</span></div><p class="msg">Export not used elsewhere: src/users.ts:8 (unusedExport)</p><p class="rec"><strong>Fix:</strong> Remove if truly unused or import in dependent modules</p></li></ul></div></details>
+<details class="card module"><summary><span class="mhead"><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="mname">env-docs-guard</span><span class="badge tone-warning">Warn</span></span><span class="mcounts"><span class="c-critical">0 Critical</span><span class="c-error">0 Error</span><span class="c-warning">1 Warning</span><span class="c-info">0 Info</span></span></summary><div class="module-body"><ul class="rows"><li class="row issue" id="i-13" data-sev="warning" data-search="env_undocumented warning env-docs-guard undocumented environment variable src/server.ts:15 database_url is read in src/server.ts:15 but missing from .env.example add database_url= with a placeholder to .env.example"><div class="row-head"><span class="badge tone-warning">Warn</span><code class="code">ENV_UNDOCUMENTED</code><span class="row-title">Undocumented environment variable</span><code class="loc">src/server.ts:15</code></div><p class="msg">DATABASE_URL is read in src/server.ts:15 but missing from .env.example</p><p class="rec"><strong>Fix:</strong> Add DATABASE_URL= with a placeholder to .env.example</p></li></ul></div></details>
+<details class="card module"><summary><span class="mhead"><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="mname">react-guard</span><span class="badge tone-pass">Pass</span></span><span class="mcounts"><span class="clean">No issues found</span></span></summary><div class="module-body"><p class="empty">No issues found.</p></div></details>
+<details class="card module"><summary><span class="mhead"><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="mname">security-patterns-guard</span><span class="badge tone-warning">Warn</span></span><span class="mcounts"><span class="c-critical">0 Critical</span><span class="c-error">0 Error</span><span class="c-warning">1 Warning</span><span class="c-info">0 Info</span></span></summary><div class="module-body"><ul class="rows"><li class="row issue" id="i-14" data-sev="warning" data-search="sec_sql_concat warning security-patterns-guard sql built by string concatenation src/server.ts:9 src/server.ts:9 builds a sql statement from request input by concatenation or interpolation, which allows sql injection (the statement is built by interpolation of request input) pass values as parameters (`$1` or `?` placeholders and a values array) or use a tagged template such as sql`...`; pick table and column names from an allow-list. add `muraqib-ignore-security` to the line to keep it as is."><div class="row-head"><span class="badge tone-warning">Warn</span><code class="code">SEC_SQL_CONCAT</code><span class="row-title">SQL built by string concatenation</span><code class="loc">src/server.ts:9</code></div><p class="msg">src/server.ts:9 builds a SQL statement from request input by concatenation or interpolation, which allows SQL injection (the statement is built by interpolation of request input)</p><p class="rec"><strong>Fix:</strong> Pass values as parameters (`$1` or `?` placeholders and a values array) or use a tagged template such as sql`...`; pick table and column names from an allow-list. Add `muraqib-ignore-security` to the line to keep it as is.</p></li></ul></div></details></main>
+<footer class="footer"><div class="cmd"><span class="ps">$ </span>npx -p @muraqib/core muraqib audit -p <ROOT> -f html -o muraqib-report.html</div><p>The report does not record which modules or scan flags were used; repeat the ones you used (--modules, --skip-modules, --osv, --docker, --env) to get the same scope.</p><p>Muraqib is an estimate: its analysis is regex-based, not data-flow. A value that reaches eval or SQL through another function is not seen, and a clean report is not proof that the project is safe.</p></footer>
+</div>
 <script>
-function rowMatches(severity,haystack,active,query){if(active[severity]!==true)return false;return query===""||haystack.indexOf(query)!==-1}
+function rowMatches(severity,haystack,filter,query){if(filter!=="all"&&filter!==severity)return false;return query===""||haystack.indexOf(query)!==-1}
 function pageLimit(matching,limit,filtering){return filtering?matching:Math.min(limit,matching)}
-function moreLabels(matching,shown,step){return{next:`Show next ${Math.min(step,Math.max(0,matching-shown))}`,all:`Show all ${matching}`,note:`Showing ${shown} of ${matching} rows`}}
+function moreLabels(matching,shown,step){return{next:`Show next ${Math.min(step,Math.max(0,matching-shown))}`,all:`Show all ${matching}`,note:`Showing rows 1\u2013${shown} of ${matching} (${Math.max(0,matching-shown)} hidden to preserve page performance)`}}
 (function () {
   var FIRST = 10, STEP = 50;
-  var SEVERITIES = ["critical", "error", "warning", "info"];
-  var active = { critical: true, error: true, warning: true, info: true };
-  var query = "";
-  var all = function (sel, from) { return Array.prototype.slice.call((from || document).querySelectorAll(sel)); };
+  var filter = "all", query = "";
+  var all = function (sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); };
   document.documentElement.classList.add("js");
   var items = all("#modules .issue");
-  var mirrored = all("#blocking .issue");
   var groups = all("#modules li.group");
   var examples = all("#modules details.examples");
-  var modules = all("#modules details.module").map(function (el) {
-    var list = el.querySelector("ul.rows");
-    return { el: el, rows: list ? Array.prototype.slice.call(list.children) : [], limit: FIRST, bar: el.querySelector(".more-bar") };
+  var modules = all("#modules details.module");
+  var pagers = all("#modules .paged").map(function (list) {
+    var scope = list.closest("details.examples, .module-body");
+    var bar = scope ? Array.prototype.filter.call(scope.children, function (c) { return c.classList.contains("more-bar"); })[0] || null : null;
+    return { list: list, rows: Array.prototype.slice.call(list.children), limit: FIRST, bar: bar };
   });
   var counter = document.getElementById("count");
   var search = document.getElementById("search");
+  var chips = all("button.fchip");
 
   function matches(el) {
-    return rowMatches(el.getAttribute("data-sev"), el.getAttribute("data-search") || "", active, query);
+    return rowMatches(el.getAttribute("data-sev"), el.getAttribute("data-search") || "", filter, query);
   }
   function anyVisible(container) { return container.querySelector(".issue:not([hidden])") !== null; }
-  function filtering() {
-    return query !== "" || SEVERITIES.some(function (s) { return !active[s]; });
-  }
   function apply() {
-    var on = filtering(), shown = 0;
+    var on = filter !== "all" || query !== "", shown = 0;
     items.forEach(function (el) { var ok = matches(el); el.hidden = !ok; if (ok) shown += 1; });
-    mirrored.forEach(function (el) { el.hidden = !matches(el); });
     groups.forEach(function (g) { g.hidden = !anyVisible(g); });
     examples.forEach(function (d) { if (on && anyVisible(d)) d.open = true; });
     modules.forEach(function (m) {
-      var any = anyVisible(m.el);
-      m.el.hidden = on && !any;
-      if (on && any) m.el.open = true;
-      var rows = m.rows.filter(function (r) { return !r.hidden; });
-      var n = pageLimit(rows.length, m.limit, on);
-      m.rows.forEach(function (r) { r.classList.remove("beyond"); });
+      var any = anyVisible(m);
+      m.hidden = on && !any;
+      if (on && any) m.open = true;
+    });
+    pagers.forEach(function (p) {
+      var rows = p.rows.filter(function (r) { return !r.hidden; });
+      var n = pageLimit(rows.length, p.limit, on);
+      p.rows.forEach(function (r) { r.classList.remove("beyond"); });
       rows.forEach(function (r, i) { if (i >= n) r.classList.add("beyond"); });
-      if (m.bar) {
-        m.bar.hidden = n >= rows.length;
+      if (p.bar) {
+        p.bar.hidden = n >= rows.length;
         var labels = moreLabels(rows.length, n, STEP);
-        m.bar.querySelector(".more-note").textContent = labels.note;
-        m.bar.querySelector("[data-more=next]").textContent = labels.next;
-        m.bar.querySelector("[data-more=all]").textContent = labels.all;
+        p.bar.querySelector(".more-note").textContent = labels.note;
+        p.bar.querySelector("[data-more=next]").textContent = labels.next;
+        p.bar.querySelector("[data-more=all]").textContent = labels.all;
       }
     });
     if (counter) counter.textContent = "Showing " + shown + " of " + items.length;
   }
-  function setAll(open) { modules.forEach(function (m) { m.el.open = open; }); examples.forEach(function (d) { d.open = open; }); }
-  function openAncestors(el) {
-    for (var node = el; node; node = node.parentElement) if (node.tagName === "DETAILS") node.open = true;
-  }
+  function setAll(open) { modules.concat(examples).forEach(function (d) { d.open = open; }); }
 
-  all("button.chip").forEach(function (chip) {
+  chips.forEach(function (chip) {
     chip.addEventListener("click", function () {
-      var sev = chip.getAttribute("data-sev");
-      active[sev] = !active[sev];
-      chip.setAttribute("aria-pressed", active[sev] ? "true" : "false");
+      filter = chip.getAttribute("data-filter");
+      chips.forEach(function (c) { c.setAttribute("aria-pressed", c === chip ? "true" : "false"); });
       apply();
     });
   });
@@ -254,37 +263,25 @@ function moreLabels(matching,shown,step){return{next:`Show next ${Math.min(step,
   var expand = document.getElementById("expand-all"), collapse = document.getElementById("collapse-all");
   if (expand) expand.addEventListener("click", function () { setAll(true); });
   if (collapse) collapse.addEventListener("click", function () { setAll(false); });
-  modules.forEach(function (m) {
-    if (!m.bar) return;
-    m.bar.querySelector("[data-more=next]").addEventListener("click", function () { m.limit += STEP; apply(); });
-    m.bar.querySelector("[data-more=all]").addEventListener("click", function () { m.limit = Infinity; apply(); });
+  pagers.forEach(function (p) {
+    if (!p.bar) return;
+    p.bar.querySelector("[data-more=next]").addEventListener("click", function () { p.limit += STEP; apply(); });
+    p.bar.querySelector("[data-more=all]").addEventListener("click", function () { p.limit = Infinity; apply(); });
   });
-
-  function jump() {
-    if (!location.hash) return;
-    var target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
-    if (!target) return;
-    modules.forEach(function (m) { if (m.el.contains(target)) m.limit = Infinity; });
-    apply();
-    openAncestors(target);
-    target.scrollIntoView();
-  }
-  window.addEventListener("hashchange", jump);
 
   var before = null;
   window.addEventListener("beforeprint", function () {
-    var every = modules.map(function (m) { return m.el; }).concat(examples);
+    var every = modules.concat(examples);
     before = every.map(function (d) { return d.open; });
     setAll(true);
   });
   window.addEventListener("afterprint", function () {
     if (!before) return;
-    modules.map(function (m) { return m.el; }).concat(examples).forEach(function (d, i) { d.open = before[i]; });
+    modules.concat(examples).forEach(function (d, i) { d.open = before[i]; });
     before = null;
   });
 
   apply();
-  jump();
 })();
 </script>
 </body>
