@@ -87,3 +87,26 @@ describe("redactText Basic credentials", () => {
     expect(containsSecret(`Authorization: "Basic ${encoded}"`)).toBe(true);
   });
 });
+
+describe("redactText URL scheme bound", () => {
+  test.each([
+    ["letters", "a".repeat(100_000)],
+    ["dot-separated letters (a word boundary at every start)", "a.".repeat(50_000)],
+  ])("100k chars without :// finish well under 1s: %s", (_name, hostile) => {
+    const start = performance.now();
+    const out = redactText(hostile);
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(out).toBe(hostile);
+  });
+
+  test("normal URL credentials are redacted exactly as before", () => {
+    const url = j("postgres", "://", "admin", ":", "hunter2pass", "@", "db.example.com/app");
+    expect(redactText(`url ${url} end`)).toBe("url [REDACTED]db.example.com/app end");
+    expect(redactText(j("git+ssh", "://", "u", ":", "pw123456", "@", "h.io/r"))).toBe("[REDACTED]h.io/r");
+  });
+
+  test("plain URLs without credentials are untouched", () => {
+    const plain = "see https://example.com/docs?a=1 for details";
+    expect(redactText(plain)).toBe(plain);
+  });
+});
