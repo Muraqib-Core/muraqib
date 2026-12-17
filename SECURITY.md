@@ -6,6 +6,8 @@
 
 Instead, report it privately through GitHub: open the repository's **Security** tab and choose **Report a vulnerability** (<https://github.com/Muraqib-Core/muraqib/security/advisories/new>).
 
+Alternatively, you can email security concerns to: **aya.alaasel123@gmail.com**
+
 Include the following information:
 - Description of the vulnerability
 - Steps to reproduce (if applicable)
