@@ -47,12 +47,12 @@ describe("severity vocabulary is shared by every report", () => {
 
     for (const label of ["Critical", "Error", "Warning", "Info"]) {
       expect(text).toContain(`${label}:`);
-      expect(html).toContain(`<div class="lbl">${label}</div>`);
+      expect(html).toContain(`<div class="l">${label}</div>`);
       expect(csv).toContain(`Summary,${label},1`);
     }
     for (const retired of ["High", "Medium", "Low"]) {
       expect(text).not.toContain(retired);
-      expect(html).not.toMatch(new RegExp(`lbl">${retired}</div>|card sev-${retired.toLowerCase()}`));
+      expect(html).not.toMatch(new RegExp(`l">${retired}</div>|counter sev-${retired.toLowerCase()}`));
       expect(csv).not.toContain(retired);
     }
   });
@@ -60,7 +60,7 @@ describe("severity vocabulary is shared by every report", () => {
   test("html styles every shared severity for cards and badges", () => {
     const html = formatReport(classic, "html");
     for (const severity of SEVERITIES) {
-      expect(html).toContain(`.card.sev-${severity}`);
+      expect(html).toContain(`.counter.sev-${severity}`);
       expect(html).toContain(`.badge-${severity}`);
     }
   });

@@ -93,8 +93,8 @@ function normalizedHtml(html: string): string {
   return html
     .replaceAll(DEMO, "<ROOT>")
     .replace(/Heap \d+MB \/ RSS \d+MB/, "Heap <N>MB / RSS <N>MB")
-    .replace(/(Tool version<\/dt><dd>)[^<]*/, "$1<VERSION>")
-    .replace(/(<time datetime=")[^"]*">[^<]*/, "$1<TIME>\">&lt;TIME>");
+    .replace(/(<span class="version">)[^<]*/, "$1<VERSION>")
+    .replace(/(<time class="mono" datetime=")[^"]*">[^<]*/, "$1<TIME>\">&lt;TIME>");
 }
 
 describe("examples/demo-app HTML report", () => {
@@ -102,10 +102,10 @@ describe("examples/demo-app HTML report", () => {
 
   test("lists all 14 issues with score 17/100, grade F and exit code 1", () => {
     expect(run.status).toBe(1);
-    expect(run.stdout.match(/<li class="issue [^>]* id="i-\d+"/g)).toHaveLength(14);
-    expect(run.stdout).toContain("showing 14 of 14");
+    expect(run.stdout.match(/<li class="row issue" id="i-\d+"/g)).toHaveLength(14);
+    expect(run.stdout).toContain("Showing 14 of 14");
     expect(run.stdout).toContain("17<small>/100</small>");
-    expect(run.stdout).toContain('class="grade grade-F"');
+    expect(run.stdout).toContain('grade-sq grade-F"');
     expect(run.stdout).toContain("<strong>1</strong>");
     expect(run.stdout).toContain("src/server.ts:4");
   });

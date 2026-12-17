@@ -53,9 +53,16 @@ muraqib audit --report -o "$GITHUB_STEP_SUMMARY"  # Markdown security scorecard
 
 #### HTML report (`--format html`)
 
-A single self-contained file (inline CSS and script, no network, no external font or image) that works when opened from disk and prints with every section expanded. It shows the tool version, project root, generated time and exit code (0 pass / 1 blocking / 3 scanner failed); the score, grade and domain breakdown from the scorecard; the blocking findings (critical and error) first; then one section per module, in the same order as the text report. A module is open when it has an error or critical finding and collapsed otherwise. Every issue is listed with its severity, code, title, `file:line`, full message and recommendation; 6 or more info issues of the same code in a module are grouped under one count and expand to show all of them. The Scanner Coverage section and the "not analysed" notices appear when they apply.
+A single self-contained file (inline CSS and script, system fonts, no network, no external font or image) that works when opened from disk and prints with every finding and section expanded. Top to bottom:
 
-Sections open and close with native `<details>`, so they work without JavaScript. With JavaScript on, a small inline script adds severity filter chips, a search box (code, file, message), expand/collapse all and a "showing X of Y" counter. Everything that comes from the project is HTML-escaped.
+- **Header:** tool version, project path, scan time (UTC) and an exit-code pill (green 0 pass, red 1 blocking, amber 3 scanner failed).
+- **Score:** overall 0-100 score and grade, the Security / Dependencies / Code Quality sub-scores (from the scorecard), and the severity counters.
+- **Blocking findings:** every critical and error finding with its code, title, `file:line` and recommendation. When there are none, a PASS banner states only what the run proves: the number of modules that ran, "All files analysed" only when nothing was left unread or skipped, "All scanners succeeded" only when the scan layer ran and every scanner reported success. If the exit code is 1 or 3 without a listed finding, the page says why instead.
+- **Notices and Scanner coverage:** the "not analysed", skipped and ignored notices, and (when the scan layer ran) a table of each scanner's status, diagnostics and inputs.
+- **Modules:** modules with a critical or error finding come first and are open; the others keep report order, with clean ones collapsed. Each row shows the severity, rule code, title, `file:line`, message and recommendation. Three or more findings with the same code and severity in a module are grouped into one row ("N× occurrences") whose "Show N example locations" list has every real location.
+- **Footer:** the reproduce command (`-p`, `-f html`, `-o`) and the limitation that the analysis is regex-based. The report does not record which modules or scan flags were used, so the footer says to repeat them.
+
+Sections are native `<details>`, so they work without JavaScript. With JavaScript on, a toolbar adds severity filter chips, a search over rule code, file, message and recommendation, Expand all / Collapse all and a "Showing X of Y" counter, and modules longer than 10 rows show the first 10 with "Show next 50" and "Show all". Search and filters cover every row, including rows not yet shown. Everything that comes from the project is HTML-escaped.
 
 #### Security scorecard (`--report` / `--format md`)
 

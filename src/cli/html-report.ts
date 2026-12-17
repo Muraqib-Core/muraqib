@@ -1,140 +1,37 @@
 /**
- * The HTML report: one self-contained file (inline CSS and script, no network, no external font or image) that lists
- * every finding with its file, line, message and recommendation.
+ * The HTML report: one self-contained file (inline CSS and script, system fonts, no network) that lists every finding
+ * with its file, line, message and recommendation.
  *
- * Sections are native `<details>` elements, so they open and close without JavaScript; the inline script only adds
- * filtering, search and "expand all". Every string that comes from the project (paths, messages, package names,
- * scanner diagnostics) goes through {@link escapeHtml}, also when it is placed in an attribute or in the search index.
- * The score, grade and domain breakdown come from `core/scorecard.ts` and are never recomputed here.
+ * Sections are native `<details>`, so they open and close without JavaScript; the inline script only adds filtering,
+ * search, "expand all" and "Show next / Show all". Every string that comes from the project (paths, messages, package
+ * names, scanner diagnostics) goes through {@link escapeHtml}, also when it is placed in an attribute or in the search
+ * index. The score, grade and domain breakdown come from `core/scorecard.ts` and are never recomputed here.
  */
-import { SEVERITY_PENALTY, CRITICAL_SCORE_CAP } from "../core/scorecard.js";
-import type { DomainBreakdown, ScoreDomain, ScoreGrade } from "../core/scorecard.js";
+import { CRITICAL_SCORE_CAP, SEVERITY_PENALTY } from "../core/scorecard.js";
+import type { DomainBreakdown, ScoreDomain } from "../core/scorecard.js";
 import { formatNotAnalysedLines } from "../orchestrator/not-analysed.js";
 import { formatSkippedLine } from "../utils/skipped-files.js";
 import { escapeHtml } from "../webview/render/escape.js";
 import { HTML_REPORT_CSS, HTML_REPORT_SCRIPT } from "./html-report-assets.js";
+import { FIRST_ROWS, HTML_SEVERITIES, buildModel, passFacts } from "./html-report-model.js";
+import type { HtmlIssue, HtmlModel, HtmlModule, HtmlRow, HtmlSeverity } from "./html-report-model.js";
 import { readPackageVersion } from "./package-version.js";
 import { scanMetadataOf } from "./scan-coverage.js";
 import { scorecardFromReport } from "./scorecard-markdown.js";
 import type { AuditReport } from "./types.js";
 
-/** Guard severities, most severe first (the order of the cards, chips and badges). */
-export const HTML_SEVERITIES = ["critical", "error", "warning", "info"] as const;
-type HtmlSeverity = (typeof HTML_SEVERITIES)[number];
+export { GROUP_MIN, HTML_SEVERITIES } from "./html-report-model.js";
 
-/** Info issues of one code in one module are grouped once there are at least this many. */
-export const GROUP_THRESHOLD = 6;
-
-/** Severities that make the exit code 1; the report lists them first. */
-const BLOCKING: ReadonlySet<HtmlSeverity> = new Set<HtmlSeverity>(["critical", "error"]);
-
-const DOMAIN_LABEL: Record<ScoreDomain, string> = {
-  security: "Security",
-  dependencies: "Dependencies",
-  "code-quality": "Code Quality",
-};
-
+const DOMAIN_LABEL: Record<ScoreDomain, string> = { security: "Security", dependencies: "Dependencies", "code-quality": "Code Quality" };
 const SEVERITY_LABEL: Record<HtmlSeverity, string> = { critical: "Critical", error: "Error", warning: "Warning", info: "Info" };
+const EXIT_TONE: Record<0 | 1 | 3, string> = { 0: "tone-pass", 1: "tone-error", 3: "tone-warning" };
+const EXIT_MEANING: Record<0 | 1 | 3, string> = { 0: "Pass", 1: "Blocking findings", 3: "Scanner failed" };
 
-const EXIT_MEANING: Record<0 | 1 | 3, string> = {
-  0: "pass: nothing blocks",
-  1: "blocking: at least one finding blocks the build",
-  3: "scanner failed: the result is not trustworthy",
-};
-
-/** One issue, read defensively from a loosely typed module result. */
-interface HtmlIssue {
-  id: number;
-  module: string;
-  code: string;
-  severity: HtmlSeverity;
-  title: string;
-  message: string;
-  file?: string;
-  line?: number;
-  recommendation?: string;
-}
-
-interface HtmlModule {
-  name: string;
-  status: string;
-  message?: string;
-  issues: HtmlIssue[];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function str(value: unknown): string | undefined {
-  return typeof value === "string" ? value : undefined;
-}
-
-function toSeverity(value: unknown): HtmlSeverity {
-  return HTML_SEVERITIES.find((severity) => severity === value) ?? "info";
-}
-
-function readIssue(raw: unknown, module: string, id: number): HtmlIssue | undefined {
-  if (!isRecord(raw)) return undefined;
-  const location = isRecord(raw["location"]) ? raw["location"] : {};
-  const file = str(location["file"]);
-  const line = typeof location["line"] === "number" ? location["line"] : undefined;
-  const code = str(raw["code"]);
-  const title = str(raw["title"]);
-  const message = str(raw["message"]);
-  if (title === undefined && message === undefined && code === undefined) return undefined;
-  const recommendation = str(raw["recommendation"]);
-  return {
-    id,
-    module,
-    code: code ?? "UNKNOWN",
-    severity: toSeverity(raw["severity"]),
-    title: title ?? code ?? "Untitled finding",
-    message: message ?? "",
-    ...(file !== undefined ? { file } : {}),
-    ...(line !== undefined ? { line } : {}),
-    ...(recommendation !== undefined && recommendation !== "" ? { recommendation } : {}),
-  };
-}
-
-/** Reads the audit modules of a report in report order; entries that are not audit results (the AI advisory) are skipped. */
-function readModules(report: AuditReport): HtmlModule[] {
-  const modules: HtmlModule[] = [];
-  let nextId = 1;
-  for (const [name, data] of Object.entries(report.modules)) {
-    if (!isRecord(data) || !Array.isArray(data["issues"])) continue;
-    const issues: HtmlIssue[] = [];
-    for (const raw of data["issues"] as unknown[]) {
-      const issue = readIssue(raw, name, nextId);
-      if (issue === undefined) continue;
-      issues.push(issue);
-      nextId += 1;
-    }
-    const message = str(data["message"]);
-    modules.push({
-      name,
-      status: str(data["status"]) ?? (issues.length > 0 ? "issues" : "ok"),
-      ...(message !== undefined && message !== "" ? { message } : {}),
-      issues,
-    });
-  }
-  return modules;
-}
-
-function countBySeverity(issues: readonly HtmlIssue[]): Record<HtmlSeverity, number> {
-  const counts: Record<HtmlSeverity, number> = { critical: 0, error: 0, warning: 0, info: 0 };
-  for (const issue of issues) counts[issue.severity] += 1;
-  return counts;
-}
-
-/** The report's own exit code, else the one derived from its summary (as the CLI does). */
-function resolveExitCode(report: AuditReport): 0 | 1 | 3 {
-  if (report.exitCode !== undefined) return report.exitCode;
-  return report.summary.critical > 0 || report.summary.error > 0 ? 1 : 0;
-}
-
-function formatTimestamp(timestamp: number): string {
-  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : "unknown";
+/** UTC time as `YYYY-MM-DD HH:MM:SS UTC` plus the ISO value for the `datetime` attribute. */
+function utc(timestamp: number): { iso: string; label: string } {
+  if (!Number.isFinite(timestamp)) return { iso: "unknown", label: "unknown" };
+  const iso = new Date(timestamp).toISOString();
+  return { iso, label: `${iso.slice(0, 19).replace("T", " ")} UTC` };
 }
 
 function location(issue: HtmlIssue): string | undefined {
@@ -142,165 +39,203 @@ function location(issue: HtmlIssue): string | undefined {
   return issue.line === undefined ? issue.file : `${issue.file}:${issue.line}`;
 }
 
-/** Lower-cased text the search box matches against: code, severity, module, title, file and message. */
+/** Lower-cased text the search box matches against: code, severity, module, title, file, message and recommendation. */
 function searchText(issue: HtmlIssue): string {
-  return [issue.code, issue.severity, issue.module, issue.title, location(issue) ?? "", issue.message, issue.recommendation ?? ""]
-    .join(" ")
-    .toLowerCase();
+  return [issue.code, issue.severity, issue.module, issue.title, location(issue) ?? "", issue.message, issue.recommendation ?? ""].join(" ").toLowerCase();
 }
 
-function badge(severity: HtmlSeverity): string {
-  return `<span class="badge badge-${severity}">${severity}</span>`;
+const badge = (severity: HtmlSeverity): string => `<span class="badge badge-${severity}">${SEVERITY_LABEL[severity]}</span>`;
+const codeChip = (code: string): string => `<span class="code">${escapeHtml(code)}</span>`;
+const recommendation = (text: string | undefined): string =>
+  text === undefined ? "" : `<p class="rec"><b>Recommendation:</b> ${escapeHtml(text)}</p>`;
+
+/** An issue's own attributes: id, severity and the lower-cased, escaped search index. */
+function issueAttrs(issue: HtmlIssue, withId: boolean): string {
+  return `${withId ? ` id="i-${issue.id}"` : ""} data-sev="${issue.severity}" data-search="${escapeHtml(searchText(issue))}"`;
 }
 
-function renderIssue(issue: HtmlIssue, mirror: boolean): string {
+/** The blocking-card copy of an issue: no message (the module section has it), a link to the full entry. */
+function renderBlockingRow(issue: HtmlIssue): string {
   const where = location(issue);
-  const id = mirror ? "" : ` id="i-${issue.id}"`;
-  const head = `<div class="issue-head">${badge(issue.severity)}<code>${escapeHtml(issue.code)}</code>`
-    + `<span class="issue-title">${escapeHtml(issue.title)}</span>`
-    + (mirror ? `<span class="mono">${escapeHtml(issue.module)}</span><a class="jump" href="#i-${issue.id}">details</a>` : "")
-    + "</div>";
-  const loc = where === undefined ? "" : `<div class="loc"><code>${escapeHtml(where)}</code></div>`;
-  const msg = mirror || issue.message === "" ? "" : `<p class="msg">${escapeHtml(issue.message)}</p>`;
-  const rec = issue.recommendation === undefined ? "" : `<p class="rec"><strong>Recommendation:</strong> ${escapeHtml(issue.recommendation)}</p>`;
-  return `<li class="issue sev-${issue.severity}"${id} data-sev="${issue.severity}" data-search="${escapeHtml(searchText(issue))}">${head}${loc}${msg}${rec}</li>`;
+  return `<li class="issue" data-sev="${issue.severity}" data-search="${escapeHtml(searchText(issue))}">`
+    + `<div class="row-head">${badge(issue.severity)}${codeChip(issue.code)}<span class="row-title">${escapeHtml(issue.title)}</span>`
+    + `<span class="mono">${escapeHtml(issue.module)}</span>`
+    + `<span class="loc">${where === undefined ? "" : `${escapeHtml(where)} · `}<a href="#i-${issue.id}">details</a></span></div>`
+    + `${recommendation(issue.recommendation)}</li>`;
 }
 
-/** Info issues whose code appears at least {@link GROUP_THRESHOLD} times in the module, by code. */
-function groupedCodes(issues: readonly HtmlIssue[]): Set<string> {
-  const counts = new Map<string, number>();
-  for (const issue of issues) {
-    if (issue.severity === "info") counts.set(issue.code, (counts.get(issue.code) ?? 0) + 1);
-  }
-  return new Set([...counts].filter(([, count]) => count >= GROUP_THRESHOLD).map(([code]) => code));
+function renderIssueRow(issue: HtmlIssue): string {
+  const where = location(issue);
+  return `<li class="row issue"${issueAttrs(issue, true)}><div class="row-head">${badge(issue.severity)}${codeChip(issue.code)}`
+    + `<span class="row-title">${escapeHtml(issue.title)}</span>${where === undefined ? "" : `<span class="loc">${escapeHtml(where)}</span>`}</div>`
+    + `${issue.message === "" ? "" : `<p class="msg">${escapeHtml(issue.message)}</p>`}${recommendation(issue.recommendation)}</li>`;
 }
 
-/** Renders a module's issues; a grouped code appears once, at its first occurrence, with every issue inside it. */
-function renderIssueList(issues: readonly HtmlIssue[]): string {
-  const grouped = groupedCodes(issues);
-  const emitted = new Set<string>();
-  const parts: string[] = [];
-  for (const issue of issues) {
-    if (issue.severity !== "info" || !grouped.has(issue.code)) {
-      parts.push(renderIssue(issue, false));
-    } else if (!emitted.has(issue.code)) {
-      emitted.add(issue.code);
-      const members = issues.filter((other) => other.severity === "info" && other.code === issue.code);
-      parts.push(
-        `<li><details class="group"><summary>${badge("info")}<code>${escapeHtml(issue.code)}</code>`
-        + `<span>&times; ${members.length}</span><span class="mono">(expand for all ${members.length})</span></summary>`
-        + `<ul class="issues">${members.map((member) => renderIssue(member, false)).join("")}</ul></details></li>`,
-      );
-    }
-  }
-  return `<ul class="issues">${parts.join("")}</ul>`;
+/** The value all members share, or `undefined` when they differ. */
+function shared(values: readonly (string | undefined)[]): string | undefined {
+  const [first] = values;
+  return first !== undefined && values.every((value) => value === first) ? first : undefined;
+}
+
+/**
+ * One row for several issues of one code and severity: "N× occurrences" and a "Show N example locations" list with
+ * every member's real location. A message, title or recommendation common to all members is shown once, on the row;
+ * one that differs is shown on each member, so nothing is lost.
+ */
+function renderGroupRow(row: Extract<HtmlRow, { kind: "group" }>): string {
+  const { members, severity, code } = row;
+  const title = shared(members.map((member) => member.title));
+  const message = shared(members.map((member) => member.message));
+  const rec = shared(members.map((member) => member.recommendation));
+  const items = members.map((member) => {
+    const where = location(member);
+    const lead = where ?? (title === undefined ? "" : member.title);
+    const parts = [
+      lead === "" ? "" : `<span class="mono">${escapeHtml(lead)}</span>`,
+      where !== undefined && title === undefined ? `<span class="row-title">${escapeHtml(member.title)}</span>` : "",
+      message === undefined && member.message !== "" ? `<p class="msg">${escapeHtml(member.message)}</p>` : "",
+      rec === undefined ? recommendation(member.recommendation) : "",
+    ];
+    return `<li class="issue"${issueAttrs(member, true)}>${parts.join("")}</li>`;
+  });
+  return `<li class="row group" data-sev="${severity}"><div class="row-head">${badge(severity)}${codeChip(code)}`
+    + `<span class="row-title">${escapeHtml(title ?? "Repeated finding (details differ)")}</span>`
+    + `<span class="occ">${members.length}&times; occurrences</span></div>`
+    + `${message === undefined || message === "" ? "" : `<p class="msg">${escapeHtml(message)}</p>`}${recommendation(rec)}`
+    + `<details class="examples"><summary>Show ${members.length} example locations</summary><ul>${items.join("")}</ul></details></li>`;
+}
+
+function renderMoreBar(total: number): string {
+  return `<div class="more-bar" role="group" aria-label="Show more rows"><span class="more-note">Showing ${FIRST_ROWS} of ${total} rows</span>`
+    + `<button type="button" data-more="next">Show next ${Math.min(50, total - FIRST_ROWS)}</button>`
+    + `<button type="button" data-more="all">Show all ${total}</button></div>`;
+}
+
+function moduleChip(module: HtmlModule): string {
+  if (module.blocking) return `<span class="status st-blocking">Blocking</span>`;
+  if (module.worst === undefined) return `<span class="status st-pass">Pass</span>`;
+  return `<span class="status st-${module.worst}">${SEVERITY_LABEL[module.worst]}</span>`;
 }
 
 function renderModule(module: HtmlModule): string {
-  const counts = countBySeverity(module.issues);
-  const open = counts.critical + counts.error > 0 ? " open" : "";
-  const pills = module.issues.length === 0
-    ? `<span class="badge badge-ok">no issues</span>`
-    : HTML_SEVERITIES.filter((severity) => counts[severity] > 0)
-      .map((severity) => `<span class="badge badge-${severity}">${counts[severity]} ${severity}</span>`)
-      .join("");
-  const statusClass = ["ok", "issues", "warning", "error"].includes(module.status) ? module.status : "unknown";
-  const body = module.issues.length === 0 ? `<p class="empty">No issues found.</p>` : renderIssueList(module.issues);
+  const counts = HTML_SEVERITIES.filter((severity) => module.counts[severity] > 0)
+    .map((severity) => `<span class="status st-${severity}">${module.counts[severity]} ${SEVERITY_LABEL[severity]}</span>`).join("");
+  const rows = module.rows.map((row) => (row.kind === "group" ? renderGroupRow(row) : renderIssueRow(row.issue))).join("");
+  const body = module.issues.length === 0
+    ? `<p class="empty">No issues found.</p>`
+    : `<ul class="rows">${rows}</ul>${module.rows.length > FIRST_ROWS ? renderMoreBar(module.rows.length) : ""}`;
   const message = module.message === undefined ? "" : `<p class="module-msg">${escapeHtml(module.message)}</p>`;
-  return `<details class="module"${open} data-status="${statusClass}"><summary><span class="mname">${escapeHtml(module.name)}</span>`
-    + `<span class="badge badge-neutral">status: ${escapeHtml(module.status)}</span><span class="pills">${pills}</span></summary>`
-    + `<div class="module-body">${message}${body}</div></details>`;
+  return `<details class="module${module.blocking ? " is-blocking" : ""}"${module.blocking ? " open" : ""}>`
+    + `<summary><span class="chev" aria-hidden="true"></span><span class="mname">${escapeHtml(module.name)}</span>${moduleChip(module)}`
+    + `<span class="counts">${counts}</span></summary><div class="module-body">${message}${body}</div></details>`;
+}
+
+function renderHeader(report: AuditReport, model: HtmlModel): string {
+  const version = readPackageVersion();
+  const time = utc(report.timestamp);
+  const { exitCode } = model;
+  return `<header class="header"><div class="page">`
+    + `<div class="title-row"><h1>Muraqib Audit Report</h1><span class="version">${version === "unknown" ? "version unknown" : `v${escapeHtml(version)}`}</span>`
+    + `<span class="exit-pill ${EXIT_TONE[exitCode]}">Exit code <strong>${exitCode}</strong> · ${EXIT_MEANING[exitCode]}</span></div>`
+    + `<div class="meta-row"><span><b>Path:</b><span class="mono">${escapeHtml(report.projectRoot)}</span></span>`
+    + `<span><b>Scanned:</b><time class="mono" datetime="${escapeHtml(time.iso)}">${escapeHtml(time.label)}</time></span></div>`
+    + `<p class="legend">Exit codes: 0 pass · 1 blocking · 3 scanner failed</p></div></header>`;
 }
 
 function renderDomain(row: DomainBreakdown): string {
-  return `<div class="card domain"><h3>${DOMAIN_LABEL[row.domain]}</h3>`
-    + `<div><span class="score-num">${row.score}<small>/100</small></span> <span class="badge badge-neutral">grade ${row.grade}</span></div>`
-    + `<div class="counts">critical ${row.counts.critical} · high ${row.counts.high} · medium ${row.counts.medium} · low ${row.counts.low}</div></div>`;
+  return `<div class="sub"><h3>${DOMAIN_LABEL[row.domain]}</h3><div class="v">${row.score}<small>/100</small> <span class="grade-chip gc-${row.grade}">Grade ${row.grade}</span></div>`
+    + `<div class="c">critical ${row.counts.critical} · high ${row.counts.high} · medium ${row.counts.medium} · low ${row.counts.low}</div></div>`;
 }
 
 function renderScore(report: AuditReport): string {
   const { scorecard } = scorecardFromReport(report);
-  const grade: ScoreGrade = scorecard.grade;
   const cap = scorecard.capped
-    ? `<p class="note">Score capped at ${CRITICAL_SCORE_CAP}: at least one critical finding exists (it would be ${scorecard.uncappedScore} otherwise).</p>`
+    ? `<p class="cap">Score capped at ${CRITICAL_SCORE_CAP}: at least one critical finding exists (it would be ${scorecard.uncappedScore} otherwise).</p>`
     : "";
   const method = `Starting from 100, each finding subtracts ${SEVERITY_PENALTY.critical} (critical), ${SEVERITY_PENALTY.high} (high), `
-    + `${SEVERITY_PENALTY.medium} (medium) or ${SEVERITY_PENALTY.low} (low). Informational findings (${scorecard.info}) are not scored.`;
-  return `<section aria-labelledby="h-score"><h2 id="h-score">Score</h2><div class="score">`
-    + `<div class="score-main"><span class="grade grade-${grade}" aria-label="Grade ${grade}">${grade}</span>`
-    + `<div><div class="score-num">${scorecard.score}<small>/100</small></div><div class="lbl">Overall score, grade ${grade}</div></div></div>`
-    + `<div class="domains">${scorecard.byDomain.map(renderDomain).join("")}</div></div>${cap}`
-    + `<p class="empty">${escapeHtml(method)}</p></section>`;
+    + `${SEVERITY_PENALTY.medium} (medium) or ${SEVERITY_PENALTY.low} (low). ${scorecard.info} informational finding(s) are not scored.`;
+  return `<div class="panel col-7"><div class="score-top"><div><div class="label">Overall Score</div>`
+    + `<div class="score-value">${scorecard.score}<small>/100</small></div></div>`
+    + `<span class="grade-sq grade-${scorecard.grade}" role="img" aria-label="Grade ${scorecard.grade}">${scorecard.grade}</span></div>${cap}`
+    + `<div class="subscores">${scorecard.byDomain.map(renderDomain).join("")}</div><p class="fine">${escapeHtml(method)}</p></div>`;
 }
 
-function renderSeverityCards(report: AuditReport): string {
+function renderCounters(report: AuditReport): string {
   const { summary } = report;
-  const card = (cls: string, count: number, label: string): string =>
-    `<div class="card ${cls}"><div class="num">${count}</div><div class="lbl">${label}</div></div>`;
-  return `<section aria-labelledby="h-sev"><h2 id="h-sev">Findings by severity</h2><div class="cards">`
-    + card("total", summary.total, "Total issues")
-    + HTML_SEVERITIES.map((severity) => card(`sev-${severity}`, summary[severity], SEVERITY_LABEL[severity])).join("")
-    + "</div></section>";
+  const tile = (cls: string, count: number, label: string): string => `<div class="counter ${cls}"><div class="n">${count}</div><div class="l">${label}</div></div>`;
+  return `<div class="col-5"><div class="counters">${tile("total", summary.total, "Total issues")}`
+    + `${HTML_SEVERITIES.map((severity) => tile(`sev-${severity}`, summary[severity], SEVERITY_LABEL[severity])).join("")}</div></div>`;
 }
 
-function renderBlocking(modules: readonly HtmlModule[], exitCode: 0 | 1 | 3): string {
-  const blocking = modules.flatMap((module) => module.issues).filter((issue) => BLOCKING.has(issue.severity))
-    .sort((a, b) => HTML_SEVERITIES.indexOf(a.severity) - HTML_SEVERITIES.indexOf(b.severity));
-  if (blocking.length === 0) {
-    const why = exitCode === 1
-      ? "No critical or error finding is listed, so the exit code 1 comes from policy (<code>--fail-on-warning</code> or the scan mode)."
-      : "Nothing blocks the build.";
-    return `<section aria-labelledby="h-block"><h2 id="h-block">Blocking findings</h2><p class="empty">${why}</p></section>`;
+/** The PASS banner; each claim is made only when the report proves it. */
+function renderPass(report: AuditReport, model: HtmlModel): string {
+  const facts = passFacts(report, model);
+  const { summary } = report;
+  const claims = [
+    `No critical or error finding in ${facts.modules} module${facts.modules === 1 ? "" : "s"} that ran.`,
+    ...(summary.warning + summary.info > 0 ? [`${summary.warning} warning(s) and ${summary.info} info finding(s) do not block.`] : []),
+    ...(facts.allFilesAnalysed ? ["All files analysed."] : ["Some files were not analysed; see the notices below."]),
+    ...(facts.scannersSucceeded === true ? ["All scanners succeeded."] : []),
+    ...(facts.scannersSucceeded === false ? ["Scanner coverage is incomplete; see Scanner coverage below."] : []),
+  ];
+  return `<section aria-labelledby="h-block"><div class="pass-banner"><span class="tag">PASS</span><div><h2 id="h-block">No blocking findings</h2><p>${escapeHtml(claims.join(" "))}</p></div></div></section>`;
+}
+
+function renderBlocking(report: AuditReport, model: HtmlModel): string {
+  if (model.blocking.length > 0) {
+    return `<section class="card" id="blocking" aria-labelledby="h-block"><h2 class="card-head red" id="h-block">Blocking findings (${model.blocking.length})</h2>`
+      + `<p class="card-note">Critical and error findings make the exit code 1. Fix these first.</p>`
+      + `<ul class="rows pad">${model.blocking.map(renderBlockingRow).join("")}</ul></section>`;
   }
-  return `<section class="blocking" id="blocking" aria-labelledby="h-block"><h2 id="h-block">Blocking findings (${blocking.length})</h2>`
-    + `<p class="empty">Critical and error findings make the exit code 1. Fix these first.</p>`
-    + `<ul class="issues">${blocking.map((issue) => renderIssue(issue, true)).join("")}</ul></section>`;
+  if (model.exitCode === 0) return renderPass(report, model);
+  const why = model.exitCode === 3
+    ? "A scanner failed (exit code 3), so the result is incomplete. See Scanner coverage below."
+    : "No critical or error finding is listed, so exit code 1 comes from policy (--fail-on-warning or the scan mode).";
+  return `<section aria-labelledby="h-block"><div class="alert ${EXIT_TONE[model.exitCode]}"><h2 id="h-block" class="section">No blocking findings listed</h2><p>${why}</p></div></section>`;
+}
+
+function renderNotices(report: AuditReport): string {
+  const skipped = formatSkippedLine(report.skipped);
+  const lines = [
+    ...(report.ignored !== undefined && report.ignored.issues > 0 ? [`${report.ignored.issues} issue(s) hidden by .muraqibignore`] : []),
+    ...(skipped === undefined ? [] : [skipped]),
+    ...formatNotAnalysedLines(report.notAnalysed),
+  ];
+  if (lines.length === 0) return "";
+  return `<section class="notice-bar" role="note"><span class="tag">NOTICE</span><ul>${lines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul></section>`;
 }
 
 function renderCoverage(report: AuditReport): string {
   const scan = scanMetadataOf(report);
   if (scan === undefined) return "";
-  const list = (items: readonly string[]): string =>
-    items.length === 0 ? "&mdash;" : `<ul>${items.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`;
-  const rows = scan.scannerCoverage.map((coverage) =>
-    `<tr><th scope="row">${escapeHtml(coverage.scanner)}</th><td><span class="badge badge-neutral">${escapeHtml(coverage.status)}</span></td>`
-    + `<td>${list(coverage.scannedInputs)}</td><td>${list(coverage.skippedInputs)}</td><td>${list(coverage.diagnostics)}</td></tr>`,
-  );
-  return `<section aria-labelledby="h-cov"><h2 id="h-cov">Scanner Coverage</h2>`
-    + `<p class="empty">Scan policy: <code>${escapeHtml(String(scan.mode))}</code>; scan exit code: <code>${escapeHtml(String(scan.exitCode))}</code></p>`
-    + `<table><thead><tr><th scope="col">Scanner</th><th scope="col">Status</th><th scope="col">Scanned</th><th scope="col">Skipped</th><th scope="col">Diagnostics</th></tr></thead>`
-    + `<tbody>${rows.join("")}</tbody></table></section>`;
+  const rows = scan.scannerCoverage.map((coverage) => {
+    const notes = [
+      ...coverage.diagnostics,
+      ...(coverage.scannedInputs.length > 0 ? [`Scanned: ${coverage.scannedInputs.join(", ")}`] : []),
+      ...(coverage.skippedInputs.length > 0 ? [`Skipped: ${coverage.skippedInputs.join(", ")}`] : []),
+    ];
+    const tone = coverage.status === "success" ? "tone-pass" : coverage.status === "partial" ? "tone-warning" : coverage.status === "failed" ? "tone-error" : "tone-muted";
+    return `<tr><th scope="row">${escapeHtml(coverage.scanner)}</th><td><span class="status ${tone}">${escapeHtml(coverage.status)}</span></td>`
+      + `<td>${notes.length === 0 ? "&mdash;" : `<ul>${notes.map((note) => `<li>${escapeHtml(note)}</li>`).join("")}</ul>`}</td></tr>`;
+  });
+  return `<section aria-labelledby="h-cov"><h2 class="section" id="h-cov">Scanner coverage</h2>`
+    + `<p class="fine tight">Scan policy: <span class="mono">${escapeHtml(String(scan.mode))}</span>; scan exit code: <span class="mono">${escapeHtml(String(scan.exitCode))}</span></p>`
+    + `<div class="card"><table><thead><tr><th scope="col">Scanner</th><th scope="col">Coverage Status</th><th scope="col">Notes</th></tr></thead><tbody>${rows.join("")}</tbody></table></div></section>`;
 }
 
-function renderNotices(report: AuditReport): string {
-  const lines = [
-    ...(report.ignored !== undefined && report.ignored.issues > 0 ? [`${report.ignored.issues} issue(s) hidden by .muraqibignore`] : []),
-    ...(formatSkippedLine(report.skipped) === undefined ? [] : [formatSkippedLine(report.skipped) ?? ""]),
-    ...formatNotAnalysedLines(report.notAnalysed),
-  ];
-  if (lines.length === 0) return "";
-  return `<section aria-labelledby="h-notes"><h2 id="h-notes">Not analysed</h2>`
-    + lines.map((line) => `<p class="notice">${escapeHtml(line)}</p>`).join("") + "</section>";
-}
-
-function renderToolbar(total: number, summary: AuditReport["summary"]): string {
-  const chips = HTML_SEVERITIES.map(
-    (severity) => `<button type="button" class="chip" data-sev="${severity}" aria-pressed="true">${severity} (${summary[severity]})</button>`,
-  ).join("");
+function renderToolbar(model: HtmlModel, summary: AuditReport["summary"]): string {
+  const chips = HTML_SEVERITIES.map((severity) => `<button type="button" class="chip" data-sev="${severity}" aria-pressed="true">${SEVERITY_LABEL[severity]} (${summary[severity]})</button>`).join("");
   return `<div class="toolbar" role="search" aria-label="Filter findings">${chips}`
-    + `<input type="search" id="search" placeholder="Search code, file, message" aria-label="Search findings by code, file or message" autocomplete="off">`
+    + `<input type="search" id="search" placeholder="Search rule code, file, message" aria-label="Search findings by rule code, file or message" autocomplete="off">`
     + `<button type="button" id="expand-all">Expand all</button><button type="button" id="collapse-all">Collapse all</button>`
-    + `<span class="count" id="count" role="status" aria-live="polite">showing ${total} of ${total}</span></div>`;
+    + `<span class="count" id="count" role="status" aria-live="polite">Showing ${model.total} of ${model.total}</span></div>`;
 }
 
 function renderFooter(report: AuditReport): string {
-  const scan = scanMetadataOf(report);
-  const scanFlags = scan === undefined ? "" : ` --env ${scan.mode}`;
-  const command = `npx -p @muraqib/core muraqib audit --project ${report.projectRoot}${scanFlags} --format html --output muraqib-report.html`;
-  const scanNote = scan === undefined ? "" : "<p>Add the same scan flags you used (<code>--osv</code>, <code>--docker</code>) to reproduce the scan layer.</p>";
-  return `<footer><p>To reproduce this report, run:</p><pre>${escapeHtml(command)}</pre>${scanNote}`
-    + `<p>Muraqib is an estimate: its analysis is regex-based, not data-flow. A value that reaches <code>eval</code> or SQL through another function is not seen, `
-    + `and a clean report is not a proof that the project is safe.</p></footer>`;
+  const command = `npx -p @muraqib/core muraqib audit -p ${report.projectRoot} -f html -o muraqib-report.html`;
+  return `<footer class="footer"><p>To reproduce this report, run:</p><pre>${escapeHtml(command)}</pre>`
+    + `<p>The report does not record which modules or scan flags were used; repeat the ones you used (<span class="mono">--modules</span>, <span class="mono">--skip-modules</span>, <span class="mono">--osv</span>, <span class="mono">--docker</span>, <span class="mono">--env</span>) to get the same scope.</p>`
+    + `<p>Muraqib is an estimate: its analysis is regex-based, not data-flow. A value that reaches <span class="mono">eval</span> or SQL through another function is not seen, and a clean report is not proof that the project is safe.</p></footer>`;
 }
 
 /**
@@ -310,10 +245,7 @@ function renderFooter(report: AuditReport): string {
  * @returns A complete, self-contained HTML document
  */
 export function renderHtmlReport(report: AuditReport): string {
-  const modules = readModules(report);
-  const total = modules.reduce((sum, module) => sum + module.issues.length, 0);
-  const exitCode = resolveExitCode(report);
-  const timestamp = formatTimestamp(report.timestamp);
+  const model = buildModel(report);
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -324,25 +256,18 @@ export function renderHtmlReport(report: AuditReport): string {
 <style>${HTML_REPORT_CSS}</style>
 </head>
 <body>
-<header class="report-header"><div class="inner"><h1>Muraqib Audit Report</h1>
-<dl class="meta">
-<div><dt>Tool version</dt><dd>${escapeHtml(readPackageVersion())}</dd></div>
-<div><dt>Project root</dt><dd><code>${escapeHtml(report.projectRoot)}</code></dd></div>
-<div><dt>Generated</dt><dd><time datetime="${escapeHtml(timestamp)}">${escapeHtml(timestamp)}</time></dd></div>
-<div><dt>Exit code</dt><dd><strong>${exitCode}</strong> <span class="exit-note">${EXIT_MEANING[exitCode]} (0 pass / 1 blocking / 3 scanner failed)</span></dd></div>
-</dl></div></header>
-<main>
-${renderScore(report)}
-${renderSeverityCards(report)}
-${renderBlocking(modules, exitCode)}
+${renderHeader(report, model)}
+<main class="page stack">
+<section class="grid" aria-label="Score and counters">${renderScore(report)}${renderCounters(report)}</section>
+${renderBlocking(report, model)}
 ${renderNotices(report)}
-<section aria-labelledby="h-mod"><h2 id="h-mod">Modules</h2>
-${renderToolbar(total, report.summary)}
-<div id="modules">${modules.map(renderModule).join("\n")}</div>
-</section>
 ${renderCoverage(report)}
-</main>
+<section aria-labelledby="h-mod"><h2 class="section" id="h-mod">Modules</h2>
+${renderToolbar(model, report.summary)}
+<div class="modules" id="modules">${model.modules.map(renderModule).join("\n")}</div>
+</section>
 ${renderFooter(report)}
+</main>
 <script>${HTML_REPORT_SCRIPT}</script>
 </body>
 </html>
