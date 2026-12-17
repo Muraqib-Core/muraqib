@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `muraqib-agent --explain` now prints a one-line notice on stderr, naming what it sends (finding id, severity, fix class, file path, line, title and redacted detail), before its Gemini request. Before, only `--ai-advisory` printed a notice, although 1.4.3 said the first AI call of a run did. The notice is printed once, and only when a request is made. Stdout, JSON output and exit codes are unchanged.
+
 ## [1.4.3] - 2026-12-17
 
 ### Fixed
