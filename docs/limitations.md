@@ -2,8 +2,11 @@
 title: Limitations
 type: reference
 created: 2026-12-16
-updated: 2026-12-16
+updated: 2026-12-17
 sources:
+  - code: src/ai/advisor.ts
+  - code: src/ai/fallback.ts
+  - code: src/ai/safe-metadata.ts
   - code: src/core/memory-guard.ts
   - code: src/core/performance/image-guard.ts
   - code: src/core/audit-exit-code.ts
@@ -48,6 +51,23 @@ verified_at: 0919ec0
 - **`--docker`, `--env` and `--engine` turn on the scan layer** (`src/cli/commands.ts:158`), the same layer as `--osv`, so they also query OSV and need network access. A default `muraqib audit` does not use it.
 - **`--osv` needs the network.** It queries `https://api.osv.dev` (`src/scan/config/osv.config.ts:1`; the URL can be overridden by `OSV_API_URL`). Offline, the scan is incomplete.
 - **Gemini features are optional.** `--ai-advisory` and `muraqib-agent ... --explain` need `@google/genai`, an API key and network access. Without them the audit still runs.
+
+## What is sent to Gemini
+
+Both AI features are opt-in, need `@google/genai` and a key, and never send file contents, `.env` values or file paths. A key is read from `GEMINI_API_KEY`, or `GOOGLE_API_KEY` as a legacy alias (`src/ai/advisor.ts`, `resolveApiKey`); with `--ai-advisory` and no key, one line on stderr says the advisory was skipped.
+
+| Flag | Sent | Not sent |
+|---|---|---|
+| `--ai-advisory`, request 1 (`src/ai/fallback.ts`, only when the `.env` has variables the schema does not know) | Variable name, a classification, and the flags `hasCredentials` and `formatValid` | The value and its length |
+| `--ai-advisory`, request 2 (`src/ai/advisor.ts`, only when there are findings in the security category) | For each finding: source, title, message and recommendation after redaction; dependency and devDependency names; a version or range only when it is plain semver (`^1.2.3`, `~1.2`, `>=1 <2`), otherwise `[redacted]`; OS, architecture and Node version | File, line and evidence of a finding; URLs, git refs and paths used as dependency specs |
+| `muraqib-agent --explain` | Issue code, severity, file, line and a redacted description for the top steps ([[agent-v2]]) | File contents |
+
+- **Redaction.** `redactSecretsInText` (`src/ai/safe-metadata.ts`) replaces URL credentials, bearer and basic tokens, JWTs, private keys, AWS, GitHub, GitLab, npm, Slack, Stripe, OpenAI-style and Google keys, and `password=`-style assignments. It is pattern based: a secret in a format it does not know is not removed.
+- **Abort gate.** After redaction the final payload is checked with the secret detector (`payloadContainsSecret`). If anything still looks like a secret, nothing is sent, one line on stderr says so, and the audit result and exit code are unchanged. `muraqib-agent --explain` has its own gate (`src/agent-v2/explain/explainer.ts`).
+- **Notice.** The first AI call of a run prints one line on stderr naming what is sent. There is no prompt, so CI and non-interactive runs are not blocked.
+- **Opt-in.** Nothing is sent unless you pass `--ai-advisory` (or pick it in the interactive menu) or run `muraqib-agent --explain`.
+
+> ⚠️ Anything added to a finding's `message`, `title` or `recommendation` in the security category, or to the dependency map, leaves the machine with `--ai-advisory`. Keep those fields free of file contents and values, and extend `tests/unit/ai/advisor.spec.ts` when the payload changes.
 
 ## Platforms
 

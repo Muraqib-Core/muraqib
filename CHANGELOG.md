@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.3]
+
+### Fixed
+
+- `--ai-advisory` no longer sends dependency specs that are not plain semver ranges (URLs with credentials, git refs, paths): they are sent as `[redacted]`; names and plain ranges still are.
+- `--ai-advisory` aborts a Gemini call, sending nothing, when a secret survives redaction, and prints one line on stderr. The audit result and exit code are unchanged. Before, only `muraqib-agent --explain` had this gate.
+- The environment-variable request of `--ai-advisory` no longer sends the length of a value.
+- `--ai-advisory` accepts `GOOGLE_API_KEY` like `resolveApiKey` does, and says so on stderr when no key is found instead of skipping silently.
+- `redactSecretsInText` also removes token-only URL user-info, Slack, npm and GitLab tokens, and no longer takes quadratic time on long letter runs.
+- README and `docs/limitations.md` now state exactly what each AI flag sends and which gate applies; the first AI call of a run prints a one-line notice on stderr.
+
 ## [1.4.2] - 2026-12-16
 
 ### Fixed
