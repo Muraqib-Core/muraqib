@@ -9,8 +9,9 @@
 import type { AuditIssue } from "../core/types.js";
 import type { AdvisorySuggestion } from "./advisor.js";
 import { resolveApiKey } from "./advisor.js";
-import { createGeminiClient, warnIfGenAIMissing } from "./gemini-client.js";
-import { extractSafeMetadata } from "./safe-metadata.js";
+import { createGeminiClient, noticeBeforeAiSend, warnIfGenAIMissing } from "./gemini-client.js";
+import { extractSafeMetadata, payloadContainsSecret } from "./safe-metadata.js";
+import { warn } from "../shared/logger.js";
 
 /**
  * Rule-based suggestion for a specific issue type
@@ -275,8 +276,8 @@ export function shouldUseAI(
 }
 
 /**
- * Ask the AI to review unknown env variables. Only redacted structural metadata is sent;
- * values never leave the process. Fails closed (returns []) on any error.
+ * Ask the AI to review unknown env variables. Only structural metadata (name, classification, flags) is sent;
+ * values and their lengths never leave the process. Fails closed (returns []) on any error.
  */
 export async function analyzeUnknownVariablesWithAi(
   unknownKeys: string[],
@@ -295,8 +296,14 @@ ${JSON.stringify(safeMetadata, null, 2)}
 Only flag clear configuration errors. If everything looks normal return [].
 Respond with ONLY a raw JSON array: [{"path": ["VARIABLE_NAME"], "message": "explanation"}]`;
 
+  if (payloadContainsSecret(prompt)) {
+    warn("[muraqib] AI advisory skipped: a possible secret was found in the data to be sent; nothing was sent to Gemini.");
+    return [];
+  }
+
   try {
     const ai = await createGeminiClient(apiKey);
+    noticeBeforeAiSend();
     const response = await ai.models.generateContent({
       model: "gemini-2.5-flash",
       contents: prompt,

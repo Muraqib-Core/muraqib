@@ -10,7 +10,8 @@ import { OsvScanner } from "../../scanners/dependency/osv-engine.js";
 import { CompatibilityEngine } from "../../scanners/compatibility/compatibility-engine.js";
 import { DockerScanner } from "../../scanners/docker/docker-engine.js";
 import { analyzeUnknownVariablesWithAi } from "../../../ai/fallback.js";
-import { generateFindingsAdvisory } from "../../../ai/advisor.js";
+import { generateFindingsAdvisory, resolveApiKey } from "../../../ai/advisor.js";
+import { warn } from "../../../shared/logger.js";
 import type { ValidationEngineName } from "../../guard/core/engine-detector.js";
 import type { ScanContext, ScanResult, ScanStatus, ScannerEngine } from "../contracts/scanner-engine.js";
 
@@ -308,7 +309,10 @@ export class AuditRunner {
     const { engine, unknownKeys } = await validateSemantics(parsed, options, context.projectPath, collector);
 
     // 3. AI Unknown Variables Fallback (if enabled and key present)
-    const canUseAi = options.enableAi === true && Boolean(process.env.GEMINI_API_KEY);
+    const canUseAi = options.enableAi === true && resolveApiKey() !== undefined;
+    if (options.enableAi === true && !canUseAi) {
+      warn("[muraqib] AI advisory skipped: no API key found (set GEMINI_API_KEY or GOOGLE_API_KEY).");
+    }
     if (unknownKeys.length > 0 && canUseAi) {
       await addAiUnknownVariableFindings(unknownKeys, parsed, collector);
     }

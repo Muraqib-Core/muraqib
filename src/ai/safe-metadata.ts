@@ -1,9 +1,11 @@
+import { findSecrets } from "../core/secret-detector.js";
+
+/** What may be said about an environment variable to an external AI provider. The value and its length are never included. */
 export interface VariableMetadata {
   name: string;
   classification: string;
   hasCredentials: boolean;
   formatValid: boolean;
-  length: number;
 }
 
 const SENSITIVE_KEY_PATTERN =
@@ -112,12 +114,12 @@ export function extractSafeMetadata(key: string, value: string): VariableMetadat
     classification,
     hasCredentials,
     formatValid,
-    length: value.length,
   };
 }
 
 const REDACTION_PATTERNS: RegExp[] = [
-  /[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^@/\s:]+:[^@/\s]+@/g,
+  // The scheme is length-bounded: an unbounded run made this pattern quadratic on long letter runs followed by no `://`.
+  /[a-zA-Z][a-zA-Z0-9+.-]{0,31}:\/\/[^@/\s:]+:[^@/\s]+@/g,
   /\bey[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_.+/=-]*/g,
   /Bearer\s+[A-Za-z0-9._~+/-]+=*/gi,
   /\bBasic\s+[A-Za-z0-9+/]{8,}={0,2}/gi,
@@ -130,6 +132,11 @@ const REDACTION_PATTERNS: RegExp[] = [
   /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{10,}/g,
   // `ADMIN_PASSWORD=...` and `STRIPE_SECRET_KEY=...`: an underscore before the word must not hide it (`\b` does not break at `_`).
   /(?<![A-Za-z0-9])(?:password|passwd|secret|token|api[_-]?key)(?:[_-]key)?\s*[=:]\s*\S+/gi,
+  // A long user-info part with no password (`https://<token>@host/x.git`); short ones such as `ssh://git@host` are kept.
+  /(?<=:\/\/)[A-Za-z0-9._~%-]{16,}(?=@)/g,
+  /\bxox[baprs]-[A-Za-z0-9-]{8,}/g,
+  /\bnpm_[A-Za-z0-9]{30,}\b/g,
+  /\bglpat-[A-Za-z0-9_-]{20,}/g,
 ];
 
 /**
@@ -137,4 +144,36 @@ const REDACTION_PATTERNS: RegExp[] = [
  */
 export function redactSecretsInText(text: string): string {
   return REDACTION_PATTERNS.reduce((acc, re) => acc.replace(re, "[REDACTED]"), text);
+}
+
+/** One comparator plus version, e.g. `^1.2.3`, `~1.2`, `>=1`, `1.x`, `2.0.0-beta.1`. */
+const VERSION_TOKEN = /^(?:[\^~]|[<>]=?|=)?v?(?:\d{1,9}|[xX*])(?:\.(?:\d{1,9}|[xX*])){0,2}(?:-[0-9A-Za-z.-]{1,40})?(?:\+[0-9A-Za-z.-]{1,40})?$/;
+
+/** True when a dependency spec is only a semver version or range (`^1.2.3`, `>=1 <2`, `1.x || 2.x`, `*`). */
+export function isPlainVersionRange(spec: string): boolean {
+  const alternatives = spec.trim().split("||");
+  return alternatives.every((alt) => {
+    const tokens = alt.trim().split(/\s+/);
+    return tokens.length > 0 && tokens.every((token) => token === "-" || VERSION_TOKEN.test(token));
+  });
+}
+
+/**
+ * Prepare a dependency map for an external AI provider: names are kept, and any spec that is
+ * not a plain semver version or range (URLs, git refs, tags, paths) becomes `[redacted]`.
+ */
+export function redactDependencySpecs(dependencies: Readonly<Record<string, string>>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [name, spec] of Object.entries(dependencies)) {
+    out[name] = isPlainVersionRange(spec) ? spec : "[redacted]";
+  }
+  return out;
+}
+
+/**
+ * Last line of defence before an external AI call: true when the final payload still contains
+ * something the secret detector recognises. The caller must then skip the call entirely.
+ */
+export function payloadContainsSecret(text: string): boolean {
+  return findSecrets(text, { includeHeuristics: false, ignorePlaceholders: false }).length > 0;
 }

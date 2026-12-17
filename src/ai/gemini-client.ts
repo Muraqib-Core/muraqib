@@ -14,6 +14,20 @@ export async function createGeminiClient(apiKey: string): Promise<GoogleGenAI> {
   return new Client({ apiKey });
 }
 
+let sendNoticeShown = false;
+
+/**
+ * Tell the user, once per process and on stderr, what is about to leave the machine.
+ * It is a single line, never a prompt, so CI and non-interactive runs are unaffected.
+ */
+export function noticeBeforeAiSend(): void {
+  if (sendNoticeShown) return;
+  sendNoticeShown = true;
+  warn(
+    "[muraqib] AI advisory: sending redacted finding text, dependency names with plain version ranges and env variable names (no values) to Gemini."
+  );
+}
+
 let missingGenAIWarned = false;
 
 /** Warn (once per process) that the optional AI advisor is disabled because its dependency is missing. */

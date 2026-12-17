@@ -113,7 +113,7 @@ Run `muraqib --help` for the description of each flag.
 - **Generated Docs** (`docs-check`)
 - **Security Scan** (`security-scan`)
 
-## Public API (`src/index.ts`, 220 exports)
+## Public API (`src/index.ts`, 223 exports)
 
 ### Class (25)
 
@@ -166,13 +166,13 @@ Run `muraqib --help` for the description of each flag.
 | `SECRET_IGNORE_MARKER` | Inline marker that suppresses findings on its line. | `src/core/secret-guard.ts` |
 | `SEVERITY_PENALTY` | Points removed from 100 per finding of each severity. | `src/core/scorecard.ts` |
 
-### Function (83)
+### Function (86)
 
 | Export | Description | Source |
 |--------|-------------|--------|
 | `analyzeHttpProfile` | Analyze http profile. | `src/core/performance/optimizer-engine.ts` |
 | `analyzeLatency` | Analyze a measured request time and payload size against the performance budgets. | `src/core/performance/network-latency-advisor.ts` |
-| `analyzeUnknownVariablesWithAi` | Ask the AI to review unknown env variables. Only redacted structural metadata is sent; values never leave the process. Fails closed (returns []) on any error. | `src/ai/fallback.ts` |
+| `analyzeUnknownVariablesWithAi` | Ask the AI to review unknown env variables. Only structural metadata (name, classification, flags) is sent; values and their lengths never leave the process. Fails closed (returns []) on any error. | `src/ai/fallback.ts` |
 | `assessSecretRisk` | Get risk assessment for detected secrets. | `src/core/secret-detector.ts` |
 | `auditPerformance` | Flat list of every finding (issues followed by notes). | `src/core/performance/optimizer-engine.ts` |
 | `batchValidateArktype` | Batch validate multiple data items | `src/guard/engines/arktype-engine.ts` |
@@ -217,10 +217,12 @@ Run `muraqib --help` for the description of each flag.
 | `installHooks` | Install the Muraqib hooks (idempotent). | `src/hooks/install.ts` |
 | `isFrameworkEntry` | Whether a file is loaded by a framework convention rather than imported (backslash paths work too). | `src/rules/dead-code-guard.ts` |
 | `isLocalHostname` | Whether a hostname (as produced by `new URL().hostname`, brackets allowed) is a loopback host: `localhost`, `*.localhost`, `::1` / `[::1]` and the whole `127.0.0.0/8` block. | `src/core/security-guard.ts` |
+| `isPlainVersionRange` | True when a dependency spec is only a semver version or range (`^1.2.3`, `>=1 <2`, `1.x \|\| 2.x`, `*`). | `src/ai/safe-metadata.ts` |
 | `isScannableFile` | Whether a file's content is worth scanning (lockfiles, minified bundles and binaries are not). Backslash paths work like POSIX ones. | `src/core/secret-guard.ts` |
 | `isSensitiveKey` | Is sensitive key. | `src/ai/safe-metadata.ts` |
 | `isSensitiveValue` | Is sensitive value. | `src/ai/safe-metadata.ts` |
 | `loadEnv` | Load env. | `src/env/loaders.ts` |
+| `payloadContainsSecret` | Last line of defence before an external AI call: true when the final payload still contains something the secret detector recognises. The caller must then skip the call entirely. | `src/ai/safe-metadata.ts` |
 | `performAsyncAudit` | - | `src/core/async-guard.ts` |
 | `performCompatibilityAudit` | - | `src/core/compatibility-guard.ts` |
 | `performConfigAudit` | - | `src/core/config-guard.ts` |
@@ -230,6 +232,7 @@ Run `muraqib --help` for the description of each flag.
 | `performMemoryAudit` | - | `src/core/memory-guard.ts` |
 | `performRenderBlockingAudit` | Perform render blocking audit. | `src/core/performance/render-blocking.ts` |
 | `performSecurityAudit` | - | `src/core/security-guard.ts` |
+| `redactDependencySpecs` | Prepare a dependency map for an external AI provider: names are kept, and any spec that is not a plain semver version or range (URLs, git refs, tags, paths) becomes `[redacted]`. | `src/ai/safe-metadata.ts` |
 | `redactSecretsInText` | Strip secrets from free text before it is sent to an external AI provider. | `src/ai/safe-metadata.ts` |
 | `redactValue` | Redact value. | `src/ai/safe-metadata.ts` |
 | `renderPage` | Render a complete, self-contained HTML document (inline CSS and JS, no network access). A strict Content-Security-Policy is embedded, so the same string works from `file://` and inside a VS Code webview. | `src/webview/render/page.ts` |
@@ -333,7 +336,7 @@ Run `muraqib --help` for the description of each flag.
 | `UnifiedAuditResult` | - | `src/core/types.ts` |
 | `ValibotValidationResult` | - | `src/guard/engines/valibot-engine.ts` |
 | `ValidationIssue` | One validation failure in the unified shape every public engine reports. | `src/guard/engines/validation-issue.ts` |
-| `VariableMetadata` | - | `src/ai/safe-metadata.ts` |
+| `VariableMetadata` | What may be said about an environment variable to an external AI provider. The value and its length are never included. | `src/ai/safe-metadata.ts` |
 | `WorkflowAuditResult` | Aggregated result from all audit modules | `src/orchestrator/audit.ts` |
 | `ZodValidationResult` | - | `src/guard/engines/zod-engine.ts` |
 

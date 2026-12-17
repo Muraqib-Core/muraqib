@@ -39,7 +39,7 @@ muraqib audit --report -o "$GITHUB_STEP_SUMMARY"  # Markdown security scorecard
 |------|--------|
 | `--osv` | Add the scan layer: check dependencies against [OSV](https://osv.dev) for known vulnerabilities |
 | `--docker` | Add the scan layer: Docker configuration discovery (Dockerfile / Compose) |
-| `--ai-advisory` | Add the scan layer plus an optional AI advisory (needs `GEMINI_API_KEY`; secrets are redacted before anything is sent) |
+| `--ai-advisory` | Add the scan layer plus an optional AI advisory (needs `GEMINI_API_KEY` or `GOOGLE_API_KEY`; secrets are redacted before anything is sent and the call is aborted if one survives; see [[limitations]]) |
 | `-p, --project <path>` | Project root (default: current directory) |
 | `-f, --format <fmt>` | `text`, `json`, `html`, `csv` or `md` (`markdown` is accepted as an alias) |
 | `--report` | Shorthand for `--format md`: the security scorecard and compliance report |
