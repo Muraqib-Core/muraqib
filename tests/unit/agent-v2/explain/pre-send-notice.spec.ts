@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi, type MockInstance } from "vitest";
 import type { AgentPlan, PlanStep } from "../../../../src/agent-v2/types.js";
 import type { TextGenerator } from "../../../../src/agent-v2/explain/gemini.js";
 import type { ExplainCache } from "../../../../src/agent-v2/explain/cache.js";
@@ -66,7 +66,7 @@ const reply = (count: number): string =>
 
 let cacheDir: string;
 let saved: Record<string, string | undefined>;
-let warn: ReturnType<typeof vi.spyOn>;
+let warn: MockInstance<(message?: unknown) => void>;
 
 beforeEach(() => {
   vi.resetModules();
