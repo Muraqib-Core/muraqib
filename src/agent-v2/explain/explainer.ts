@@ -1,5 +1,6 @@
 import { MissingOptionalDependencyError } from "../../utils/optional-dependency.js";
 import { resolveApiKey } from "../../ai/advisor.js";
+import { noticeBeforeExplainSend } from "../../ai/gemini-client.js";
 import type { AgentPlan, ExplainerInfo, PlanStep } from "../types.js";
 import { cacheKey, ExplainCache } from "./cache.js";
 import {
@@ -198,11 +199,13 @@ export async function explainPlan(plan: AgentPlan, options: ExplainOptions = {},
   const prompt = buildPrompt(pending, lang, secrets);
   if (containsSecret(prompt)) return finish({ ...fallbackInfo("A possible secret was found in the prompt - nothing was sent to Gemini"), cached });
 
+  const maxCalls = options.maxCalls ?? DEFAULT_MAX_CALLS;
+  if (maxCalls >= 1) noticeBeforeExplainSend();
   const outcome = await callWithRetry(
     resolved.generator,
     prompt,
     new Set(pending.map((s) => s.issueId)),
-    { maxCalls: options.maxCalls ?? DEFAULT_MAX_CALLS, maxRetries: options.maxRetries ?? DEFAULT_MAX_RETRIES },
+    { maxCalls, maxRetries: options.maxRetries ?? DEFAULT_MAX_RETRIES },
     deps.sleep ?? defaultSleep
   );
   for (const step of pending) {

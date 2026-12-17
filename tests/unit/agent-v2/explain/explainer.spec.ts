@@ -10,8 +10,11 @@ import type { TextGenerator } from "../../../../src/agent-v2/explain/gemini.js";
 import { templateExplanation } from "../../../../src/agent-v2/explain/templates.js";
 import type { AgentPlan, FixClass, PlanStep } from "../../../../src/agent-v2/types.js";
 
-const hoisted = vi.hoisted(() => ({ createGeminiClient: vi.fn() }));
-vi.mock("../../../../src/ai/gemini-client.js", () => ({ createGeminiClient: hoisted.createGeminiClient }));
+const hoisted = vi.hoisted(() => ({ createGeminiClient: vi.fn(), noticeBeforeExplainSend: vi.fn() }));
+vi.mock("../../../../src/ai/gemini-client.js", () => ({
+  createGeminiClient: hoisted.createGeminiClient,
+  noticeBeforeExplainSend: hoisted.noticeBeforeExplainSend,
+}));
 
 const FAKE_KEY = ["fake", "gemini", "key", "Zx9Yw8Vu7Ts6"].join("-");
 const FAKE_SECRET = ["sk", "live", "A1b2C3d4E5f6G7h8I9j0K1l2"].join("_");

@@ -28,6 +28,21 @@ export function noticeBeforeAiSend(): void {
   );
 }
 
+let explainNoticeShown = false;
+
+/**
+ * Tell the user, once per process and on stderr, what `muraqib-agent --explain` is about to send.
+ * Its payload differs from `--ai-advisory` (file path and line, no dependency or env data), so it has
+ * its own wording; each wording prints at most once per process.
+ */
+export function noticeBeforeExplainSend(): void {
+  if (explainNoticeShown) return;
+  explainNoticeShown = true;
+  warn(
+    "[muraqib] AI explain: sending finding id, severity, fix class, file path, line, title and redacted detail to Gemini (no file contents or code snippets)."
+  );
+}
+
 let missingGenAIWarned = false;
 
 /** Warn (once per process) that the optional AI advisor is disabled because its dependency is missing. */
