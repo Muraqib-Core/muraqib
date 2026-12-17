@@ -67,6 +67,8 @@ Both AI features are opt-in, need `@google/genai` and a key, and never send file
 - **Notice.** The first AI call of a run prints one line on stderr naming what is sent. There is no prompt, so CI and non-interactive runs are not blocked.
 - **Opt-in.** Nothing is sent unless you pass `--ai-advisory` (or pick it in the interactive menu) or run `muraqib-agent --explain`.
 
+**Residual risk.** Redaction is a list of regex patterns plus a final secret check, so a secret in a format neither knows can still be sent. Finding titles and messages, and dependency names, can reveal project structure (image names, package names, versions) even when no value is sent. On Google's free tier, submitted content may be used to improve its products (see [[agent-v2]]); use a paid key if that is not acceptable.
+
 > ⚠️ Anything added to a finding's `message`, `title` or `recommendation` in the security category, or to the dependency map, leaves the machine with `--ai-advisory`. Keep those fields free of file contents and values, and extend `tests/unit/ai/advisor.spec.ts` when the payload changes.
 
 ## Platforms
