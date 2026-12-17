@@ -54,13 +54,13 @@ verified_at: 0919ec0
 
 ## What is sent to Gemini
 
-Both AI features are opt-in, need `@google/genai` and a key, and never send file contents, `.env` values or file paths. A key is read from `GEMINI_API_KEY`, or `GOOGLE_API_KEY` as a legacy alias (`src/ai/advisor.ts`, `resolveApiKey`); with `--ai-advisory` and no key, one line on stderr says the advisory was skipped.
+Both AI features are opt-in, need `@google/genai` and a key, and never send file contents or `.env` values. `--ai-advisory` also never sends file paths; `muraqib-agent --explain` sends the file path and line number of each finding (see the table). A key is read from `GEMINI_API_KEY`, or `GOOGLE_API_KEY` as a legacy alias (`src/ai/advisor.ts`, `resolveApiKey`); with `--ai-advisory` and no key, one line on stderr says the advisory was skipped.
 
 | Flag | Sent | Not sent |
 |---|---|---|
 | `--ai-advisory`, request 1 (`src/ai/fallback.ts`, only when the `.env` has variables the schema does not know) | Variable name, a classification, and the flags `hasCredentials` and `formatValid` | The value and its length |
 | `--ai-advisory`, request 2 (`src/ai/advisor.ts`, only when there are findings in the security category) | For each finding: source, title, message and recommendation after redaction; dependency and devDependency names; a version or range only when it is plain semver (`^1.2.3`, `~1.2`, `>=1 <2`), otherwise `[redacted]`; OS, architecture and Node version | File, line and evidence of a finding; URLs, git refs and paths used as dependency specs |
-| `muraqib-agent --explain` | Issue code, severity, file, line and a redacted description for the top steps ([[agent-v2]]) | File contents |
+| `muraqib-agent --explain` (`buildPrompt`, `src/agent-v2/explain/explainer.ts:50`) | For each of the top steps: issue id, code, severity, fix class, file path and line number (`file`, `line`, as the plan has them), title, and `detail`, the finding's message after redaction (`src/agent-v2/planner.ts:61`). No code snippet is sent ([[agent-v2]]) | File contents and snippets, the recommendation and the ranking reasons |
 
 - **Redaction.** `redactSecretsInText` (`src/ai/safe-metadata.ts`) replaces URL credentials, bearer and basic tokens, JWTs, private keys, AWS, GitHub, GitLab, npm, Slack, Stripe, OpenAI-style and Google keys, and `password=`-style assignments. It is pattern based: a secret in a format it does not know is not removed.
 - **Abort gate.** After redaction the final payload is checked with the secret detector (`payloadContainsSecret`). If anything still looks like a secret, nothing is sent, one line on stderr says so, and the audit result and exit code are unchanged. `muraqib-agent --explain` has its own gate (`src/agent-v2/explain/explainer.ts`).
