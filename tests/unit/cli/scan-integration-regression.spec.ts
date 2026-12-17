@@ -63,7 +63,8 @@ describe("unified scan policy and coverage", () => {
     expect(html).toContain("partial");
     expect(html).toContain("unknown@^2");
     expect(html).toContain("&lt;script&gt;");
-    expect(html).not.toContain("<script>");
+    expect(html).not.toContain("<script>Network");
+    expect(html.match(/<script/g)).toHaveLength(1); // only the report's own inline script
     const agent = await runAuditForAgent({ projectRoot: root, modules: ["scan"], osv: true });
     expect(agent.ok).toBe(true);
     expect(agent.modules.find((module) => module.name === "scan")?.scan?.scannerCoverage[0]).toMatchObject({

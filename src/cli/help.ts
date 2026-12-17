@@ -93,7 +93,7 @@ EXAMPLES:
 FORMATS:
   text   - Human-readable terminal output (default)
   json   - JSON format for programmatic processing
-  html   - Interactive HTML report
+  html   - Self-contained HTML report with every finding, score, filters and search
   csv    - Spreadsheet-compatible format
   md     - Markdown security scorecard (0-100 score, README badge, CI step summary)
 

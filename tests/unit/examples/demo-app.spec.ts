@@ -1,7 +1,7 @@
 /**
  * Golden-file tests for `examples/demo-app`, the deterministic audit target used for demos.
  * The audit is run through the real CLI entry point with the demo folder as the working directory;
- * volatile fields (timestamps, durations, memory sizes, paths) are removed before comparing.
+ * volatile fields (timestamps, durations, memory sizes, paths, tool version) are removed before comparing.
  * If a seeded flaw changes, update the files in `tests/golden/demo-app/` in the same commit.
  */
 import { execFileSync, spawnSync } from "node:child_process";
@@ -85,6 +85,33 @@ describe("examples/demo-app audit", () => {
   test("scorecard report matches the golden file", () => {
     const run = runAudit(["--report"]);
     expect(run.stdout).toBe(golden("expected-report.md"));
+  });
+});
+
+/** Replaces the fields that change between runs and machines (version, project root, generated time). */
+function normalizedHtml(html: string): string {
+  return html
+    .replaceAll(DEMO, "<ROOT>")
+    .replace(/Heap \d+MB \/ RSS \d+MB/, "Heap <N>MB / RSS <N>MB")
+    .replace(/(Tool version<\/dt><dd>)[^<]*/, "$1<VERSION>")
+    .replace(/(<time datetime=")[^"]*">[^<]*/, "$1<TIME>\">&lt;TIME>");
+}
+
+describe("examples/demo-app HTML report", () => {
+  const run = runAudit(["--no-interactive", "--format", "html"]);
+
+  test("lists all 14 issues with score 17/100, grade F and exit code 1", () => {
+    expect(run.status).toBe(1);
+    expect(run.stdout.match(/<li class="issue [^>]* id="i-\d+"/g)).toHaveLength(14);
+    expect(run.stdout).toContain("showing 14 of 14");
+    expect(run.stdout).toContain("17<small>/100</small>");
+    expect(run.stdout).toContain('class="grade grade-F"');
+    expect(run.stdout).toContain("<strong>1</strong>");
+    expect(run.stdout).toContain("src/server.ts:4");
+  });
+
+  test("matches the golden HTML report", () => {
+    expect(normalizedHtml(run.stdout)).toBe(golden("expected-report.html"));
   });
 });
 

@@ -38,6 +38,15 @@ describe("formatters", () => {
     expect(html).toContain("/proj");
   });
 
+  test("formatHtml shows issue details, not only module names", () => {
+    const html = formatHtml(
+      report({ a: { status: "issues", issues: [{ code: "C1", severity: "error", title: "T", message: "Why", recommendation: "Do it", location: { file: "tsconfig.json", line: 2 } }] } })
+    );
+    expect(html).toContain("tsconfig.json:2");
+    expect(html).toContain("Why");
+    expect(html).toContain("Do it");
+  });
+
   test("formatReport dispatches on format and defaults to text", () => {
     const r = report();
     expect(formatReport(r, "json")).toBe(formatJson(r));
