@@ -189,6 +189,47 @@ describe("advisor", () => {
       expect(sent).toContain('"lodash": "4.0.0"');
     });
 
+    test("never sends dependency specs that carry credentials; names and plain ranges stay", async () => {
+      generateContent.mockResolvedValue({ text: "ok" });
+      await generateFindingsAdvisory(
+        [scanIssue],
+        {
+          express: "^4.18.0",
+          privlib: "git+https://user:tok3nSECRET99@example.com/x.git",
+          inhouse: "https://deploy:hunter2pass@registry.corp.example/inhouse-1.0.0.tgz",
+        },
+        { apiKey: "k" }
+      );
+      const sent = String(generateContent.mock.calls[0]?.[0]?.contents);
+      expect(sent).not.toContain("tok3nSECRET99");
+      expect(sent).not.toContain("hunter2pass");
+      expect(sent).toContain('"express": "^4.18.0"');
+      expect(sent).toContain('"privlib": "[redacted]"');
+      expect(sent).toContain('"inhouse": "[redacted]"');
+    });
+
+    test("aborts the call when a secret survives redaction (audit result unaffected)", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      const out = await generateFindingsAdvisory([scanIssue], { AKIAIOSFODNN7EXAMPLE: "1.0.0" }, { apiKey: "k" });
+      expect(out).toBeNull();
+      expect(generateContent).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("nothing was sent to Gemini"));
+      warn.mockRestore();
+    });
+
+    test("a normal payload is sent unchanged and announced in one stderr line", async () => {
+      vi.resetModules();
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      generateContent.mockResolvedValue({ text: "advice" });
+      const fresh = await import("../../../src/ai/advisor.js");
+      await fresh.generateFindingsAdvisory([scanIssue], { lodash: "4.0.0" }, { apiKey: "k" });
+      await fresh.generateFindingsAdvisory([scanIssue], { lodash: "4.0.0" }, { apiKey: "k" });
+      const notices = warn.mock.calls.filter((c) => String(c[0]).includes("sending redacted finding text"));
+      expect(notices).toHaveLength(1);
+      expect(String(generateContent.mock.calls[0]?.[0]?.contents)).toContain("[osv] Dep problem: vulnerable (Remediation: upgrade)");
+      warn.mockRestore();
+    });
+
     test("falls back to the first tag, then 'unknown', when an issue has no source", async () => {
       generateContent.mockResolvedValue({ text: "ok" });
       const tagged = { code: "A", severity: "error", title: "T", message: "m", tags: ["security-guard"] } as never;

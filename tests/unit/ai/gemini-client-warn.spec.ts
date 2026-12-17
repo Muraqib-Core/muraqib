@@ -42,3 +42,34 @@ describe("warnIfGenAIMissing", () => {
     expect(spy).not.toHaveBeenCalled();
   });
 });
+
+describe("noticeBeforeAiSend", () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+
+  afterEach(async () => {
+    (await import("../../../src/shared/logger.js")).setSilentMode(false);
+    vi.restoreAllMocks();
+  });
+
+  it("prints one short line on stderr, once per process", async () => {
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { noticeBeforeAiSend } = await import("../../../src/ai/gemini-client.js");
+    noticeBeforeAiSend();
+    noticeBeforeAiSend();
+    expect(spy).toHaveBeenCalledTimes(1);
+    const line = String(spy.mock.calls[0]?.[0]);
+    expect(line).toContain("Gemini");
+    expect(line).not.toContain("\n");
+  });
+
+  it("honours silent mode", async () => {
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const logger = await import("../../../src/shared/logger.js");
+    const { noticeBeforeAiSend } = await import("../../../src/ai/gemini-client.js");
+    logger.setSilentMode(true);
+    noticeBeforeAiSend();
+    expect(spy).not.toHaveBeenCalled();
+  });
+});

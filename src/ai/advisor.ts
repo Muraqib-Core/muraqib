@@ -8,9 +8,10 @@
 
 import os from "node:os";
 import type { AuditResult, AuditIssue } from "../core/types.js";
-import { redactSecretsInText } from "./safe-metadata.js";
+import { payloadContainsSecret, redactDependencySpecs, redactSecretsInText } from "./safe-metadata.js";
 import { firstNonEmpty } from "../utils/defaults.js";
-import { createGeminiClient, warnIfGenAIMissing } from "./gemini-client.js";
+import { createGeminiClient, noticeBeforeAiSend, warnIfGenAIMissing } from "./gemini-client.js";
+import { warn } from "../shared/logger.js";
 
 /**
  * Resolve the API key. GEMINI_API_KEY is the documented name; GOOGLE_API_KEY is kept for backward compatibility.
@@ -342,7 +343,6 @@ export async function generateFindingsAdvisory(
   if (!apiKey || findings.length === 0) return null;
 
   try {
-    const ai = await createGeminiClient(apiKey);
     const context = findings
       .map((f, i) => {
         const source = f.source ?? f.tags[0] ?? "unknown";
@@ -359,13 +359,20 @@ ${FINDINGS_ADVISORY_LAYOUT}
 - Node.js Version: ${process.version}
 
 [FULL PROJECT DEPENDENCIES]
-${JSON.stringify(dependencies, null, 2)}
+${JSON.stringify(redactDependencySpecs(dependencies), null, 2)}
 
 [DETECTED FINDINGS]
 ${context}
 
 Generate the compliance advice now as plain text.`;
 
+    if (payloadContainsSecret(contents)) {
+      warn("[muraqib] AI advisory skipped: a possible secret was found in the data to be sent; nothing was sent to Gemini.");
+      return null;
+    }
+
+    const ai = await createGeminiClient(apiKey);
+    noticeBeforeAiSend();
     const response = await ai.models.generateContent({
       model: config.model ?? "gemini-2.5-flash",
       contents,

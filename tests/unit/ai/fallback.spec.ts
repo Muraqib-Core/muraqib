@@ -112,6 +112,23 @@ describe("analyzeUnknownVariablesWithAi", () => {
     expect(prompt).not.toContain("super-secret-value");
   });
 
+  test("sends name, classification and flags only: no value and no length", async () => {
+    generateContent.mockResolvedValue({ text: "[]" });
+    await analyzeUnknownVariablesWithAi(["MY_FLAG"], { MY_FLAG: "hello-world" });
+    const prompt = String(generateContent.mock.calls[0]?.[0]?.contents);
+    expect(prompt).toContain('"name": "MY_FLAG"');
+    expect(prompt).not.toContain("hello-world");
+    expect(prompt).not.toContain('"length"');
+  });
+
+  test("aborts when a secret survives in the prompt (here: in a variable name)", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(await analyzeUnknownVariablesWithAi(["AKIAIOSFODNN7EXAMPLE"], {})).toEqual([]);
+    expect(generateContent).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("nothing was sent to Gemini"));
+    warn.mockRestore();
+  });
+
   test("returns [] for empty text, non-array JSON and invalid JSON", async () => {
     generateContent.mockResolvedValueOnce({ text: "  " });
     expect(await analyzeUnknownVariablesWithAi(["A"], {})).toEqual([]);

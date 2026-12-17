@@ -10,7 +10,10 @@ vi.mock("../../../src/scan/scanners/compatibility/compatibility-engine.js", () =
 }));
 vi.mock("../../../src/scan/scanners/docker/docker-engine.js", () => ({ DockerScanner: vi.fn() }));
 vi.mock("../../../src/ai/fallback.js", () => ({ analyzeUnknownVariablesWithAi: vi.fn() }));
-vi.mock("../../../src/ai/advisor.js", () => ({ generateFindingsAdvisory: vi.fn() }));
+vi.mock("../../../src/ai/advisor.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../src/ai/advisor.js")>()),
+  generateFindingsAdvisory: vi.fn(),
+}));
 
 import { createEnv } from "../../../src/scan/guard/env-validator.js";
 import { EnvValidationError } from "../../../src/scan/guard/errors/env-validation-error.js";
@@ -83,6 +86,7 @@ describe("AuditRunner", () => {
     stubScanner(CompatibilityEngine, "compat", false);
     stubScanner(DockerScanner, "docker", false);
     vi.stubEnv("GEMINI_API_KEY", "");
+    vi.stubEnv("GOOGLE_API_KEY", "");
   });
 
   afterEach(() => {
@@ -212,6 +216,29 @@ describe("AuditRunner", () => {
     vi.mocked(createEnv).mockResolvedValue({ engine: "zod", unknownKeys: ["ODD"] } as never);
     await new AuditRunner().run(context({ envFiles: [".env"] }), { enableAi: true });
     expect(analyzeUnknownVariablesWithAi).not.toHaveBeenCalled();
+  });
+
+  test("says so on stderr when AI is requested without any API key (never silent)", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await new AuditRunner().run(context(), { enableAi: true });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("no API key found"));
+    warn.mockRestore();
+  });
+
+  test("stays quiet about keys when AI was not requested", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await new AuditRunner().run(context());
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  test("accepts GOOGLE_API_KEY alone, like resolveApiKey does", async () => {
+    fs.writeFileSync(path.join(dir, ".env"), "ODD=1\n");
+    vi.stubEnv("GOOGLE_API_KEY", "legacy-key");
+    vi.mocked(createEnv).mockResolvedValue({ engine: "zod", unknownKeys: ["ODD"] } as never);
+    vi.mocked(analyzeUnknownVariablesWithAi).mockResolvedValue([]);
+    await new AuditRunner().run(context({ envFiles: [".env"] }), { enableAi: true });
+    expect(analyzeUnknownVariablesWithAi).toHaveBeenCalledTimes(1);
   });
 
   test("collects scanner findings and coverage from supported scanners", async () => {
