@@ -7,16 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.4.3]
+## [1.4.3] - 2026-12-17
 
 ### Fixed
 
-- `--ai-advisory` no longer sends dependency specs that are not plain semver ranges (URLs with credentials, git refs, paths): they are sent as `[redacted]`; names and plain ranges still are.
-- `--ai-advisory` aborts a Gemini call, sending nothing, when a secret survives redaction, and prints one line on stderr. The audit result and exit code are unchanged. Before, only `muraqib-agent --explain` had this gate.
+- `--ai-advisory` sends a dependency spec that is not a plain semver range (a URL with credentials, a git ref, a path) as `[redacted]`; dependency names and plain ranges are still sent.
+- `--ai-advisory` aborts a Gemini request, sending nothing, when a secret survives redaction, and prints one line on stderr. This applies to both requests it makes. The audit result and exit code are unchanged. Before, only `muraqib-agent --explain` had this gate.
 - The environment-variable request of `--ai-advisory` no longer sends the length of a value.
-- `--ai-advisory` accepts `GOOGLE_API_KEY` like `resolveApiKey` does, and says so on stderr when no key is found instead of skipping silently.
-- `redactSecretsInText` also removes token-only URL user-info, Slack, npm and GitLab tokens, and no longer takes quadratic time on long letter runs.
-- README and `docs/limitations.md` now state exactly what each AI flag sends and which gate applies; the first AI call of a run prints a one-line notice on stderr.
+- `--ai-advisory` resolves `GEMINI_API_KEY` and `GOOGLE_API_KEY` the same way `resolveApiKey` does, and says so on stderr when no key is found instead of skipping silently.
+- The first AI call of a run prints a one-line notice on stderr before any data is sent.
+- `redactSecretsInText` also removes token-only URL user-info (`https://<token>@host`), npm (`npm_`), GitLab (`glpat-`) and Slack (`xox`) tokens.
+- Quadratic backtracking in the URL-credentials pattern of two redactors, `src/ai/safe-metadata.ts` and `src/agent-v2/explain/redact.ts`: the URL scheme is now limited to 32 characters. Redaction of normal input is unchanged.
+
+### Documentation
+
+- `docs/limitations.md` has a "What is sent to Gemini" section: what each AI flag sends and does not send (`--ai-advisory` sends no file paths; `muraqib-agent --explain` sends the file path and line number of each finding, no code snippets), which gate applies, and the residual risk (regex-based redaction can miss an unknown secret format; finding text and dependency names can reveal project structure; Google's free tier may use submitted content).
+- `README.md` and `docs/README.ar.md` state the same, and the Arabic overview gains a privacy section.
 
 ## [1.4.2] - 2026-12-16
 

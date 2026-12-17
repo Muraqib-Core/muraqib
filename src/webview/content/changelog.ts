@@ -8,6 +8,27 @@ export interface ChangelogRelease {
 /** Newest first. Keep the top entry in sync with `package.json` (a unit test enforces it). */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: "1.4.3",
+    date: "2026-12-17",
+    groups: [
+      {
+        title: "Fixed",
+        items: [
+          "`--ai-advisory` sends dependency specs that are not plain semver ranges as `[redacted]` (names are kept), and no longer sends the length of an environment variable value",
+          "`--ai-advisory` aborts a Gemini request, sending nothing, when a secret survives redaction; it prints a one-line notice on stderr before sending data and resolves `GEMINI_API_KEY` / `GOOGLE_API_KEY` consistently",
+          "The secret redactor also removes token-only URLs and npm, GitLab and Slack tokens",
+          "Quadratic backtracking in the URL-credentials pattern of the two redactors (`src/ai/safe-metadata.ts`, `src/agent-v2/explain/redact.ts`)",
+        ],
+      },
+      {
+        title: "Documentation",
+        items: [
+          "`docs/limitations.md` states exactly what `--ai-advisory` and `muraqib-agent --explain` send, the secret gate and the residual risk; the README and the Arabic overview match",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.4.2",
     date: "2026-12-16",
     groups: [
