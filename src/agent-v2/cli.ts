@@ -1,5 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
+import { installAsciiOutput } from "../shared/ascii.js";
 import { formatPlanJson, formatPlanText } from "./format.js";
 import { runEvalCli } from "./eval-cli.js";
 import { runFixCli } from "./fix-cli.js";
@@ -132,6 +133,7 @@ async function runPlanCli(args: readonly string[]): Promise<number> {
 
 /** CLI entry for `muraqib-agent`. Returns the process exit code; writes the plan to stdout. */
 export async function runAgentCli(args: readonly string[]): Promise<number> {
+  installAsciiOutput(args);
   const [command, ...rest] = args;
   if (command === undefined || command === "-h" || command === "--help") {
     process.stdout.write(USAGE);

@@ -5,6 +5,7 @@
 import { pathToFileURL } from "url";
 import { parseArgs, resolveProjectRoot } from "./args.js";
 import { runCommand, runScanLayer } from "./commands.js";
+import { installAsciiOutput } from "../shared/ascii.js";
 import { CLI_FLAGS } from "../shared/constants.js";
 import type { InteractiveUi } from "./commands.js";
 
@@ -44,6 +45,7 @@ function usesWorkflowFlags(args: string[]): boolean {
  * @returns Run cli result
  */
 export async function runCli(args: string[]): Promise<number> {
+  installAsciiOutput(args);
   try {
     // resolve / image / runtime are served by the scan layer (dependency resolution, Trivy image, runtime inspection)
     if (args[0] && SCAN_COMMANDS.has(args[0])) return await runScanLayer(args);
