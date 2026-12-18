@@ -7,11 +7,12 @@ import { applyBlocker, createFixBranch, insideProject } from "./fix/apply.js";
 import { largeProjectNotice } from "./fix-cli.js";
 import { DEFAULT_FIXERS } from "./fix/registry.js";
 import { runFixSession, type FixSessionOptions, type FixSessionResult } from "./fix/session.js";
-import type { FixDecision } from "./fix/types.js";
+import type { AiFixHook, FixDecision } from "./fix/types.js";
 import { unknownModuleMessage } from "./modules.js";
 import { createPlan } from "./planner.js";
 import { formatPrDescription } from "./pr-description.js";
 import { buildRunReport, type RunReportData } from "./run/report.js";
+import { AI_FIX_USAGE, aiFailed, aiLines, setupAiFix } from "./ai-fix/cli.js";
 import { suppressedSentence, suppressionTotals, attribution } from "./fix/suppress.js";
 import { MAX_LISTED, SEVERITIES, fixLines, leftForYou, newIssues, onlyModules, planBrief, secretAdvice, severityCounts } from "./run/summary.js";
 import type { AgentPlan } from "./types.js";
@@ -40,7 +41,7 @@ Options:
   --offer-ignore-secret    Offer to hide findings the plan calls a likely false positive with a trailing
                            "muraqib-ignore-secret" comment. They are only hidden, never fixed, and are counted apart.
                            Each one needs its own [y/N] answer at a terminal: --yes does NOT answer it
-  --osv                    Also list dependency advisories (OSV, uses the network). Manual items only
+${AI_FIX_USAGE}  --osv                    Also list dependency advisories (OSV, uses the network). Manual items only
   --docker                 Also list Docker findings from the scan layer. Manual items only
   -h, --help               Show this help
 
@@ -72,6 +73,11 @@ interface RunArgs {
   osv: boolean;
   docker: boolean;
   offerIgnoreSecret: boolean;
+  aiFix: boolean;
+  /** Built once for the whole run (so the code is sent at most once); set by `execute`. */
+  aiHook?: AiFixHook;
+  /** Set when `--ai-fix` did not do its job: the run then exits with 1. */
+  aiFailure?: string | undefined;
 }
 
 /** Everything `run` needs from its surroundings; tests replace it, the real CLI uses {@link processIo}. */
@@ -115,12 +121,13 @@ function applySwitch(parsed: RunArgs, arg: string | undefined): boolean {
   else if (arg === "--osv") parsed.osv = true;
   else if (arg === "--docker") parsed.docker = true;
   else if (arg === "--offer-ignore-secret") parsed.offerIgnoreSecret = true;
+  else if (arg === "--ai-fix") parsed.aiFix = true;
   else return false;
   return true;
 }
 
 function parseRunArgs(args: readonly string[]): RunArgs | string {
-  const parsed: RunArgs = { project: process.cwd(), dryRun: false, yes: false, prDescription: false, modules: [], all: false, choices: new Map(), verifyCommands: [], osv: false, docker: false, offerIgnoreSecret: false };
+  const parsed: RunArgs = { project: process.cwd(), dryRun: false, yes: false, prDescription: false, modules: [], all: false, choices: new Map(), verifyCommands: [], osv: false, docker: false, offerIgnoreSecret: false, aiFix: false };
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     const next = (): string | undefined => {
@@ -183,6 +190,7 @@ function sessionOptions(parsed: RunArgs, mode: FixSessionOptions["mode"], choice
     verifyTimeoutMs: parsed.verifyTimeoutMs,
     scan: { osv: parsed.osv, docker: parsed.docker },
     ...(mode === "apply" ? { approve: async (): Promise<boolean> => true } : {}),
+    ...(parsed.aiHook === undefined ? {} : { aiFix: parsed.aiHook }),
     ...(parsed.offerIgnoreSecret ? { suppress: suppressOptions(mode, parsed, io) } : {}),
   };
 }
@@ -230,7 +238,7 @@ function printSuppressible(result: FixSessionResult, io: RunIo): void {
 }
 
 /** Prints the verified fixes, the rejected ones with their reasons and what was left, for one verification run. */
-function printVerification(result: FixSessionResult, io: RunIo): void {
+function printVerification(result: FixSessionResult, io: RunIo, parsed: RunArgs): void {
   const verified = verifiedOf(result);
   const rejected = result.outcomes.filter((o) => o.status === "rejected");
   io.out(`Verified fixes: ${verified.length}\n`);
@@ -238,6 +246,8 @@ function printVerification(result: FixSessionResult, io: RunIo): void {
   if (rejected.length > 0) io.out(`Rejected fixes: ${rejected.length}\n`);
   for (const o of rejected) io.out(`  - ${o.fix.title}: ${o.note ?? "rejected by the verification"}\n`);
   printSuppressible(result, io);
+  for (const line of aiLines(result.ai)) io.out(`${line}\n`);
+  if (aiFailed(result.ai)) parsed.aiFailure = result.ai?.failure;
   for (const d of result.decisions.slice(0, MAX_LISTED)) io.out(`Decision needed: ${d.question}\n    ${d.options.map((opt) => `--choose ${d.issueId}=${opt.key}`).join("   ")}\n`);
   if (result.decisions.length > MAX_LISTED) io.out(`... and ${result.decisions.length - MAX_LISTED} more decision(s): run muraqib-agent fix to see them all\n`);
 }
@@ -339,8 +349,24 @@ export async function runRunCli(args: readonly string[], io: RunIo = processIo()
   return execute(parsed, io);
 }
 
-/** Steps 1 to 5 after the arguments are known to be usable. */
+/** Steps 1 to 5, then the exit code: a run whose `--ai-fix` did not do its job never exits 0. */
 async function execute(parsed: RunArgs, io: RunIo): Promise<number> {
+  if (parsed.aiFix) {
+    const setup = setupAiFix(parsed.project, parsed.verifyCommands, parsed.dryRun);
+    if ("blocked" in setup) {
+      io.err(`AI fix did not run: ${setup.blocked}\n`);
+      return 1;
+    }
+    parsed.aiHook = setup.hook;
+  }
+  const code = await executeSteps(parsed, io);
+  if (parsed.aiFailure === undefined) return code;
+  io.err(`AI fix did not do its job: ${parsed.aiFailure}\n`);
+  return Math.max(code, 1);
+}
+
+/** Steps 1 to 5 after the arguments are known to be usable. */
+async function executeSteps(parsed: RunArgs, io: RunIo): Promise<number> {
   const report = reportPath(parsed, io);
   const own = insideProject(parsed.project, report);
   if (!parsed.dryRun) {
@@ -367,7 +393,7 @@ async function execute(parsed: RunArgs, io: RunIo): Promise<number> {
     io.err(`The verification could not run: ${dry.error ?? "unknown error"}\n`);
     return 1;
   }
-  printVerification(dry, io);
+  printVerification(dry, io, parsed);
   const base: RunReportData = { projectRoot: parsed.project, outcome: "dry-run", planBefore: before.plan, dry, introduced: [] };
   const verified = verifiedOf(dry);
   if (verified.length === 0 && !suppressionsToAsk(parsed, io, dry)) return finishWithout(parsed, io, base, report, dry);

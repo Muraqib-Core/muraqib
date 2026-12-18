@@ -1,8 +1,11 @@
 import type { AgentIssue } from "../../agent/types.js";
 import type { FixClass, PlanStep } from "../types.js";
 
-/** Class of a fix made by `--offer-ignore-secret`: it hides a finding, it repairs nothing, and the planner never assigns it. */
-export type ProposedFixClass = FixClass | "secret-ignore";
+/**
+ * Classes of fixes the planner never assigns: `secret-ignore` (made by `--offer-ignore-secret`: it hides a finding and repairs
+ * nothing) and `ai-annotation` (made by `--ai-fix`: a flag flip plus type annotations written by a model).
+ */
+export type ProposedFixClass = FixClass | "secret-ignore" | "ai-annotation";
 
 /** Full new content of one file. `file` is project-relative with `/` separators; a missing file is created. */
 export interface FileEdit {
@@ -92,3 +95,47 @@ export interface Fixer {
 
 /** `propose` writes a patch only; `apply` edits files on a new git branch after approval. */
 export type FixMode = "propose" | "apply";
+
+/** What `--ai-fix` did in a run, always reported: a request that sent nothing or failed is never shown as a success. */
+export interface AiRunInfo {
+  /** `--ai-fix --dry-run`: the payload was only printed. */
+  dryRun: boolean;
+  /** True once a request was made to the model. */
+  sent: boolean;
+  /** The model that answered. */
+  model?: string;
+  /** Errors the rejected flag flip would add. */
+  errorsFound: number;
+  /** Errors whose snippet was put in the request. */
+  snippetsSent: number;
+  /** Line edits the model proposed that passed the guardrails. */
+  patchesProposed: number;
+  /** Edits left out, each with the reason (a guardrail, a patch that did not fix its error). */
+  discarded: string[];
+  /** Plain-language facts for the report (model fallback used, nothing to do, ...). */
+  notes: string[];
+  /** Why nothing was done, when a precondition or the request failed. Set means "not a success". */
+  failure?: string;
+  /** Dry run only: exactly what would be sent. */
+  payload?: string;
+}
+
+/** The AI step's answer: what happened, and the one fix to verify (flip plus annotations) when there is one. */
+export interface AiProposal {
+  info: AiRunInfo;
+  fix?: ProposedFix;
+}
+
+/** The injected AI step of a session (the CLI builds it; tests pass a fake). Called once per rejected flag flip. */
+export interface AiFixHook {
+  /** Commands that must pass before and after the patch (the project's tests); never empty. */
+  testCommands: string[];
+  /**
+   * Proposes annotations for the errors `flip` would add.
+   *
+   * @param workRoot - The working tree
+   * @param flip - The rejected fix that enables the flag
+   * @param checker - Runs the compiler on copies of the tree
+   */
+  propose(workRoot: string, flip: ProposedFix, checker: import("./command-check.js").CommandChecker): Promise<AiProposal>;
+}

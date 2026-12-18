@@ -1,4 +1,5 @@
 import type { FixOutcome, FixSessionResult } from "./session.js";
+import { aiLines } from "../ai-fix/cli.js";
 import { attribution, suppressedSentence, suppressionTotals } from "./suppress.js";
 
 function plural(n: number, one: string, many: string): string {
@@ -96,6 +97,7 @@ export function formatFixReport(result: FixSessionResult, patchPath?: string): s
   lines.push(...manualNotesBlock(result));
   lines.push("", ...formatFixSummary(result));
   lines.push(...omittedNote(result));
+  lines.push(...aiLines(result.ai));
   if (patchPath !== undefined) lines.push("", `Patch written to ${patchPath} (apply with: git apply ${patchPath})`);
   return `${lines.join("\n")}\n`;
 }

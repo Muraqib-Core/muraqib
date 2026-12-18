@@ -6,7 +6,7 @@ import { makeSafePatch } from "./patch.js";
 import { applyEdits, copyProject, removeCopy } from "./project-copy.js";
 import { suppressionFor } from "./suppress.js";
 import { verifyFixDetailed, type VerifyDeps, type VerifyOutcome } from "./verify.js";
-import type { FixDecision, FixMode, Fixer, FixerResult, ProposedFix } from "./types.js";
+import type { AiFixHook, AiRunInfo, FixDecision, FixMode, Fixer, FixerResult, ProposedFix } from "./types.js";
 
 /** Fix classes in the order they are repaired: secrets before the env file so the file can list the new variable. */
 const FIX_ORDER: readonly FixClass[] = ["floating-promise", "hardcoded-secret", "env-documentation", "env-gitignore", "config-engines", "tsconfig-flag"];
@@ -61,6 +61,12 @@ export interface FixSessionOptions {
    * Suppressions are reported apart from fixes in {@link FixSessionResult.suppressions}.
    */
   suppress?: { confirm?: ((fix: ProposedFix) => Promise<boolean>) | undefined } | undefined;
+  /**
+   * `--ai-fix`. Off unless set. For a `noImplicitAny` flip the compiler rejected, the hook asks a model for type annotations;
+   * the flip plus the annotations is then verified as one fix (audit, compiler errors no higher than before, and the tests
+   * of the hook must pass, with a failing baseline counting as a rejection) and, in apply mode, still asks `approve`.
+   */
+  aiFix?: AiFixHook | undefined;
 }
 
 /** Everything a fix session produced: per-fix outcomes, open decisions, skipped issues and the patch. */
@@ -95,6 +101,8 @@ export interface FixSessionResult {
   suppressions?: FixOutcome[];
   /** Manual steps the planner could explain (a fixer's `screen` gave a reason), for example a tracked `.env` and what to do about it. */
   manualNotes?: ManualNote[];
+  /** Only with {@link FixSessionOptions.aiFix}: what the AI step did. A `failure` means it did not do its job. */
+  ai?: AiRunInfo;
 }
 
 /** Why one step is left to the user, and where. Never contains a secret value. */
@@ -187,8 +195,8 @@ export async function runFixSession(options: FixSessionOptions): Promise<FixSess
       if (changesWorkTree(outcome)) afterIsStale = true;
       if (reuse) known = changesWorkTree(outcome) ? handled.after : issues;
     }
-    const suppressed = await maybeSuppress(workRoot, options, error, skipped, checker);
-    if (suppressed.changed) {
+    const extra = await extraPhases(workRoot, options, outcomes, touched, error, skipped, checker);
+    if (extra.changed) {
       afterIsStale = true;
       known = undefined;
     }
@@ -201,7 +209,7 @@ export async function runFixSession(options: FixSessionOptions): Promise<FixSess
     const secretFixesUncounted = withSecrets === "uncounted";
     if (typeof withSecrets === "object") ({ total: issuesAfter, manual: manualAfter } = withSecrets);
     const safe = options.mode === "propose" ? makeSafePatch(options.projectRoot, workRoot, [...touched]) : { patch: "", omitted: [] };
-    return buildResult(options.mode, { outcomes, decisions, skipped, patch: safe.patch, patchOmitted: safe.omitted, notes: [...notes.values()], error, issuesBefore, issuesAfter, manualAfter, secretFixesUncounted, suppressions: suppressed.outcomes });
+    return buildResult(options.mode, { outcomes, decisions, skipped, patch: safe.patch, patchOmitted: safe.omitted, notes: [...notes.values()], error, issuesBefore, issuesAfter, manualAfter, secretFixesUncounted, suppressions: extra.suppressions, ai: extra.ai });
   } finally {
     if (options.mode === "propose") removeCopy(workRoot);
   }
@@ -296,6 +304,54 @@ async function maybeSuppress(workRoot: string, options: FixSessionOptions, error
   return { outcomes, changed: outcomes.some((o) => o.status === "applied") };
 }
 
+/** What the optional phases after the fix loop (suppressions, then `--ai-fix`) produced. */
+interface ExtraPhases {
+  suppressions: FixOutcome[] | undefined;
+  ai: AiRunInfo | undefined;
+  changed: boolean;
+}
+
+async function extraPhases(workRoot: string, options: FixSessionOptions, outcomes: FixOutcome[], touched: Set<string>, error: string | undefined, skipped: Map<string, string>, checker: CommandChecker | undefined): Promise<ExtraPhases> {
+  const suppressed = await maybeSuppress(workRoot, options, error, skipped, checker);
+  const ai = await maybeAi(workRoot, options, outcomes, touched, error);
+  return { suppressions: suppressed.outcomes, ai: ai.info, changed: suppressed.changed || ai.changed };
+}
+
+/** What the AI step did: its report (`undefined` when `--ai-fix` is off) and whether it wrote to the working tree. */
+interface AiRan {
+  info: AiRunInfo | undefined;
+  changed: boolean;
+}
+
+/** The flag flip the compiler rejected because it adds errors: the one place the AI step can help. */
+function rejectedFlip(outcomes: readonly FixOutcome[]): FixOutcome | undefined {
+  return outcomes.find((o) => o.status === "rejected" && o.fix.fixClass === "tsconfig-flag" && o.fix.typeCheck?.label === "noImplicitAny" && (o.note ?? "").startsWith("left manual: enabling"));
+}
+
+/**
+ * The `--ai-fix` phase, run once after the fix loop. Without a rejected `noImplicitAny` flip there is nothing to do and
+ * nothing is sent. The hook's proposal (flip plus annotations) goes through {@link handleFix} like any fix, with the
+ * hook's test commands as a strict check; a kept one replaces the flip's "left manual" outcome, a rejected one is added
+ * to the outcomes so the report shows why it was discarded.
+ */
+async function maybeAi(workRoot: string, options: FixSessionOptions, outcomes: FixOutcome[], touched: Set<string>, error: string | undefined): Promise<AiRan> {
+  const hook = options.aiFix;
+  if (hook === undefined || error !== undefined) return { info: undefined, changed: false };
+  const flip = rejectedFlip(outcomes);
+  if (flip === undefined) return { info: { dryRun: false, sent: false, errorsFound: 0, snippetsSent: 0, patchesProposed: 0, discarded: [], notes: ["nothing to do: no noImplicitAny change was rejected for adding errors, so nothing was sent"] }, changed: false };
+  const timeoutMs = options.verifyTimeoutMs ?? DEFAULT_VERIFY_TIMEOUT_MS;
+  const measure = new CommandChecker({ commands: [], timeoutMs, projectRoot: options.projectRoot });
+  const proposal = await hook.propose(workRoot, flip.fix, measure);
+  if (proposal.fix === undefined) return { info: proposal.info, changed: false };
+  const tests = new CommandChecker({ commands: [...hook.testCommands, ...(options.verifyCommands ?? [])], timeoutMs, projectRoot: options.projectRoot, strictBaseline: true });
+  const handled = await handleFix(proposal.fix, workRoot, options, touched, undefined, tests);
+  const kept = handled.outcome.status === "applied" || handled.outcome.status === "verified";
+  if (kept) outcomes.splice(outcomes.indexOf(flip), 1);
+  outcomes.push(handled.outcome);
+  if (handled.outcome.status === "rejected") proposal.info.discarded.push(`all ${proposal.info.patchesProposed} patch(es) discarded: ${handled.outcome.note ?? "verification failed"}`);
+  return { info: proposal.info, changed: changesWorkTree(handled.outcome) };
+}
+
 /** The optional extra check (user commands such as a type-check); `undefined` when none were given. */
 function makeChecker(options: FixSessionOptions): CommandChecker | undefined {
   const commands = options.verifyCommands;
@@ -317,6 +373,7 @@ interface SessionParts {
   secretFixesUncounted: boolean;
   notes: ManualNote[];
   suppressions?: FixOutcome[] | undefined;
+  ai?: AiRunInfo | undefined;
 }
 
 function buildResult(mode: FixMode, parts: SessionParts): FixSessionResult {
@@ -329,6 +386,7 @@ function buildResult(mode: FixMode, parts: SessionParts): FixSessionResult {
   if (parts.secretFixesUncounted) result.secretFixesUncounted = true;
   if (parts.notes.length > 0) result.manualNotes = parts.notes;
   if (parts.suppressions !== undefined) result.suppressions = parts.suppressions;
+  if (parts.ai !== undefined) result.ai = parts.ai;
   return result;
 }
 
