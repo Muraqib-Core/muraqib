@@ -2,10 +2,13 @@
 title: Agent v2
 type: reference
 created: 2026-11-04
-updated: 2026-12-14
+updated: 2026-12-18
 sources:
   - code: src/agent-v2/cli.ts
-verified_at: f8df45f
+  - code: src/agent-v2/fix/suppress.ts
+  - code: src/agent-v2/fix/fixers/tsconfig-flag.ts
+  - code: src/agent-v2/fix/fixers/engines-node.ts
+verified_at: e5a7aa6
 ---
 
 # 🛠️ Agent v2: ranked plan, verified fixes, optional Gemini
@@ -22,7 +25,7 @@ muraqib-agent plan --explain --lang ar   # + a short explanation per step (Gemin
 muraqib-agent fix                        # verified fixes; patch goes to the OS temp dir (path printed), project untouched
 muraqib-agent fix --apply                # applies on a new branch, asking before each fix; no commit
 muraqib-agent pr-description             # PR text written from the real verification result
-muraqib-agent eval                       # fixer accuracy on six built-in projects with known problems
+muraqib-agent eval                       # fixer accuracy on eight built-in projects with known problems
 muraqib-agent plan --osv --docker        # also list dependency advisories and Docker findings (network)
 ```
 
@@ -40,7 +43,13 @@ A Markdown report is written to a new file in the OS temp folder (path printed) 
 
 Client-side code stays manual: a secret in a file that ships to a browser or an app (React, Vue, Svelte or Angular files, `"use client"`, `frontend`/`client`/`web`/`public`/`mobile`/`ios`/`android` folders, `window`, `document`, `localStorage`, `import.meta.env`) is never moved to `process.env`, because an environment variable cannot protect it. `plan` says to move the call behind a server or API route and rotate the key.
 
-Fixes: add a missing `await`; append a logging `.catch(...)` to a `.then()` chain that is a statement of its own (a returned, assigned, argument or ternary chain is left to you, and `plan` says why); move a hardcoded secret to `process.env.NAME` (and document `NAME=` in `.env.example`); create or complete `.env.example`. A fix is kept only if its issue disappears and no new issue appears. Fixes that remove a secret are never written to the patch file (a diff would contain the secret); they are applied only with `--apply`. `fix` ends with a before/after Summary, and `plan` hides info items unless you pass `--all`, and you must rotate the exposed secret.
+Fixes: add a missing `await`; append a logging `.catch(...)` to a `.then()` chain that is a statement of its own (a returned, assigned, argument or ternary chain is left to you, and `plan` says why); move a hardcoded secret to `process.env.NAME` (and document `NAME=` in `.env.example`); create or complete `.env.example`; add `engines.node` to `package.json` (text edit: indentation, CRLF and key order kept); enable `noImplicitAny` in `tsconfig.json` only when the project's own `tsc --noEmit` shows no new errors (otherwise `left manual: enabling noImplicitAny adds N errors`; `strict` is never changed). A fix is kept only if its issue disappears and no new issue appears. Fixes that remove a secret are never written to the patch file (a diff would contain the secret); they are applied only with `--apply`. `--offer-ignore-secret` (on `fix` and `run`, off by default) offers a `muraqib-ignore-secret` comment for a finding the plan calls a likely false positive; each one needs its own `[y/N]` (`--yes` does not answer it), and it is counted apart as `N findings suppressed with muraqib-ignore-secret (not fixed)`. `fix` ends with a before/after Summary, and `plan` hides info items unless you pass `--all`, and you must rotate the exposed secret.
+
+> ⚠️ A config issue's setting is read from its title (`package.json › engines.node`), never from its tags: the agent layer sorts the tags alphabetically, so "the last tag" is not the setting. The code differs by rule set too: package.json rules are `CONFIG_MISSING_CONFIG`, tsconfig rules `CONFIG_UNSAFE_SETTING` (`src/agent-v2/fix/fixers/engines-node.ts`).
+
+> ⚠️ In propose mode the working tree is a temporary copy without `node_modules`, so a fixer that needs the project's compiler must look for it in the real project (`originalRoot`). The compiler check links the real `node_modules` into its own copy and runs `node node_modules/typescript/bin/tsc`, not `npx`, so Windows `.cmd` shims never matter (`src/agent-v2/fix/command-check.ts`, `countErrors`). Not run on Windows in CI: only the command is built portably.
+
+> ⚠️ A suppression must never be counted as a fix. It lives in its own list on the session result (`suppressions`), not in `outcomes`, and `run --yes` must not answer its question: both rules keep a better score from being bought by hiding findings (`src/agent-v2/fix/suppress.ts`, `session.ts`).
 
 ## Optional: Gemini explanations (free key)
 

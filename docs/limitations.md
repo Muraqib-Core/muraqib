@@ -2,7 +2,7 @@
 title: Limitations
 type: reference
 created: 2026-12-16
-updated: 2026-12-17
+updated: 2026-12-18
 sources:
   - code: src/ai/advisor.ts
   - code: src/ai/fallback.ts
@@ -16,7 +16,10 @@ sources:
   - code: src/scan/scanners/docker/image-engine.ts
   - code: src/scan/config/osv.config.ts
   - code: .github/workflows/ci.yml
-verified_at: 0919ec0
+  - code: src/agent-v2/fix/fixers/tsconfig-flag.ts
+  - code: src/agent-v2/fix/fixers/engines-node.ts
+  - code: src/agent-v2/fix/suppress.ts
+verified_at: e5a7aa6
 ---
 
 # Limitations
@@ -87,6 +90,9 @@ Both AI features are opt-in, need `@google/genai` and a key, and never send file
 - **Verification ignores memory and latency.** `memory-guard` and `network-latency-guard` findings are left out when checking that a fix introduced nothing new, because they measure the machine. A fix that made memory worse would not be caught.
 - **The `.catch()` fix only logs.** `ASYNC_THEN_WITHOUT_CATCH` is repaired by appending a `.catch()` that calls `console.error`; it does not retry or rethrow. In a script, the program no longer ends with an error code.
 - **Secrets in client code stay manual**, and an exposed `.env` is added to `.gitignore` only when git does not track it. Rotate any secret that was committed.
+- **The `tsconfig` flip is judged by your compiler, so it needs one.** `noImplicitAny` is tried only when the project has `node_modules/typescript` (a monorepo that hoists it to a parent folder gets a manual step with that reason) and is kept only when `tsc --noEmit` prints no more errors than before. Never `strict`. Only a flag written as `false` is reported by the audit, so a project that omits it is not offered the step.
+- **The `engines.node` range is a suggestion** (`>=18.0.0`, the audit's own advice). No check proves the project runs on Node 18; raise it if you need a newer one.
+- **`--offer-ignore-secret` hides, it does not fix.** It covers only the findings the plan calls a likely false positive, needs a typed `y` for each at a terminal (`run --yes` never answers it), and `SEC_WEAK_SECRET` is not covered (its marker is `muraqib-ignore-security`, and it is a real weakness, not a false positive).
 - **Cost grows with the number of fixes**: every fix re-audits the project, so use `--max-fixes <n>` on large projects.
 
 ## The demo

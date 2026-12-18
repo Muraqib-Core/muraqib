@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `muraqib-agent fix` and `run` add `"engines": { "node": ">=18.0.0" }` to a `package.json` that has no `engines.node` (`CONFIG_MISSING_CONFIG`), by a text edit that keeps indentation, CRLF and the order of the other keys.
+- `muraqib-agent` flips `"noImplicitAny": false` to `true` in `tsconfig.json` only when the project's own `tsc --noEmit` reports no more errors than before; otherwise the step stays manual with `enabling noImplicitAny adds N errors`. `strict` is never changed. The compiler check reuses the `--verify-cmd` machinery (`CommandChecker.countErrors`).
+- `--offer-ignore-secret` (`fix`, `run`): offers a `muraqib-ignore-secret` comment, with a `[y/N]` for each, only for findings the plan calls a likely false positive. `--yes` never answers it. Suppressions are reported apart from fixes (`N findings suppressed with muraqib-ignore-secret (not fixed)`) and the before/after line says how much of a drop came from them.
+- A built-in evaluation project, `backend-config`, shaped like a real backend (68 planted problems in 8 projects), and a test that runs the fixers twice and requires the second run to change nothing.
+
+### Changed
+
+- **Plan JSON:** `summary.byFixClass` has two new keys, `config-engines` and `tsconfig-flag` (`schemaVersion` stays `1.0`; a consumer that expects exactly the old five keys must accept them). A fix that removes nothing but is not a plan class, `secret-ignore`, appears only on fixes made with `--offer-ignore-secret`.
+
 ### Fixed
 
 - `muraqib-agent --explain` now prints a one-line notice on stderr, naming what it sends (finding id, severity, fix class, file path, line, title and redacted detail), before its Gemini request. Before, only `--ai-advisory` printed a notice, although 1.4.3 said the first AI call of a run did. The notice is printed once, and only when a request is made. Stdout, JSON output and exit codes are unchanged.
