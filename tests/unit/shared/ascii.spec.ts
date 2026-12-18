@@ -12,7 +12,9 @@ describe("toAscii", () => {
 
   test("drops decorative pictographs with the space after them", () => {
     expect(toAscii("🛡️ Muraqib")).toBe("Muraqib");
-    expect(toAscii("⏱  Generated")).toBe(" Generated");
+    expect(toAscii("⏱️  Generated")).toBe("Generated");
+    expect(toAscii("  📁 Project Root: x\n📊 Summary")).toBe("  Project Root: x\nSummary");
+    expect(toAscii("a 📦 b")).toBe("a b");
     expect(toAscii("🧑‍💻 dev")).toBe("dev");
   });
 
