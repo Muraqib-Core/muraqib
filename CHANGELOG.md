@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A model that answers HTTP 404 now says how to set `MURAQIB_AGENT_MODEL` (bash and PowerShell); `--ai-fix` tries `gemini-flash-latest` and `gemini-3.5-flash` after the default unless `MURAQIB_AGENT_MODEL` is set (those two names were not checked against the live service). `--explain` is unchanged.
 - A built-in evaluation project, `backend-config`, shaped like a real backend (68 planted problems in 8 projects), and a test that runs the fixers twice and requires the second run to change nothing.
 
+- **One Gemini model list for every AI feature** (`src/ai/model-config.ts`: `resolveModel()`, `modelCandidates()`, `withModelFallback()`). `MURAQIB_AI_MODEL` is the main variable; `MURAQIB_AGENT_MODEL` stays as an alias. `audit --ai-advisory` used to hard-code its own model names and, when the model answered HTTP 404, returned no advice and printed nothing. It now tries the same fallback list as `--ai-fix` (the fallback names are unverified guesses) and prints a warning (`warnAdvisoryFailure()`) naming the model and `MURAQIB_AI_MODEL` when it still has no advice. The pre-send notice already existed on that path (`noticeBeforeAiSend`); the JSON-flow `generateAdvisory` now prints it too.
+- `muraqib resolve` (and the other places that start a package manager) launch `npm`/`yarn`/`pnpm`/`npx` as `.cmd` through `managerCommand()` on Windows, which fixes `ENOENT`. Not tested on a real Windows machine.
+- `MURAQIB_ASCII=1|0`: an ASCII fallback for emoji and box characters, on automatically for piped output on Windows. Machine-readable output is never changed.
+
 ### Changed
 
 - **Docs:** pages that said Gemini "never edits code" or "never sends file contents" now say that this holds for `--explain` and `--ai-advisory` only; `--ai-fix` sends code snippets and proposes edits (always verified, never applied without the usual confirmation).

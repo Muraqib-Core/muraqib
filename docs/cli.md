@@ -51,6 +51,16 @@ muraqib audit --report -o "$GITHUB_STEP_SUMMARY"  # Markdown security scorecard
 | `--no-interactive` | Disable the spinner and prompts in a terminal |
 | `-v, --verbose` | Verbose logging |
 
+#### Environment variables
+
+| Variable | Effect |
+|---|---|
+| `GEMINI_API_KEY` (`GOOGLE_API_KEY` is the legacy name) | Key for the optional AI features |
+| `MURAQIB_AI_MODEL` | Gemini model for every AI feature (`--ai-advisory`, `muraqib-agent --explain`, `--ai-fix`). When set it is the only model asked. `MURAQIB_AGENT_MODEL` is the older name and still works; `MURAQIB_AI_MODEL` wins when both are set. Without either, a 404 on the default moves on to a short fallback list (`src/ai/model-config.ts`, names unverified) |
+| `MURAQIB_ASCII` | `1` replaces emoji and box-drawing characters with ASCII, `0` keeps them. Unset: ASCII is used on Windows when the output is piped or redirected (a legacy code page shows them as `?`). `--json`, `--sarif` and `--format json` output is never changed |
+
+On Windows `muraqib resolve` and the other scan-layer commands start `npm`, `yarn` or `pnpm` as `npm.cmd` (`src/utils/package-manager-command.ts`); before, the bare `npm` name failed with `ENOENT`.
+
 #### Security scorecard (`--report` / `--format md`)
 
 The Markdown report opens with a README-ready badge and an overall **0–100 score**, then breaks it down by severity (Critical, High, Medium, Low) and by domain (Security, Dependencies, Code Quality). Paste it into a README or write it to `$GITHUB_STEP_SUMMARY` in CI. The score is a pure function of the findings, so the same report always yields the same score:
