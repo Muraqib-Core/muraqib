@@ -49,6 +49,7 @@ muraqib audit --report -o "$GITHUB_STEP_SUMMARY"  # Markdown security scorecard
 | `--fail-on-warning` | Treat warnings as failures |
 | `-i`, `--interactive` | Guided mode: choose what to audit, review colour-coded results, then fixes / AI hand-off / HTML report (terminal only) |
 | `--no-interactive` | Disable the spinner and prompts in a terminal |
+| `--all` | Text report: list every info finding. By default repeated info findings (same code) are listed 3 times per module and the rest are counted in one line (`... and 9 more "Potentially Unused Export" (info)`). `--json`, `--format html/csv/md` are never shortened |
 | `-v, --verbose` | Verbose logging |
 
 #### Environment variables

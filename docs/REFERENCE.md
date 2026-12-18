@@ -113,7 +113,7 @@ Run `muraqib --help` for the description of each flag.
 - **Generated Docs** (`docs-check`)
 - **Security Scan** (`security-scan`)
 
-## Public API (`src/index.ts`, 224 exports)
+## Public API (`src/index.ts`, 226 exports)
 
 ### Class (25)
 
@@ -145,7 +145,7 @@ Run `muraqib --help` for the description of each flag.
 | `ValibotEngine` | Valibot Validation Engine - Unified validation interface for Valibot schemas | `src/guard/engines/valibot-engine.ts` |
 | `ZodEngine` | Zod Validation Engine - Unified validation interface for Zod schemas | `src/guard/engines/zod-engine.ts` |
 
-### Const (17)
+### Const (18)
 
 | Export | Description | Source |
 |--------|-------------|--------|
@@ -159,6 +159,7 @@ Run `muraqib --help` for the description of each flag.
 | `CRITICAL_SCORE_CAP` | Maximum overall (and per-domain) score while at least one critical finding exists. | `src/core/scorecard.ts` |
 | `DEAD_CODE_RULE_ENABLED_EXTENSIONS` | Every extension at least one dead-code rule is enabled on: the files `dead-code-guard` reads. | `src/rules/dead-code-guard.ts` |
 | `FINDINGS_ADVISORY_LAYOUT` | Plain-text layout rules for the compliance advisory (terminal output). Appended to ADVISOR_SYSTEM_PROMPT by generateFindingsAdvisory only; the JSON suggestion flow keeps the base prompt. | `src/ai/advisor.ts` |
+| `INFO_SHOWN_PER_KIND` | Info findings of one kind (same code) listed in full before the rest are summarised. | `src/cli/formatters.ts` |
 | `REACT_ASYNC_EFFECT` | Stable code of the async-effect finding. | `src/core/react-guard.ts` |
 | `SCHEMA_MIGRATIONS_REGISTRY` | Known breaking-major schema migrations. | `src/core/upgrade-orchestrator.ts` |
 | `SCORE_DOMAINS` | Domains a finding is attributed to, in report order. | `src/core/scorecard.ts` |
@@ -258,7 +259,7 @@ Run `muraqib --help` for the description of each flag.
 | `stripStringsAndComments` | Cuts the line at the first `//` that is outside a string and collapses string literals to `""` (so `"https://x"` keeps its `//`: it is text, not a comment). Single linear pass: an unterminated quote of one kind cannot be closed by any later quote of the same kind, so it is remembered and never rescanned. | `src/rules/dead-code-guard.ts` |
 | `uninstallHooks` | Remove the Muraqib hooks. Every managed hook is removed unless `prePush` is the only one asked for. The default `.git/hooks` directory is checked too, so blocks left from before `core.hooksPath` was set are cleaned up. | `src/hooks/install.ts` |
 
-### Interface (78)
+### Interface (79)
 
 | Export | Description | Source |
 |--------|-------------|--------|
@@ -334,6 +335,7 @@ Run `muraqib --help` for the description of each flag.
 | `StandardSchemaV1` | StandardSchemaV1 - Universal schema compatibility | `src/core/types.ts` |
 | `SystemContext` | - | `src/agent/system-context.ts` |
 | `TabContent` | - | `src/webview/content/types.ts` |
+| `TextOptions` | Options of the text report. | `src/cli/formatters.ts` |
 | `UnifiedAuditResult` | - | `src/core/types.ts` |
 | `ValibotValidationResult` | - | `src/guard/engines/valibot-engine.ts` |
 | `ValidationIssue` | One validation failure in the unified shape every public engine reports. | `src/guard/engines/validation-issue.ts` |
