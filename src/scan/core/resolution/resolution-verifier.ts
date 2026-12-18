@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { COMMAND_MAX_BUFFER } from "./resolution-plan.js";
 import type { ResolutionPlan, VerificationStepResult } from "./resolution-plan.js";
 import type { DependencyGraph } from "./dependency-graph.js";
+import { managerCommand } from "../../../utils/package-manager-command.js";
 import { OsvScanner } from "../../scanners/dependency/osv-engine.js";
 import { CompatibilityEngine } from "../../scanners/compatibility/compatibility-engine.js";
 
@@ -17,7 +18,9 @@ function runProjectCommand(graph: DependencyGraph, kind: "typecheck" | "tests"):
         ? ["x", "tsc", "--noEmit"]
         : ["exec", "tsc", "--noEmit"];
 
-  execFileSync(manager, args, {
+  const launcher = managerCommand(manager);
+  execFileSync(launcher.command, args, {
+    shell: launcher.shell,
     cwd: graph.projectPath,
     stdio: "pipe",
     env: process.env,

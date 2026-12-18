@@ -1,4 +1,5 @@
 import { execFile } from "child_process";
+import { managerCommand } from "../utils/package-manager-command.js";
 import semver from "semver";
 import { log, error as logError, warn as logWarn } from "../shared/logger.js";
 import { getMuraqibNewVersionValue, type VersionUpdateStrategy } from "./muraqib-version.js";
@@ -56,13 +57,12 @@ interface CommandOutcome {
  * the arguments are static strings defined in this module, never user input.
  */
 function runCommand(step: MigrationStep, cwd: string, timeout: number): Promise<CommandOutcome> {
-  const isWin = process.platform === "win32";
-  const command = isWin ? `${step.command}.cmd` : step.command;
+  const { command, shell } = managerCommand(step.command);
   return new Promise<CommandOutcome>((resolve) => {
     execFile(
       command,
       step.args,
-      { cwd, timeout, maxBuffer: 10 * 1024 * 1024, shell: isWin, windowsHide: true },
+      { cwd, timeout, maxBuffer: 10 * 1024 * 1024, shell, windowsHide: true },
       (err, stdout, stderr) => {
         const output = `${String(stdout ?? "")}${String(stderr ?? "")}`;
         resolve({ ok: err === null || err === undefined, output });

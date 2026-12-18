@@ -4,6 +4,7 @@
  */
 
 import { execFileSync } from "child_process";
+import { managerCommand } from "../utils/package-manager-command.js";
 import type { AuditContext } from "./types.js";
 
 let cachedNpmVersion: string | undefined;
@@ -18,8 +19,8 @@ function isCi(value: string | undefined): boolean {
 /** npm --version is cwd-independent, so it is probed once per process. On win32 npm is npm.cmd, which needs a shell to launch. */
 function npmVersion(cwd: string): string | undefined {
   if (cachedNpmVersion !== undefined) return cachedNpmVersion;
-  const isWin = process.platform === "win32";
-  const found = tryExec(isWin ? "npm.cmd" : "npm", ["--version"], cwd, isWin);
+  const launcher = managerCommand("npm");
+  const found = tryExec(launcher.command, ["--version"], cwd, launcher.shell);
   if (found !== undefined) cachedNpmVersion = found;
   return found;
 }
