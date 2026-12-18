@@ -1,6 +1,9 @@
 import type { AgentIssue } from "../../agent/types.js";
 import type { FixClass, PlanStep } from "../types.js";
 
+/** Class of a fix made by `--offer-ignore-secret`: it hides a finding, it repairs nothing, and the planner never assigns it. */
+export type ProposedFixClass = FixClass | "secret-ignore";
+
 /** Full new content of one file. `file` is project-relative with `/` separators; a missing file is created. */
 export interface FileEdit {
   file: string;
@@ -11,7 +14,7 @@ export interface FileEdit {
 export interface ProposedFix {
   /** Stable across rounds: `fixClass|title`. */
   id: string;
-  fixClass: FixClass;
+  fixClass: ProposedFixClass;
   title: string;
   /** Plan-step issue ids (`PlanStep.issueId`) this fix is meant to make disappear. */
   resolves: string[];

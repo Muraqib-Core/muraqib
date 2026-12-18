@@ -85,6 +85,23 @@ export function ordinaryValueReason(type: SecretType, inner: string, key: string
   return undefined;
 }
 
+/**
+ * Why the plan calls a secret finding a likely false positive, or `undefined`: the literal on the reported line is an
+ * ordinary word assigned to a password-like key (see {@link ordinaryValueReason}). This is the ONLY case the optional
+ * `muraqib-ignore-secret` offer covers; every other reason a secret stays manual (client-side code, a Bearer header, a
+ * several-literal line) says nothing about the value, so it is never offered for suppression.
+ *
+ * @param issue - A `secret-guard` issue with a line
+ * @param source - Text of the file the issue is in
+ * @returns The reason, or `undefined` when the finding is not a likely false positive
+ */
+export function falsePositiveReason(issue: AgentIssue, source: string): string | undefined {
+  if (issue.line === undefined) return undefined;
+  const line = source.split("\n")[issue.line - 1];
+  const picked = line === undefined ? undefined : pickSecretLiteral(line);
+  return picked === undefined || line === undefined ? undefined : ordinaryValueReason(picked.type, picked.literal.inner, IDENT_BEFORE.exec(line.slice(0, picked.literal.start))?.[1]);
+}
+
 /** `stripeKey` -> `STRIPE_KEY`, `API-key` -> `API_KEY`. */
 export function toUpperSnake(identifier: string): string {
   return identifier
@@ -225,10 +242,7 @@ export class SecretsToEnvFixer implements Fixer {
     const file = issue.file.replaceAll("\\", "/");
     const source = this.read(projectRoot, file);
     if (source === undefined) return undefined;
-    const line = source.split("\n")[issue.line - 1];
-    const picked = line === undefined ? undefined : pickSecretLiteral(line);
-    const ordinary = picked === undefined || line === undefined ? undefined : ordinaryValueReason(picked.type, picked.literal.inner, IDENT_BEFORE.exec(line.slice(0, picked.literal.start))?.[1]);
-    return ordinary ?? clientSideReason(file, source);
+    return falsePositiveReason(issue, source) ?? clientSideReason(file, source);
   }
 
   /**

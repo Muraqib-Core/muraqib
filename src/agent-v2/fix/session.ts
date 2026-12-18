@@ -4,6 +4,7 @@ import { scanRequested, type AgentPlan, type FixClass, type PlanStep, type ScanF
 import { CommandChecker, DEFAULT_VERIFY_TIMEOUT_MS, type CommandSummary } from "./command-check.js";
 import { makeSafePatch } from "./patch.js";
 import { applyEdits, copyProject, removeCopy } from "./project-copy.js";
+import { suppressionFor } from "./suppress.js";
 import { verifyFixDetailed, type VerifyDeps, type VerifyOutcome } from "./verify.js";
 import type { FixDecision, FixMode, Fixer, FixerResult, ProposedFix } from "./types.js";
 
@@ -53,6 +54,13 @@ export interface FixSessionOptions {
   verifyCommands?: string[] | undefined;
   /** Time limit per verify command in milliseconds (default 120000). */
   verifyTimeoutMs?: number | undefined;
+  /**
+   * `--offer-ignore-secret`. Off unless set. The findings the plan calls a likely false positive are offered for a
+   * one-line `muraqib-ignore-secret` comment. Propose mode only lists the ones that would work (nothing is written, not
+   * even into the patch); apply mode asks `confirm` for each, and no answer (or no `confirm`) means no.
+   * Suppressions are reported apart from fixes in {@link FixSessionResult.suppressions}.
+   */
+  suppress?: { confirm?: ((fix: ProposedFix) => Promise<boolean>) | undefined } | undefined;
 }
 
 /** Everything a fix session produced: per-fix outcomes, open decisions, skipped issues and the patch. */
@@ -79,6 +87,12 @@ export interface FixSessionResult {
   manualAfter?: number;
   /** True when the secret fixes could not be counted (their proposals changed while being replayed), so {@link issuesAfter} leaves them out. */
   secretFixesUncounted?: boolean;
+  /**
+   * Only with {@link FixSessionOptions.suppress}: what happened to each likely false positive. `applied` = the line now
+   * carries the marker (the finding is hidden, NOT fixed); `verified` = it would work, nothing was written (propose mode);
+   * `declined` = not confirmed; `rejected` = the verification refused it. Never counted among {@link outcomes}.
+   */
+  suppressions?: FixOutcome[];
   /** Manual steps the planner could explain (a fixer's `screen` gave a reason), for example a tracked `.env` and what to do about it. */
   manualNotes?: ManualNote[];
 }
@@ -173,20 +187,21 @@ export async function runFixSession(options: FixSessionOptions): Promise<FixSess
       if (changesWorkTree(outcome)) afterIsStale = true;
       if (reuse) known = changesWorkTree(outcome) ? handled.after : issues;
     }
+    const suppressed = await maybeSuppress(workRoot, options, error, skipped, checker);
+    if (suppressed.changed) {
+      afterIsStale = true;
+      known = undefined;
+    }
     if (afterIsStale && error === undefined) {
       const last = (await planRound(workRoot, known, options.projectRoot, options.scan)).plan;
       issuesAfter = last.summary.total;
       manualAfter = last.summary.manual;
     }
-    let secretFixesUncounted = false;
-    const unapplied = outcomes.filter((o) => o.status === "verified" && o.fix.removesSecret).map((o) => o.fix);
-    if (error === undefined && unapplied.length > 0) {
-      const counted = await countWithSecretFixes(workRoot, unapplied, options);
-      if (counted === undefined) secretFixesUncounted = true;
-      else ({ total: issuesAfter, manual: manualAfter } = counted);
-    }
+    const withSecrets = error === undefined ? await countUnappliedSecrets(workRoot, outcomes, options) : undefined;
+    const secretFixesUncounted = withSecrets === "uncounted";
+    if (typeof withSecrets === "object") ({ total: issuesAfter, manual: manualAfter } = withSecrets);
     const safe = options.mode === "propose" ? makeSafePatch(options.projectRoot, workRoot, [...touched]) : { patch: "", omitted: [] };
-    return buildResult(options.mode, { outcomes, decisions, skipped, patch: safe.patch, patchOmitted: safe.omitted, notes: [...notes.values()], error, issuesBefore, issuesAfter, manualAfter, secretFixesUncounted });
+    return buildResult(options.mode, { outcomes, decisions, skipped, patch: safe.patch, patchOmitted: safe.omitted, notes: [...notes.values()], error, issuesBefore, issuesAfter, manualAfter, secretFixesUncounted, suppressions: suppressed.outcomes });
   } finally {
     if (options.mode === "propose") removeCopy(workRoot);
   }
@@ -217,6 +232,70 @@ async function countWithSecretFixes(workRoot: string, secretFixes: readonly Prop
   }
 }
 
+/**
+ * The `--offer-ignore-secret` phase, run once after the fix loop on the tree the fixes left. For each finding the plan
+ * calls a likely false positive it builds the one-line suppression and verifies it with the same gate as any fix (the
+ * audit on a temp copy, then the user's `--verify-cmd` commands). Only apply mode writes, and only after `confirm` says yes.
+ */
+async function suppressPhase(workRoot: string, options: FixSessionOptions, suppress: NonNullable<FixSessionOptions["suppress"]>, skipped: Map<string, string>, checker: CommandChecker | undefined): Promise<FixOutcome[]> {
+  const { plan, issues } = await planRound(workRoot, undefined, options.projectRoot, options.scan);
+  if (!plan.ok || issues === undefined) return [];
+  const manual = new Set(plan.steps.filter((s) => s.fixClass === "manual").map((s) => s.issueId));
+  const outcomes: FixOutcome[] = [];
+  for (const issue of issues) {
+    if (!manual.has(issue.id) || issue.module !== "secret-guard") continue;
+    const made = suppressionFor(issue, workRoot);
+    if (typeof made === "string") {
+      if (!made.startsWith("the plan does not call")) skipped.set(issue.id, made);
+      continue;
+    }
+    const fix = made.fix;
+    const { outcome: verification } = await verifyFixDetailed(workRoot, fix, options.verifyDeps ?? {});
+    if (!verification.accepted) {
+      outcomes.push({ fix, status: "rejected", note: verification.reason, verification });
+      continue;
+    }
+    const check = checker === undefined ? undefined : await checker.check(workRoot, fix);
+    if (check?.ok === false) {
+      outcomes.push({ fix, status: "rejected", note: check.reason, verification: { accepted: false, reason: check.reason, stillPresent: [], introduced: [] }, commandCheck: check.summary, commandOutput: check.output });
+      continue;
+    }
+    if (options.mode === "propose") {
+      outcomes.push({ fix, status: "verified", note: "not written: suppression needs --apply and your confirmation", verification });
+    } else if ((await suppress.confirm?.(fix)) === true) {
+      applyEdits(workRoot, fix.edits);
+      outcomes.push({ fix, status: "applied", verification });
+    } else {
+      outcomes.push({ fix, status: "declined", note: "not confirmed", verification });
+    }
+  }
+  return outcomes;
+}
+
+/**
+ * Propose mode only: counts the issues left once the verified secret fixes (kept out of the copy) are replayed.
+ *
+ * @returns The counts, `"uncounted"` when a fix could not be replayed, or `undefined` when there is no such fix
+ */
+async function countUnappliedSecrets(workRoot: string, outcomes: readonly FixOutcome[], options: FixSessionOptions): Promise<{ total: number; manual: number } | "uncounted" | undefined> {
+  const unapplied = outcomes.filter((o) => o.status === "verified" && o.fix.removesSecret).map((o) => o.fix);
+  if (unapplied.length === 0) return undefined;
+  return (await countWithSecretFixes(workRoot, unapplied, options)) ?? "uncounted";
+}
+
+/** What the suppression phase did: its outcomes (`undefined` when the option is off) and whether it wrote to the working tree. */
+interface Suppressed {
+  outcomes: FixOutcome[] | undefined;
+  changed: boolean;
+}
+
+/** Runs {@link suppressPhase} when `--offer-ignore-secret` is on and the audit worked; otherwise nothing happens. */
+async function maybeSuppress(workRoot: string, options: FixSessionOptions, error: string | undefined, skipped: Map<string, string>, checker: CommandChecker | undefined): Promise<Suppressed> {
+  if (options.suppress === undefined) return { outcomes: undefined, changed: false };
+  const outcomes = error === undefined ? await suppressPhase(workRoot, options, options.suppress, skipped, checker) : [];
+  return { outcomes, changed: outcomes.some((o) => o.status === "applied") };
+}
+
 /** The optional extra check (user commands such as a type-check); `undefined` when none were given. */
 function makeChecker(options: FixSessionOptions): CommandChecker | undefined {
   const commands = options.verifyCommands;
@@ -237,6 +316,7 @@ interface SessionParts {
   manualAfter: number | undefined;
   secretFixesUncounted: boolean;
   notes: ManualNote[];
+  suppressions?: FixOutcome[] | undefined;
 }
 
 function buildResult(mode: FixMode, parts: SessionParts): FixSessionResult {
@@ -248,6 +328,7 @@ function buildResult(mode: FixMode, parts: SessionParts): FixSessionResult {
   if (parts.manualAfter !== undefined) result.manualAfter = parts.manualAfter;
   if (parts.secretFixesUncounted) result.secretFixesUncounted = true;
   if (parts.notes.length > 0) result.manualNotes = parts.notes;
+  if (parts.suppressions !== undefined) result.suppressions = parts.suppressions;
   return result;
 }
 

@@ -25,6 +25,9 @@ Options:
   --verify-cmd <command>   Also run this shell command on the fixed copy (repeatable, in order);
                            a fix is rejected if it passes before the fix and fails after it
   --verify-timeout <s>     Time limit per verify command in seconds (default 120)
+  --offer-ignore-secret    Offer to hide findings the plan calls a likely false positive with a trailing
+                           "muraqib-ignore-secret" comment. It only hides them (they are NOT fixed): nothing is
+                           written without --apply and a [y/N] answer for each one, and they are counted apart
   --osv                    Also list dependency advisories (OSV, uses the network). Manual issues only
   --docker                 Also list Docker findings from the scan layer. Manual issues only
 
@@ -42,6 +45,7 @@ interface FixArgs {
   verifyTimeoutMs?: number;
   osv: boolean;
   docker: boolean;
+  offerIgnoreSecret: boolean;
 }
 
 /** Handles the flags that take no value (`--dry-run`, `--apply`, `--osv`, `--docker`); false when `arg` is another flag. */
@@ -50,12 +54,13 @@ function applySwitch(parsed: FixArgs, arg: string | undefined): boolean {
   else if (arg === "--apply") parsed.mode = "apply";
   else if (arg === "--osv") parsed.osv = true;
   else if (arg === "--docker") parsed.docker = true;
+  else if (arg === "--offer-ignore-secret") parsed.offerIgnoreSecret = true;
   else return false;
   return true;
 }
 
 function parseFixArgs(args: readonly string[]): FixArgs | string {
-  const parsed: FixArgs = { project: process.cwd(), mode: "propose", choices: new Map(), verifyCommands: [], osv: false, docker: false };
+  const parsed: FixArgs = { project: process.cwd(), mode: "propose", choices: new Map(), verifyCommands: [], osv: false, docker: false, offerIgnoreSecret: false };
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     const next = (): string | undefined => {
@@ -118,6 +123,18 @@ async function askApproval(fix: ProposedFix, projectRoot: string): Promise<boole
   }
 }
 
+/** The question for ONE suppression. It says plainly that the finding is hidden, not fixed; only `y` or `yes` counts. */
+async function askSuppress(fix: ProposedFix, projectRoot: string): Promise<boolean> {
+  const rl = createInterface({ input: process.stdin, output: process.stderr });
+  try {
+    process.stderr.write(`\n${formatFixPreview(fix, projectRoot)}\n`);
+    for (const warning of fix.warnings) process.stderr.write(`WARNING: ${warning}\n`);
+    return /^y(es)?$/i.test((await rl.question(`Hide this finding with muraqib-ignore-secret (it is NOT fixed)? [y/N] `)).trim());
+  } finally {
+    rl.close();
+  }
+}
+
 /**
  * Where `fix` writes its patch when `--out` is not given: a new private folder in the OS temp directory,
  * never the project, so a dry run leaves the working tree clean and `fix --apply` can follow it.
@@ -156,7 +173,7 @@ export async function runFixCli(args: readonly string[]): Promise<number> {
   }
   const notice = largeProjectNotice(parsed.project);
   if (notice !== undefined) process.stderr.write(notice);
-  const result = await runFixSession({ projectRoot: parsed.project, mode: parsed.mode, choices: parsed.choices, fixers: DEFAULT_FIXERS, approve: (fix) => askApproval(fix, parsed.project), maxFixes: parsed.maxFixes, verifyCommands: parsed.verifyCommands, verifyTimeoutMs: parsed.verifyTimeoutMs, scan: { osv: parsed.osv, docker: parsed.docker } });
+  const result = await runFixSession({ projectRoot: parsed.project, mode: parsed.mode, choices: parsed.choices, fixers: DEFAULT_FIXERS, approve: (fix) => askApproval(fix, parsed.project), maxFixes: parsed.maxFixes, verifyCommands: parsed.verifyCommands, verifyTimeoutMs: parsed.verifyTimeoutMs, scan: { osv: parsed.osv, docker: parsed.docker }, ...(parsed.offerIgnoreSecret ? { suppress: { confirm: (fix: ProposedFix) => askSuppress(fix, parsed.project) } } : {}) });
   let patchPath: string | undefined;
   if (parsed.mode === "propose" && result.patch !== "") {
     patchPath = parsed.out === undefined ? defaultPatchPath() : resolve(parsed.out);
