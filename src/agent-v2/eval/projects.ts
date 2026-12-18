@@ -8,7 +8,7 @@
  * never adjusted to match what they do).
  */
 
-export type ProblemKind = "floating-promise" | "hardcoded-secret" | "env-documentation" | "react-async-effect" | "public-env-secret" | "security-pattern" | "env-gitignore";
+export type ProblemKind = "floating-promise" | "hardcoded-secret" | "env-documentation" | "react-async-effect" | "public-env-secret" | "security-pattern" | "env-gitignore" | "config-engines" | "tsconfig-flag";
 
 /** `fix`: the file must end up repaired. `decision`: the fixer must ask. `skip`: the fixer must leave it alone. */
 export type ExpectedOutcome = "fix" | "decision" | "skip";
@@ -40,6 +40,12 @@ export interface EvalProject {
    * Without it the folder is not a repository.
    */
   git?: { tracked: readonly string[] };
+  /**
+   * The project's compiler is needed to judge a tsconfig flag. When true the harness links this package's own
+   * `typescript` into the project's `node_modules`, like `npm install` would. Without a TypeScript to link the
+   * flag stays manual, which is the same "left alone" outcome (for another reason).
+   */
+  linkTypeScript?: boolean;
 }
 
 const ENV_EXAMPLE = ".env.example";
@@ -668,11 +674,68 @@ function projectG(): EvalProject {
   };
 }
 
+/** H: a Node/TypeScript backend shaped like a real one: no `engines`, `noImplicitAny` off with implicit-any code, an incomplete `.env.example` and secret-looking fixtures in tests. */
+function projectH(): EvalProject {
+  const fixture = ["sk", "live", "Rt6yUi8oPa0sDf2gHj4kLz6x"].join("_");
+  const eol = "\r\n";
+  const pkg = `${JSON.stringify({ name: "orders-api", version: "2.3.0", description: "Orders backend", license: "MIT", main: "dist/server.js", scripts: { build: "tsc", test: "vitest run" }, dependencies: { express: "^4.19.0" } }, null, 2).replace(/\n/g, eol)}${eol}`;
+  const tsconfig = ["{", '  "compilerOptions": {', '    "target": "es2020",', '    "module": "commonjs",', '    "types": [],', '    "skipLibCheck": true,', '    "strict": false,', "    // legacy handlers are still untyped", '    "noImplicitAny": false', "  },", '  "include": ["src"]', "}", ""].join("\n");
+  const original = new Map<string, string>([
+    ["package.json", pkg],
+    ["tsconfig.json", tsconfig],
+    [".gitignore", "node_modules\ndist\n"],
+    [".env.example", "PORT=\n"],
+    ["src/server.ts", ["export const port = Number(process.env.PORT ?? \"3000\");", "export const databaseUrl = process.env.DATABASE_URL;", "export const issuer = process.env.JWT_ISSUER;", ""].join("\n")],
+    ["src/handlers.ts", ["export function parseOrder(body) {", "  return body;", "}", "", "export function totalOf(items) {", "  return items.length;", "}", "", "export function label(order) {", "  return String(order);", "}", ""].join("\n")],
+    ["tests/payments.spec.ts", `export const liveLookingKey = "${fixture}";\n`],
+  ]);
+  const json = (final: FileTree): Record<string, unknown> | undefined => {
+    try {
+      return JSON.parse(final.get("package.json") ?? "") as Record<string, unknown>;
+    } catch {
+      return undefined;
+    }
+  };
+  return {
+    id: "backend-config",
+    description: "A backend shaped like a real one: package.json (CRLF, no engines), tsconfig with noImplicitAny off and three implicit-any functions, a .env.example missing two variables, and a secret-looking key in a test fixture.",
+    files: original,
+    secrets: [fixture],
+    linkTypeScript: true,
+    problems: [
+      problem({
+        id: "h-engines",
+        kind: "config-engines",
+        expected: "fix",
+        file: "package.json",
+        description: "package.json has no engines.node: add it as the last key, keep CRLF, the indentation and the order of every other key",
+        check: (final) => {
+          const parsed = json(final);
+          const keys = Object.keys(parsed ?? {});
+          const text = final.get("package.json") ?? "";
+          return (parsed?.["engines"] as { node?: string } | undefined)?.node === ">=18.0.0" && keys.at(-1) === "engines" && keys.slice(0, -1).join() === "name,version,description,license,main,scripts,dependencies" && !text.replace(/\r\n/g, "").includes("\n") && text.startsWith(pkg.slice(0, pkg.indexOf(`${eol}}`)));
+        },
+      }),
+      problem({
+        id: "h-env-example",
+        kind: "env-documentation",
+        expected: "fix",
+        file: ".env.example",
+        description: "DATABASE_URL and JWT_ISSUER are read but not documented: add them empty, keep PORT",
+        check: (final) => documentsEmpty(final, "DATABASE_URL") && documentsEmpty(final, "JWT_ISSUER") && hasLines(final.get(ENV_EXAMPLE), "PORT="),
+      }),
+      unchanged("h-no-implicit-any", "tsconfig-flag", "skip", "tsconfig.json", '    "noImplicitAny": false', "enabling noImplicitAny would add 3 errors: tsconfig.json must stay as written"),
+      unchanged("h-strict", "tsconfig-flag", "skip", "tsconfig.json", '    "strict": false,', "strict is never changed by the agent"),
+      unchanged("h-test-fixture-key", "hardcoded-secret", "skip", "tests/payments.spec.ts", `export const liveLookingKey = "${fixture}";`, "a live-looking key in a test fixture: sample data, must not be rewritten"),
+    ],
+  };
+}
+
 /**
  * Builds the evaluation projects. Secrets are generated here, at run time, from string parts.
  *
- * @returns Fresh project definitions (A "api-basic", B "worker-partial", C "tricky", D "react-app", E "promise-chains", F "env-files", G "client-secrets")
+ * @returns Fresh project definitions (A "api-basic", B "worker-partial", C "tricky", D "react-app", E "promise-chains", F "env-files", G "client-secrets", H "backend-config")
  */
 export function buildEvalProjects(): EvalProject[] {
-  return [projectA(), projectB(), projectC(), projectD(), projectE(), projectF(), projectG()];
+  return [projectA(), projectB(), projectC(), projectD(), projectE(), projectF(), projectG(), projectH()];
 }
