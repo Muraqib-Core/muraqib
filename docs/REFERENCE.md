@@ -113,7 +113,7 @@ Run `muraqib --help` for the description of each flag.
 - **Generated Docs** (`docs-check`)
 - **Security Scan** (`security-scan`)
 
-## Public API (`src/index.ts`, 223 exports)
+## Public API (`src/index.ts`, 224 exports)
 
 ### Class (25)
 
@@ -145,7 +145,7 @@ Run `muraqib --help` for the description of each flag.
 | `ValibotEngine` | Valibot Validation Engine - Unified validation interface for Valibot schemas | `src/guard/engines/valibot-engine.ts` |
 | `ZodEngine` | Zod Validation Engine - Unified validation interface for Zod schemas | `src/guard/engines/zod-engine.ts` |
 
-### Const (16)
+### Const (17)
 
 | Export | Description | Source |
 |--------|-------------|--------|
@@ -165,6 +165,7 @@ Run `muraqib --help` for the description of each flag.
 | `SCORE_SEVERITIES` | Severity levels that affect the score, most severe first. | `src/core/scorecard.ts` |
 | `SECRET_IGNORE_MARKER` | Inline marker that suppresses findings on its line. | `src/core/secret-guard.ts` |
 | `SEVERITY_PENALTY` | Points removed from 100 per finding of each severity. | `src/core/scorecard.ts` |
+| `TEST_CONTEXT_SCORE_FLOOR` | Lowest score that findings from test-context files alone can cause. Production findings can still go lower; this only stops a pile of findings in `e2e/`, seed or test files from failing a project whose shipped code is clean. | `src/core/scorecard.ts` |
 
 ### Function (86)
 
