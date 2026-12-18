@@ -73,13 +73,13 @@ describe("formatters", () => {
           notAnObject: "text",
         })
       );
-      expect(text).toContain("issues withStatus");
+      expect(text).toContain("ran     withStatus (1 finding: 1 critical)");
       expect(text).toContain("🔴 [critical] Leak (a.ts:3)");
       expect(text).toContain("→ fix it");
-      expect(text).toContain("⚠️ noStatusIssues");
+      expect(text).toContain("ran     noStatusIssues (1 finding)");
       expect(text).toContain("• [weird] T");
-      expect(text).toContain("✅ noStatusClean");
-      expect(text).toContain("❓ unknownShape");
+      expect(text).toContain("ran     noStatusClean (no findings)");
+      expect(text).toContain("ran     unknownShape (not an audit module, no issue list)");
       expect(text).not.toContain("notAnObject");
     });
 
