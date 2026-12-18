@@ -76,18 +76,22 @@ Limits: a command judges the project as a whole, not the single fix; a baseline 
 4. **Run:** `muraqib-agent plan --explain --lang ar` (from a clone: `node bin/muraqib-agent.js plan --explain` after `npm run build`).
 5. **Check the result:** the last lines should say `Explanations: llm (gemini-flash-lite-latest, 1 request(s), ...)`. Run it again with the same issues and it should say `cached` with 0 requests (covered by tests; not recorded against the real service). `fallback` means the built-in text was used, and the `Note:` line says why (no key, package missing, rate limit, request error, or a possible secret found in the prompt).
 
-On the free tier Google may use submitted content to improve its products (check its current terms). Muraqib sends only redacted issue metadata, never file contents.
+On the free tier Google may use submitted content to improve its products (check its current terms). `--explain` sends only redacted issue metadata, never file contents. `fix --ai-fix` is the exception and sends code lines (see "AI-written type annotations" below).
 
 ### How it behaves
 
 - Off by default. It runs only with `plan --explain`, and only if `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) is set in the environment. The key is never read from or written to a file.
 - Needs the optional package `@google/genai`. Without it, or without a key, `--explain` falls back to built-in explanations and says so.
 - Model: the alias `gemini-flash-lite-latest`, set in one place (`explain/config.ts`). Google retires named models, and a retired one answers HTTP 404 even while it is still listed, so the default is an alias. To use another model without editing code, set `MURAQIB_AGENT_MODEL` (for example `gemini-3.5-flash`).
-- What is sent: for the top N steps (default 10, `--explain-top`), the issue code, severity, file, line and a redacted description, in **one** batched request. File contents are never sent. Credentials, `KEY=value` assignments, URL credentials and bearer tokens are replaced with `[REDACTED]`, and if anything that looks like a secret is still in the prompt, nothing is sent.
+- What is sent: for the top N steps (default 10, `--explain-top`), the issue code, severity, file, line and a redacted description, in **one** batched request. File contents are never sent by `--explain`. Credentials, `KEY=value` assignments, URL credentials and bearer tokens are replaced with `[REDACTED]`, and if anything that looks like a secret is still in the prompt, nothing is sent.
 - Limits: at most 3 requests per run; up to 2 retries after HTTP 429 or 503 (waits 1 s then 2 s); then it falls back to the built-in text. Results are cached on disk in `~/.cache/muraqib-agent` (override with `MURAQIB_AGENT_CACHE_DIR`), keyed by model, language and issue id, so the same issue is not sent twice.
-- Gemini only writes explanations. It never edits code and never decides whether a fix is accepted: fixes are identical with or without a key.
+- `--explain` only writes explanations: it never edits code and never decides whether a fix is accepted, so fixes are identical with or without a key. Only `--ai-fix` (below) lets Gemini propose code, and its proposal is accepted or refused by the same verification as any fix.
 - Free-tier quotas belong to Google and change; check them in Google AI Studio.
 - Status: checked once by hand with a real free key (Windows, `llm` mode, 1 request for 3 steps). Not measured: explanation quality over many issues, and the retry after a 503 against the real service. See `EVALUATION.md`.
+
+### AI-written type annotations (`--ai-fix`)
+
+Off by default, and the only feature that sends code. When `noImplicitAny` was left manual because it adds errors, `fix --ai-fix` / `run --ai-fix` ask Gemini for a type annotation at each place the compiler complains (at most 10), redacted, with 3 lines of context, in one request. The patch is kept only if the audit stays clean, `tsc` reports no more errors than before and the project's tests pass on a copy (`npm test`, or `--verify-cmd`; none means nothing is sent). Edits that add `any`, `as any`, `@ts-ignore`, `@ts-expect-error` or `eslint-disable`, or change more than the sent line, are refused. `--ai-fix --dry-run` prints the exact request and sends nothing. If the step could not run, the report says `FAILED:` and the exit code is 1. The notice on stderr says what is sent and that on the Gemini free tier Google may use submitted data to improve its products. If the default model answers 404, `gemini-flash-latest` and `gemini-3.5-flash` are tried unless you set `MURAQIB_AGENT_MODEL` (these names were not checked against the live service).
 
 ### If it says `fallback`
 

@@ -37,3 +37,8 @@ Append-only. Newest entries at the bottom.
 ## [2026-12-18] update | agent-v2: engines.node, tsconfig flag, optional suppression
 
 - Prose changed: [[agent-v2]] (the fixes, `--offer-ignore-secret`), [[limitations]] (the fixer section: compiler needed for the tsconfig flip, suggested engines range, suppression hides and does not fix). The Gemini pages are unchanged here: nothing in this part sends code.
+
+## [2026-12-18] update | agent-v2: --ai-fix sends code
+
+- Prose changed: [[agent-v2]] (new section on `--ai-fix`), [[limitations]] (what is sent to Gemini now has a row for code snippets, the opt-in and residual-risk text, the fixer section), [[ai]] (pointer). Every page that said Gemini never edits code or never sends file contents now says that holds for `--explain` and `--ai-advisory` only.
+

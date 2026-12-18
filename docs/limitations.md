@@ -19,7 +19,8 @@ sources:
   - code: src/agent-v2/fix/fixers/tsconfig-flag.ts
   - code: src/agent-v2/fix/fixers/engines-node.ts
   - code: src/agent-v2/fix/suppress.ts
-verified_at: e5a7aa6
+  - code: src/agent-v2/ai-fix/payload.ts
+verified_at: e1c45e0
 ---
 
 # Limitations
@@ -53,24 +54,25 @@ verified_at: e5a7aa6
 - **Docker.** `--docker` runs the `docker` binary (`src/scan/scanners/docker/docker-shared.ts:21`); image checks with `--docker-native` also run `trivy` (`src/scan/scanners/docker/image-engine.ts:87`). Both must be installed.
 - **`--docker`, `--env` and `--engine` turn on the scan layer** (`src/cli/commands.ts:158`), the same layer as `--osv`, so they also query OSV and need network access. A default `muraqib audit` does not use it.
 - **`--osv` needs the network.** It queries `https://api.osv.dev` (`src/scan/config/osv.config.ts:1`; the URL can be overridden by `OSV_API_URL`). Offline, the scan is incomplete.
-- **Gemini features are optional.** `--ai-advisory` and `muraqib-agent ... --explain` need `@google/genai`, an API key and network access. Without them the audit still runs.
+- **Gemini features are optional.** `--ai-advisory`, `muraqib-agent ... --explain` and `muraqib-agent ... --ai-fix` need `@google/genai`, an API key and network access. Without them the audit still runs.
 
 ## What is sent to Gemini
 
-Both AI features are opt-in, need `@google/genai` and a key, and never send file contents or `.env` values. `--ai-advisory` also never sends file paths; `muraqib-agent --explain` sends the file path and line number of each finding (see the table). A key is read from `GEMINI_API_KEY`, or `GOOGLE_API_KEY` as a legacy alias (`src/ai/advisor.ts`, `resolveApiKey`); with `--ai-advisory` and no key, one line on stderr says the advisory was skipped.
+All three AI features are opt-in and need `@google/genai` and a key. `--ai-advisory` and `muraqib-agent --explain` never send file contents or `.env` values; `muraqib-agent fix --ai-fix` is the exception and sends lines of code (see the table). `--ai-advisory` also never sends file paths; `muraqib-agent --explain` sends the file path and line number of each finding (see the table). A key is read from `GEMINI_API_KEY`, or `GOOGLE_API_KEY` as a legacy alias (`src/ai/advisor.ts`, `resolveApiKey`); with `--ai-advisory` and no key, one line on stderr says the advisory was skipped.
 
 | Flag | Sent | Not sent |
 |---|---|---|
 | `--ai-advisory`, request 1 (`src/ai/fallback.ts`, only when the `.env` has variables the schema does not know) | Variable name, a classification, and the flags `hasCredentials` and `formatValid` | The value and its length |
 | `--ai-advisory`, request 2 (`src/ai/advisor.ts`, only when there are findings in the security category) | For each finding: source, title, message and recommendation after redaction; dependency and devDependency names; a version or range only when it is plain semver (`^1.2.3`, `~1.2`, `>=1 <2`), otherwise `[redacted]`; OS, architecture and Node version | File, line and evidence of a finding; URLs, git refs and paths used as dependency specs |
 | `muraqib-agent --explain` (`buildPrompt`, `src/agent-v2/explain/explainer.ts:50`) | For each of the top steps: issue id, code, severity, fix class, file path and line number (`file`, `line`, as the plan has them), title, and `detail`, the finding's message after redaction (`src/agent-v2/planner.ts:61`). No code snippet is sent ([[agent-v2]]) | File contents and snippets, the recommendation and the ranking reasons |
+| `muraqib-agent fix --ai-fix` / `run --ai-fix` (`src/agent-v2/ai-fix/payload.ts`, only when `noImplicitAny` was rejected for adding errors, at most 10 places) | For each place: the file path, the error line plus 3 lines of code on each side, and the compiler message, after redaction. The model's reply may change only the error line | Any other file, `.env` files, `.d.ts` files, lines over 200 characters, a place whose line looks like a secret (then nothing at all is sent), anything with `--dry-run` (it prints the request instead) |
 
 - **Redaction.** `redactSecretsInText` (`src/ai/safe-metadata.ts`) replaces URL credentials, bearer and basic tokens, JWTs, private keys, AWS, GitHub, GitLab, npm, Slack, Stripe, OpenAI-style and Google keys, and `password=`-style assignments. It is pattern based: a secret in a format it does not know is not removed.
 - **Abort gate.** After redaction the final payload is checked with the secret detector (`payloadContainsSecret`). If anything still looks like a secret, nothing is sent, one line on stderr says so, and the audit result and exit code are unchanged. `muraqib-agent --explain` has its own gate (`src/agent-v2/explain/explainer.ts`).
 - **Notice.** Before the first request of each AI feature in a run, one line on stderr names what that feature sends: `--ai-advisory` and `muraqib-agent --explain` each have their own wording, because they send different data, and each prints at most once per process. `--explain` prints it only when a request will be made (not without a key, with nothing to explain, when every step comes from the cache, or when the secret gate aborts). There is no prompt, so CI and non-interactive runs are not blocked, and stdout and exit codes are unchanged.
-- **Opt-in.** Nothing is sent unless you pass `--ai-advisory` (or pick it in the interactive menu) or run `muraqib-agent --explain`.
+- **Opt-in.** Nothing is sent unless you pass `--ai-advisory` (or pick it in the interactive menu), run `muraqib-agent --explain` or pass `--ai-fix`. `--ai-fix` also needs a test command (`npm test` or `--verify-cmd`) before anything is sent, and `--ai-fix --dry-run` shows the request without sending it.
 
-**Residual risk.** Redaction is a list of regex patterns plus a final secret check, so a secret in a format neither knows can still be sent. Finding titles and messages, and dependency names, can reveal project structure (image names, package names, versions) even when no value is sent. On Google's free tier, submitted content may be used to improve its products (see [[agent-v2]]); use a paid key if that is not acceptable.
+**Residual risk.** Redaction is a list of regex patterns plus a final secret check, so a secret in a format neither knows can still be sent. Finding titles and messages, and dependency names, can reveal project structure (image names, package names, versions) even when no value is sent. On Google's free tier, submitted content may be used to improve its products (see [[agent-v2]]); use a paid key if that is not acceptable. This matters most for `--ai-fix`, which sends source code: the secret check is pattern based, so a secret in an unknown format on an error line or next to it could be sent.
 
 > ⚠️ Anything added to a finding's `message`, `title` or `recommendation` in the security category, or to the dependency map, leaves the machine with `--ai-advisory`. Keep those fields free of file contents and values, and extend `tests/unit/ai/advisor.spec.ts` when the payload changes.
 
@@ -86,6 +88,8 @@ Both AI features are opt-in, need `@google/genai` and a key, and never send file
 - **A guard crash exits `1`**: it is reported as a `GUARD_ERROR` of severity error.
 
 ## The fixer, `muraqib-agent fix`
+
+- **`--ai-fix` is narrow and its default model can 404.** It only works on a `noImplicitAny` change the compiler rejected, for at most 10 places in `.ts`/`.tsx`/`.mts`/`.cts` files, and keeps a patch only if `tsc` and your tests pass; it cannot prove the annotations are the right types. The fallback model names (`gemini-flash-latest`, `gemini-3.5-flash`) were not checked against the live service and Windows was not tested. A project whose `tsconfig.json` has no `"noImplicitAny": false` line gets no such step (only a `strict` finding, which is never changed).
 
 - **Verification ignores memory and latency.** `memory-guard` and `network-latency-guard` findings are left out when checking that a fix introduced nothing new, because they measure the machine. A fix that made memory worse would not be caught.
 - **The `.catch()` fix only logs.** `ASYNC_THEN_WITHOUT_CATCH` is repaired by appending a `.catch()` that calls `console.error`; it does not retry or rethrow. In a script, the program no longer ends with an error code.

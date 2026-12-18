@@ -8,7 +8,10 @@ sources:
   - code: src/agent-v2/fix/suppress.ts
   - code: src/agent-v2/fix/fixers/tsconfig-flag.ts
   - code: src/agent-v2/fix/fixers/engines-node.ts
-verified_at: e5a7aa6
+  - code: src/agent-v2/ai-fix/propose.ts
+  - code: src/agent-v2/ai-fix/payload.ts
+  - code: src/agent-v2/ai-fix/guardrails.ts
+verified_at: e1c45e0
 ---
 
 # 🛠️ Agent v2: ranked plan, verified fixes, optional Gemini
@@ -53,9 +56,9 @@ Fixes: add a missing `await`; append a logging `.catch(...)` to a `.then()` chai
 
 ## Optional: Gemini explanations (free key)
 
-Gemini is optional and only used by `plan --explain`; without a key you get the same plan with built-in explanations. It never edits code.
+Gemini is optional and has two separate uses. `plan --explain` only writes explanations (it never edits code and sends no code). `fix --ai-fix` / `run --ai-fix` is the one place Gemini proposes code: see [Optional: AI-written type annotations](#optional-ai-written-type-annotations---ai-fix). Without a key you get the same plan with built-in explanations, and nothing is sent unless you pass a flag.
 
-1. **Get a key:** open [Google AI Studio](https://aistudio.google.com/apikey), sign in with a Google account, choose **Create API key**, and copy it. The free tier has usage limits set by Google (they change; check AI Studio). On the free tier Google may use submitted content to improve its products; Muraqib sends only redacted issue metadata (code, severity, file, line, a redacted description), never file contents.
+1. **Get a key:** open [Google AI Studio](https://aistudio.google.com/apikey), sign in with a Google account, choose **Create API key**, and copy it. The free tier has usage limits set by Google (they change; check AI Studio). On the free tier Google may use submitted content to improve its products; `--explain` sends only redacted issue metadata (code, severity, file, line, a redacted description), never file contents. `--ai-fix` is different and sends code lines; see below.
 2. **Install the optional package** in the project where you run Muraqib: `npm i @google/genai`.
 3. **Put the key in an environment variable, never in a file:**
    ```bash
@@ -70,3 +73,17 @@ Gemini is optional and only used by `plan --explain`; without a key you get the 
 Limits: one batched request for the top 10 steps (`--explain-top`), at most 3 requests per run, up to 2 retries after HTTP 429 or 503 (temporary overload), results cached in `~/.cache/muraqib-agent`. The default model is the alias `gemini-flash-lite-latest`, because Google retires named models (a retired model answers HTTP 404 even while it is still listed). To try another one without editing code: `$env:MURAQIB_AGENT_MODEL = "gemini-3.5-flash"` (PowerShell) or `export MURAQIB_AGENT_MODEL=gemini-3.5-flash`. Never commit your key or paste it into issues or chats.
 
 If it prints `fallback`, the `Note:` line under it gives the reason (no key, package missing, retired model, key rejected, temporary overload, network). The full table and the commands to check which models your key can use are in [`src/agent-v2/README.md`](../src/agent-v2/README.md#if-it-says-fallback). A real-key run has been checked once by hand; see [`EVALUATION.md`](../src/agent-v2/EVALUATION.md) for what is and is not measured.
+
+## Optional: AI-written type annotations (`--ai-fix`)
+
+Off by default. It acts on one case: turning on `noImplicitAny` was tried and left manual because it adds compiler errors. `fix --ai-fix` and `run --ai-fix` then ask Gemini for a type annotation at each place the compiler complains (at most 10 places; more stays manual).
+
+**What leaves your machine:** for each place, the error line with 3 lines of code around it, the compiler message and the file path, in one request. Secrets are redacted first; if one is still found, or the error line is longer than 200 characters, is in a `.d.ts` file or looks like it holds a secret, nothing is sent. No other file and no `.env` is sent. A one-time notice on stderr names the files and says that on the Gemini free tier Google may use submitted data to improve its products. `--ai-fix --dry-run` prints the exact request and sends nothing, with or without a key.
+
+**What it will not keep:** the flag change plus the annotations are checked as one unit on a temporary copy. The audit must stay clean, `tsc --noEmit` must report no more errors than before, and the project's tests (`npm test`, or the `--verify-cmd` commands) must pass, with tests that already fail counting as a refusal. An edit is refused outright if it changes anything but inserting a type on the line it was sent, adds `any`, `as any`, `@ts-ignore`, `@ts-expect-error`, `eslint-disable` or more than 80 characters, or refers to a line that was not sent. In apply mode you still answer the usual `[y/N]`; changes stay uncommitted on the new branch.
+
+**When it cannot run** (no `GEMINI_API_KEY`, no test command, every model answering HTTP 404, a failed request) the report has an `AI fix (--ai-fix)` section starting with `FAILED:` and the command exits `1`: a requested step that did nothing is never a quiet success. The default model alias can answer 404 (Google retires models); then the other names in `explain/config.ts` are tried, unless `MURAQIB_AGENT_MODEL` is set, which is never replaced.
+
+> ⚠️ `--ai-fix` is the only code path that sends source lines to a model. Any change to `ai-fix/payload.ts` must keep the redaction, the secret gate and the size caps in `ai-fix/config.ts`, and the notice in `src/ai/gemini-client.ts` must name whatever is added (`tests/unit/agent-v2/ai-fix`).
+
+> ⚠️ The guardrails are a filter, not a proof. A patch that passes them can still be wrong in a way the tests do not see: the report marks AI-written lines with a warning, read them before you commit.
