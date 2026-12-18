@@ -9,7 +9,9 @@
 import type { AuditIssue } from "../core/types.js";
 import type { AdvisorySuggestion } from "./advisor.js";
 import { resolveApiKey } from "./advisor.js";
-import { createGeminiClient, noticeBeforeAiSend, warnIfGenAIMissing } from "./gemini-client.js";
+import { createGeminiClient, noticeBeforeAiSend, warnAdvisoryFailure, warnIfGenAIMissing } from "./gemini-client.js";
+import { ModelRequestError, withModelFallback } from "./model-config.js";
+import { MissingOptionalDependencyError } from "../utils/optional-dependency.js";
 import { extractSafeMetadata, payloadContainsSecret } from "./safe-metadata.js";
 import { warn } from "../shared/logger.js";
 
@@ -304,11 +306,9 @@ Respond with ONLY a raw JSON array: [{"path": ["VARIABLE_NAME"], "message": "exp
   try {
     const ai = await createGeminiClient(apiKey);
     noticeBeforeAiSend();
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: prompt,
-      config: { responseMimeType: "application/json" },
-    });
+    const { value: response } = await withModelFallback((model) =>
+      ai.models.generateContent({ model, contents: prompt, config: { responseMimeType: "application/json" } })
+    );
     const text = response.text?.trim();
     if (!text) return [];
     const parsed: unknown = JSON.parse(text);
@@ -328,7 +328,9 @@ Respond with ONLY a raw JSON array: [{"path": ["VARIABLE_NAME"], "message": "exp
     }
     return out;
   } catch (error) {
-    warnIfGenAIMissing(error);
+    const cause = error instanceof ModelRequestError ? error.cause : error;
+    if (cause instanceof MissingOptionalDependencyError) warnIfGenAIMissing(cause);
+    else warnAdvisoryFailure(error, "AI env review");
     return [];
   }
 }

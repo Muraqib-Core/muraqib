@@ -31,8 +31,9 @@ describe("model names", () => {
     const text = describeGeminiError(error);
     expect(text).toContain("HTTP 404");
     expect(text).toContain(MODEL_HELP);
-    expect(MODEL_HELP).toContain("export MURAQIB_AGENT_MODEL=");
-    expect(MODEL_HELP).toContain("$env:MURAQIB_AGENT_MODEL");
+    expect(MODEL_HELP).toContain("export MURAQIB_AI_MODEL=");
+    expect(MODEL_HELP).toContain("MURAQIB_AGENT_MODEL is the older name");
+    expect(MODEL_HELP).toContain("$env:MURAQIB_AI_MODEL");
   });
 });
 
