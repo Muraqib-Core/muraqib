@@ -23,6 +23,12 @@ export interface ProposedFix {
    * fixes are never written to the patch file; they are only applied by the `apply` mode.
    */
   removesSecret: boolean;
+  /**
+   * Set when the edit can only be judged by the compiler: the fix is kept only if `command` prints no more
+   * `error TS` lines on the fixed copy than on the unchanged one. `label` names what is being enabled in the message
+   * ("enabling noImplicitAny adds 3 errors"). The session runs it with the same copy-and-link machinery as `--verify-cmd`.
+   */
+  typeCheck?: { command: string; label: string };
 }
 
 /** One answer the user can give to a {@link FixDecision}. */

@@ -1,4 +1,5 @@
 import { EnginesNodeFixer } from "./fixers/engines-node.js";
+import { TsconfigFlagFixer } from "./fixers/tsconfig-flag.js";
 import { EnvExampleFixer } from "./fixers/env-example.js";
 import { EnvGitignoreFixer } from "./fixers/env-gitignore.js";
 import { FloatingPromiseFixer } from "./fixers/floating-promise.js";
@@ -8,7 +9,7 @@ import type { FixClass } from "../types.js";
 import type { Fixer } from "./types.js";
 
 /** Fixers used by `muraqib-agent fix`. Each fixer module adds itself here. */
-export const DEFAULT_FIXERS: readonly Fixer[] = [new FloatingPromiseFixer(), new SecretsToEnvFixer(), new EnvExampleFixer(), new EnvGitignoreFixer(), new EnginesNodeFixer()];
+export const DEFAULT_FIXERS: readonly Fixer[] = [new FloatingPromiseFixer(), new SecretsToEnvFixer(), new EnvExampleFixer(), new EnvGitignoreFixer(), new EnginesNodeFixer(), new TsconfigFlagFixer()];
 
 /**
  * The fix class of an issue: the class of the first fixer that handles it, `manual` when none does.

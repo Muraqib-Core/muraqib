@@ -19,9 +19,32 @@ const HIDDEN_ENV: readonly string[] = ["GEMINI_API_KEY", "GOOGLE_API_KEY"];
 /** Warning text when the command already fails on the unmodified project. */
 export const BASELINE_FAILING = "verify-cmd baseline already failing - not used";
 
+/** One TypeScript compiler diagnostic line (`a.ts(3,5): error TS7006: ...`, printed with `--pretty false`). */
+const TS_ERROR_LINE = /\berror TS\d+:/;
+
+/** Counts the lines of a stream that match {@link TS_ERROR_LINE}, across chunk boundaries, without keeping the text. */
+class ErrorLineCounter {
+  count = 0;
+  private partial = "";
+
+  push(chunk: string): void {
+    const lines = (this.partial + chunk).split(/\r?\n/);
+    this.partial = lines.pop() ?? "";
+    for (const line of lines) if (TS_ERROR_LINE.test(line)) this.count += 1;
+  }
+
+  finish(): number {
+    if (TS_ERROR_LINE.test(this.partial)) this.count += 1;
+    this.partial = "";
+    return this.count;
+  }
+}
+
 /** Result of running one command once. */
 export interface CommandRun {
   ok: boolean;
+  /** Number of `error TS<nnnn>:` lines the command printed (all of them, not only the kept tail). */
+  tsErrors: number;
   /** Why it failed, in the form `exit 1`, `timed out after 5s` or `could not start: ...`. Empty on success. */
   detail: string;
   /** Last lines of combined stdout/stderr (raw, not yet redacted). */
@@ -88,11 +111,12 @@ export function runCommand(command: string, cwd: string, timeoutMs: number): Pro
   return new Promise((resolve) => {
     let captured = "";
     let settled = false;
-    const done = (run: Omit<CommandRun, "output">): void => {
+    const errors = new ErrorLineCounter();
+    const done = (run: Omit<CommandRun, "output" | "tsErrors">): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      resolve({ ...run, output: tail(captured) });
+      resolve({ ...run, tsErrors: errors.finish(), output: tail(captured) });
     };
     const child = spawn(command, { cwd, shell: true, env: commandEnv(), detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     const timer = setTimeout(() => {
@@ -102,7 +126,9 @@ export function runCommand(command: string, cwd: string, timeoutMs: number): Pro
       done({ ok: false, detail: `timed out after ${Math.round(timeoutMs / MS_PER_SECOND)}s` });
     }, timeoutMs);
     const collect = (chunk: Buffer): void => {
-      captured = (captured + chunk.toString("utf-8")).slice(-MAX_CAPTURE);
+      const text = chunk.toString("utf-8");
+      errors.push(text);
+      captured = (captured + text).slice(-MAX_CAPTURE);
     };
     child.stdout.on("data", collect);
     child.stderr.on("data", collect);
@@ -123,6 +149,9 @@ export function safeOutput(output: string): string {
     return containsSecret(redacted) ? "(line hidden)" : redacted;
   }).join("\n");
 }
+
+/** Verdict of {@link CommandChecker.countErrors}: both counts, or why they could not be measured. */
+export type ErrorCountOutcome = { ok: true; before: number; after: number; output: string } | { ok: false; reason: string };
 
 /**
  * Optional stronger verification: runs user-supplied commands (for example a type-check or the tests)
@@ -159,6 +188,36 @@ export class CommandChecker {
         summary.passed.push(command);
       }
       return { ok: true, summary };
+    } finally {
+      try {
+        removeCopy(copy);
+      } catch {
+        // The verdict is already decided; a copy a killed process still holds is left to the OS temp cleanup.
+      }
+    }
+  }
+
+  /**
+   * Runs `command` (a type-check such as `tsc --noEmit`) on a copy of the working tree before and after the fix and
+   * counts its `error TS` lines. Unlike {@link check}, a failing baseline is fine (the project may already have errors):
+   * what matters is the difference. Nothing is cached, because the working tree changes after each kept fix. Unusable
+   * when a run fails without printing a single diagnostic (the compiler is missing, the command is wrong, a timeout).
+   *
+   * @param workRoot - Project folder the fix applies to
+   * @param fix - The fix to try
+   * @param command - Shell command that prints TypeScript diagnostics on separate lines
+   * @returns The counts, or the reason they are unknown
+   */
+  async countErrors(workRoot: string, fix: ProposedFix, command: string): Promise<ErrorCountOutcome> {
+    const copy = copyProject(workRoot);
+    try {
+      this.linkModules(copy, { passed: [], warnings: [] });
+      const before = await runCommand(command, copy, this.options.timeoutMs);
+      if (!before.ok && before.tsErrors === 0) return { ok: false, reason: `could not measure the errors before the change (${before.detail})` };
+      applyEdits(copy, fix.edits);
+      const after = await runCommand(command, copy, this.options.timeoutMs);
+      if (!after.ok && after.tsErrors === 0) return { ok: false, reason: `could not measure the errors after the change (${after.detail})` };
+      return { ok: true, before: before.tsErrors, after: after.tsErrors, output: safeOutput(after.output) };
     } finally {
       try {
         removeCopy(copy);

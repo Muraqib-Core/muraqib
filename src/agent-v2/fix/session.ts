@@ -303,12 +303,41 @@ interface Handled {
 async function handleFix(fix: ProposedFix, workRoot: string, options: FixSessionOptions, touched: Set<string>, baseline: readonly AgentIssue[] | undefined, checker?: CommandChecker): Promise<Handled> {
   const { outcome: verification, after } = await verifyFixDetailed(workRoot, fix, { ...options.verifyDeps, baseline });
   if (!verification.accepted) return { outcome: { fix, status: "rejected", note: verification.reason, verification } };
+  const measured = fix.typeCheck === undefined ? undefined : await typeCheckRejection(fix, fix.typeCheck, workRoot, options);
+  if (measured !== undefined) return { outcome: measured };
   const check = checker === undefined ? undefined : await checker.check(workRoot, fix);
   if (check?.ok === false) {
     return { outcome: { fix, status: "rejected", note: check.reason, verification: { accepted: false, reason: check.reason, stillPresent: [], introduced: [] }, commandCheck: check.summary, commandOutput: check.output } };
   }
   const kept = await keepFix(fix, workRoot, options, touched, verification, after);
   return check === undefined ? kept : { ...kept, outcome: { ...kept.outcome, commandCheck: check.summary } };
+}
+
+/** `1 error`, `3 errors`. */
+function errorsText(n: number): string {
+  return `${n} ${n === 1 ? "error" : "errors"}`;
+}
+
+/**
+ * Runs a fix's own compiler check (see {@link ProposedFix.typeCheck}) with the same copy-and-link machinery as
+ * `--verify-cmd`. The fix is accepted only when the error count does not go up.
+ *
+ * @returns A rejected outcome ("left manual", with how many errors it would add), or `undefined` when the fix is fine
+ */
+async function typeCheckRejection(fix: ProposedFix, spec: NonNullable<ProposedFix["typeCheck"]>, workRoot: string, options: FixSessionOptions): Promise<FixOutcome | undefined> {
+  const checker = new CommandChecker({ commands: [], timeoutMs: options.verifyTimeoutMs ?? DEFAULT_VERIFY_TIMEOUT_MS, projectRoot: options.projectRoot });
+  const counted = await checker.countErrors(workRoot, fix, spec.command);
+  const reject = (reason: string, output?: string): FixOutcome => ({
+    fix,
+    status: "rejected",
+    note: reason,
+    verification: { accepted: false, reason, stillPresent: [], introduced: [] },
+    ...(output === undefined || output === "" ? {} : { commandOutput: output }),
+  });
+  if (!counted.ok) return reject(`left manual: ${spec.label} could not be tried (${counted.reason})`);
+  if (counted.after <= counted.before) return undefined;
+  const added = counted.after - counted.before;
+  return reject(`left manual: enabling ${spec.label} adds ${errorsText(added)} (tsc: ${errorsText(counted.before)} before, ${errorsText(counted.after)} after)`, counted.output);
 }
 
 async function keepFix(fix: ProposedFix, workRoot: string, options: FixSessionOptions, touched: Set<string>, verification: VerifyOutcome, after: AgentIssue[] | undefined): Promise<Handled> {
