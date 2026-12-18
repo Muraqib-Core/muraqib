@@ -64,7 +64,7 @@ describe("explainPlan retries a 503 like a 429", () => {
       projectRoot: "/p",
       verdict: "fail",
       ok: true,
-      summary: { total: 1, autoFixable: 1, manual: 0, byFixClass: { "floating-promise": 1, "hardcoded-secret": 0, "env-documentation": 0, "env-gitignore": 0, manual: 0 } },
+      summary: { total: 1, autoFixable: 1, manual: 0, byFixClass: { "floating-promise": 1, "hardcoded-secret": 0, "env-documentation": 0, "env-gitignore": 0, "config-engines": 0, "tsconfig-flag": 0, manual: 0 } },
       steps: [{ rank: 1, issueId: "id-1", module: "m", code: "C", severity: "error", title: "T", fixClass: "floating-promise", autoFixable: true, file: "src/a.ts", line: 1, reasons: [] }],
     };
   }
