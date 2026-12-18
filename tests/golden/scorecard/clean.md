@@ -25,6 +25,6 @@
 
 ## Method
 
-Starting from 100, each finding subtracts 25 (critical), 10 (high), 4 (medium), 1 (low); the score never goes below 0. Any critical finding caps the score at 59. Informational findings are not scored.
+Starting from 100, each finding subtracts 25 (critical), 10 (high), 4 (medium), 1 (low); the score never goes below 0. Any critical finding in production code caps the score at 59. Findings in test context (tests, `e2e/`, seed data, fixtures, examples, docs) can lower the score to 80 at most and never trigger that cap. Informational findings are not scored.
 
 Modules evaluated: `memory-guard`, `security-guard`. Modules that were not run do not affect the score.

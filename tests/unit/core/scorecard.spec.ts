@@ -4,6 +4,7 @@ import {
   SCORE_DOMAINS,
   SCORE_SEVERITIES,
   SEVERITY_PENALTY,
+  TEST_CONTEXT_SCORE_FLOOR,
   calculateScorecard,
   classifyIssue,
   gradeFor,
@@ -207,5 +208,62 @@ describe("classifyIssue", () => {
       severity: "low",
       domain: "dependencies",
     });
+  });
+});
+
+describe("test-context cap", () => {
+  const prod = (count: number, severity: ScorecardFinding["severity"], domain: ScoreDomain = "security"): ScorecardFinding[] => repeat(count, severity, domain);
+  const test_ = (count: number, severity: ScorecardFinding["severity"], domain: ScoreDomain = "security"): ScorecardFinding[] =>
+    prod(count, severity, domain).map((f) => ({ ...f, testContext: true }));
+
+  test("test-only findings cannot take the score below the floor", () => {
+    const card = calculateScorecard(test_(10, "high"));
+    expect(TEST_CONTEXT_SCORE_FLOOR).toBe(80);
+    expect(card.score).toBe(80);
+    expect(card.grade).toBe("B");
+    expect(card.testContextLimited).toBe(true);
+    expect(card.capped).toBe(false);
+    expect(card.findings).toBe(10);
+  });
+
+  test("below the floor nothing is changed: a few test findings count in full", () => {
+    const card = calculateScorecard(test_(2, "medium"));
+    expect(card.score).toBe(92);
+    expect(card.testContextLimited).toBeUndefined();
+  });
+
+  test("production findings still lower the score, and test findings never add to a score already under the floor", () => {
+    expect(calculateScorecard([...prod(3, "high"), ...test_(5, "high")]).score).toBe(70);
+    expect(calculateScorecard([...prod(3, "high"), ...test_(5, "high")]).testContextLimited).toBe(true);
+    expect(calculateScorecard([...prod(1, "high"), ...test_(5, "high")]).score).toBe(80);
+    expect(calculateScorecard([...prod(1, "high"), ...test_(1, "medium")]).score).toBe(86);
+  });
+
+  test("a critical in test context does not trigger the critical hard cap, a production one still does", () => {
+    const inTest = calculateScorecard(test_(1, "critical"));
+    expect(inTest.score).toBe(80);
+    expect(inTest.capped).toBe(false);
+    const inProd = calculateScorecard([...prod(1, "critical"), ...test_(4, "critical")]);
+    expect(inProd.capped).toBe(true);
+    expect(inProd.score).toBe(CRITICAL_SCORE_CAP);
+  });
+
+  test("the floor applies to each domain on its own", () => {
+    const card = calculateScorecard([...test_(10, "high", "security"), ...prod(1, "low", "code-quality")]);
+    expect(card.byDomain.find((d) => d.domain === "security")?.score).toBe(80);
+    expect(card.byDomain.find((d) => d.domain === "code-quality")?.score).toBe(99);
+    expect(card.byDomain.find((d) => d.domain === "dependencies")?.score).toBe(100);
+  });
+
+  test("info findings in test context stay unscored", () => {
+    expect(calculateScorecard(test_(4, "info")).score).toBe(100);
+  });
+
+  test("classifyIssue marks a finding as test context by its path or its non-production tag, nothing else", () => {
+    expect(classifyIssue({ severity: "error", file: "e2e/login.ts" })).toEqual({ severity: "high", domain: "code-quality", testContext: true });
+    expect(classifyIssue({ severity: "error", file: "prisma/seed.ts" }).testContext).toBe(true);
+    expect(classifyIssue({ severity: "warning", tags: ["security", "non-production"] })).toEqual({ severity: "medium", domain: "security", testContext: true });
+    expect(classifyIssue({ severity: "error", file: "src/app.ts" })).toEqual({ severity: "high", domain: "code-quality" });
+    expect(classifyIssue({ severity: "error" })).toEqual({ severity: "high", domain: "code-quality" });
   });
 });
