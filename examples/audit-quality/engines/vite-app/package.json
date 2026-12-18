@@ -1,0 +1,1 @@
+{ "name": "vite-app", "version": "1.0.0", "description": "x", "license": "MIT", "scripts": { "test": "vitest" }, "devDependencies": { "vite": "^7.1.0" } }

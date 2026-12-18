@@ -5,6 +5,9 @@
  * anything else gets no rule and the caller falls back to {@link FALLBACK_ENGINES_NODE}.
  */
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 /** Written only when no dependency of the project sets a minimum. It is a default, not a derived value. */
 export const FALLBACK_ENGINES_NODE = ">=18.0.0";
 
@@ -16,6 +19,8 @@ export interface EnginesDerivation {
   origin: "derived" | "fallback";
   /** One sentence for the plan and the report. */
   explanation: string;
+  /** What decided it: the dependency and its declared range (`vite ^7.1.0`), or `none` for the fallback. */
+  source: string;
 }
 
 interface NodeRule {
@@ -94,10 +99,40 @@ export function deriveEnginesRange(pkg: Record<string, unknown>): EnginesDerivat
     const rule = [...rules].reverse().find((r) => major >= r.fromMajor);
     if (rule !== undefined && (best === undefined || isHigher(rule.min, best.rule.min))) best = { rule, label: `${name} ${declared}` };
   }
-  if (best !== undefined) return { range: best.rule.range, origin: "derived", explanation: `derived from ${best.label}, which needs Node.js ${best.rule.range}` };
+  if (best !== undefined) return { range: best.rule.range, origin: "derived", source: best.label, explanation: `derived from ${best.label}, which needs Node.js ${best.rule.range}` };
   return {
     range: FALLBACK_ENGINES_NODE,
     origin: "fallback",
+    source: "none",
     explanation: `FALLBACK, not derived: no dependency of this project sets a Node.js minimum, so ${FALLBACK_ENGINES_NODE} is only a default`,
   };
+}
+
+/** The `engines.node` suggestion for a project folder. */
+export interface NodeEnginesSuggestion {
+  /** The range to suggest. */
+  range: string;
+  /** True when a dependency of the project decided it; false when it is only the {@link FALLBACK_ENGINES_NODE} default. */
+  derived: boolean;
+  /** The dependency and its declared range that decided it (`vite ^7.1.0`), or a plain statement that nothing did. */
+  source: string;
+}
+
+/**
+ * The `engines.node` range to suggest for the project in `projectRoot`, by the same rules `muraqib-agent fix` writes
+ * (see {@link deriveEnginesRange}). A missing, unreadable or invalid `package.json` gives the labelled fallback, never
+ * an error: the config audit reports those cases on its own.
+ *
+ * @param projectRoot - Folder that holds `package.json`
+ * @returns The range, whether it was derived, and what it was derived from
+ */
+export function suggestNodeEngines(projectRoot: string): NodeEnginesSuggestion {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(join(projectRoot, "package.json"), "utf-8"));
+  } catch {
+    parsed = undefined;
+  }
+  const derivation = deriveEnginesRange(isRecord(parsed) ? parsed : {});
+  return { range: derivation.range, derived: derivation.origin === "derived", source: derivation.origin === "derived" ? derivation.source : "no dependency of the project sets a Node.js minimum" };
 }

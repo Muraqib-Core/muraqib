@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
-import { deriveEnginesRange, FALLBACK_ENGINES_NODE, majorOf } from "../../../../src/agent-v2/fix/engines-range.js";
+import { deriveEnginesRange, FALLBACK_ENGINES_NODE, majorOf, suggestNodeEngines } from "../../../../src/agent-v2/fix/engines-range.js";
 import { DEFAULT_FIXERS } from "../../../../src/agent-v2/fix/registry.js";
 import { runFixSession } from "../../../../src/agent-v2/fix/session.js";
 import { put } from "./helpers.js";
@@ -77,5 +77,37 @@ describe("engines.node written by the fixer (real audit, apply mode)", () => {
     expect(out.engines).toEqual({ node: ">=18.0.0" });
     expect(out.titles[0]).toContain("(fallback)");
     expect(out.warnings.join(" ")).toContain("FALLBACK, not derived");
+  });
+});
+
+describe("suggestNodeEngines", () => {
+  const project = (pkg: string | undefined): string => {
+    const root = mkdtempSync(join(tmpdir(), "engines-suggest-"));
+    roots.push(root);
+    if (pkg !== undefined) put(root, "package.json", pkg);
+    return root;
+  };
+
+  test("a project whose dependency sets a minimum gets a derived range and says where it came from", () => {
+    expect(suggestNodeEngines(project('{ "devDependencies": { "vite": "^7.1.0" } }'))).toEqual({ range: "^20.19.0 || >=22.12.0", derived: true, source: "vite ^7.1.0" });
+  });
+
+  test("with no such dependency the default is returned and labelled as not derived", () => {
+    const suggestion = suggestNodeEngines(project('{ "dependencies": { "express": "^4.0.0" } }'));
+    expect(suggestion).toMatchObject({ range: FALLBACK_ENGINES_NODE, derived: false });
+    expect(suggestion.source).toContain("no dependency");
+  });
+
+  test("a missing, unreadable or non-object package.json gives the labelled default, never an error", () => {
+    for (const root of [project(undefined), project("{ not json"), project("[1, 2]"), project("null")]) {
+      expect(suggestNodeEngines(root)).toMatchObject({ range: FALLBACK_ENGINES_NODE, derived: false });
+    }
+  });
+
+  test("gives the same range the fixer writes", () => {
+    const pkg = { dependencies: { next: "^15.1.0" } };
+    expect(suggestNodeEngines(project(JSON.stringify(pkg))).range).toBe(deriveEnginesRange(pkg).range);
+    expect(deriveEnginesRange(pkg).source).toBe("next ^15.1.0");
+    expect(deriveEnginesRange({}).source).toBe("none");
   });
 });
