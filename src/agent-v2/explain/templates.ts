@@ -12,6 +12,10 @@ const TEMPLATES: Record<ExplainLang, Record<FixClass, string>> = {
       "The code reads an environment variable that .env.example does not mention. Add it there with a placeholder value.",
     "env-gitignore":
       "A local .env file with real values is not in .gitignore, so the next commit could publish it. Add it to .gitignore (it must not already be tracked by git).",
+    "config-engines":
+      "package.json does not say which Node.js versions the project supports, so it can be installed and run on one it was never tested with. Add an engines.node range.",
+    "tsconfig-flag":
+      "A TypeScript safety flag is turned off in tsconfig.json. Muraqib turns it on only when tsc --noEmit shows it adds no errors; otherwise fix the errors first.",
     manual: "Muraqib has no automatic fix for this one. Follow the recommendation in the audit report.",
   },
   ar: {
@@ -23,6 +27,10 @@ const TEMPLATES: Record<ExplainLang, Record<FixClass, string>> = {
       "الكود يقرأ متغير بيئة غير مذكور في ملف .env.example. أضفه هناك بقيمة افتراضية بديلة.",
     "env-gitignore":
       "ملف .env محلي فيه قيم حقيقية وغير مذكور في .gitignore، فقد يُنشر مع أول commit. أضفه إلى .gitignore (بشرط ألا يكون متتبَّعاً في git).",
+    "config-engines":
+      "ملف package.json لا يحدد إصدارات Node.js المدعومة، فقد يُثبَّت المشروع ويُشغَّل على إصدار لم يُختبر عليه. أضف نطاق engines.node.",
+    "tsconfig-flag":
+      "خيار أمان في TypeScript معطَّل داخل tsconfig.json. يفعّله Muraqib فقط إذا أظهر tsc --noEmit أنه لا يضيف أخطاء؛ وإلا أصلح الأخطاء أولاً.",
     manual: "لا يوجد إصلاح تلقائي لهذه المشكلة. اتبع التوصية الواردة في تقرير الفحص.",
   },
 };

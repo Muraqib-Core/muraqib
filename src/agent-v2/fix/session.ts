@@ -8,7 +8,7 @@ import { verifyFixDetailed, type VerifyDeps, type VerifyOutcome } from "./verify
 import type { FixDecision, FixMode, Fixer, FixerResult, ProposedFix } from "./types.js";
 
 /** Fix classes in the order they are repaired: secrets before the env file so the file can list the new variable. */
-const FIX_ORDER: readonly FixClass[] = ["floating-promise", "hardcoded-secret", "env-documentation", "env-gitignore"];
+const FIX_ORDER: readonly FixClass[] = ["floating-promise", "hardcoded-secret", "env-documentation", "env-gitignore", "config-engines", "tsconfig-flag"];
 /** Safety net against a loop that never converges. */
 const MAX_ROUNDS = 100;
 
