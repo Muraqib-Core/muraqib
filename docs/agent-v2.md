@@ -15,7 +15,7 @@ sources:
   - code: src/agent-v2/ai-fix/propose.ts
   - code: src/agent-v2/ai-fix/payload.ts
   - code: src/agent-v2/ai-fix/guardrails.ts
-verified_at: HEAD_PLACEHOLDER
+verified_at: 5926d68
 ---
 
 # 🛠️ Agent v2: ranked plan, verified fixes, optional Gemini
@@ -91,3 +91,5 @@ Off by default. It acts on one case: turning on `noImplicitAny` (changing `false
 > ⚠️ `--ai-fix` is the only code path that sends source lines to a model. Any change to `ai-fix/payload.ts` must keep the redaction, the secret gate and the size caps in `ai-fix/config.ts`, and the notice in `src/ai/gemini-client.ts` must name whatever is added (`tests/unit/agent-v2/ai-fix`).
 
 > ⚠️ The guardrails are a filter, not a proof. A patch that passes them can still be wrong in a way the tests do not see: the report marks AI-written lines with a warning, read them before you commit.
+
+> ⚠️ The lint gate runs `npm run lint` on a copy of the tree, so a lint that reads files outside the project or needs a build step may fail before and after for reasons unrelated to the fix. That case is reported as "could not be compared", never as a rejection: do not turn it into one without a way to tell a broken lint from a worse one.

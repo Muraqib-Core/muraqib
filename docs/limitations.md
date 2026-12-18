@@ -20,7 +20,7 @@ sources:
   - code: src/agent-v2/fix/fixers/engines-node.ts
   - code: src/agent-v2/fix/suppress.ts
   - code: src/agent-v2/ai-fix/payload.ts
-verified_at: e1c45e0
+verified_at: 5926d68
 ---
 
 # Limitations
@@ -96,6 +96,7 @@ All three AI features are opt-in and need `@google/genai` and a key. `--ai-advis
 - **Secrets in client code stay manual**, and an exposed `.env` is added to `.gitignore` only when git does not track it. Rotate any secret that was committed.
 - **The `tsconfig` flip is judged by your compiler, so it needs one.** `noImplicitAny` is tried only when the project has `node_modules/typescript` (a monorepo that hoists it to a parent folder gets a manual step with that reason) and is kept only when `tsc --noEmit` prints no more errors than before. Never `strict`. Only a flag written as `false` is reported by the audit, so a project that omits it is not offered the step.
 - **The `engines.node` range is derived from a short table, not from your code.** Only Vite and Next.js are known; for any other project the fixer writes a fixed `>=18.0.0` and the plan marks it `(fallback)`. No check proves the project runs on the range it writes; check it.
+- **The lint gate only counts what it can read.** Problems are read from ESLint's and Biome's summary lines; for any other linter a pass-to-fail change is caught but a rise in a count is not, and a lint that cannot be counted on both sides is not held against a fix (the report says so). It runs the whole `npm run lint` twice per fix, so a slow lint slows `fix`; `--no-lint-gate` skips it.
 - **`--offer-ignore-secret` hides, it does not fix.** It covers only the findings the plan calls a likely false positive, needs a typed `y` for each at a terminal (`run --yes` never answers it), and `SEC_WEAK_SECRET` is not covered (its marker is `muraqib-ignore-security`, and it is a real weakness, not a false positive).
 - **Cost grows with the number of fixes**: every fix re-audits the project, so use `--max-fixes <n>` on large projects.
 
