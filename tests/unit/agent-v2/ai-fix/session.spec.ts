@@ -96,6 +96,16 @@ describe("--ai-fix in a session", () => {
     expect(result.patch).not.toContain("tsconfig.json");
   });
 
+  test("also works when the tsconfig only has strict: false (noImplicitAny is added, strict stays off)", async () => {
+    const root = project({ strictOnly: true });
+    const result = await session(root, answer(MATH_FIXED_LINE));
+    const kept = result.outcomes.find((o) => o.fix.fixClass === "ai-annotation");
+    expect(kept?.status).toBe("verified");
+    expect(result.patch).toContain('+    "noImplicitAny": true,');
+    expect(result.patch).toContain(`+${MATH_FIXED_LINE}`);
+    expect(result.patch).not.toMatch(/^[-+].*"strict"/m);
+  });
+
   test("CRLF files stay CRLF", async () => {
     const root = project({ crlf: true });
     const result = await session(root, answer(MATH_FIXED_LINE));

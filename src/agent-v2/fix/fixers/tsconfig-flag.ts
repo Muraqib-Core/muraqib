@@ -4,6 +4,7 @@ import type { AgentIssue } from "../../../agent/types.js";
 import type { PlanStep } from "../../types.js";
 import { resolveInside } from "../project-copy.js";
 import type { FixContext, Fixer, FixerResult } from "../types.js";
+import { eolOf } from "../json-text.js";
 import { configSettingOf } from "./engines-node.js";
 
 const TSCONFIG = "tsconfig.json";
@@ -79,6 +80,33 @@ export function enableFlag(source: string, flag: string): FlagEdit {
   return { ok: true, content: `${source.slice(0, only.start)}true${source.slice(only.end)}` };
 }
 
+/**
+ * Adds `"<flag>": true` as the FIRST member of a multi-line `compilerOptions` object, with the indentation and line ending
+ * of the file. Refuses when the flag is already written anywhere in the file, when `compilerOptions` is not found exactly
+ * once or is empty or on one line, so nothing is guessed. Comments and every other byte stay.
+ *
+ * @param source - Text of `tsconfig.json` (JSONC)
+ * @param flag - Compiler option name
+ * @returns The new text, or the reason
+ */
+export function addFlag(source: string, flag: string): FlagEdit {
+  if (pairsOf(source, flag).length > 0) return { ok: false, reason: `"${flag}" is already written in tsconfig.json` };
+  const opened = [...source.matchAll(/"compilerOptions"\s*:\s*\{[ \t]*(\r?\n)([ \t]+)(?=\S)/g)];
+  const [only] = opened;
+  if (opened.length !== 1 || only === undefined || only.index === undefined) return { ok: false, reason: 'tsconfig.json has no multi-line "compilerOptions" the agent can add to safely' };
+  const indent = only[2] ?? "";
+  const at = only.index + only[0].length;
+  const next = source.slice(at);
+  if (next.startsWith("}")) return { ok: false, reason: '"compilerOptions" is empty: add the flag by hand' };
+  const edited = `${source.slice(0, at)}"${flag}": true,${eolOf(source)}${indent}${next}`;
+  return pairsOf(edited, flag).length === 1 ? { ok: true, content: edited } : { ok: false, reason: `could not add "${flag}" safely` };
+}
+
+/** True when `strict` is the issue and the file does not write `noImplicitAny` at all, so the one flag can be added on its own. */
+function canAddNoImplicitAny(source: string | undefined): boolean {
+  return source !== undefined && pairsOf(source, "noImplicitAny").length === 0 && addFlag(source, "noImplicitAny").ok;
+}
+
 function readTsconfig(root: string): string | undefined {
   try {
     return readFileSync(resolveInside(root, TSCONFIG), "utf-8");
@@ -90,6 +118,8 @@ function readTsconfig(root: string): string | undefined {
 /** Why `strict` is never touched, shown on the plan's `why:` line. */
 export const STRICT_REASON =
   'the agent never changes "strict": it switches on every strict check at once and can add hundreds of errors. Enable the flags one at a time, "noImplicitAny" first, and fix the errors each one reports';
+
+const NO_COMPILER = (flag: string): string => `typescript is not installed in node_modules, so the agent cannot try "${flag}": run npm install, or enable it by hand and run tsc --noEmit`;
 
 /** The flag an audit issue is about, when it is a tsconfig rule of this fixer. */
 function flagOf(issue: AgentIssue): string | undefined {
@@ -107,8 +137,9 @@ function hasCompiler(root: string): boolean {
  * AND the project's own `tsc --noEmit` must print no more errors than before ({@link ProposedFix.typeCheck}). A flip that
  * adds errors is rejected as "left manual" with the number it would add; nothing is written.
  *
- * `strict` is deliberately NOT handled: the plan shows it as manual with {@link STRICT_REASON}. The audit reports
- * `noImplicitAny` only when it is written as `false`, so a project that merely omits it gets no step for it.
+ * `strict` itself is never changed: the plan shows it as manual with {@link STRICT_REASON}, except that when `noImplicitAny` is
+ * not written in the file the agent adds that one flag (see `addNoImplicitAny`). The audit reports
+ * `noImplicitAny` only when it is written as `false`; a project that merely omits it is reached through its `strict` finding.
  */
 export class TsconfigFlagFixer implements Fixer {
   readonly fixClass = "tsconfig-flag" as const;
@@ -129,12 +160,13 @@ export class TsconfigFlagFixer implements Fixer {
    */
   screen(issue: AgentIssue, projectRoot: string, originalRoot?: string): string | undefined {
     const flag = flagOf(issue);
-    if (flag === undefined || !FLIPPABLE.has(flag)) return STRICT_REASON;
     const source = readTsconfig(projectRoot);
+    if (flag === "strict" && canAddNoImplicitAny(source)) return hasCompiler(originalRoot ?? projectRoot) ? undefined : NO_COMPILER("noImplicitAny");
+    if (flag === undefined || !FLIPPABLE.has(flag)) return STRICT_REASON;
     if (source === undefined) return undefined;
     const edit = enableFlag(source, flag);
     if (!edit.ok) return edit.reason;
-    return hasCompiler(originalRoot ?? projectRoot) ? undefined : `typescript is not installed in node_modules, so the agent cannot try "${flag}": run npm install, or enable it by hand and run tsc --noEmit`;
+    return hasCompiler(originalRoot ?? projectRoot) ? undefined : NO_COMPILER(flag);
   }
 
   /**
@@ -148,6 +180,7 @@ export class TsconfigFlagFixer implements Fixer {
     const source = readTsconfig(context.projectRoot);
     return steps.map((step): FixerResult => {
       const flag = step.title.split(" › ")[1]?.trim();
+      if (flag === "strict" && canAddNoImplicitAny(source)) return this.addNoImplicitAny(step, source ?? "", context);
       if (flag === undefined || !FLIPPABLE.has(flag)) return { kind: "skip", issueId: step.issueId, reason: STRICT_REASON };
       if (source === undefined) return { kind: "skip", issueId: step.issueId, reason: "cannot read tsconfig.json" };
       const edit = enableFlag(source, flag);
@@ -167,5 +200,29 @@ export class TsconfigFlagFixer implements Fixer {
         },
       };
     });
+  }
+
+  /**
+   * The `strict` finding with no `noImplicitAny` written: the agent still never touches `strict`, but it can add the one
+   * flag that is usually the first step towards it. The audit finding does NOT go away (strict stays off), so the fix
+   * claims to resolve nothing and says so; it is kept only when the compiler reports no more errors than before.
+   */
+  private addNoImplicitAny(step: PlanStep, source: string, context: FixContext): FixerResult {
+    const edit = addFlag(source, "noImplicitAny");
+    if (!edit.ok) return { kind: "skip", issueId: step.issueId, reason: edit.reason };
+    if (!hasCompiler(context.originalRoot ?? context.projectRoot)) return { kind: "skip", issueId: step.issueId, reason: NO_COMPILER("noImplicitAny") };
+    return {
+      kind: "fix",
+      fix: {
+        id: "tsconfig-flag|Add noImplicitAny to tsconfig.json",
+        fixClass: "tsconfig-flag",
+        title: 'Add "noImplicitAny": true to tsconfig.json (strict stays off)',
+        resolves: [],
+        edits: [{ file: TSCONFIG, content: edit.content }],
+        warnings: ['"strict" is NOT enabled and its finding stays: this only turns on noImplicitAny, one step towards it', "from now on code is checked for noImplicitAny: code that breaks it will fail tsc"],
+        removesSecret: false,
+        typeCheck: { command: TSC_COMMAND, label: "noImplicitAny" },
+      },
+    };
   }
 }
