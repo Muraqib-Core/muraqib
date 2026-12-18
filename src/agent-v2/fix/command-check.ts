@@ -25,26 +25,39 @@ const TS_ERROR_LINE = /\berror TS\d+:/;
 /** Counts the lines of a stream that match {@link TS_ERROR_LINE}, across chunk boundaries, without keeping the text. */
 class ErrorLineCounter {
   count = 0;
+  /** The first {@link MAX_KEPT_ERRORS} diagnostic lines, so two runs can be compared; `count` still counts every one. */
+  readonly lines: string[] = [];
   private partial = "";
 
   push(chunk: string): void {
     const lines = (this.partial + chunk).split(/\r?\n/);
     this.partial = lines.pop() ?? "";
-    for (const line of lines) if (TS_ERROR_LINE.test(line)) this.count += 1;
+    for (const line of lines) this.see(line);
   }
 
   finish(): number {
-    if (TS_ERROR_LINE.test(this.partial)) this.count += 1;
+    this.see(this.partial);
     this.partial = "";
     return this.count;
   }
+
+  private see(line: string): void {
+    if (!TS_ERROR_LINE.test(line)) return;
+    this.count += 1;
+    if (this.lines.length < MAX_KEPT_ERRORS) this.lines.push(line);
+  }
 }
+
+/** Diagnostic lines kept per run for comparing a run with its baseline. */
+const MAX_KEPT_ERRORS = 2000;
 
 /** Result of running one command once. */
 export interface CommandRun {
   ok: boolean;
   /** Number of `error TS<nnnn>:` lines the command printed (all of them, not only the kept tail). */
   tsErrors: number;
+  /** The first diagnostic lines themselves (at most 2000), raw. */
+  errorLines: string[];
   /** Why it failed, in the form `exit 1`, `timed out after 5s` or `could not start: ...`. Empty on success. */
   detail: string;
   /** Last lines of combined stdout/stderr (raw, not yet redacted). */
@@ -112,11 +125,11 @@ export function runCommand(command: string, cwd: string, timeoutMs: number): Pro
     let captured = "";
     let settled = false;
     const errors = new ErrorLineCounter();
-    const done = (run: Omit<CommandRun, "output" | "tsErrors">): void => {
+    const done = (run: Omit<CommandRun, "output" | "tsErrors" | "errorLines">): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      resolve({ ...run, tsErrors: errors.finish(), output: tail(captured) });
+      resolve({ ...run, tsErrors: errors.finish(), errorLines: errors.lines, output: tail(captured) });
     };
     const child = spawn(command, { cwd, shell: true, env: commandEnv(), detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     const timer = setTimeout(() => {
@@ -150,7 +163,20 @@ export function safeOutput(output: string): string {
   }).join("\n");
 }
 
-/** Verdict of {@link CommandChecker.countErrors}: both counts, or why they could not be measured. */
+/** The diagnostic lines of `after` that `before` did not have (each line counted once per occurrence), in order. */
+function newLines(before: readonly string[], after: readonly string[]): string {
+  const left = new Map<string, number>();
+  for (const line of before) left.set(line, (left.get(line) ?? 0) + 1);
+  const added = after.filter((line) => {
+    const n = left.get(line) ?? 0;
+    if (n === 0) return true;
+    left.set(line, n - 1);
+    return false;
+  });
+  return added.join("\n");
+}
+
+/** Verdict of {@link CommandChecker.countErrors}: both counts and the errors that are new (redacted), or why they could not be measured. */
 export type ErrorCountOutcome = { ok: true; before: number; after: number; output: string } | { ok: false; reason: string };
 
 /**
@@ -217,7 +243,7 @@ export class CommandChecker {
       applyEdits(copy, fix.edits);
       const after = await runCommand(command, copy, this.options.timeoutMs);
       if (!after.ok && after.tsErrors === 0) return { ok: false, reason: `could not measure the errors after the change (${after.detail})` };
-      return { ok: true, before: before.tsErrors, after: after.tsErrors, output: safeOutput(after.output) };
+      return { ok: true, before: before.tsErrors, after: after.tsErrors, output: safeOutput(newLines(before.errorLines, after.errorLines)) };
     } finally {
       try {
         removeCopy(copy);

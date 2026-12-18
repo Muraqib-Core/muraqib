@@ -161,7 +161,7 @@ export class TsconfigFlagFixer implements Fixer {
           title: `Enable "${flag}" in tsconfig.json`,
           resolves: [step.issueId],
           edits: [{ file: TSCONFIG, content: edit.content }],
-          warnings: [`kept only because tsc --noEmit reports no new errors; code written later is now checked for ${flag}`],
+          warnings: [`from now on code is checked for ${flag}: code that breaks it will fail tsc`],
           removesSecret: false,
           typeCheck: { command: TSC_COMMAND, label: flag },
         },

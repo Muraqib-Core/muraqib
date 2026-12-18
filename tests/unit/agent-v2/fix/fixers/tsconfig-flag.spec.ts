@@ -111,6 +111,17 @@ describe("TsconfigFlagFixer", () => {
     expect(formatFixReport(result)).toContain("left manual: enabling noImplicitAny adds 3 errors");
   });
 
+  test("shows only the errors the flip would add, not the ones the project already has", async () => {
+    const root = project(TSCONFIG, `${LOOSE_SRC}export const old: string = 5;\n`);
+    const result = await runFixSession({ projectRoot: root, mode: "propose", fixers: DEFAULT_FIXERS });
+    const outcome = result.outcomes.find((o) => o.fix.fixClass === "tsconfig-flag");
+    expect(outcome?.note).toContain("adds 3 errors (tsc: 1 error before, 4 errors after)");
+    const shown = (outcome?.commandOutput ?? "").split("\n");
+    expect(shown).toHaveLength(3);
+    expect(shown.every((line) => line.includes("TS7006"))).toBe(true);
+    expect(outcome?.fix.warnings.join(" ")).not.toContain("kept only");
+  });
+
   test("a project that already has errors is judged by the difference", async () => {
     const root = project(TSCONFIG, `${CLEAN_SRC}export const bad: string = 5;\n`);
     const result = await runFixSession({ projectRoot: root, mode: "apply", fixers: DEFAULT_FIXERS, approve: async () => true });
