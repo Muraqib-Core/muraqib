@@ -79,8 +79,8 @@ const FALLBACK_SUGGESTIONS: Record<string, FallbackSuggestionRule> = {
   ASYNC_001: {
     codePattern: /floating[_-]?promise/i,
     recommendation:
-      'Add "await" keyword to promise-returning functions, or use ".catch()" to handle errors explicitly.',
-    codeExample: "await asyncFunction(); // or asyncFunction().catch(console.error);",
+      'Add "await" keyword to promise-returning functions, or use ".catch()" to handle errors explicitly. Inside a callback that is not async (an effect, an event handler) "await" is a syntax error: write "void asyncFunction()" there.',
+    codeExample: "await asyncFunction(); // or asyncFunction().catch(console.error); in a non-async callback: void asyncFunction();",
     priority: 4,
     estimatedTime: 15,
   },

@@ -201,6 +201,23 @@ interface LineContext {
 /** Whether the file is plain TypeScript, where the rules keep their original behaviour. */
 const isPlainTs = (file: string): boolean => extensionOf(file) === "ts";
 
+/** Rules whose general advice is "await it". */
+const AWAIT_ADVICE_CODES: ReadonlySet<string> = new Set(["ASYNC_FLOATING_PROMISE", "ASYNC_MISSING_AWAIT"]);
+
+/**
+ * Advice for a `.ts` file where the dropped call sits in a plain (non-async) callback, such as a `useEffect` body in a
+ * hook file. There `await` is a syntax error and making the callback async is wrong (React would receive a Promise as
+ * the cleanup function), so the advice is the `void` style. `.tsx`, `.jsx` and `.js` files do not report such a call at
+ * all (see {@link awaitIsPossible}).
+ *
+ * @returns The advice, or `undefined` when the general "await it" advice is right
+ */
+function callbackAdvice(code: string, ctx: Pick<LineContext, "relativePath" | "enclosing" | "bareCall" | "trimmed">): string | undefined {
+  if (!AWAIT_ADVICE_CODES.has(code) || !isPlainTs(ctx.relativePath) || ctx.enclosing() !== "sync") return undefined;
+  const callee = ctx.bareCall()?.callee ?? /^([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*\(/.exec(ctx.trimmed)?.[1] ?? "call";
+  return `This call is inside a callback that is not async (an effect or event handler), where \`await\` is a syntax error. Write \`void ${callee}()\` to start it on purpose (a rejection then stays unhandled), or \`${callee}().catch(handleError)\` to handle it. Do not make the callback async.`;
+}
+
 /**
  * Whether `await` can be written where the statement is. In `.ts` files that is not asked (the rule is unchanged); in
  * the other extensions a call dropped inside a plain callback (a `useEffect` body, a JSX handler) is not reported,
@@ -451,7 +468,8 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
         const message = rule.check(ctx);
         if (message === undefined) continue;
         if (rule.bucket !== undefined) buckets[rule.bucket].push(`${relativePath}:${ctx.lineNum}`);
-        findings.push({ code: rule.code, severity: severityFor(rule, relativePath), message, file: relativePath, line: ctx.lineNum });
+        const recommendation = callbackAdvice(rule.code, ctx);
+        findings.push({ code: rule.code, severity: severityFor(rule, relativePath), message, file: relativePath, line: ctx.lineNum, ...(recommendation === undefined ? {} : { recommendation }) });
       }
     }
   }

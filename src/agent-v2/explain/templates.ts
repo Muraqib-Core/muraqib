@@ -5,7 +5,7 @@ import type { ExplainLang } from "./config.js";
 const TEMPLATES: Record<ExplainLang, Record<FixClass, string>> = {
   en: {
     "floating-promise":
-      "A promise is started but never awaited, so failures are silently lost. Add `await` (or `.catch()`) so errors are handled.",
+      "A promise is started but never awaited, so failures are silently lost. Add `await` (or `.catch()`) so errors are handled. In a callback that is not async, such as an effect or an event handler, `await` is a syntax error: write `void call()` there instead.",
     "hardcoded-secret":
       "A secret is written in source code and ends up in version control. Move it to an environment variable and rotate the exposed value.",
     "env-documentation":
@@ -20,7 +20,7 @@ const TEMPLATES: Record<ExplainLang, Record<FixClass, string>> = {
   },
   ar: {
     "floating-promise":
-      "تم بدء promise بدون await، فأي فشل فيها يضيع بصمت. أضف `await` أو `.catch()` حتى تُعالَج الأخطاء.",
+      "تم بدء promise بدون await، فأي فشل فيها يضيع بصمت. أضف `await` أو `.catch()` حتى تُعالَج الأخطاء. داخل callback غير async، مثل effect أو معالج حدث، يكون `await` خطأً في الصياغة: اكتب `void call()` بدلاً منه.",
     "hardcoded-secret":
       "سرّ مكتوب داخل الكود ويصل إلى نظام التحكم بالإصدارات. انقله إلى متغير بيئة وجدّد القيمة المكشوفة.",
     "env-documentation":

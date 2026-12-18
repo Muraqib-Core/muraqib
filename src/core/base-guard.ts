@@ -184,7 +184,7 @@ export abstract class BaseGuard {
     return findings.map((finding) => {
       const { file, line } = finding;
       const location = file === undefined ? undefined : { file, ...(line === undefined ? {} : { line }) };
-      return this.createIssue(finding.code, finding.severity, title, finding.message, location, recommendation);
+      return this.createIssue(finding.code, finding.severity, title, finding.message, location, finding.recommendation ?? recommendation);
     });
   }
 
