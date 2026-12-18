@@ -22,6 +22,16 @@ describe("isNonProductionPath", () => {
     "examples/a.ts",
     "doc/a.ts",
     "docs/a.ts",
+    "e2e/login.ts",
+    "apps/web/e2e/helpers/auth.ts",
+    "src/app.e2e.ts",
+    "test/app.e2e-spec.ts",
+    "seed/users.ts",
+    "seeds/001-users.ts",
+    "db/seeders/users.ts",
+    "prisma/seed.ts",
+    "prisma/seed.mts",
+    "db/users.seed.ts",
     "src\\tests\\a.ts",
     "C:\\proj\\test\\a.ts",
   ])("%s is non-production", (file) => {
@@ -39,6 +49,12 @@ describe("isNonProductionPath", () => {
     "lib/documents/a.ts",
     "a.test",
     "test.ts",
+    "src/seedling.ts",
+    "src/seeded-data.ts",
+    "src/e2e-utils.ts",
+    "src/seed",
+    "src/reseed/a.ts",
+    "seed",
     "",
   ])("%s is production", (file) => {
     expect(isNonProductionPath(file)).toBe(false);
@@ -48,6 +64,12 @@ describe("isNonProductionPath", () => {
 describe("isTestPath", () => {
   test.each(["src/a.test.ts", "src/a.spec.js", "tests/a.ts", "test/a.ts", "packages/x/tests/a.ts", "src/__tests__/a.ts", "C:\\repo\\tests\\a.ts"])("%s is a test", (file) => {
     expect(isTestPath(file)).toBe(true);
+  });
+
+  test("an e2e folder is a test folder, a seed folder is not", () => {
+    expect(isTestPath("e2e/login.ts")).toBe(true);
+    expect(isTestPath("apps/web/e2e/a.ts")).toBe(true);
+    expect(isTestPath("prisma/seed.ts")).toBe(false);
   });
 
   test.each(["src/a.ts", "src/testing.ts", "src/contest/a.ts", "examples/a.ts", "bench/a.ts", "docs/a.ts", "fixtures/a.ts", "src/__mocks__/a.ts"])("%s is not a test", (file) => {

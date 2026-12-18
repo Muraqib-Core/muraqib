@@ -1,15 +1,24 @@
 import { toPosixPath } from "./muraqib-ignore.js";
 
-/** Folders that hold tests, mocks, benchmarks, fixtures, examples or documentation rather than shipped code. */
-const NON_PRODUCTION_DIR = /(^|\/)(?:tests?|__tests__|__mocks__|bench|benchmarks?|fixtures?|examples?|docs?)\//;
+/**
+ * Folders that hold tests, end-to-end tests (`e2e/`), seed data (`seed/`, `seeds/`, `seeders/`), mocks, benchmarks,
+ * fixtures, examples or documentation rather than shipped code.
+ */
+const NON_PRODUCTION_DIR = /(^|\/)(?:tests?|__tests__|__mocks__|e2e|seeds?|seeders?|bench|benchmarks?|fixtures?|examples?|docs?)\//;
 
 /** Folders that hold tests only. */
-const TEST_DIR = /(^|\/)(?:tests?|__tests__)\//;
+const TEST_DIR = /(^|\/)(?:tests?|__tests__|e2e)\//;
 
-/** Test files by name: `a.test.ts`, `a.spec.js`, `a.test.tsx`, ... (a `test` or `spec` part between two dots). Linear, no regex backtracking. */
+/** Test files by name: `a.test.ts`, `a.spec.js`, `a.e2e-spec.ts`, ... (a test-like part between two dots). Linear, no regex backtracking. */
 function isTestFileName(posix: string): boolean {
   const parts = posix.slice(posix.lastIndexOf("/") + 1).split(".");
-  return parts.some((part, index) => index > 0 && index < parts.length - 1 && (part === "test" || part === "spec"));
+  return parts.some((part, index) => index > 0 && index < parts.length - 1 && (part === "test" || part === "spec" || part === "e2e" || part === "e2e-spec"));
+}
+
+/** Seed scripts by name: `seed.ts`, `seeds.js`, `db.seed.ts` (a file whose name, or its part before the extension, is `seed`/`seeds`). */
+function isSeedFileName(posix: string): boolean {
+  const parts = posix.slice(posix.lastIndexOf("/") + 1).split(".");
+  return parts.length > 1 && parts.some((part, index) => index < parts.length - 1 && (part === "seed" || part === "seeds"));
 }
 
 /**
@@ -17,12 +26,12 @@ function isTestFileName(posix: string): boolean {
  * production code. Backslashes are accepted, so Windows and POSIX paths give the same answer.
  *
  * @param file - Project-relative (or absolute) file path
- * @returns `true` for `*.test.*`, `*.spec.*` and files under `test/`, `tests/`, `__tests__/`, `__mocks__/`,
- *   `bench/`, `benchmark(s)/`, `fixture(s)/`, `example(s)/`, `doc(s)/`
+ * @returns `true` for `*.test.*`, `*.spec.*`, `*.e2e-spec.*`, `seed.*` and files under `test/`, `tests/`, `__tests__/`,
+ *   `__mocks__/`, `e2e/`, `seed/`, `seeds/`, `seeders/`, `bench/`, `benchmark(s)/`, `fixture(s)/`, `example(s)/`, `doc(s)/`
  */
 export function isNonProductionPath(file: string): boolean {
   const posix = toPosixPath(file);
-  return NON_PRODUCTION_DIR.test(posix) || isTestFileName(posix);
+  return NON_PRODUCTION_DIR.test(posix) || isTestFileName(posix) || isSeedFileName(posix);
 }
 
 /**

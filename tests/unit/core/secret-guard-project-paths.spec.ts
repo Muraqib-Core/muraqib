@@ -31,6 +31,22 @@ describe("non-production paths", () => {
     expect(issues.every((i) => i.severity === "warning" && i.tags.includes("non-production"))).toBe(true);
   });
 
+  test("files under e2e/ and seed paths count as test context: a warning, tagged non-production", async () => {
+    const issues = await scan(project({
+      "e2e/login.ts": `export const k = "${fakeSecret()}";\n`,
+      "prisma/seed.ts": `export const k = "${fakeSecret()}";\n`,
+      "db/seeders/users.ts": `export const k = "${fakeSecret()}";\n`,
+      "tests/e2e-app.e2e-spec.ts": `export const k = "${fakeSecret()}";\n`,
+    }));
+    expect(issues).toHaveLength(4);
+    expect(issues.every((i) => i.severity === "warning" && i.tags.includes("non-production"))).toBe(true);
+  });
+
+  test("a weak match in e2e/ or a seed file is skipped, in src/ it is not", async () => {
+    expect(await scan(project({ "e2e/a.ts": "export const password = 'x9QvT3kLm8Rz2Wp';\n", "prisma/seed.ts": "export const password = 'x9QvT3kLm8Rz2Wp';\n" }))).toEqual([]);
+    expect(where(await scan(project({ "src/a.ts": "export const password = 'x9QvT3kLm8Rz2Wp';\n" })))).toEqual(["src/a.ts:1:SECRET_PASSWORD:warning"]);
+  });
+
   test("a weak match is skipped", async () => {
     expect(await scan(project({ "src/a.test.ts": "export const password = 'hunter2hunter2';\n", "bench/b.ts": "export const password = 'x9QvT3kLm8Rz2Wp';\n" }))).toEqual([]);
   });
