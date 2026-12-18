@@ -69,10 +69,17 @@ export function isPlatformVariable(name: string): boolean {
     PLATFORM_PREFIXES.some((prefix) => name.startsWith(prefix))
   );
 }
-const ENV_USAGE = /(?:process\.env|import\.meta\.env)(?:\.([A-Za-z_][A-Za-z0-9_]*)|\[\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*\])/g;
+const ENV_USAGE = /(process\.env|import\.meta\.env)(?:\.([A-Za-z_][A-Za-z0-9_]*)|\[\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*\])/g;
+
+/**
+ * Values Vite itself puts on `import.meta.env` (`MODE`, `BASE_URL`, `PROD`, `DEV`, `SSR`). They are never set in a `.env`
+ * file, so documenting them (`PROD=`) would be wrong. They are skipped only when read from `import.meta.env`: a
+ * `process.env.MODE` is a variable the project defines itself.
+ */
+export const VITE_BUILT_INS: ReadonlySet<string> = new Set(["MODE", "BASE_URL", "PROD", "DEV", "SSR"]);
 
 /** `const { A, B: renamed, C = "x", ...rest } = process.env` on one line; group 1 is the text between the braces. */
-const ENV_DESTRUCTURE = /\b(?:const|let|var)\s*\{([^{}]*)\}\s*=\s*(?:process\.env|import\.meta\.env)\b/g;
+const ENV_DESTRUCTURE = /\b(?:const|let|var)\s*\{([^{}]*)\}\s*=\s*(process\.env|import\.meta\.env)\b/g;
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** Where an environment variable is first read. */
@@ -91,6 +98,11 @@ export function readDocumentedKeys(projectRoot: string): Set<string> | undefined
     if (match?.[1] !== undefined) keys.add(match[1]);
   }
   return keys;
+}
+
+/** True for a Vite built-in read from `import.meta.env`. */
+function isViteBuiltIn(source: string | undefined, name: string): boolean {
+  return source === "import.meta.env" && VITE_BUILT_INS.has(name);
 }
 
 /** Variable names read by one destructuring pattern. Renames and defaults keep the env name; `...rest` is skipped. */
@@ -112,11 +124,13 @@ interface NamedUsage {
 /** Every environment variable named on one source line, by `process.env.X`, `process.env["X"]` or destructuring. */
 function namesOnLine(text: string): NamedUsage[] {
   const direct = [...text.matchAll(ENV_USAGE)].flatMap((match) => {
-    const name = match[1] ?? match[2];
-    return name === undefined ? [] : [{ name, column: match.index }];
+    const name = match[2] ?? match[3];
+    return name === undefined || isViteBuiltIn(match[1], name) ? [] : [{ name, column: match.index }];
   });
   const destructured = [...text.matchAll(ENV_DESTRUCTURE)].flatMap((match) =>
-    destructuredNames(match[1] ?? "").map((name) => ({ name, column: match.index })),
+    destructuredNames(match[1] ?? "")
+      .filter((name) => !isViteBuiltIn(match[2], name))
+      .map((name) => ({ name, column: match.index })),
   );
   return [...direct, ...destructured];
 }

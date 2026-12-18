@@ -86,4 +86,11 @@ describe("EnvExampleFixer", () => {
     const results = new EnvExampleFixer().propose([step], { projectRoot: root, choices: new Map() });
     expect(results).toEqual([{ kind: "skip", issueId: "x1", reason: "nothing to add to .env.example" }]);
   });
+
+  test("a Vite project gets VITE_ names only: no PROD=, DEV=, MODE=, BASE_URL= or SSR= line", () => {
+    const root = project({ "src/main.ts": "export const x = [import.meta.env.PROD, import.meta.env.DEV, import.meta.env.MODE, import.meta.env.BASE_URL, import.meta.env.SSR, import.meta.env.VITE_API_URL];\n" });
+    const content = buildEnvExample(root);
+    expect(content).toContain("VITE_API_URL=\n");
+    expect(content).not.toMatch(/^(PROD|DEV|MODE|BASE_URL|SSR)=?/m);
+  });
 });
