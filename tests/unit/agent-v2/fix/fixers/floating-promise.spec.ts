@@ -131,7 +131,7 @@ describe("FloatingPromiseFixer outside async functions", () => {
     expect(result.kind).toBe("decision");
     if (result.kind !== "decision") return;
     expect(result.decision.issueId).toBe(step.issueId);
-    expect(result.decision.options.map((o) => o.key)).toEqual(["async", "catch"]);
+    expect(result.decision.options.map((o) => o.key)).toEqual(["async", "catch", "void"]);
   });
 
   test("choice async makes the function async, wraps the return type and passes re-audit", async () => {
@@ -156,6 +156,16 @@ describe("FloatingPromiseFixer outside async functions", () => {
     const methodResult = await proposeOne(method, new Map([[methodSteps[0]?.issueId ?? "", "async"]]));
     expect(fixOf(methodResult.result).content).toContain("public async run(): Promise<void> {");
     await expectVerified(method, methodResult.result);
+  });
+
+  test("choice void writes void before the call, warns that the rejection stays unhandled and passes re-audit", async () => {
+    const root = project(plain);
+    const steps = await floatingSteps(root);
+    const { result } = await proposeOne(root, new Map([[steps[0]?.issueId ?? "", "void"]]));
+    const fix = fixOf(result);
+    expect(fix.content).toBe('export function handler(): void {\n  void fetch("/x");\n}\n');
+    expect(fix.warnings.join(" ")).toMatch(/still unhandled/);
+    await expectVerified(root, result);
   });
 
   test("choice catch appends a logging .catch() and passes re-audit", async () => {
@@ -203,7 +213,7 @@ describe("FloatingPromiseFixer outside async functions", () => {
     const first = await proposeOne(root);
     expect(first.result.kind).toBe("decision");
     if (first.result.kind === "decision") {
-      expect(first.result.decision.options.map((o) => o.key)).toEqual(["catch"]);
+      expect(first.result.decision.options.map((o) => o.key)).toEqual(["catch", "void"]);
       expect(first.result.decision.question).toContain("top level");
     }
     const asyncChoice = await proposeOne(root, new Map([[first.step.issueId, "async"]]));

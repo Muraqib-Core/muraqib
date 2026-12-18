@@ -104,11 +104,11 @@ describe("floating-promise fixer on .jsx writes no TypeScript", () => {
     expect(content(result)).toBe("export async function sync(url) {\n  await fetch(url);\n}\n");
   });
 
-  test("a plain function: only the async choice is offered", async () => {
+  test("a plain function: async and void are offered, never the TypeScript .catch()", async () => {
     const root = project("src/a.jsx", "export function warm(url) {\n  fetch(url);\n}\n");
     const { result } = await proposeOne(root);
     expect(result.kind).toBe("decision");
-    expect(result.kind === "decision" ? result.decision.options.map((option) => option.key) : []).toEqual(["async"]);
+    expect(result.kind === "decision" ? result.decision.options.map((option) => option.key) : []).toEqual(["async", "void"]);
   });
 
   test("making the function async adds no annotation", async () => {

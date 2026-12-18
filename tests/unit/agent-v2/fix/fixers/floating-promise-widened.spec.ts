@@ -86,7 +86,7 @@ describe("the fixer on the widened async findings", () => {
     const asked = new FloatingPromiseFixer().propose(steps, { projectRoot: root, choices: new Map() })[0];
     expect(asked?.kind).toBe("decision");
     if (asked?.kind !== "decision") return;
-    expect(asked.decision.options.map((o) => o.key)).toEqual(["catch"]);
+    expect(asked.decision.options.map((o) => o.key)).toEqual(["catch", "void"]);
   });
 
   test("a .then chain without .catch that is a statement of its own is auto-fixable", async () => {
