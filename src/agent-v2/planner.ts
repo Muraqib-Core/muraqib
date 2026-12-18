@@ -15,7 +15,7 @@ import {
 /** Module name of the v1 scan layer (OSV, Docker, env files). Its issues have no fixer and may have no file or line. */
 const SCAN_MODULE = "scan";
 const SEVERITY_RANK: Record<AgentSeverity, number> = { critical: 0, error: 1, warning: 2, info: 3 };
-const FIX_CLASSES: readonly FixClass[] = ["floating-promise", "hardcoded-secret", "env-documentation", "env-gitignore", "manual"];
+const FIX_CLASSES: readonly FixClass[] = ["floating-promise", "hardcoded-secret", "env-documentation", "env-gitignore", "config-engines", "tsconfig-flag", "manual"];
 
 /** Maps an issue to the fix class agent-v2 can repair it with: asks the registered fixers, `manual` when none handles it. */
 export function classifyIssue(issue: AgentIssue): FixClass {

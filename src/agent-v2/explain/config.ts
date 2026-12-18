@@ -20,6 +20,23 @@ export function resolveModel(env: NodeJS.ProcessEnv = process.env): string {
   return value !== undefined && MODEL_NAME.test(value) ? value : GEMINI_MODEL;
 }
 
+/**
+ * Models tried, in this order, when the default answers HTTP 404 (retired or not available to the key). Only used for the
+ * features that ask for patches; a model the user names with {@link MODEL_ENV} is never replaced. These names are NOT
+ * checked against Google's live list by the test suite (no network): a 404 on all of them is reported, never hidden.
+ */
+export const FALLBACK_MODELS: readonly string[] = ["gemini-flash-latest", "gemini-3.5-flash"];
+
+/**
+ * The models to try for one request. An explicit {@link MODEL_ENV} choice is the only candidate (the user decided, so a
+ * different model is never used silently); otherwise the default followed by {@link FALLBACK_MODELS}.
+ */
+export function candidateModels(env: NodeJS.ProcessEnv = process.env): string[] {
+  const value = env[MODEL_ENV]?.trim();
+  if (value !== undefined && MODEL_NAME.test(value)) return [value];
+  return [GEMINI_MODEL, ...FALLBACK_MODELS];
+}
+
 /** How many of the top-ranked plan steps are explained per run (one batched call). */
 export const DEFAULT_EXPLAIN_TOP = 10;
 /** Largest value accepted for the number of steps explained per run. */

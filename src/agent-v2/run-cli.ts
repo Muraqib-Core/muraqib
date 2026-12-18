@@ -7,11 +7,13 @@ import { applyBlocker, createFixBranch, insideProject } from "./fix/apply.js";
 import { largeProjectNotice } from "./fix-cli.js";
 import { DEFAULT_FIXERS } from "./fix/registry.js";
 import { runFixSession, type FixSessionOptions, type FixSessionResult } from "./fix/session.js";
-import type { FixDecision } from "./fix/types.js";
+import type { AiFixHook, FixDecision } from "./fix/types.js";
 import { unknownModuleMessage } from "./modules.js";
 import { createPlan } from "./planner.js";
 import { formatPrDescription } from "./pr-description.js";
 import { buildRunReport, type RunReportData } from "./run/report.js";
+import { AI_FIX_USAGE, aiFailed, aiLines, setupAiFix } from "./ai-fix/cli.js";
+import { suppressedSentence, suppressionTotals, attribution } from "./fix/suppress.js";
 import { MAX_LISTED, SEVERITIES, fixLines, leftForYou, newIssues, onlyModules, planBrief, secretAdvice, severityCounts } from "./run/summary.js";
 import type { AgentPlan } from "./types.js";
 import { applyVerifyFlag } from "./verify-flags.js";
@@ -36,7 +38,12 @@ Options:
   --verify-cmd <command>   Also run this shell command on the fixed copy and on the applied project (repeatable);
                            a fix is rejected if it passes before the fix and fails after it
   --verify-timeout <s>     Time limit per verify command in seconds (default 120)
-  --osv                    Also list dependency advisories (OSV, uses the network). Manual items only
+  --no-lint-gate           Do not run the project's "npm run lint" before and after each fix. By default, when
+                           package.json has a lint script, a fix that makes lint worse is rejected
+  --offer-ignore-secret    Offer to hide findings the plan calls a likely false positive with a trailing
+                           "muraqib-ignore-secret" comment. They are only hidden, never fixed, and are counted apart.
+                           Each one needs its own [y/N] answer at a terminal: --yes does NOT answer it
+${AI_FIX_USAGE}  --osv                    Also list dependency advisories (OSV, uses the network). Manual items only
   --docker                 Also list Docker findings from the scan layer. Manual items only
   -h, --help               Show this help
 
@@ -67,6 +74,13 @@ interface RunArgs {
   verifyTimeoutMs?: number;
   osv: boolean;
   docker: boolean;
+  offerIgnoreSecret: boolean;
+  skipLint: boolean;
+  aiFix: boolean;
+  /** Built once for the whole run (so the code is sent at most once); set by `execute`. */
+  aiHook?: AiFixHook;
+  /** Set when `--ai-fix` did not do its job: the run then exits with 1. */
+  aiFailure?: string | undefined;
 }
 
 /** Everything `run` needs from its surroundings; tests replace it, the real CLI uses {@link processIo}. */
@@ -109,12 +123,15 @@ function applySwitch(parsed: RunArgs, arg: string | undefined): boolean {
   else if (arg === "--all") parsed.all = true;
   else if (arg === "--osv") parsed.osv = true;
   else if (arg === "--docker") parsed.docker = true;
+  else if (arg === "--offer-ignore-secret") parsed.offerIgnoreSecret = true;
+  else if (arg === "--no-lint-gate") parsed.skipLint = true;
+  else if (arg === "--ai-fix") parsed.aiFix = true;
   else return false;
   return true;
 }
 
 function parseRunArgs(args: readonly string[]): RunArgs | string {
-  const parsed: RunArgs = { project: process.cwd(), dryRun: false, yes: false, prDescription: false, modules: [], all: false, choices: new Map(), verifyCommands: [], osv: false, docker: false };
+  const parsed: RunArgs = { project: process.cwd(), dryRun: false, yes: false, prDescription: false, modules: [], all: false, choices: new Map(), verifyCommands: [], osv: false, docker: false, offerIgnoreSecret: false, skipLint: false, aiFix: false };
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     const next = (): string | undefined => {
@@ -166,7 +183,7 @@ function usageProblem(parsed: RunArgs, io: RunIo): string | undefined {
 }
 
 /** The session options both runs (verification and apply) share. */
-function sessionOptions(parsed: RunArgs, mode: FixSessionOptions["mode"], choices: ReadonlyMap<string, string>): FixSessionOptions {
+function sessionOptions(parsed: RunArgs, mode: FixSessionOptions["mode"], choices: ReadonlyMap<string, string>, io: RunIo): FixSessionOptions {
   return {
     projectRoot: parsed.project,
     mode,
@@ -175,8 +192,29 @@ function sessionOptions(parsed: RunArgs, mode: FixSessionOptions["mode"], choice
     maxFixes: parsed.maxFixes,
     verifyCommands: parsed.verifyCommands,
     verifyTimeoutMs: parsed.verifyTimeoutMs,
+    skipLint: parsed.skipLint,
     scan: { osv: parsed.osv, docker: parsed.docker },
     ...(mode === "apply" ? { approve: async (): Promise<boolean> => true } : {}),
+    ...(parsed.aiHook === undefined ? {} : { aiFix: parsed.aiHook }),
+    ...(parsed.offerIgnoreSecret ? { suppress: suppressOptions(mode, parsed, io) } : {}),
+  };
+}
+
+/**
+ * The suppression offer of a run. Each suppression needs its own typed `y` at a terminal: `--yes` skips the one question
+ * about the fixes, but hiding a finding is a different decision, so `--yes` (or no terminal) answers no, and says so.
+ */
+function suppressOptions(mode: FixSessionOptions["mode"], parsed: RunArgs, io: RunIo): NonNullable<FixSessionOptions["suppress"]> {
+  if (mode === "propose") return {};
+  return {
+    async confirm(fix) {
+      if (parsed.yes || !io.interactive) {
+        io.out(`  - not suppressed (needs your answer at a terminal; --yes does not give it): ${fix.title}\n`);
+        return false;
+      }
+      io.out(`\n${fix.title}\n  ${fix.warnings.join("\n  ")}\n`);
+      return /^y(es)?$/i.test((await io.ask("Hide this finding with muraqib-ignore-secret (it is NOT fixed)? [y/N] ")).trim());
+    },
   };
 }
 
@@ -196,14 +234,25 @@ function verifiedOf(result: FixSessionResult): FixSessionResult["outcomes"] {
   return result.outcomes.filter((o) => o.status === "verified");
 }
 
+/** Findings `--offer-ignore-secret` could hide, listed apart from the fixes and labelled as hiding, never fixing. */
+function printSuppressible(result: FixSessionResult, io: RunIo): void {
+  const offered = (result.suppressions ?? []).filter((o) => o.status === "verified");
+  if (offered.length === 0) return;
+  io.out(`Could be hidden with muraqib-ignore-secret (NOT fixes: the code stays as it is): ${offered.length}\n`);
+  for (const o of offered.slice(0, MAX_LISTED)) io.out(`  - ${o.fix.title}\n      ${o.fix.warnings.join(" ")}\n`);
+}
+
 /** Prints the verified fixes, the rejected ones with their reasons and what was left, for one verification run. */
-function printVerification(result: FixSessionResult, io: RunIo): void {
+function printVerification(result: FixSessionResult, io: RunIo, parsed: RunArgs): void {
   const verified = verifiedOf(result);
   const rejected = result.outcomes.filter((o) => o.status === "rejected");
   io.out(`Verified fixes: ${verified.length}\n`);
   for (const o of verified) io.out(`${fixLines(o).join("\n")}\n`);
   if (rejected.length > 0) io.out(`Rejected fixes: ${rejected.length}\n`);
   for (const o of rejected) io.out(`  - ${o.fix.title}: ${o.note ?? "rejected by the verification"}\n`);
+  printSuppressible(result, io);
+  for (const line of aiLines(result.ai)) io.out(`${line}\n`);
+  if (aiFailed(result.ai)) parsed.aiFailure = result.ai?.failure;
   for (const d of result.decisions.slice(0, MAX_LISTED)) io.out(`Decision needed: ${d.question}\n    ${d.options.map((opt) => `--choose ${d.issueId}=${opt.key}`).join("   ")}\n`);
   if (result.decisions.length > MAX_LISTED) io.out(`... and ${result.decisions.length - MAX_LISTED} more decision(s): run muraqib-agent fix to see them all\n`);
 }
@@ -267,12 +316,12 @@ interface Verification {
 /** Verifies the fixes on a temp copy, asking the open decisions once when a person is there. */
 async function verifyStep(parsed: RunArgs, io: RunIo): Promise<Verification> {
   let choices = new Map(parsed.choices);
-  let result = await runFixSession(sessionOptions(parsed, "propose", choices));
+  let result = await runFixSession(sessionOptions(parsed, "propose", choices, io));
   if (result.ok && result.decisions.length > 0 && io.interactive && !parsed.yes) {
     const answers = await askDecisions(result.decisions, io);
     if (answers.size > 0) {
       choices = new Map([...choices, ...answers]);
-      result = await runFixSession(sessionOptions(parsed, "propose", choices));
+      result = await runFixSession(sessionOptions(parsed, "propose", choices, io));
     }
   }
   return { result, choices };
@@ -305,8 +354,24 @@ export async function runRunCli(args: readonly string[], io: RunIo = processIo()
   return execute(parsed, io);
 }
 
-/** Steps 1 to 5 after the arguments are known to be usable. */
+/** Steps 1 to 5, then the exit code: a run whose `--ai-fix` did not do its job never exits 0. */
 async function execute(parsed: RunArgs, io: RunIo): Promise<number> {
+  if (parsed.aiFix) {
+    const setup = setupAiFix(parsed.project, parsed.verifyCommands, parsed.dryRun);
+    if ("blocked" in setup) {
+      io.err(`AI fix did not run: ${setup.blocked}\n`);
+      return 1;
+    }
+    parsed.aiHook = setup.hook;
+  }
+  const code = await executeSteps(parsed, io);
+  if (parsed.aiFailure === undefined) return code;
+  io.err(`AI fix did not do its job: ${parsed.aiFailure}\n`);
+  return Math.max(code, 1);
+}
+
+/** Steps 1 to 5 after the arguments are known to be usable. */
+async function executeSteps(parsed: RunArgs, io: RunIo): Promise<number> {
   const report = reportPath(parsed, io);
   const own = insideProject(parsed.project, report);
   if (!parsed.dryRun) {
@@ -333,10 +398,10 @@ async function execute(parsed: RunArgs, io: RunIo): Promise<number> {
     io.err(`The verification could not run: ${dry.error ?? "unknown error"}\n`);
     return 1;
   }
-  printVerification(dry, io);
+  printVerification(dry, io, parsed);
   const base: RunReportData = { projectRoot: parsed.project, outcome: "dry-run", planBefore: before.plan, dry, introduced: [] };
   const verified = verifiedOf(dry);
-  if (verified.length === 0) return finishWithout(parsed, io, base, report, dry);
+  if (verified.length === 0 && !suppressionsToAsk(parsed, io, dry)) return finishWithout(parsed, io, base, report, dry);
   if (parsed.dryRun) {
     io.out("\nDry run: nothing was written to your project.\n");
     printLeft(before.plan, io);
@@ -344,6 +409,18 @@ async function execute(parsed: RunArgs, io: RunIo): Promise<number> {
     return finish(parsed, io, base, report, 0, dry);
   }
   return confirmAndApply(parsed, io, base, report, before, choices);
+}
+
+/**
+ * True when the run goes on to ask about suppressions. When some were offered but cannot be asked (`--yes`, no
+ * terminal), it says so, because a hidden finding needs an answer of its own that `--yes` does not give.
+ */
+function suppressionsToAsk(parsed: RunArgs, io: RunIo, dry: FixSessionResult): boolean {
+  const offered = (dry.suppressions ?? []).filter((o) => o.status === "verified").length;
+  if (offered === 0 || parsed.dryRun) return false;
+  if (!parsed.yes && io.interactive) return true;
+  io.out("Suppressions need your own answer at a terminal (--yes does not give it): nothing will be hidden.\n");
+  return false;
 }
 
 /** Nothing could be verified: say why in plain words, leave the project alone. */
@@ -372,7 +449,9 @@ async function confirmAndApply(parsed: RunArgs, io: RunIo, base: RunReportData, 
   const dry = base.dry as FixSessionResult;
   const count = verifiedOf(dry).length;
   io.out(parsed.yes ? "\nStep 3: confirmation skipped (--yes)\n" : "\nStep 3: confirm\n");
-  const approved = parsed.yes || /^y(es)?$/i.test((await io.ask(`Apply ${count} verified fix(es) on a new branch? [y/N] `)).trim());
+  const offered = (dry.suppressions ?? []).filter((o) => o.status === "verified").length;
+  const then = offered > 0 && !parsed.yes ? ` You will then be asked about each of ${offered} suppression(s), which hide a finding and do not fix it.` : "";
+  const approved = parsed.yes || /^y(es)?$/i.test((await io.ask(`Apply ${count} verified fix(es) on a new branch?${then} [y/N] `)).trim());
   if (!approved) {
     io.out("Nothing was changed.\n");
     printLeft(before.plan, io);
@@ -385,11 +464,12 @@ async function confirmAndApply(parsed: RunArgs, io: RunIo, base: RunReportData, 
     return 1;
   }
   io.out(`\nStep 4: apply on new branch ${branch.branch} (changes are not committed)\n`);
-  const applied = await runFixSession(sessionOptions(parsed, "apply", choices));
+  const applied = await runFixSession(sessionOptions(parsed, "apply", choices, io));
   const done = applied.outcomes.filter((o) => o.status === "applied");
   for (const o of done) io.out(`  - ${o.fix.title}\n`);
   const failed = applied.outcomes.filter((x) => x.status === "rejected");
   for (const o of failed) io.out(`  - NOT applied: ${o.fix.title}: ${o.note ?? "rejected by the verification"}\n`);
+  for (const o of (applied.suppressions ?? []).filter((x) => x.status === "applied")) io.out(`  - SUPPRESSED, not fixed: ${o.fix.title}\n`);
   return reaudit(parsed, io, { ...base, outcome: "applied", applied, branch: branch.branch, previous: branch.previous }, report, before, { applied: done.length, failed: failed.length, verified: count });
 }
 
@@ -404,7 +484,10 @@ async function reaudit(parsed: RunArgs, io: RunIo, data: RunReportData, report: 
   const introduced = newIssues(before.issues, after.issues, parsed.project);
   const full: RunReportData = { ...data, planAfter: after.plan, introduced };
   const rows = SEVERITIES.map((s) => `${s} ${severityCounts(before.plan)[s]} -> ${severityCounts(after.plan)[s]}`).join(", ");
-  io.out(`  Issues: ${before.plan.summary.total} -> ${after.plan.summary.total}  (${rows})\n`);
+  const hidden = suppressionTotals(data.applied?.suppressions).suppressed;
+  const split = attribution(before.plan.summary.total, after.plan.summary.total, hidden);
+  io.out(`  Issues: ${before.plan.summary.total} -> ${after.plan.summary.total}  (${rows})${split === undefined ? "" : `  [${split}]`}\n`);
+  if (parsed.offerIgnoreSecret) io.out(`  Hidden: ${suppressedSentence(hidden)}\n`);
   const unneeded = counts.verified - counts.applied - counts.failed;
   io.out(`  Fixes applied: ${counts.applied} of ${counts.verified} verified${unneeded > 0 ? ` (${unneeded} no longer needed: an applied fix already covered it)` : ""}\n`);
   let code = 0;

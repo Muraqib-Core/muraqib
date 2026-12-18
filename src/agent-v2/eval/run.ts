@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { ExplainCache } from "../explain/cache.js";
@@ -144,7 +145,14 @@ export interface EvaluationOptions {
 // Temp project I/O
 // ---------------------------------------------------------------------------------------------
 
-function writeProject(project: EvalProject): string {
+/**
+ * Writes a project into a fresh temp folder (a git repository and a linked compiler when the project asks for them).
+ * The caller removes the folder.
+ *
+ * @param project - A planted project
+ * @returns The folder
+ */
+export function writeProject(project: EvalProject): string {
   const root = mkdtempSync(join(tmpdir(), "muraqib-eval-"));
   project.files.forEach((content, file) => {
     const target = join(root, file);
@@ -152,7 +160,22 @@ function writeProject(project: EvalProject): string {
     writeFileSync(target, content, "utf-8");
   });
   if (project.git !== undefined) initRepository(root, project.git.tracked);
+  if (project.linkTypeScript === true) linkTypeScript(root);
   return root;
+}
+
+/**
+ * Gives the project a `node_modules/typescript` that points at this package's own compiler, as `npm install` would, so
+ * the tsconfig fixer can try a flag. Does nothing when no TypeScript can be found (the flag then stays manual).
+ */
+function linkTypeScript(root: string): void {
+  try {
+    const compiler = dirname(createRequire(import.meta.url).resolve("typescript/package.json"));
+    mkdirSync(join(root, "node_modules"), { recursive: true });
+    symlinkSync(compiler, join(root, "node_modules", "typescript"), process.platform === "win32" ? "junction" : "dir");
+  } catch {
+    // no compiler to link: the project simply has none
+  }
 }
 
 /** Makes `root` a git repository with exactly `tracked` committed; the identity is local to the throwaway repository. */
@@ -171,7 +194,7 @@ function initRepository(root: string, tracked: readonly string[]): void {
 function walk(root: string, dir: string, out: Map<string, string>): void {
   readdirSync(dir)
     .sort()
-    .filter((name) => name !== ".git")
+    .filter((name) => name !== ".git" && name !== "node_modules")
     .forEach((name) => {
       const full = join(dir, name);
       if (statSync(full).isDirectory()) walk(root, full, out);

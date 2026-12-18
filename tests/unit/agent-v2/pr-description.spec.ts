@@ -24,7 +24,7 @@ function plan(steps: PlanStep[], overrides: Partial<AgentPlan> = {}): AgentPlan 
     projectRoot: "/p",
     verdict: "fail",
     ok: true,
-    summary: { total: steps.length, autoFixable: steps.length - manual, manual, byFixClass: { "floating-promise": 0, "hardcoded-secret": 0, "env-documentation": 0, "env-gitignore": 0, manual } },
+    summary: { total: steps.length, autoFixable: steps.length - manual, manual, byFixClass: { "floating-promise": 0, "hardcoded-secret": 0, "env-documentation": 0, "env-gitignore": 0, "config-engines": 0, "tsconfig-flag": 0, manual } },
     steps,
     ...overrides,
   };

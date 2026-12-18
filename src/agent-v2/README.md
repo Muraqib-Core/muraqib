@@ -1,6 +1,6 @@
 # Muraqib agent v2
 
-`muraqib-agent` turns the Muraqib audit into an ordered plan and, for three kinds of problems, into verified fixes. It is a separate command and **detects nothing itself**: every issue comes from the v1 audit (`muraqib`, read through `src/agent`), and agent-v2 only plans, fixes with verification, explains and writes the PR text.
+`muraqib-agent` turns the Muraqib audit into an ordered plan and, for a short list of problems, into verified fixes. It is a separate command and **detects nothing itself**: every issue comes from the v1 audit (`muraqib`, read through `src/agent`), and agent-v2 only plans, fixes with verification, explains and writes the PR text.
 
 ## What it does
 
@@ -13,15 +13,17 @@
 | `muraqib-agent fix` (same as `--dry-run`) | A patch file with fixes that were verified by re-running the audit. The project is not touched. |
 | `muraqib-agent fix --apply` | Applies fixes on a new branch `agent/fix-<time>`, asking before each one. Nothing is committed. |
 | `muraqib-agent pr-description` | A PR description (problem, solution, testing) written from the real verification result. |
-| `muraqib-agent eval` | Runs the fixers on seven built-in projects with known problems and prints how many fixes were correct. |
+| `muraqib-agent eval` | Runs the fixers on eight built-in projects with known problems and prints how many fixes were correct. |
 
-## The four fixes
+## The fixes
 
-1. **Floating promise** (missing `await`): adds `await` inside an `async` function. Outside one it does not guess; it asks you to choose `--choose <issueId>=async` (make the function async) or `=catch` (append `.catch(...)`).
+1. **Floating promise** (missing `await`): adds `await` inside an `async` function. Outside one it does not guess; it asks you to choose `--choose <issueId>=async` (make the function async), `=catch` (append `.catch(...)`) or `=void` (write `void call()`: fire and forget, the rejection stays unhandled).
    **Unhandled `.then()` chain** (`ASYNC_THEN_WITHOUT_CATCH`, also a floating `fetch(...).then(...)`): when the chain is a statement of its own, such as `fetch(url).then((r) => r.json()).then(setData);`, it appends `.catch((error: unknown) => { console.error(error); })` after the last call (without the type annotation in a `.jsx` file). The error is logged, never swallowed; replace the handler if a failure needs more than a log line. A chain written one call per line gets the handler on its own line, indented like the call before it; the `;`, comments and the file's line endings (CRLF) stay as they were. A chain that ends in `.finally()` gets the handler after it. These shapes are **not** touched, and `plan` shows the reason on the step: a chain that is returned, awaited, assigned, passed as an argument, inside a ternary or a logical expression (`a && load().then(x)`), the body of an arrow function (`onClick={() => save().then(x)}`), already handled in part (a `.catch()` in the middle, `.then(ok, fail)`), a chain whose callback calls `done`, `cb`, `callback`, `next`, `resolve` or `reject` (a log-only handler would leave that caller waiting forever), or started with `cy.` (Cypress commands have no `.catch()`). In a script or CLI the logged error no longer ends the program with an error code, so check that a log line is what you want.
 2. **Hardcoded secret**: replaces the literal with `process.env.NAME`, adds an empty `NAME=` to `.env.example`, and warns that the secret must be rotated (and whether it is in git history). **Client-side code is left manual:** a secret in a file that ships to a browser or an app (a `.tsx`, `.jsx`, `.vue` or `.svelte` file; a `frontend`, `client`, `web`, `public`, `www`, `mobile`, `ios` or `android` folder; an import of React, React Native, Expo, Vue, Svelte, Solid, Preact or Angular; a `"use client"` directive; `window`, `document`, `localStorage` or `import.meta.env`) cannot be protected by an environment variable, because `process.env` is not defined in a browser and a key in a bundle can be read by anyone. `plan` says why on the `why:` line: move the call behind a server or API route that holds the key, and rotate it. When unsure, the file counts as client-side. Server code (Express or Nest handlers, scripts, config, plain backend `.ts`/`.js`) is still fixed.
 3. **`.env.example`**: creates or completes it from the variables the code actually reads, with no values. An existing file is preserved.
 4. **Unignored `.env`** (`CONFIG_EXPOSED_SECRET` when the file is not git-ignored): adds the file name (`.env`, `.env.local`, ... only the exposed ones, never `.env.example`, `.env.sample` or `.env.template`) to `.gitignore`, creating it when missing. It keeps the existing content, the line endings (CRLF or LF) and the final newline, never duplicates an entry, and a second run changes nothing. It is applied **only when git does not track the file**, and that is asked of your real project (`git ls-files`), never of the temporary verification copy, which has no `.git` and would make every file look untracked. Left manual, with the reason on the `why:` line of `plan` and in the `fix` report: a file git **tracks** (adding it to `.gitignore` does not untrack it: run `git rm --cached <file>` yourself, the agent never does, and treat the values as leaked, rotate them, they stay in history), a `.gitignore` with a negation (`!.env`) that matches it, and a folder that is not a git repository or where `git` is not available (the agent cannot tell whether the file is committed).
+5. **Missing `engines.node`** (`CONFIG_MISSING_CONFIG`, title `package.json › engines.node`): appends `"engines": { "node": "<range>" }` as the last key of `package.json` by a text edit, so the indentation (spaces or tabs), CRLF or LF line endings, the final newline and the order of every other key stay as they are. The range is a suggestion (the audit's own advice): raise it if your code needs a newer Node.js. An `engines` object that already exists without `node`, a package.json that is not valid JSON and one that sits on a single line stay manual, with the reason. The range is derived from the dependencies (`fix/engines-range.ts`): Vite 5/6 `^18.0.0 || ^20.0.0 || >=22.0.0`, Vite 7 `^20.19.0 || >=22.12.0`, Next.js 13 to 16 `>=16.14.0` / `>=18.17.0` / `>=18.18.0` / `>=20.9.0`; with several, the newest requirement wins. A project with none of them gets `>=18.0.0`, and the plan labels it `(fallback)`.
+6. **tsconfig flag `noImplicitAny`** (`CONFIG_UNSAFE_SETTING`, title `tsconfig.json › noImplicitAny`; the audit reports it only when the file says `"noImplicitAny": false`): flips that one word to `true` in place (comments and line endings kept), **on a temporary copy first**. The fix is kept only if the audit stays clean and the project's own `tsc --noEmit` (run as `node node_modules/typescript/bin/tsc`, so no `npx` or `.cmd` shim is involved) prints **no more errors than before the flip**. A project that already has errors is judged by the difference. If the flip would add errors the step stays manual and says `left manual: enabling noImplicitAny adds N errors (tsc: A errors before, B errors after)`, followed by the new errors only. Without a `typescript` in the project's `node_modules`, or when the flag is set in an `extends` base, it stays manual with that reason. **`"strict"` is never touched**: the plan marks it manual and says to enable the flags one at a time. The one exception: when the `strict` finding is there and `noImplicitAny` is not written in the file, the agent adds `"noImplicitAny": true` as the first member of a multi-line `compilerOptions` under the same compiler check. That fix resolves nothing (the `strict` finding stays, the issue count does not drop) and its warning says so.
 
 ## How a fix is accepted
 
@@ -36,6 +38,14 @@ Each fix is applied to a temporary copy of the project and the audit is run agai
 - `fix --apply`: needs a git repository, a clean working tree and an interactive terminal. It creates a new branch and asks `[y/N]` for every fix. Before each question it prints a diff preview of the change on stderr (one line of context, at most 40 lines per file, new files marked). The preview never shows a secret: for fixes that remove one the removed lines are hidden, and any other line that looks like a secret is redacted or hidden.
 - **Secrets are never written anywhere.** Fixes that remove a secret are verified but left out of the patch file, because a diff would contain the removed value; they are applied only with `--apply`. Reports, warnings and descriptions mention the location and type only.
 - The `process.env.NAME` replacement is typed `string | undefined`; adjust types if your code expects `string`.
+
+## Hiding a likely false positive: `--offer-ignore-secret`
+
+Off unless you pass it, on `fix` and `run`. A secret finding that the plan already calls a likely false positive (an ordinary word such as `reset-password` assigned to a password-like key) is **never** hidden on its own. With the flag, the agent offers to append a trailing `// muraqib-ignore-secret` comment to that one line, and only that case: a real secret, client-side code, a Bearer header or `SEC_WEAK_SECRET` (a different guard, with its own `muraqib-ignore-security` marker) are never offered.
+
+- `fix` lists what could be hidden and writes nothing, not even to the patch file. `fix --apply` and `run` ask `[y/N]` for **each** one. `run --yes` does not answer that question: with `--yes` or without a terminal nothing is hidden and the output says so.
+- Hiding is **not fixing**, so it is reported apart: `N findings suppressed with muraqib-ignore-secret (not fixed)` is a line of its own next to the fixes, in the terminal and in the report, and when the issue count drops the before/after line says how much of the drop came from suppressions (`5 fewer: 3 from fixes, 2 hidden by suppression, not fixed`).
+- The suppression goes through the same gate as a fix (audit on a temporary copy, then your `--verify-cmd` commands). Skipped lines: not a JavaScript or TypeScript file, an open template literal, a block comment or a backslash continuation.
 
 ## Stronger check: `--verify-cmd`
 
@@ -66,18 +76,22 @@ Limits: a command judges the project as a whole, not the single fix; a baseline 
 4. **Run:** `muraqib-agent plan --explain --lang ar` (from a clone: `node bin/muraqib-agent.js plan --explain` after `npm run build`).
 5. **Check the result:** the last lines should say `Explanations: llm (gemini-flash-lite-latest, 1 request(s), ...)`. Run it again with the same issues and it should say `cached` with 0 requests (covered by tests; not recorded against the real service). `fallback` means the built-in text was used, and the `Note:` line says why (no key, package missing, rate limit, request error, or a possible secret found in the prompt).
 
-On the free tier Google may use submitted content to improve its products (check its current terms). Muraqib sends only redacted issue metadata, never file contents.
+On the free tier Google may use submitted content to improve its products (check its current terms). `--explain` sends only redacted issue metadata, never file contents. `fix --ai-fix` is the exception and sends code lines (see "AI-written type annotations" below).
 
 ### How it behaves
 
 - Off by default. It runs only with `plan --explain`, and only if `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) is set in the environment. The key is never read from or written to a file.
 - Needs the optional package `@google/genai`. Without it, or without a key, `--explain` falls back to built-in explanations and says so.
 - Model: the alias `gemini-flash-lite-latest`, set in one place (`explain/config.ts`). Google retires named models, and a retired one answers HTTP 404 even while it is still listed, so the default is an alias. To use another model without editing code, set `MURAQIB_AGENT_MODEL` (for example `gemini-3.5-flash`).
-- What is sent: for the top N steps (default 10, `--explain-top`), the issue code, severity, file, line and a redacted description, in **one** batched request. File contents are never sent. Credentials, `KEY=value` assignments, URL credentials and bearer tokens are replaced with `[REDACTED]`, and if anything that looks like a secret is still in the prompt, nothing is sent.
+- What is sent: for the top N steps (default 10, `--explain-top`), the issue code, severity, file, line and a redacted description, in **one** batched request. File contents are never sent by `--explain`. Credentials, `KEY=value` assignments, URL credentials and bearer tokens are replaced with `[REDACTED]`, and if anything that looks like a secret is still in the prompt, nothing is sent.
 - Limits: at most 3 requests per run; up to 2 retries after HTTP 429 or 503 (waits 1 s then 2 s); then it falls back to the built-in text. Results are cached on disk in `~/.cache/muraqib-agent` (override with `MURAQIB_AGENT_CACHE_DIR`), keyed by model, language and issue id, so the same issue is not sent twice.
-- Gemini only writes explanations. It never edits code and never decides whether a fix is accepted: fixes are identical with or without a key.
+- `--explain` only writes explanations: it never edits code and never decides whether a fix is accepted, so fixes are identical with or without a key. Only `--ai-fix` (below) lets Gemini propose code, and its proposal is accepted or refused by the same verification as any fix.
 - Free-tier quotas belong to Google and change; check them in Google AI Studio.
 - Status: checked once by hand with a real free key (Windows, `llm` mode, 1 request for 3 steps). Not measured: explanation quality over many issues, and the retry after a 503 against the real service. See `EVALUATION.md`.
+
+### AI-written type annotations (`--ai-fix`)
+
+Off by default, and the only feature that sends code. When `noImplicitAny` was left manual because it adds errors, `fix --ai-fix` / `run --ai-fix` ask Gemini for a type annotation at each place the compiler complains (at most 10), redacted, with 3 lines of context, in one request. The patch is kept only if the audit stays clean, `tsc` reports no more errors than before and the project's tests pass on a copy (`npm test`, or `--verify-cmd`; none means nothing is sent). Edits that add `any`, `as any`, `@ts-ignore`, `@ts-expect-error` or `eslint-disable`, or change more than the sent line, are refused. `--ai-fix --dry-run` prints the exact request and sends nothing. If the step could not run, the report says `FAILED:` and the exit code is 1. The notice on stderr says what is sent and that on the Gemini free tier Google may use submitted data to improve its products. If the default model answers 404, `gemini-flash-latest` and `gemini-3.5-flash` are tried unless you set `MURAQIB_AGENT_MODEL` (these names were not checked against the live service).
 
 ### If it says `fallback`
 
@@ -161,7 +175,7 @@ src/agent-v2/
   planner.ts            rank issues with fixed rules
   explain/              optional Gemini explainer, redaction, cache, built-in text
   fix/                  verification loop, session (propose/apply), patch, fixers/
-  eval/                 evaluation projects and metrics
+  eval/                 evaluation projects and metrics (eight, one shaped like a backend)
   pr-description.ts     PR text from the verification result
   cli.ts, fix-cli.ts, pr-description-cli.ts
 ```

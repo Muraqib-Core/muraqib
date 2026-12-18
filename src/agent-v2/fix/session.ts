@@ -2,13 +2,15 @@ import type { AgentIssue } from "../../agent/types.js";
 import { createPlan, planFromIssues } from "../planner.js";
 import { scanRequested, type AgentPlan, type FixClass, type PlanStep, type ScanFlags } from "../types.js";
 import { CommandChecker, DEFAULT_VERIFY_TIMEOUT_MS, type CommandSummary } from "./command-check.js";
+import { LintGate, lintCommandFor } from "./lint-gate.js";
 import { makeSafePatch } from "./patch.js";
 import { applyEdits, copyProject, removeCopy } from "./project-copy.js";
+import { suppressionFor } from "./suppress.js";
 import { verifyFixDetailed, type VerifyDeps, type VerifyOutcome } from "./verify.js";
-import type { FixDecision, FixMode, Fixer, FixerResult, ProposedFix } from "./types.js";
+import type { AiFixHook, AiRunInfo, FixDecision, FixMode, Fixer, FixerResult, ProposedFix } from "./types.js";
 
 /** Fix classes in the order they are repaired: secrets before the env file so the file can list the new variable. */
-const FIX_ORDER: readonly FixClass[] = ["floating-promise", "hardcoded-secret", "env-documentation", "env-gitignore"];
+const FIX_ORDER: readonly FixClass[] = ["floating-promise", "hardcoded-secret", "env-documentation", "env-gitignore", "config-engines", "tsconfig-flag"];
 /** Safety net against a loop that never converges. */
 const MAX_ROUNDS = 100;
 
@@ -53,6 +55,24 @@ export interface FixSessionOptions {
   verifyCommands?: string[] | undefined;
   /** Time limit per verify command in milliseconds (default 120000). */
   verifyTimeoutMs?: number | undefined;
+  /**
+   * `--offer-ignore-secret`. Off unless set. The findings the plan calls a likely false positive are offered for a
+   * one-line `muraqib-ignore-secret` comment. Propose mode only lists the ones that would work (nothing is written, not
+   * even into the patch); apply mode asks `confirm` for each, and no answer (or no `confirm`) means no.
+   * Suppressions are reported apart from fixes in {@link FixSessionResult.suppressions}.
+   */
+  suppress?: { confirm?: ((fix: ProposedFix) => Promise<boolean>) | undefined } | undefined;
+  /**
+   * Skip the lint gate. By default, when the project's `package.json` has a `lint` script, every fix (and every AI patch)
+   * is also checked with `npm run lint` on a copy before and after, and rejected if lint gets worse.
+   */
+  skipLint?: boolean | undefined;
+  /**
+   * `--ai-fix`. Off unless set. For a `noImplicitAny` flip the compiler rejected, the hook asks a model for type annotations;
+   * the flip plus the annotations is then verified as one fix (audit, compiler errors no higher than before, and the tests
+   * of the hook must pass, with a failing baseline counting as a rejection) and, in apply mode, still asks `approve`.
+   */
+  aiFix?: AiFixHook | undefined;
 }
 
 /** Everything a fix session produced: per-fix outcomes, open decisions, skipped issues and the patch. */
@@ -79,8 +99,16 @@ export interface FixSessionResult {
   manualAfter?: number;
   /** True when the secret fixes could not be counted (their proposals changed while being replayed), so {@link issuesAfter} leaves them out. */
   secretFixesUncounted?: boolean;
+  /**
+   * Only with {@link FixSessionOptions.suppress}: what happened to each likely false positive. `applied` = the line now
+   * carries the marker (the finding is hidden, NOT fixed); `verified` = it would work, nothing was written (propose mode);
+   * `declined` = not confirmed; `rejected` = the verification refused it. Never counted among {@link outcomes}.
+   */
+  suppressions?: FixOutcome[];
   /** Manual steps the planner could explain (a fixer's `screen` gave a reason), for example a tracked `.env` and what to do about it. */
   manualNotes?: ManualNote[];
+  /** Only with {@link FixSessionOptions.aiFix}: what the AI step did. A `failure` means it did not do its job. */
+  ai?: AiRunInfo;
 }
 
 /** Why one step is left to the user, and where. Never contains a secret value. */
@@ -173,20 +201,21 @@ export async function runFixSession(options: FixSessionOptions): Promise<FixSess
       if (changesWorkTree(outcome)) afterIsStale = true;
       if (reuse) known = changesWorkTree(outcome) ? handled.after : issues;
     }
+    const extra = await extraPhases(workRoot, options, outcomes, touched, error, skipped, checker);
+    if (extra.changed) {
+      afterIsStale = true;
+      known = undefined;
+    }
     if (afterIsStale && error === undefined) {
       const last = (await planRound(workRoot, known, options.projectRoot, options.scan)).plan;
       issuesAfter = last.summary.total;
       manualAfter = last.summary.manual;
     }
-    let secretFixesUncounted = false;
-    const unapplied = outcomes.filter((o) => o.status === "verified" && o.fix.removesSecret).map((o) => o.fix);
-    if (error === undefined && unapplied.length > 0) {
-      const counted = await countWithSecretFixes(workRoot, unapplied, options);
-      if (counted === undefined) secretFixesUncounted = true;
-      else ({ total: issuesAfter, manual: manualAfter } = counted);
-    }
+    const withSecrets = error === undefined ? await countUnappliedSecrets(workRoot, outcomes, options) : undefined;
+    const secretFixesUncounted = withSecrets === "uncounted";
+    if (typeof withSecrets === "object") ({ total: issuesAfter, manual: manualAfter } = withSecrets);
     const safe = options.mode === "propose" ? makeSafePatch(options.projectRoot, workRoot, [...touched]) : { patch: "", omitted: [] };
-    return buildResult(options.mode, { outcomes, decisions, skipped, patch: safe.patch, patchOmitted: safe.omitted, notes: [...notes.values()], error, issuesBefore, issuesAfter, manualAfter, secretFixesUncounted });
+    return buildResult(options.mode, { outcomes, decisions, skipped, patch: safe.patch, patchOmitted: safe.omitted, notes: [...notes.values()], error, issuesBefore, issuesAfter, manualAfter, secretFixesUncounted, suppressions: extra.suppressions, ai: extra.ai });
   } finally {
     if (options.mode === "propose") removeCopy(workRoot);
   }
@@ -217,6 +246,124 @@ async function countWithSecretFixes(workRoot: string, secretFixes: readonly Prop
   }
 }
 
+/**
+ * The `--offer-ignore-secret` phase, run once after the fix loop on the tree the fixes left. For each finding the plan
+ * calls a likely false positive it builds the one-line suppression and verifies it with the same gate as any fix (the
+ * audit on a temp copy, then the user's `--verify-cmd` commands). Only apply mode writes, and only after `confirm` says yes.
+ */
+async function suppressPhase(workRoot: string, options: FixSessionOptions, suppress: NonNullable<FixSessionOptions["suppress"]>, skipped: Map<string, string>, checker: CommandChecker | undefined): Promise<FixOutcome[]> {
+  const { plan, issues } = await planRound(workRoot, undefined, options.projectRoot, options.scan);
+  if (!plan.ok || issues === undefined) return [];
+  const manual = new Set(plan.steps.filter((s) => s.fixClass === "manual").map((s) => s.issueId));
+  const outcomes: FixOutcome[] = [];
+  for (const issue of issues) {
+    if (!manual.has(issue.id) || issue.module !== "secret-guard") continue;
+    const made = suppressionFor(issue, workRoot);
+    if (typeof made === "string") {
+      if (!made.startsWith("the plan does not call")) skipped.set(issue.id, made);
+      continue;
+    }
+    const fix = made.fix;
+    const { outcome: verification } = await verifyFixDetailed(workRoot, fix, options.verifyDeps ?? {});
+    if (!verification.accepted) {
+      outcomes.push({ fix, status: "rejected", note: verification.reason, verification });
+      continue;
+    }
+    const check = checker === undefined ? undefined : await checker.check(workRoot, fix);
+    if (check?.ok === false) {
+      outcomes.push({ fix, status: "rejected", note: check.reason, verification: { accepted: false, reason: check.reason, stillPresent: [], introduced: [] }, commandCheck: check.summary, commandOutput: check.output });
+      continue;
+    }
+    const lint = await lintStep(fix, workRoot, options, check?.summary);
+    if (lint.rejected !== undefined) {
+      outcomes.push(lint.rejected);
+      continue;
+    }
+    if (options.mode === "propose") {
+      outcomes.push({ fix, status: "verified", note: "not written: suppression needs --apply and your confirmation", verification });
+    } else if ((await suppress.confirm?.(fix)) === true) {
+      applyEdits(workRoot, fix.edits);
+      lintTreeChanged(options);
+      outcomes.push({ fix, status: "applied", verification });
+    } else {
+      outcomes.push({ fix, status: "declined", note: "not confirmed", verification });
+    }
+  }
+  return outcomes;
+}
+
+/**
+ * Propose mode only: counts the issues left once the verified secret fixes (kept out of the copy) are replayed.
+ *
+ * @returns The counts, `"uncounted"` when a fix could not be replayed, or `undefined` when there is no such fix
+ */
+async function countUnappliedSecrets(workRoot: string, outcomes: readonly FixOutcome[], options: FixSessionOptions): Promise<{ total: number; manual: number } | "uncounted" | undefined> {
+  const unapplied = outcomes.filter((o) => o.status === "verified" && o.fix.removesSecret).map((o) => o.fix);
+  if (unapplied.length === 0) return undefined;
+  return (await countWithSecretFixes(workRoot, unapplied, options)) ?? "uncounted";
+}
+
+/** What the suppression phase did: its outcomes (`undefined` when the option is off) and whether it wrote to the working tree. */
+interface Suppressed {
+  outcomes: FixOutcome[] | undefined;
+  changed: boolean;
+}
+
+/** Runs {@link suppressPhase} when `--offer-ignore-secret` is on and the audit worked; otherwise nothing happens. */
+async function maybeSuppress(workRoot: string, options: FixSessionOptions, error: string | undefined, skipped: Map<string, string>, checker: CommandChecker | undefined): Promise<Suppressed> {
+  if (options.suppress === undefined) return { outcomes: undefined, changed: false };
+  const outcomes = error === undefined ? await suppressPhase(workRoot, options, options.suppress, skipped, checker) : [];
+  return { outcomes, changed: outcomes.some((o) => o.status === "applied") };
+}
+
+/** What the optional phases after the fix loop (suppressions, then `--ai-fix`) produced. */
+interface ExtraPhases {
+  suppressions: FixOutcome[] | undefined;
+  ai: AiRunInfo | undefined;
+  changed: boolean;
+}
+
+async function extraPhases(workRoot: string, options: FixSessionOptions, outcomes: FixOutcome[], touched: Set<string>, error: string | undefined, skipped: Map<string, string>, checker: CommandChecker | undefined): Promise<ExtraPhases> {
+  const suppressed = await maybeSuppress(workRoot, options, error, skipped, checker);
+  const ai = await maybeAi(workRoot, options, outcomes, touched, error);
+  return { suppressions: suppressed.outcomes, ai: ai.info, changed: suppressed.changed || ai.changed };
+}
+
+/** What the AI step did: its report (`undefined` when `--ai-fix` is off) and whether it wrote to the working tree. */
+interface AiRan {
+  info: AiRunInfo | undefined;
+  changed: boolean;
+}
+
+/** The flag flip the compiler rejected because it adds errors: the one place the AI step can help. */
+function rejectedFlip(outcomes: readonly FixOutcome[]): FixOutcome | undefined {
+  return outcomes.find((o) => o.status === "rejected" && o.fix.fixClass === "tsconfig-flag" && o.fix.typeCheck?.label === "noImplicitAny" && (o.note ?? "").startsWith("left manual: enabling"));
+}
+
+/**
+ * The `--ai-fix` phase, run once after the fix loop. Without a rejected `noImplicitAny` flip there is nothing to do and
+ * nothing is sent. The hook's proposal (flip plus annotations) goes through {@link handleFix} like any fix, with the
+ * hook's test commands as a strict check; a kept one replaces the flip's "left manual" outcome, a rejected one is added
+ * to the outcomes so the report shows why it was discarded.
+ */
+async function maybeAi(workRoot: string, options: FixSessionOptions, outcomes: FixOutcome[], touched: Set<string>, error: string | undefined): Promise<AiRan> {
+  const hook = options.aiFix;
+  if (hook === undefined || error !== undefined) return { info: undefined, changed: false };
+  const flip = rejectedFlip(outcomes);
+  if (flip === undefined) return { info: { dryRun: false, sent: false, errorsFound: 0, snippetsSent: 0, patchesProposed: 0, discarded: [], notes: ["nothing to do: no noImplicitAny change was rejected for adding errors, so nothing was sent"] }, changed: false };
+  const timeoutMs = options.verifyTimeoutMs ?? DEFAULT_VERIFY_TIMEOUT_MS;
+  const measure = new CommandChecker({ commands: [], timeoutMs, projectRoot: options.projectRoot });
+  const proposal = await hook.propose(workRoot, flip.fix, measure);
+  if (proposal.fix === undefined) return { info: proposal.info, changed: false };
+  const tests = new CommandChecker({ commands: [...hook.testCommands, ...(options.verifyCommands ?? [])], timeoutMs, projectRoot: options.projectRoot, strictBaseline: true });
+  const handled = await handleFix(proposal.fix, workRoot, options, touched, undefined, tests);
+  const kept = handled.outcome.status === "applied" || handled.outcome.status === "verified";
+  if (kept) outcomes.splice(outcomes.indexOf(flip), 1);
+  outcomes.push(handled.outcome);
+  if (handled.outcome.status === "rejected") proposal.info.discarded.push(`all ${proposal.info.patchesProposed} patch(es) discarded: ${handled.outcome.note ?? "verification failed"}`);
+  return { info: proposal.info, changed: changesWorkTree(handled.outcome) };
+}
+
 /** The optional extra check (user commands such as a type-check); `undefined` when none were given. */
 function makeChecker(options: FixSessionOptions): CommandChecker | undefined {
   const commands = options.verifyCommands;
@@ -237,6 +384,8 @@ interface SessionParts {
   manualAfter: number | undefined;
   secretFixesUncounted: boolean;
   notes: ManualNote[];
+  suppressions?: FixOutcome[] | undefined;
+  ai?: AiRunInfo | undefined;
 }
 
 function buildResult(mode: FixMode, parts: SessionParts): FixSessionResult {
@@ -248,6 +397,8 @@ function buildResult(mode: FixMode, parts: SessionParts): FixSessionResult {
   if (parts.manualAfter !== undefined) result.manualAfter = parts.manualAfter;
   if (parts.secretFixesUncounted) result.secretFixesUncounted = true;
   if (parts.notes.length > 0) result.manualNotes = parts.notes;
+  if (parts.suppressions !== undefined) result.suppressions = parts.suppressions;
+  if (parts.ai !== undefined) result.ai = parts.ai;
   return result;
 }
 
@@ -300,15 +451,83 @@ interface Handled {
   after?: AgentIssue[] | undefined;
 }
 
+const lintGates = new WeakMap<FixSessionOptions, LintGate | null>();
+
+/** The session's lint gate: one per session, `undefined` when the project has no lint script or `skipLint` is set. */
+function lintGateOf(options: FixSessionOptions): LintGate | undefined {
+  let gate = lintGates.get(options);
+  if (gate === undefined) {
+    const command = options.skipLint === true ? undefined : lintCommandFor(options.projectRoot);
+    gate = command === undefined ? null : new LintGate({ command, timeoutMs: options.verifyTimeoutMs ?? DEFAULT_VERIFY_TIMEOUT_MS, projectRoot: options.projectRoot });
+    lintGates.set(options, gate);
+  }
+  return gate ?? undefined;
+}
+
+/**
+ * The lint check of a fix that passed everything else: a rejected outcome when lint gets worse, otherwise the summary
+ * to show (the command checks plus lint's own line).
+ */
+async function lintStep(fix: ProposedFix, workRoot: string, options: FixSessionOptions, summary: CommandSummary | undefined): Promise<{ rejected?: FixOutcome; summary: CommandSummary | undefined }> {
+  const gate = lintGateOf(options);
+  if (gate === undefined) return { summary };
+  const verdict = await gate.check(workRoot, fix);
+  if (!verdict.ok) {
+    const rejected: FixOutcome = { fix, status: "rejected", note: verdict.reason, verification: { accepted: false, reason: verdict.reason, stillPresent: [], introduced: [] }, commandOutput: verdict.output, ...(summary === undefined ? {} : { commandCheck: summary }) };
+    return { rejected, summary };
+  }
+  const merged: CommandSummary = { passed: [...(summary?.passed ?? [])], warnings: [...(summary?.warnings ?? [])] };
+  if (verdict.note === undefined) merged.passed.push("npm run lint (not worse)");
+  else merged.warnings.push(verdict.note);
+  return { summary: merged };
+}
+
+/** Tells the lint gate its baseline is stale once a fix changed the working tree. */
+function lintTreeChanged(options: FixSessionOptions): void {
+  lintGateOf(options)?.invalidate();
+}
+
 async function handleFix(fix: ProposedFix, workRoot: string, options: FixSessionOptions, touched: Set<string>, baseline: readonly AgentIssue[] | undefined, checker?: CommandChecker): Promise<Handled> {
   const { outcome: verification, after } = await verifyFixDetailed(workRoot, fix, { ...options.verifyDeps, baseline });
   if (!verification.accepted) return { outcome: { fix, status: "rejected", note: verification.reason, verification } };
+  const measured = fix.typeCheck === undefined ? undefined : await typeCheckRejection(fix, fix.typeCheck, workRoot, options);
+  if (measured !== undefined) return { outcome: measured };
   const check = checker === undefined ? undefined : await checker.check(workRoot, fix);
   if (check?.ok === false) {
     return { outcome: { fix, status: "rejected", note: check.reason, verification: { accepted: false, reason: check.reason, stillPresent: [], introduced: [] }, commandCheck: check.summary, commandOutput: check.output } };
   }
+  const lint = await lintStep(fix, workRoot, options, check?.summary);
+  if (lint.rejected !== undefined) return { outcome: lint.rejected };
   const kept = await keepFix(fix, workRoot, options, touched, verification, after);
-  return check === undefined ? kept : { ...kept, outcome: { ...kept.outcome, commandCheck: check.summary } };
+  if (changesWorkTree(kept.outcome)) lintTreeChanged(options);
+  return lint.summary === undefined ? kept : { ...kept, outcome: { ...kept.outcome, commandCheck: lint.summary } };
+}
+
+/** `1 error`, `3 errors`. */
+function errorsText(n: number): string {
+  return `${n} ${n === 1 ? "error" : "errors"}`;
+}
+
+/**
+ * Runs a fix's own compiler check (see {@link ProposedFix.typeCheck}) with the same copy-and-link machinery as
+ * `--verify-cmd`. The fix is accepted only when the error count does not go up.
+ *
+ * @returns A rejected outcome ("left manual", with how many errors it would add), or `undefined` when the fix is fine
+ */
+async function typeCheckRejection(fix: ProposedFix, spec: NonNullable<ProposedFix["typeCheck"]>, workRoot: string, options: FixSessionOptions): Promise<FixOutcome | undefined> {
+  const checker = new CommandChecker({ commands: [], timeoutMs: options.verifyTimeoutMs ?? DEFAULT_VERIFY_TIMEOUT_MS, projectRoot: options.projectRoot });
+  const counted = await checker.countErrors(workRoot, fix, spec.command);
+  const reject = (reason: string, output?: string): FixOutcome => ({
+    fix,
+    status: "rejected",
+    note: reason,
+    verification: { accepted: false, reason, stillPresent: [], introduced: [] },
+    ...(output === undefined || output === "" ? {} : { commandOutput: output }),
+  });
+  if (!counted.ok) return reject(`left manual: ${spec.label} could not be tried (${counted.reason})`);
+  if (counted.after <= counted.before) return undefined;
+  const added = counted.after - counted.before;
+  return reject(`left manual: enabling ${spec.label} adds ${errorsText(added)} (tsc: ${errorsText(counted.before)} before, ${errorsText(counted.after)} after)`, counted.output);
 }
 
 async function keepFix(fix: ProposedFix, workRoot: string, options: FixSessionOptions, touched: Set<string>, verification: VerifyOutcome, after: AgentIssue[] | undefined): Promise<Handled> {

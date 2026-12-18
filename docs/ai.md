@@ -2,10 +2,11 @@
 title: AI agents
 type: reference
 created: 2026-11-04
-updated: 2026-11-04
+updated: 2026-12-18
 sources:
   - code: src/agent/index.ts
-verified_at: f8df45f
+  - code: src/agent-v2/ai-fix/propose.ts
+verified_at: e1c45e0
 ---
 
 # 🤖 AI agents (Claude Code, Cursor, MCP clients)
@@ -33,3 +34,8 @@ await executeAgentTool("muraqib_audit", { projectRoot: "/app" }); // tool-call d
 ```
 
 `runAuditForAgent` never throws or prints: if the audit cannot run it returns `{ ok: false, error }`. The engine has no dependency on the CLI renderers, so a VS Code extension can call the same API.
+
+## Gemini inside `muraqib-agent`
+
+This page is about LLM agents calling Muraqib. `muraqib-agent` can also call Gemini itself, only when you pass a flag: `--explain` sends redacted finding metadata and no code, `--ai-advisory` sends redacted findings and dependency names, and `fix --ai-fix` sends the lines of code at a few compiler errors and may propose edits to them (verified on a copy and confirmed by you before they are applied). What each flag sends is listed in [limitations.md](limitations.md#what-is-sent-to-gemini), and `--ai-fix` is described in [agent-v2.md](agent-v2.md).
+

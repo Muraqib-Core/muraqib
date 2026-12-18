@@ -153,4 +153,16 @@ describe("EnvDocsGuard platform variables and non-production paths", () => {
     writeProjectFile(root, "src/b.ts", reads(["SHARED_VAR"]));
     expect((await detect(root)).map((issue) => issue.location?.file)).toEqual(["src/b.ts"]);
   });
+
+  test("Vite built-ins on import.meta.env are not variables to document, a real VITE_ variable is", () => {
+    const root = project();
+    writeProjectFile(root, "src/a.ts", "export const a = import.meta.env.PROD;\nexport const b = import.meta.env.DEV ? 1 : 2;\nexport const c = import.meta.env.MODE + import.meta.env.BASE_URL + import.meta.env.SSR;\nconst { PROD, DEV } = import.meta.env;\nexport const d = import.meta.env.VITE_API_URL;\nexport const e = import.meta.env['MODE'];\n");
+    expect([...collectUsages(root).keys()]).toEqual(["VITE_API_URL"]);
+  });
+
+  test("the same names read from process.env are the project's own variables", () => {
+    const root = project();
+    writeProjectFile(root, "src/a.ts", "export const a = process.env.MODE;\nconst { PROD } = process.env;\n");
+    expect([...collectUsages(root).keys()].sort()).toEqual(["MODE", "PROD"]);
+  });
 });

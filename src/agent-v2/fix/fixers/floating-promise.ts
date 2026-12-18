@@ -315,13 +315,14 @@ function makeDecision(sc: StepContext): FixerResult {
   const options = [
     { key: "async", label: "Make the enclosing function async and await the call (callers then receive a Promise)" },
     ...(sc.typed ? [{ key: "catch", label: "Keep the function synchronous and append .catch() that logs the error" }] : []),
+    { key: "void", label: `Write \`void ${callName(sc.text)}\`: fire and forget on purpose (a rejection is still not handled)` },
   ];
   const decision: FixDecision = {
     issueId: sc.step.issueId,
     question: topLevel
       ? `${name} at ${sc.file}:${sc.line} is at module top level. Top-level await needs an ES module, so how should the rejection be handled?`
       : `${name} at ${sc.file}:${sc.line} is not inside an async function. How should the promise be handled?`,
-    options: topLevel ? options.filter((option) => option.key === "catch") : options,
+    options: topLevel ? options.filter((option) => option.key !== "async") : options,
   };
   return { kind: "decision", decision };
 }
@@ -331,6 +332,14 @@ function proposeAwait(sc: StepContext, extra: AsyncPlan = { edits: [], warnings:
   const prefix = extra.edits.length > 0 ? `Make ${functionName(sc.fn?.header ?? "")} async and add await to` : "Add await to";
   const title = `${prefix} ${callName(sc.text)} in ${sc.file}:${sc.line}`;
   return makeFix(sc.step, sc.file, title, applyTextEdits(sc.source, [awaitEdit, ...extra.edits]), extra.warnings);
+}
+
+const VOID_WARNING = "`void` only states that the result is ignored on purpose. If the promise rejects the error is still unhandled: use it for work whose failure does not matter, otherwise choose async or catch.";
+
+function proposeVoid(sc: StepContext): FixerResult {
+  const edit: TextEdit = { start: sc.statement.start, end: sc.statement.start, text: "void " };
+  const title = `Write void before ${callName(sc.text)} in ${sc.file}:${sc.line}`;
+  return makeFix(sc.step, sc.file, title, applyTextEdits(sc.source, [edit]), [VOID_WARNING]);
 }
 
 function proposeCatch(sc: StepContext): FixerResult {
@@ -354,7 +363,8 @@ function proposeSynchronous(sc: StepContext, choices: ReadonlyMap<string, string
   if (choice === undefined) return makeDecision(sc);
   if (choice === "async") return proposeAsyncChoice(sc);
   if (choice === "catch") return sc.typed ? proposeCatch(sc) : skip(sc.step, "the .catch() fix for a call is not offered in a plain JavaScript file; add it by hand");
-  return skip(sc.step, `unknown choice "${choice}" (valid: async, catch)`);
+  if (choice === "void") return proposeVoid(sc);
+  return skip(sc.step, `unknown choice "${choice}" (valid: async, catch, void)`);
 }
 
 function buildContext(step: PlanStep, projectRoot: string): StepContext | FixerResult {
@@ -433,7 +443,8 @@ const PROMISE_COMBINATOR_FINDING = /^Missing await for Promise\./;
  *
  * - Statement inside an `async` function: inserts `await ` before the call.
  * - Anywhere else the fixer does not guess: it returns a decision (`async` makes the enclosing
- *   declared function async and awaits; `catch` appends a logging `.catch()`).
+ *   declared function async and awaits; `catch` appends a logging `.catch()`; `void` writes `void call()` to say the
+ *   result is ignored on purpose, and warns that a rejection is still unhandled).
  * - In `.tsx`, `.mts` and `.cts` files the same applies, except that a call inside a React hook callback
  *   (`useEffect`, `useCallback`, ...) or a JSX prop handler is never touched: it is a manual step.
  * - In `.jsx` (plain JavaScript) the fixer emits no TypeScript syntax: `await` in an async function and

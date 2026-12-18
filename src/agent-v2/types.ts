@@ -14,8 +14,10 @@ export const AGENT_PLAN_SCHEMA_VERSION = "1.0" as const;
  * - `hardcoded-secret`: a secret literal in source that should move to an environment variable.
  * - `env-documentation`: environment variables used but not documented in `.env.example`.
  * - `env-gitignore`: an untracked `.env`-style file with real values that `.gitignore` does not list.
+ * - `config-engines`: `package.json` without `engines.node` (`CONFIG_UNSAFE_SETTING`, setting `engines.node`).
+ * - `tsconfig-flag`: a `tsconfig.json` compiler flag turned off (`noImplicitAny`), flipped only when `tsc --noEmit` shows no new errors.
  */
-export type FixClass = "floating-promise" | "hardcoded-secret" | "env-documentation" | "env-gitignore" | "manual";
+export type FixClass = "floating-promise" | "hardcoded-secret" | "env-documentation" | "env-gitignore" | "config-engines" | "tsconfig-flag" | "manual";
 
 /** One ordered step of the plan. Never carries a secret value - only where the secret lives. */
 export interface PlanStep {

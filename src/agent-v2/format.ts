@@ -65,7 +65,7 @@ export function formatPlanText(plan: AgentPlan, options: PlanTextOptions = {}): 
     `Muraqib agent plan for ${plan.projectRoot}`,
     verdictLine(plan),
     `Steps: ${steps.length} (${auto} auto-fixable, ${steps.length - auto} manual)`,
-    `Fix classes: floating-promise=${countOf(steps, "floating-promise")}, hardcoded-secret=${countOf(steps, "hardcoded-secret")}, env-documentation=${countOf(steps, "env-documentation")}, env-gitignore=${countOf(steps, "env-gitignore")}, manual=${countOf(steps, "manual")}`,
+    `Fix classes: floating-promise=${countOf(steps, "floating-promise")}, hardcoded-secret=${countOf(steps, "hardcoded-secret")}, env-documentation=${countOf(steps, "env-documentation")}, env-gitignore=${countOf(steps, "env-gitignore")}, config-engines=${countOf(steps, "config-engines")}, tsconfig-flag=${countOf(steps, "tsconfig-flag")}, manual=${countOf(steps, "manual")}`,
   ];
   if (reported > plan.steps.length) lines.push(`Showing the first ${plan.steps.length} of ${reported} issue(s) (--max-steps)`);
   lines.push("");

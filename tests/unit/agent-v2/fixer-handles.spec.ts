@@ -25,11 +25,17 @@ const CODES = [
   "SECRET_BEARER_TOKEN", "SECRET_BASIC_AUTH", "SECRET_URL_CREDENTIAL", "SECRET_ENV_VALUE", "SECRET_SCAN_INCOMPLETE", "SECRET", "secret_api_key", "ENV_UNDOCUMENTED", "ENV_EXAMPLE_MISSING", "ENV_INVALID", "CONFIG_EXPOSED_SECRET", "CONFIG_TRACKED_ENV_FILE", "OSV_VULNERABLE_DEPENDENCY", "",
 ];
 
+/** Issues whose class depends on the setting named in the title, as the config guard writes it. */
+const TITLED: AgentIssue[] = [
+  { ...mk("config-guard", "CONFIG_MISSING_CONFIG"), title: "Configuration Issue: package.json › engines.node", file: "package.json" },
+  { ...mk("config-guard", "CONFIG_UNSAFE_SETTING"), title: "Configuration Issue: tsconfig.json › noImplicitAny", file: "tsconfig.json" },
+];
+
 describe("fixers declare what they handle", () => {
   test("every registered fixer has a distinct class and handles at least one issue of it", () => {
     expect(new Set(DEFAULT_FIXERS.map((f) => f.fixClass)).size).toBe(DEFAULT_FIXERS.length);
     for (const fixer of DEFAULT_FIXERS) {
-      const handled = MODULES.flatMap((m) => CODES.map((c) => mk(m, c))).filter((i) => fixer.handles(i));
+      const handled = [...MODULES.flatMap((m) => CODES.map((c) => mk(m, c))), ...TITLED].filter((i) => fixer.handles(i));
       expect(handled.length, fixer.fixClass).toBeGreaterThan(0);
     }
   });

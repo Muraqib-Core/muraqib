@@ -12,10 +12,23 @@ function count(project: EvalProject, pick: { kind?: ProblemKind; expected?: Expe
   return project.problems.filter((p) => (pick.kind === undefined || p.kind === pick.kind) && (pick.expected === undefined || p.expected === pick.expected)).length;
 }
 
+describe("backend-config project", () => {
+  test("mimics a real backend: CRLF package.json without engines, noImplicitAny off, three implicit-any functions, two undocumented variables", () => {
+    const h = find("backend-config");
+    expect(h.problems.map((p) => [p.id, p.expected])).toEqual([["h-engines", "fix"], ["h-env-example", "fix"], ["h-no-implicit-any", "skip"], ["h-strict", "skip"], ["h-test-fixture-key", "skip"]]);
+    expect(h.files.get("package.json")).toContain("\r\n");
+    expect(h.files.get("package.json")).not.toContain("engines");
+    expect(h.files.get("tsconfig.json")).toContain('"noImplicitAny": false');
+    expect((h.files.get("src/handlers.ts")?.match(/^export function \w+\(\w+\) \{/gm) ?? []).length).toBe(3);
+    expect(h.files.get(".env.example")).toBe("PORT=\n");
+    expect(h.linkTypeScript).toBe(true);
+  });
+});
+
 describe("planted projects", () => {
-  test("there are seven projects with the planted counts", () => {
+  test("there are eight projects with the planted counts", () => {
     const projects = buildEvalProjects();
-    expect(projects.map((p) => p.id)).toEqual(["api-basic", "worker-partial", "tricky", "react-app", "promise-chains", "env-files", "client-secrets"]);
+    expect(projects.map((p) => p.id)).toEqual(["api-basic", "worker-partial", "tricky", "react-app", "promise-chains", "env-files", "client-secrets", "backend-config"]);
 
     const a = find("api-basic");
     expect(a.problems).toHaveLength(16);

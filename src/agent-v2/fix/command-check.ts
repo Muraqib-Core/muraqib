@@ -19,9 +19,45 @@ const HIDDEN_ENV: readonly string[] = ["GEMINI_API_KEY", "GOOGLE_API_KEY"];
 /** Warning text when the command already fails on the unmodified project. */
 export const BASELINE_FAILING = "verify-cmd baseline already failing - not used";
 
+/** One TypeScript compiler diagnostic line (`a.ts(3,5): error TS7006: ...`, printed with `--pretty false`). */
+const TS_ERROR_LINE = /\berror TS\d+:/;
+
+/** Counts the lines of a stream that match {@link TS_ERROR_LINE}, across chunk boundaries, without keeping the text. */
+class ErrorLineCounter {
+  count = 0;
+  /** The first {@link MAX_KEPT_ERRORS} diagnostic lines, so two runs can be compared; `count` still counts every one. */
+  readonly lines: string[] = [];
+  private partial = "";
+
+  push(chunk: string): void {
+    const lines = (this.partial + chunk).split(/\r?\n/);
+    this.partial = lines.pop() ?? "";
+    for (const line of lines) this.see(line);
+  }
+
+  finish(): number {
+    this.see(this.partial);
+    this.partial = "";
+    return this.count;
+  }
+
+  private see(line: string): void {
+    if (!TS_ERROR_LINE.test(line)) return;
+    this.count += 1;
+    if (this.lines.length < MAX_KEPT_ERRORS) this.lines.push(line);
+  }
+}
+
+/** Diagnostic lines kept per run for comparing a run with its baseline. */
+const MAX_KEPT_ERRORS = 2000;
+
 /** Result of running one command once. */
 export interface CommandRun {
   ok: boolean;
+  /** Number of `error TS<nnnn>:` lines the command printed (all of them, not only the kept tail). */
+  tsErrors: number;
+  /** The first diagnostic lines themselves (at most 2000), raw. */
+  errorLines: string[];
   /** Why it failed, in the form `exit 1`, `timed out after 5s` or `could not start: ...`. Empty on success. */
   detail: string;
   /** Last lines of combined stdout/stderr (raw, not yet redacted). */
@@ -46,6 +82,11 @@ export interface CommandCheckerOptions {
   timeoutMs: number;
   /** The real project: its `node_modules` is linked into every temp copy. Never written to. */
   projectRoot: string;
+  /**
+   * When true a command that already fails on the unmodified copy REJECTS the fix instead of being ignored. Used for the
+   * checks an AI-written patch must pass (the project's tests): a check that cannot pass before the change proves nothing after it.
+   */
+  strictBaseline?: boolean | undefined;
   /** Test hook: creates the `node_modules` link. Defaults to a dir symlink (junction on Windows). */
   link?: ((target: string, path: string) => void) | undefined;
 }
@@ -88,11 +129,12 @@ export function runCommand(command: string, cwd: string, timeoutMs: number): Pro
   return new Promise((resolve) => {
     let captured = "";
     let settled = false;
-    const done = (run: Omit<CommandRun, "output">): void => {
+    const errors = new ErrorLineCounter();
+    const done = (run: Omit<CommandRun, "output" | "tsErrors" | "errorLines">): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      resolve({ ...run, output: tail(captured) });
+      resolve({ ...run, tsErrors: errors.finish(), errorLines: errors.lines, output: tail(captured) });
     };
     const child = spawn(command, { cwd, shell: true, env: commandEnv(), detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     const timer = setTimeout(() => {
@@ -102,7 +144,9 @@ export function runCommand(command: string, cwd: string, timeoutMs: number): Pro
       done({ ok: false, detail: `timed out after ${Math.round(timeoutMs / MS_PER_SECOND)}s` });
     }, timeoutMs);
     const collect = (chunk: Buffer): void => {
-      captured = (captured + chunk.toString("utf-8")).slice(-MAX_CAPTURE);
+      const text = chunk.toString("utf-8");
+      errors.push(text);
+      captured = (captured + text).slice(-MAX_CAPTURE);
     };
     child.stdout.on("data", collect);
     child.stderr.on("data", collect);
@@ -122,6 +166,45 @@ export function safeOutput(output: string): string {
     const redacted = redactText(line);
     return containsSecret(redacted) ? "(line hidden)" : redacted;
   }).join("\n");
+}
+
+/** The diagnostic lines of `after` that `before` did not have (each line counted once per occurrence), in order. */
+export function newErrorLines(before: readonly string[], after: readonly string[]): string[] {
+  const left = new Map<string, number>();
+  for (const line of before) left.set(line, (left.get(line) ?? 0) + 1);
+  const added = after.filter((line) => {
+    const n = left.get(line) ?? 0;
+    if (n === 0) return true;
+    left.set(line, n - 1);
+    return false;
+  });
+  return added;
+}
+
+/** {@link newErrorLines} as one text block. */
+function newLines(before: readonly string[], after: readonly string[]): string {
+  return newErrorLines(before, after).join("\n");
+}
+
+/** Verdict of {@link CommandChecker.countErrors}: both counts and the errors that are new (redacted), or why they could not be measured. */
+export type ErrorCountOutcome = { ok: true; before: number; after: number; output: string } | { ok: false; reason: string };
+
+/**
+ * Links the real project's `node_modules` into a temp copy (a junction on Windows) so commands find their tools.
+ *
+ * @param projectRoot - The real project; never written to
+ * @param copy - The temp copy
+ * @param link - Test hook replacing the link call
+ * @param summary - Receives a warning when the link fails
+ */
+export function linkNodeModules(projectRoot: string, copy: string, link: CommandCheckerOptions["link"], summary: CommandSummary): void {
+  const target = join(projectRoot, "node_modules");
+  if (!existsSync(target)) return;
+  try {
+    (link ?? defaultLink)(target, join(copy, "node_modules"));
+  } catch (error) {
+    summary.warnings.push(`node_modules could not be linked into the copy (${error instanceof Error ? error.message : "unknown error"}); commands may fail to find tools`);
+  }
 }
 
 /**
@@ -150,6 +233,7 @@ export class CommandChecker {
       const usable: string[] = [];
       for (const command of this.options.commands) {
         if (await this.baseline(command, copy)) usable.push(command);
+        else if (this.options.strictBaseline === true) return { ok: false, reason: `verify command already fails before the change, so it cannot judge it: ${command}`, output: "", summary };
         else summary.warnings.push(`${BASELINE_FAILING}: ${command}`);
       }
       applyEdits(copy, fix.edits);
@@ -168,6 +252,62 @@ export class CommandChecker {
     }
   }
 
+  /**
+   * Runs `command` (a type-check such as `tsc --noEmit`) on a copy of the working tree before and after the fix and
+   * counts its `error TS` lines. Unlike {@link check}, a failing baseline is fine (the project may already have errors):
+   * what matters is the difference. Nothing is cached, because the working tree changes after each kept fix. Unusable
+   * when a run fails without printing a single diagnostic (the compiler is missing, the command is wrong, a timeout).
+   *
+   * @param workRoot - Project folder the fix applies to
+   * @param fix - The fix to try
+   * @param command - Shell command that prints TypeScript diagnostics on separate lines
+   * @returns The counts, or the reason they are unknown
+   */
+  async countErrors(workRoot: string, fix: ProposedFix, command: string): Promise<ErrorCountOutcome> {
+    const copy = copyProject(workRoot);
+    try {
+      this.linkModules(copy, { passed: [], warnings: [] });
+      const before = await runCommand(command, copy, this.options.timeoutMs);
+      if (!before.ok && before.tsErrors === 0) return { ok: false, reason: `could not measure the errors before the change (${before.detail})` };
+      applyEdits(copy, fix.edits);
+      const after = await runCommand(command, copy, this.options.timeoutMs);
+      if (!after.ok && after.tsErrors === 0) return { ok: false, reason: `could not measure the errors after the change (${after.detail})` };
+      return { ok: true, before: before.tsErrors, after: after.tsErrors, output: safeOutput(newLines(before.errorLines, after.errorLines)) };
+    } finally {
+      try {
+        removeCopy(copy);
+      } catch {
+        // The verdict is already decided; a copy a killed process still holds is left to the OS temp cleanup.
+      }
+    }
+  }
+
+  /**
+   * Runs a type-check command on a copy of the working tree with `edits` applied and returns its diagnostic lines.
+   * One run, nothing cached; the real project is never written.
+   *
+   * @param workRoot - Project folder to copy
+   * @param edits - Files to overwrite in the copy before the run (none: measure the tree as it is)
+   * @param command - Shell command that prints TypeScript diagnostics on separate lines
+   * @returns The lines (at most 2000), or why they are unknown (a run that fails without a single diagnostic)
+   */
+  async measureErrors(workRoot: string, edits: ProposedFix["edits"], command: string): Promise<{ ok: true; lines: string[] } | { ok: false; reason: string }> {
+    const copy = copyProject(workRoot);
+    try {
+      this.linkModules(copy, { passed: [], warnings: [] });
+      applyEdits(copy, edits);
+      const run = await runCommand(command, copy, this.options.timeoutMs);
+      if (!run.ok && run.tsErrors === 0) return { ok: false, reason: `the compiler could not run (${run.detail})` };
+      return { ok: true, lines: run.errorLines };
+    } finally {
+      try {
+        removeCopy(copy);
+      } catch {
+        // A copy a killed process still holds is left to the OS temp cleanup.
+      }
+    }
+  }
+
   /** True when the command passes on the unmodified copy; computed once per command per session. */
   private async baseline(command: string, copy: string): Promise<boolean> {
     let run = this.baselines.get(command);
@@ -179,12 +319,6 @@ export class CommandChecker {
   }
 
   private linkModules(copy: string, summary: CommandSummary): void {
-    const target = join(this.options.projectRoot, "node_modules");
-    if (!existsSync(target)) return;
-    try {
-      (this.options.link ?? defaultLink)(target, join(copy, "node_modules"));
-    } catch (error) {
-      summary.warnings.push(`node_modules could not be linked into the copy (${error instanceof Error ? error.message : "unknown error"}); commands may fail to find tools`);
-    }
+    linkNodeModules(this.options.projectRoot, copy, this.options.link, summary);
   }
 }

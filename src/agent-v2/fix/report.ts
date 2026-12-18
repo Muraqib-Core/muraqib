@@ -1,4 +1,6 @@
 import type { FixOutcome, FixSessionResult } from "./session.js";
+import { aiLines } from "../ai-fix/cli.js";
+import { attribution, suppressedSentence, suppressionTotals } from "./suppress.js";
 
 function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
@@ -8,7 +10,8 @@ function issuesLine(result: FixSessionResult, before: number, after: number): st
   const change = after < before ? ` (${after === before - 1 ? "1 fewer" : `${before - after} fewer`})` : after === before ? " (no change)" : ` (${after - before} more)`;
   const basis = result.mode === "propose" ? ", as if every kept fix were applied" : "";
   const uncounted = result.secretFixesUncounted === true ? "; the secret fixes could not be counted" : "";
-  return `  Issues:   ${before} -> ${after}${change}${basis}${uncounted}`;
+  const split = attribution(before, after, suppressionTotals(result.suppressions).suppressed);
+  return `  Issues:   ${before} -> ${after}${split === undefined ? change : ` (${split})`}${basis}${uncounted}`;
 }
 
 function keptLine(result: FixSessionResult, kept: readonly FixOutcome[]): string {
@@ -16,6 +19,15 @@ function keptLine(result: FixSessionResult, kept: readonly FixOutcome[]): string
   const notInPatch = kept.filter((o) => o.status === "verified" && o.fix.removesSecret).length;
   if (notInPatch === 0 || result.mode !== "propose") return base;
   return `${base}; ${notInPatch} of them remove${notInPatch === 1 ? "s" : ""} a secret, so ${notInPatch === 1 ? "it is" : "they are"} not in the patch file (use --apply)`;
+}
+
+/** The suppression lines of a summary: what was hidden (never counted as fixed) and what was only offered. Empty without the flag. */
+function suppressionLines(result: FixSessionResult): string[] {
+  if (result.suppressions === undefined) return [];
+  const { suppressed, offered } = suppressionTotals(result.suppressions);
+  const lines = [`  Hidden:   ${suppressedSentence(suppressed)}`];
+  if (offered > 0) lines.push(`  Offered:  ${offered} more could be suppressed (${result.mode === "propose" ? "needs --apply and your confirmation; nothing was written" : "you answered no"})`);
+  return lines;
 }
 
 const MAX_MANUAL_NOTES = 10;
@@ -42,7 +54,7 @@ export function formatFixSummary(result: FixSessionResult): string[] {
   const declined = result.outcomes.filter((o) => o.status === "declined");
   const lines = ["Summary"];
   if (result.issuesBefore !== undefined && result.issuesAfter !== undefined) lines.push(issuesLine(result, result.issuesBefore, result.issuesAfter));
-  lines.push(keptLine(result, kept), `  Rejected: ${rejected.length}`);
+  lines.push(keptLine(result, kept), ...suppressionLines(result), `  Rejected: ${rejected.length}`);
   for (const o of rejected) lines.push(`     - ${o.fix.title}: ${o.note ?? "rejected by the verification"}`);
   if (declined.length > 0) lines.push(`  Declined: ${declined.length} (you answered no)`);
   const left = [
@@ -54,24 +66,29 @@ export function formatFixSummary(result: FixSessionResult): string[] {
   return lines;
 }
 
+/** The report lines of one fix: its status and title, the note, the audit keys it failed on, warnings and what the verify commands said. */
+function outcomeLines(o: FixOutcome): string[] {
+  const lines = [`[${o.status}] ${o.fix.title}`];
+  if (o.note !== undefined) lines.push(`   ${o.note}`);
+  if (o.verification !== undefined && !o.verification.accepted) {
+    for (const key of [...o.verification.stillPresent, ...o.verification.introduced]) lines.push(`   - ${key.split("|").slice(0, 3).join(" | ")}`);
+  }
+  for (const warning of o.fix.warnings) lines.push(`   WARNING: ${warning}`);
+  if (o.commandCheck !== undefined) {
+    if (o.commandCheck.passed.length > 0) lines.push(`   verify commands passed: ${o.commandCheck.passed.join("; ")}`);
+    for (const warning of o.commandCheck.warnings) lines.push(`   WARNING: ${warning}`);
+  }
+  if (o.commandOutput !== undefined && o.commandOutput !== "") for (const line of o.commandOutput.split("\n")) lines.push(`   | ${line}`);
+  return lines;
+}
+
 /** Human-readable fix report. Contains titles, files and warnings only - never a secret value. */
 export function formatFixReport(result: FixSessionResult, patchPath?: string): string {
   if (!result.ok) return `Muraqib agent fix failed: ${result.error ?? "unknown error"}\n`;
   const lines = [`Muraqib agent fix (${result.mode})`, ""];
   if (result.outcomes.length === 0) lines.push("No fixes were produced.");
-  for (const o of result.outcomes) {
-    lines.push(`[${o.status}] ${o.fix.title}`);
-    if (o.note !== undefined) lines.push(`   ${o.note}`);
-    if (o.verification !== undefined && !o.verification.accepted) {
-      for (const key of [...o.verification.stillPresent, ...o.verification.introduced]) lines.push(`   - ${key.split("|").slice(0, 3).join(" | ")}`);
-    }
-    for (const warning of o.fix.warnings) lines.push(`   WARNING: ${warning}`);
-    if (o.commandCheck !== undefined) {
-      if (o.commandCheck.passed.length > 0) lines.push(`   verify commands passed: ${o.commandCheck.passed.join("; ")}`);
-      for (const warning of o.commandCheck.warnings) lines.push(`   WARNING: ${warning}`);
-    }
-    if (o.commandOutput !== undefined && o.commandOutput !== "") for (const line of o.commandOutput.split("\n")) lines.push(`   | ${line}`);
-  }
+  for (const o of result.outcomes) lines.push(...outcomeLines(o));
+  for (const o of result.suppressions ?? []) lines.push(`[${o.status}] ${o.fix.title}`, ...(o.note === undefined ? [] : [`   ${o.note}`]), ...o.fix.warnings.map((w) => `   WARNING: ${w}`));
   for (const d of result.decisions) {
     lines.push("", `Decision needed for ${d.issueId}: ${d.question}`);
     for (const option of d.options) lines.push(`   ${option.key}: ${option.label}   (--choose ${d.issueId}=${option.key})`);
@@ -80,6 +97,7 @@ export function formatFixReport(result: FixSessionResult, patchPath?: string): s
   lines.push(...manualNotesBlock(result));
   lines.push("", ...formatFixSummary(result));
   lines.push(...omittedNote(result));
+  lines.push(...aiLines(result.ai));
   if (patchPath !== undefined) lines.push("", `Patch written to ${patchPath} (apply with: git apply ${patchPath})`);
   return `${lines.join("\n")}\n`;
 }

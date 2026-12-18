@@ -13,7 +13,7 @@ const step = (over: Partial<PlanStep>): PlanStep => ({ rank: 1, issueId: "i", mo
 function plan(steps: PlanStep[]): AgentPlan {
   const counts = { critical: 0, error: 0, warning: 0, info: 0 };
   for (const s of steps) counts[s.severity] += 1;
-  return { schemaVersion: "1.0", projectRoot: "/p", verdict: "pass", ok: true, steps, summary: { total: steps.length, autoFixable: steps.filter((s) => s.autoFixable).length, manual: steps.filter((s) => !s.autoFixable).length, byFixClass: { "floating-promise": 0, "hardcoded-secret": 0, "env-documentation": 0, "env-gitignore": 0, manual: 0 }, bySeverity: counts } };
+  return { schemaVersion: "1.0", projectRoot: "/p", verdict: "pass", ok: true, steps, summary: { total: steps.length, autoFixable: steps.filter((s) => s.autoFixable).length, manual: steps.filter((s) => !s.autoFixable).length, byFixClass: { "floating-promise": 0, "hardcoded-secret": 0, "env-documentation": 0, "env-gitignore": 0, "config-engines": 0, "tsconfig-flag": 0, manual: 0 }, bySeverity: counts } };
 }
 
 const outcome = (fixClass: FixClass, title: string, status: FixOutcome["status"] = "verified", edits: string[] = ["src/a.ts"]): FixOutcome => ({ fix: { id: `${fixClass}|${title}`, fixClass, title, resolves: [], edits: edits.map((file) => ({ file, content: "" })), warnings: [], removesSecret: fixClass === "hardcoded-secret" }, status });

@@ -7,8 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `muraqib-agent fix` and `run` run the project's own `npm run lint` (when `package.json` has a `lint` script) on the copy before and after every fix, `--ai-fix` patches included, and reject a fix that makes lint worse. `--no-lint-gate` turns it off.
+- A floating promise outside an async function offers `--choose <id>=void` (`void call()`) next to `async` and `catch`; it warns that a rejection stays unhandled.
+- `muraqib-agent fix` and `run` add `engines.node` to a `package.json` that has no `engines.node` (`CONFIG_MISSING_CONFIG`), by a text edit that keeps indentation, CRLF and the order of the other keys. The range comes from the dependencies (Vite, Next.js); with none of them it is a fixed `>=18.0.0` and the plan labels it a fallback.
+- `muraqib-agent` flips `"noImplicitAny": false` to `true` in `tsconfig.json` only when the project's own `tsc --noEmit` reports no more errors than before; otherwise the step stays manual with `enabling noImplicitAny adds N errors`. `strict` is never changed. The compiler check reuses the `--verify-cmd` machinery (`CommandChecker.countErrors`).
+- `--offer-ignore-secret` (`fix`, `run`): offers a `muraqib-ignore-secret` comment, with a `[y/N]` for each, only for findings the plan calls a likely false positive. `--yes` never answers it. Suppressions are reported apart from fixes (`N findings suppressed with muraqib-ignore-secret (not fixed)`) and the before/after line says how much of a drop came from them.
+- `muraqib-agent fix --ai-fix` and `run --ai-fix` (off by default): when turning on `noImplicitAny` adds compiler errors, asks Gemini for minimal type annotations at those places (at most 10). **This is the first feature that sends lines of source code to Gemini**: the error line with 3 lines of context, the compiler message and the file path, after redaction, and nothing is sent if a secret survives it. The stderr notice says what is sent and that on the Gemini free tier Google may use submitted data to improve its products. A patch is kept only if the audit stays clean, `tsc` reports no more errors than before and the project's tests (`npm test`, or `--verify-cmd`) pass on a copy; an edit that adds `any`, `as any`, `@ts-ignore`, `@ts-expect-error` or `eslint-disable` is refused. `--ai-fix --dry-run` prints the exact request and sends nothing. If the step could not run (no key, no test command, every model answered 404) the command exits `1` and says so.
+- `muraqib-agent` adds `"noImplicitAny": true` to a `tsconfig.json` that only has `"strict": false` and does not write `noImplicitAny`, under the same rule (kept only if `tsc` errors do not rise; with `--ai-fix`, annotations may be proposed). `strict` itself is still never changed and its finding stays; the fix claims to resolve nothing.
+- A model that answers HTTP 404 now says how to set `MURAQIB_AGENT_MODEL` (bash and PowerShell); `--ai-fix` tries `gemini-flash-latest` and `gemini-3.5-flash` after the default unless `MURAQIB_AGENT_MODEL` is set (those two names were not checked against the live service). `--explain` is unchanged.
+- A built-in evaluation project, `backend-config`, shaped like a real backend (68 planted problems in 8 projects), and a test that runs the fixers twice and requires the second run to change nothing.
+
+### Changed
+
+- **Docs:** pages that said Gemini "never edits code" or "never sends file contents" now say that this holds for `--explain` and `--ai-advisory` only; `--ai-fix` sends code snippets and proposes edits (always verified, never applied without the usual confirmation).
+- **Plan JSON:** `summary.byFixClass` has two new keys, `config-engines` and `tsconfig-flag` (`schemaVersion` stays `1.0`; a consumer that expects exactly the old five keys must accept them). A fix that removes nothing but is not a plan class, `secret-ignore`, appears only on fixes made with `--offer-ignore-secret`.
+
 ### Fixed
 
+- The env-docs audit and `muraqib-agent fix` no longer report or write `PROD=`, `DEV=`, `MODE=`, `BASE_URL=` or `SSR=` for Vite's built-in `import.meta.env` values (a `process.env.MODE` is still the project's own variable).
+- `engines.node` is no longer a fixed `>=18.0.0`: it is derived from the dependencies (Vite, Next.js) and a fallback is labelled as one.
 - `muraqib-agent --explain` now prints a one-line notice on stderr, naming what it sends (finding id, severity, fix class, file path, line, title and redacted detail), before its Gemini request. Before, only `--ai-advisory` printed a notice, although 1.4.3 said the first AI call of a run did. The notice is printed once, and only when a request is made. Stdout, JSON output and exit codes are unchanged.
 
 ## [1.4.3] - 2026-12-17

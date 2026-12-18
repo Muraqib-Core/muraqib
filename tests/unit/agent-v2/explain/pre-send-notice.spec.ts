@@ -56,7 +56,7 @@ const makePlan = (count: number): AgentPlan => ({
     total: count,
     autoFixable: count,
     manual: 0,
-    byFixClass: { "floating-promise": count, "hardcoded-secret": 0, "env-documentation": 0, "env-gitignore": 0, manual: 0 },
+    byFixClass: { "floating-promise": count, "hardcoded-secret": 0, "env-documentation": 0, "env-gitignore": 0, "config-engines": 0, "tsconfig-flag": 0, manual: 0 },
   },
   steps: Array.from({ length: count }, (_, i) => step(i + 1)),
 });

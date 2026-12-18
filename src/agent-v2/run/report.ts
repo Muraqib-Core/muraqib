@@ -2,6 +2,7 @@ import type { AgentIssue, AgentSeverity } from "../../agent/types.js";
 import { redactText } from "../explain/redact.js";
 import type { FixOutcome, FixSessionResult } from "../fix/session.js";
 import type { AgentPlan } from "../types.js";
+import { attribution, suppressedSentence, suppressionTotals } from "../fix/suppress.js";
 import { SEVERITIES, behaviorNote, leftForYou, secretAdvice, severityCounts } from "./summary.js";
 
 /** What happened in one `muraqib-agent run`; the Markdown report is written from it. */
@@ -35,6 +36,20 @@ function fixItem(outcome: FixOutcome): string[] {
   const files = [...new Set(outcome.fix.edits.map((e) => e.file))].map(fence).join(", ");
   const note = behaviorNote(outcome);
   return [`- ${outcome.fix.title} (${files})`, ...(note === undefined ? [] : [`  - Behavior: ${note}`]), ...outcome.fix.warnings.map((w) => `  - Warning: ${w}`)];
+}
+
+/** ` (5 fewer: 3 from fixes, 2 hidden by suppression, not fixed)` when findings were suppressed, else nothing. */
+function splitNote(data: RunReportData): string {
+  if (data.planAfter === undefined) return "";
+  const split = attribution(data.planBefore.summary.total, data.planAfter.summary.total, suppressionTotals(data.applied?.suppressions).suppressed);
+  return split === undefined ? "" : ` (${split})`;
+}
+
+function suppressedSection(data: RunReportData): string[] {
+  const all = data.applied?.suppressions ?? data.dry?.suppressions;
+  if (all === undefined) return [];
+  const lines = all.map((o) => `- [${o.status}] ${o.fix.title}${o.note === undefined ? "" : ` (${o.note})`}`);
+  return section("Suppressed with muraqib-ignore-secret (not fixed)", lines.length === 0 ? ["None."] : lines);
 }
 
 function section(title: string, body: readonly string[]): string[] {
@@ -95,7 +110,8 @@ export function buildRunReport(data: RunReportData): string {
     `- Project: ${fence(data.projectRoot)}`,
     `- Result: ${data.outcome}${data.branch === undefined ? "" : ` on branch ${fence(data.branch)}`}`,
     `- Verified fixes: ${verified}; applied: ${applied}`,
-    `- Issues: ${data.planBefore.summary.total} -> ${data.planAfter === undefined ? "not re-audited" : data.planAfter.summary.total}`,
+    `- Issues: ${data.planBefore.summary.total} -> ${data.planAfter === undefined ? "not re-audited" : data.planAfter.summary.total}${splitNote(data)}`,
+    ...(data.applied?.suppressions === undefined && data.dry?.suppressions === undefined ? [] : [`- Hidden: ${suppressedSentence(suppressionTotals(data.applied?.suppressions).suppressed)}`]),
     ...(data.note === undefined ? [] : [`- Note: ${data.note}`]),
   ];
   const introduced = data.introduced.length === 0 ? ["None."] : [`**${data.introduced.length} new issue(s) appeared after the fixes. Undo with: ${fence(`git restore . && git clean -fd && git switch ${data.previous ?? "<previous branch>"}`)}**`, ...data.introduced.map((i) => `- [${i.severity}] ${i.code}${i.file === undefined ? "" : ` (${fence(i.file)})`}`)];
@@ -104,6 +120,7 @@ export function buildRunReport(data: RunReportData): string {
     "",
     ...section("Summary", summary),
     ...appliedSection(data),
+    ...suppressedSection(data),
     ...rejectedSection(data),
     ...section("New issues after the fixes", introduced),
     ...leftSection(data),
