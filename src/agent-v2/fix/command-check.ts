@@ -190,6 +190,24 @@ function newLines(before: readonly string[], after: readonly string[]): string {
 export type ErrorCountOutcome = { ok: true; before: number; after: number; output: string } | { ok: false; reason: string };
 
 /**
+ * Links the real project's `node_modules` into a temp copy (a junction on Windows) so commands find their tools.
+ *
+ * @param projectRoot - The real project; never written to
+ * @param copy - The temp copy
+ * @param link - Test hook replacing the link call
+ * @param summary - Receives a warning when the link fails
+ */
+export function linkNodeModules(projectRoot: string, copy: string, link: CommandCheckerOptions["link"], summary: CommandSummary): void {
+  const target = join(projectRoot, "node_modules");
+  if (!existsSync(target)) return;
+  try {
+    (link ?? defaultLink)(target, join(copy, "node_modules"));
+  } catch (error) {
+    summary.warnings.push(`node_modules could not be linked into the copy (${error instanceof Error ? error.message : "unknown error"}); commands may fail to find tools`);
+  }
+}
+
+/**
  * Optional stronger verification: runs user-supplied commands (for example a type-check or the tests)
  * on a temp copy of the project with the fix applied. Each command is first run once on the unmodified
  * copy; if that fails, the command cannot judge a fix and is not used. The baseline is cached for the
@@ -301,12 +319,6 @@ export class CommandChecker {
   }
 
   private linkModules(copy: string, summary: CommandSummary): void {
-    const target = join(this.options.projectRoot, "node_modules");
-    if (!existsSync(target)) return;
-    try {
-      (this.options.link ?? defaultLink)(target, join(copy, "node_modules"));
-    } catch (error) {
-      summary.warnings.push(`node_modules could not be linked into the copy (${error instanceof Error ? error.message : "unknown error"}); commands may fail to find tools`);
-    }
+    linkNodeModules(this.options.projectRoot, copy, this.options.link, summary);
   }
 }

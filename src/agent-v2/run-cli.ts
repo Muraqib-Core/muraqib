@@ -38,6 +38,8 @@ Options:
   --verify-cmd <command>   Also run this shell command on the fixed copy and on the applied project (repeatable);
                            a fix is rejected if it passes before the fix and fails after it
   --verify-timeout <s>     Time limit per verify command in seconds (default 120)
+  --no-lint-gate           Do not run the project's "npm run lint" before and after each fix. By default, when
+                           package.json has a lint script, a fix that makes lint worse is rejected
   --offer-ignore-secret    Offer to hide findings the plan calls a likely false positive with a trailing
                            "muraqib-ignore-secret" comment. They are only hidden, never fixed, and are counted apart.
                            Each one needs its own [y/N] answer at a terminal: --yes does NOT answer it
@@ -73,6 +75,7 @@ interface RunArgs {
   osv: boolean;
   docker: boolean;
   offerIgnoreSecret: boolean;
+  skipLint: boolean;
   aiFix: boolean;
   /** Built once for the whole run (so the code is sent at most once); set by `execute`. */
   aiHook?: AiFixHook;
@@ -121,13 +124,14 @@ function applySwitch(parsed: RunArgs, arg: string | undefined): boolean {
   else if (arg === "--osv") parsed.osv = true;
   else if (arg === "--docker") parsed.docker = true;
   else if (arg === "--offer-ignore-secret") parsed.offerIgnoreSecret = true;
+  else if (arg === "--no-lint-gate") parsed.skipLint = true;
   else if (arg === "--ai-fix") parsed.aiFix = true;
   else return false;
   return true;
 }
 
 function parseRunArgs(args: readonly string[]): RunArgs | string {
-  const parsed: RunArgs = { project: process.cwd(), dryRun: false, yes: false, prDescription: false, modules: [], all: false, choices: new Map(), verifyCommands: [], osv: false, docker: false, offerIgnoreSecret: false, aiFix: false };
+  const parsed: RunArgs = { project: process.cwd(), dryRun: false, yes: false, prDescription: false, modules: [], all: false, choices: new Map(), verifyCommands: [], osv: false, docker: false, offerIgnoreSecret: false, skipLint: false, aiFix: false };
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     const next = (): string | undefined => {
@@ -188,6 +192,7 @@ function sessionOptions(parsed: RunArgs, mode: FixSessionOptions["mode"], choice
     maxFixes: parsed.maxFixes,
     verifyCommands: parsed.verifyCommands,
     verifyTimeoutMs: parsed.verifyTimeoutMs,
+    skipLint: parsed.skipLint,
     scan: { osv: parsed.osv, docker: parsed.docker },
     ...(mode === "apply" ? { approve: async (): Promise<boolean> => true } : {}),
     ...(parsed.aiHook === undefined ? {} : { aiFix: parsed.aiHook }),

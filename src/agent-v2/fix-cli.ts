@@ -26,6 +26,8 @@ Options:
   --verify-cmd <command>   Also run this shell command on the fixed copy (repeatable, in order);
                            a fix is rejected if it passes before the fix and fails after it
   --verify-timeout <s>     Time limit per verify command in seconds (default 120)
+  --no-lint-gate           Do not run the project's "npm run lint" before and after each fix. By default, when
+                           package.json has a lint script, a fix that makes lint worse is rejected
   --offer-ignore-secret    Offer to hide findings the plan calls a likely false positive with a trailing
                            "muraqib-ignore-secret" comment. It only hides them (they are NOT fixed): nothing is
                            written without --apply and a [y/N] answer for each one, and they are counted apart
@@ -47,6 +49,7 @@ interface FixArgs {
   osv: boolean;
   docker: boolean;
   offerIgnoreSecret: boolean;
+  skipLint: boolean;
   aiFix: boolean;
   /** `--dry-run` typed explicitly (propose is also the default mode, which does not make a request a dry run). */
   dryRun: boolean;
@@ -62,12 +65,13 @@ function applySwitch(parsed: FixArgs, arg: string | undefined): boolean {
   else if (arg === "--osv") parsed.osv = true;
   else if (arg === "--docker") parsed.docker = true;
   else if (arg === "--offer-ignore-secret") parsed.offerIgnoreSecret = true;
+  else if (arg === "--no-lint-gate") parsed.skipLint = true;
   else return false;
   return true;
 }
 
 function parseFixArgs(args: readonly string[]): FixArgs | string {
-  const parsed: FixArgs = { project: process.cwd(), mode: "propose", choices: new Map(), verifyCommands: [], osv: false, docker: false, offerIgnoreSecret: false, aiFix: false, dryRun: false };
+  const parsed: FixArgs = { project: process.cwd(), mode: "propose", choices: new Map(), verifyCommands: [], osv: false, docker: false, offerIgnoreSecret: false, skipLint: false, aiFix: false, dryRun: false };
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     const next = (): string | undefined => {
@@ -185,7 +189,7 @@ export async function runFixCli(args: readonly string[]): Promise<number> {
   }
   const notice = largeProjectNotice(parsed.project);
   if (notice !== undefined) process.stderr.write(notice);
-  const result = await runFixSession({ ...(ai === undefined ? {} : { aiFix: ai.hook }), projectRoot: parsed.project, mode: parsed.mode, choices: parsed.choices, fixers: DEFAULT_FIXERS, approve: (fix) => askApproval(fix, parsed.project), maxFixes: parsed.maxFixes, verifyCommands: parsed.verifyCommands, verifyTimeoutMs: parsed.verifyTimeoutMs, scan: { osv: parsed.osv, docker: parsed.docker }, ...(parsed.offerIgnoreSecret ? { suppress: { confirm: (fix: ProposedFix) => askSuppress(fix, parsed.project) } } : {}) });
+  const result = await runFixSession({ ...(ai === undefined ? {} : { aiFix: ai.hook }), projectRoot: parsed.project, mode: parsed.mode, choices: parsed.choices, fixers: DEFAULT_FIXERS, approve: (fix) => askApproval(fix, parsed.project), maxFixes: parsed.maxFixes, verifyCommands: parsed.verifyCommands, verifyTimeoutMs: parsed.verifyTimeoutMs, skipLint: parsed.skipLint, scan: { osv: parsed.osv, docker: parsed.docker }, ...(parsed.offerIgnoreSecret ? { suppress: { confirm: (fix: ProposedFix) => askSuppress(fix, parsed.project) } } : {}) });
   return report(result, parsed);
 }
 

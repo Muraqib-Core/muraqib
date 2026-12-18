@@ -2,6 +2,7 @@ import type { AgentIssue } from "../../agent/types.js";
 import { createPlan, planFromIssues } from "../planner.js";
 import { scanRequested, type AgentPlan, type FixClass, type PlanStep, type ScanFlags } from "../types.js";
 import { CommandChecker, DEFAULT_VERIFY_TIMEOUT_MS, type CommandSummary } from "./command-check.js";
+import { LintGate, lintCommandFor } from "./lint-gate.js";
 import { makeSafePatch } from "./patch.js";
 import { applyEdits, copyProject, removeCopy } from "./project-copy.js";
 import { suppressionFor } from "./suppress.js";
@@ -61,6 +62,11 @@ export interface FixSessionOptions {
    * Suppressions are reported apart from fixes in {@link FixSessionResult.suppressions}.
    */
   suppress?: { confirm?: ((fix: ProposedFix) => Promise<boolean>) | undefined } | undefined;
+  /**
+   * Skip the lint gate. By default, when the project's `package.json` has a `lint` script, every fix (and every AI patch)
+   * is also checked with `npm run lint` on a copy before and after, and rejected if lint gets worse.
+   */
+  skipLint?: boolean | undefined;
   /**
    * `--ai-fix`. Off unless set. For a `noImplicitAny` flip the compiler rejected, the hook asks a model for type annotations;
    * the flip plus the annotations is then verified as one fix (audit, compiler errors no higher than before, and the tests
@@ -268,10 +274,16 @@ async function suppressPhase(workRoot: string, options: FixSessionOptions, suppr
       outcomes.push({ fix, status: "rejected", note: check.reason, verification: { accepted: false, reason: check.reason, stillPresent: [], introduced: [] }, commandCheck: check.summary, commandOutput: check.output });
       continue;
     }
+    const lint = await lintStep(fix, workRoot, options, check?.summary);
+    if (lint.rejected !== undefined) {
+      outcomes.push(lint.rejected);
+      continue;
+    }
     if (options.mode === "propose") {
       outcomes.push({ fix, status: "verified", note: "not written: suppression needs --apply and your confirmation", verification });
     } else if ((await suppress.confirm?.(fix)) === true) {
       applyEdits(workRoot, fix.edits);
+      lintTreeChanged(options);
       outcomes.push({ fix, status: "applied", verification });
     } else {
       outcomes.push({ fix, status: "declined", note: "not confirmed", verification });
@@ -439,6 +451,42 @@ interface Handled {
   after?: AgentIssue[] | undefined;
 }
 
+const lintGates = new WeakMap<FixSessionOptions, LintGate | null>();
+
+/** The session's lint gate: one per session, `undefined` when the project has no lint script or `skipLint` is set. */
+function lintGateOf(options: FixSessionOptions): LintGate | undefined {
+  let gate = lintGates.get(options);
+  if (gate === undefined) {
+    const command = options.skipLint === true ? undefined : lintCommandFor(options.projectRoot);
+    gate = command === undefined ? null : new LintGate({ command, timeoutMs: options.verifyTimeoutMs ?? DEFAULT_VERIFY_TIMEOUT_MS, projectRoot: options.projectRoot });
+    lintGates.set(options, gate);
+  }
+  return gate ?? undefined;
+}
+
+/**
+ * The lint check of a fix that passed everything else: a rejected outcome when lint gets worse, otherwise the summary
+ * to show (the command checks plus lint's own line).
+ */
+async function lintStep(fix: ProposedFix, workRoot: string, options: FixSessionOptions, summary: CommandSummary | undefined): Promise<{ rejected?: FixOutcome; summary: CommandSummary | undefined }> {
+  const gate = lintGateOf(options);
+  if (gate === undefined) return { summary };
+  const verdict = await gate.check(workRoot, fix);
+  if (!verdict.ok) {
+    const rejected: FixOutcome = { fix, status: "rejected", note: verdict.reason, verification: { accepted: false, reason: verdict.reason, stillPresent: [], introduced: [] }, commandOutput: verdict.output, ...(summary === undefined ? {} : { commandCheck: summary }) };
+    return { rejected, summary };
+  }
+  const merged: CommandSummary = { passed: [...(summary?.passed ?? [])], warnings: [...(summary?.warnings ?? [])] };
+  if (verdict.note === undefined) merged.passed.push("npm run lint (not worse)");
+  else merged.warnings.push(verdict.note);
+  return { summary: merged };
+}
+
+/** Tells the lint gate its baseline is stale once a fix changed the working tree. */
+function lintTreeChanged(options: FixSessionOptions): void {
+  lintGateOf(options)?.invalidate();
+}
+
 async function handleFix(fix: ProposedFix, workRoot: string, options: FixSessionOptions, touched: Set<string>, baseline: readonly AgentIssue[] | undefined, checker?: CommandChecker): Promise<Handled> {
   const { outcome: verification, after } = await verifyFixDetailed(workRoot, fix, { ...options.verifyDeps, baseline });
   if (!verification.accepted) return { outcome: { fix, status: "rejected", note: verification.reason, verification } };
@@ -448,8 +496,11 @@ async function handleFix(fix: ProposedFix, workRoot: string, options: FixSession
   if (check?.ok === false) {
     return { outcome: { fix, status: "rejected", note: check.reason, verification: { accepted: false, reason: check.reason, stillPresent: [], introduced: [] }, commandCheck: check.summary, commandOutput: check.output } };
   }
+  const lint = await lintStep(fix, workRoot, options, check?.summary);
+  if (lint.rejected !== undefined) return { outcome: lint.rejected };
   const kept = await keepFix(fix, workRoot, options, touched, verification, after);
-  return check === undefined ? kept : { ...kept, outcome: { ...kept.outcome, commandCheck: check.summary } };
+  if (changesWorkTree(kept.outcome)) lintTreeChanged(options);
+  return lint.summary === undefined ? kept : { ...kept, outcome: { ...kept.outcome, commandCheck: lint.summary } };
 }
 
 /** `1 error`, `3 errors`. */

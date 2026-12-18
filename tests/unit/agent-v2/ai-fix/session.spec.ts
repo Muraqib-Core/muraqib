@@ -7,7 +7,7 @@ import { DEFAULT_FIXERS } from "../../../../src/agent-v2/fix/registry.js";
 import { runFixSession, type FixSessionResult } from "../../../../src/agent-v2/fix/session.js";
 import type { ProposedFix } from "../../../../src/agent-v2/fix/types.js";
 import { MATH_FIXED_LINE, MATH_SRC, aiProject } from "./project.js";
-import { hashTree } from "../fix/helpers.js";
+import { hashTree, put } from "../fix/helpers.js";
 
 vi.setConfig({ testTimeout: 180_000 });
 
@@ -61,6 +61,19 @@ describe("--ai-fix in a session", () => {
     expect(readFileSync(join(root, "tsconfig.json"), "utf-8")).toContain('"noImplicitAny": true');
     execFileSync("node", ["node_modules/typescript/bin/tsc", "--noEmit"], { cwd: root });
     execFileSync("node", ["check.js"], { cwd: root });
+  });
+
+  test("a patch that makes the project's own lint worse is discarded, and --no-lint-gate (skipLint) lets it through", async () => {
+    const root = project();
+    put(root, "package.json", '{\n  "name": "ai-demo",\n  "version": "1.0.0",\n  "scripts": {\n    "test": "node check.js",\n    "lint": "node lint.cjs"\n  }\n}\n');
+    put(root, "lint.cjs", 'const n = require("fs").readFileSync("src/math.ts", "utf8").includes(": number") ? 1 : 0;\nif (n > 0) { console.log("\\n✖ 1 problem (1 error, 0 warnings)"); process.exit(1); }\n');
+    const blocked = await session(root, answer(MATH_FIXED_LINE));
+    const discarded = blocked.outcomes.find((o) => o.fix.fixClass === "ai-annotation");
+    expect(discarded?.status).toBe("rejected");
+    expect(discarded?.note).toMatch(/lint got worse/);
+    expect(blocked.ai?.discarded.join(" ")).toMatch(/lint got worse/);
+    const allowed = await session(root, answer(MATH_FIXED_LINE), { skipLint: true });
+    expect(allowed.outcomes.find((o) => o.fix.fixClass === "ai-annotation")?.status).toBe("verified");
   });
 
   test("a patch that makes the tests fail is discarded and the flag stays manual", async () => {

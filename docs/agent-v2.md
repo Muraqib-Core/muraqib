@@ -8,10 +8,14 @@ sources:
   - code: src/agent-v2/fix/suppress.ts
   - code: src/agent-v2/fix/fixers/tsconfig-flag.ts
   - code: src/agent-v2/fix/fixers/engines-node.ts
+  - code: src/agent-v2/fix/engines-range.ts
+  - code: src/agent-v2/fix/lint-gate.ts
+  - code: src/agent-v2/fix/fixers/floating-promise.ts
+  - code: src/core/env-docs-guard.ts
   - code: src/agent-v2/ai-fix/propose.ts
   - code: src/agent-v2/ai-fix/payload.ts
   - code: src/agent-v2/ai-fix/guardrails.ts
-verified_at: e1c45e0
+verified_at: HEAD_PLACEHOLDER
 ---
 
 # 🛠️ Agent v2: ranked plan, verified fixes, optional Gemini
@@ -35,7 +39,7 @@ muraqib-agent plan --osv --docker        # also list dependency advisories and D
 ### `muraqib-agent run`: the one-command loop
 
 1. **Audit and plan** (`--module`, `--all`, `--osv`, `--docker` as in `plan`): counts by severity, fixable against manual, hidden info items.
-2. **Verify** every fix on a temporary copy with the same gate as `fix` (and `--verify-cmd`): the verified fixes are listed one per line with a note when they change run-time behaviour (a secret read from `process.env`, a `.catch` that logs, an added `await`), and the rejected ones with the reason. A decision that needs a choice is asked in a terminal, or answered with `--choose`.
+2. **Verify** every fix on a temporary copy with the same gate as `fix` (and `--verify-cmd`): the verified fixes are listed one per line with a note when they change run-time behaviour (a secret read from `process.env`, a `.catch` that logs, an added `await`), and the rejected ones with the reason. A decision that needs a choice is asked in a terminal, or answered with `--choose` (a call outside an async function offers `async`, `catch` and `void`). **Lint gate:** when `package.json` has a `lint` script, `npm run lint` also runs on the copy before and after every fix, AI patches included. A fix is rejected when lint gets worse (more reported problems, or a passing lint that now fails); a lint that cannot be counted on both sides is not held against the fix and the report says so. `--no-lint-gate` turns it off.
 3. **One question:** `Apply N verified fix(es) on a new branch? [y/N]`. `--yes` skips it. With no terminal and no `--yes` it changes nothing and exits 2. `--dry-run` stops after step 2.
 4. **Apply** with the same safety checks as `fix --apply` (git repository, clean working tree, a new branch `agent/fix-<time>`, never your current branch). It never commits, pushes or runs `git rm`.
 5. **Re-audit the real project** and print before/after by severity, the fixes applied, any NEW issue (loudly, with the way back) and what is left for you with reasons (a tracked `.env`, secrets to rotate).
@@ -80,7 +84,7 @@ Off by default. It acts on one case: turning on `noImplicitAny` (changing `false
 
 **What leaves your machine:** for each place, the error line with 3 lines of code around it, the compiler message and the file path, in one request. Secrets are redacted first; if one is still found, or the error line is longer than 200 characters, is in a `.d.ts` file or looks like it holds a secret, nothing is sent. No other file and no `.env` is sent. A one-time notice on stderr names the files and says that on the Gemini free tier Google may use submitted data to improve its products. `--ai-fix --dry-run` prints the exact request and sends nothing, with or without a key.
 
-**What it will not keep:** the flag change plus the annotations are checked as one unit on a temporary copy. The audit must stay clean, `tsc --noEmit` must report no more errors than before, and the project's tests (`npm test`, or the `--verify-cmd` commands) must pass, with tests that already fail counting as a refusal. An edit is refused outright if it changes anything but inserting a type on the line it was sent, adds `any`, `as any`, `@ts-ignore`, `@ts-expect-error`, `eslint-disable` or more than 80 characters, or refers to a line that was not sent. In apply mode you still answer the usual `[y/N]`; changes stay uncommitted on the new branch.
+**What it will not keep:** the flag change plus the annotations are checked as one unit on a temporary copy. The audit must stay clean, `tsc --noEmit` must report no more errors than before, the project's own `npm run lint` must not get worse (when it has a lint script), and the project's tests (`npm test`, or the `--verify-cmd` commands) must pass, with tests that already fail counting as a refusal. An edit is refused outright if it changes anything but inserting a type on the line it was sent, adds `any`, `as any`, `@ts-ignore`, `@ts-expect-error`, `eslint-disable` or more than 80 characters, or refers to a line that was not sent. In apply mode you still answer the usual `[y/N]`; changes stay uncommitted on the new branch.
 
 **When it cannot run** (no `GEMINI_API_KEY`, no test command, every model answering HTTP 404, a failed request) the report has an `AI fix (--ai-fix)` section starting with `FAILED:` and the command exits `1`: a requested step that did nothing is never a quiet success. The default model alias can answer 404 (Google retires models); then the other names in `explain/config.ts` are tried, unless `MURAQIB_AGENT_MODEL` is set, which is never replaced.
 
