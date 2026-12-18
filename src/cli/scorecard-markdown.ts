@@ -250,7 +250,7 @@ export function renderScorecardMarkdown(data: ScorecardReportData): string {
   lines.push(
     "## Method",
     "",
-    `Starting from 100, each finding subtracts ${SCORE_SEVERITIES.map((s) => `${SEVERITY_PENALTY[s]} (${SEVERITY_LABEL[s].toLowerCase()})`).join(", ")}; the score never goes below 0. Any critical finding in production code caps the score at ${CRITICAL_SCORE_CAP}. Findings in test context (tests, \`e2e/\`, seed data, fixtures, examples, docs) can lower the score to ${TEST_CONTEXT_SCORE_FLOOR} at most and never trigger that cap. Informational findings are not scored.`,
+    `Starting from 100, each finding subtracts ${SCORE_SEVERITIES.map((s) => `${SEVERITY_PENALTY[s]} (${SEVERITY_LABEL[s].toLowerCase()})`).join(", ")}; the score never goes below 0. Any critical finding in production code caps the score at ${CRITICAL_SCORE_CAP}. Findings in test context (tests, \`e2e/\`, seed data, fixtures, examples, docs) can lower the score to ${TEST_CONTEXT_SCORE_FLOOR} at most and never trigger that cap. Informational findings are not scored. Guard severities map to score severities as \`error\` → High, \`warning\` → Medium, \`info\` → Info; \`critical\` stays Critical, and the scan layer's own levels (critical, high, medium, low, info) are used as reported.`,
     "",
     modules.length > 0
       ? `Modules evaluated: ${modules.map((name) => `\`${name.replace(/`/g, "")}\``).join(", ")}. Modules that were not run do not affect the score.`
