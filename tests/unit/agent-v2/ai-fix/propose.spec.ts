@@ -1,3 +1,4 @@
+import { FALLBACK_MODELS } from "../../../../src/ai/model-config.js";
 import { rmSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createAiFixHook, type GeneratorFactory } from "../../../../src/agent-v2/ai-fix/propose.js";
@@ -159,7 +160,7 @@ describe("model not found (HTTP 404)", () => {
     expect(proposal.fix).toBeDefined();
   });
 
-  test("when every model answers 404 the step FAILS and lists how to set MURAQIB_AGENT_MODEL", async () => {
+  test("when every model answers 404 the step FAILS and lists how to set MURAQIB_AI_MODEL", async () => {
     const root = aiProject();
     roots.push(root);
     const flip = await flipOf(root);
@@ -168,10 +169,10 @@ describe("model not found (HTTP 404)", () => {
     });
     const hook = createAiFixHook({ testCommands: ["x"], dryRun: false, factory, notice: () => undefined, env: {} });
     const proposal = await hook.propose(root, flip, checkerFor(root));
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(1 + FALLBACK_MODELS.length);
     expect(proposal.fix).toBeUndefined();
     expect(proposal.info.failure).toContain("HTTP 404");
-    expect(proposal.info.failure).toContain("MURAQIB_AGENT_MODEL");
+    expect(proposal.info.failure).toContain("MURAQIB_AI_MODEL");
     expect(proposal.info.failure).toContain("PowerShell");
   });
 

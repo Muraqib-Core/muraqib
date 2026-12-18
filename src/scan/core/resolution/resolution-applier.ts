@@ -1,3 +1,4 @@
+import { managerCommand } from "../../../utils/package-manager-command.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -252,7 +253,9 @@ export class ResolutionApplier {
    */
   private runPackageManagerInstall(): void {
     const manager = this.graph.packageManager;
-    execFileSync(manager, ["install"], {
+    const launcher = managerCommand(manager);
+    execFileSync(launcher.command, ["install"], {
+      shell: launcher.shell,
       cwd: this.graph.projectPath,
       stdio: "pipe",
       env: process.env,

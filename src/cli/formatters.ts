@@ -6,6 +6,7 @@ import { escapeHtml } from "../webview/render/escape.js";
 import { formatMarkdown } from "./scorecard-markdown.js";
 import { formatNotAnalysedLines } from "../orchestrator/not-analysed.js";
 import { formatSkippedLine } from "../utils/skipped-files.js";
+import { countModuleStates, moduleRunStatus, severityKeyLines } from "./module-status.js";
 import type { AuditReport, OutputFormat } from "./types.js";
 
 /**
@@ -39,11 +40,42 @@ function isTextIssue(value: unknown): value is TextIssue {
   return typeof v["severity"] === "string" && typeof v["title"] === "string" && typeof v["message"] === "string";
 }
 
-function formatIssueLines(issues: unknown): string[] {
+/** Options of the text report. */
+export interface TextOptions {
+  /** List every info finding (`--all`). Without it, repeated info findings are grouped after the first few. */
+  all?: boolean | undefined;
+}
+
+/** Info findings of one kind (same code) listed in full before the rest are summarised. */
+export const INFO_SHOWN_PER_KIND = 3;
+
+/** Key of an info finding's kind: its code, or its title when it has none. */
+function kindOf(issue: TextIssue): string {
+  const code = (issue as { code?: unknown }).code;
+  return typeof code === "string" && code !== "" ? code : issue.title;
+}
+
+/**
+ * Lists a module's findings. Info findings of the same kind are shown `INFO_SHOWN_PER_KIND` times and then summarised
+ * in one line ("N more ... (--all lists them)"); every other severity is always listed in full.
+ */
+function formatIssueLines(issues: unknown, options: TextOptions): string[] {
   if (!Array.isArray(issues)) return [];
   const out: string[] = [];
+  const shownInfo = new Map<string, number>();
+  const hiddenInfo = new Map<string, { title: string; count: number }>();
   for (const issue of issues) {
     if (!isTextIssue(issue)) continue;
+    if (issue.severity === "info" && options.all !== true) {
+      const kind = kindOf(issue);
+      const shown = shownInfo.get(kind) ?? 0;
+      if (shown >= INFO_SHOWN_PER_KIND) {
+        const hidden = hiddenInfo.get(kind);
+        hiddenInfo.set(kind, { title: issue.title, count: (hidden?.count ?? 0) + 1 });
+        continue;
+      }
+      shownInfo.set(kind, shown + 1);
+    }
     const icon = SEVERITY_ICONS[issue.severity] ?? "•";
     const file = issue.location?.file;
     const line = issue.location?.line;
@@ -53,8 +85,14 @@ function formatIssueLines(issues: unknown): string[] {
     out.push(`         ${issue.message}`);
     if (issue.recommendation) out.push(`         → ${issue.recommendation}`);
   }
+  for (const { title, count } of hiddenInfo.values()) {
+    out.push(`      🔵 ... and ${count} more "${title}" (info), not listed; --all lists every finding`);
+  }
   return out;
 }
+
+/** Fixed-width state word, so module names line up. */
+const STATE_WORD = { ran: "ran    ", skipped: "skipped", failed: "failed " } as const;
 
 /**
  * Format text.
@@ -62,7 +100,7 @@ function formatIssueLines(issues: unknown): string[] {
  * @param report - Report
  * @returns Format text result
  */
-export function formatText(report: AuditReport): string {
+export function formatText(report: AuditReport, options: TextOptions = {}): string {
   const lines: string[] = [];
 
   lines.push("╔════════════════════════════════════════════╗");
@@ -89,6 +127,12 @@ export function formatText(report: AuditReport): string {
   const skippedLine = formatSkippedLine(report.skipped);
   if (skippedLine !== undefined) lines.push(`  ${skippedLine}`);
   for (const line of formatNotAnalysedLines(report.notAnalysed)) lines.push(`  ${line}`);
+  const states = countModuleStates(report.modules);
+  if (states.ran + states.skipped + states.failed > 0) {
+    lines.push(`  Modules:       ${states.ran} ran, ${states.skipped} skipped, ${states.failed} failed`);
+  }
+  lines.push("");
+  lines.push(...severityKeyLines());
   lines.push("");
 
   // Module breakdown
@@ -99,15 +143,10 @@ export function formatText(report: AuditReport): string {
 
     for (const [moduleName, moduleData] of Object.entries(report.modules)) {
       if (typeof moduleData === "object" && moduleData !== null) {
-        let status = "❓";
-        const { status: moduleStatus, issues } = moduleData as { status?: unknown; issues?: unknown };
-        if (typeof moduleStatus === "string") {
-          status = moduleStatus;
-        } else if (Array.isArray(issues)) {
-          status = issues.length > 0 ? "⚠️" : "✅";
-        }
-        lines.push(`  ${status} ${moduleName}`);
-        lines.push(...formatIssueLines(issues));
+        const { issues } = moduleData as { issues?: unknown };
+        const run = moduleRunStatus(moduleData);
+        lines.push(`  ${STATE_WORD[run.state]} ${moduleName} (${run.detail})`);
+        lines.push(...formatIssueLines(issues, options));
       }
     }
   }
@@ -405,7 +444,8 @@ export function formatCsv(report: AuditReport): string {
  */
 export function formatReport(
   report: AuditReport,
-  format: OutputFormat
+  format: OutputFormat,
+  options: TextOptions = {}
 ): string {
   switch (format) {
     case "md":
@@ -418,6 +458,6 @@ export function formatReport(
       return formatCsv(report);
     case "text":
     default:
-      return formatText(report);
+      return formatText(report, options);
   }
 }

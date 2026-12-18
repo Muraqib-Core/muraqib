@@ -18,6 +18,8 @@ export interface ExtendedCliOptions extends Partial<CliOptions> {
   osv?: boolean;
   docker?: boolean;
   aiAdvisory?: boolean;
+  /** `--all`: list every info finding in the text report instead of grouping repeated ones. */
+  all?: boolean;
   env?: "build" | "prod";
   engine?: ValidationEngineName;
   packageName?: string | undefined;
@@ -103,6 +105,7 @@ const FLAG_HANDLERS: ReadonlyMap<string, FlagHandler> = new Map<string, FlagHand
   ["--osv", switchFlag((o) => { o.osv = true; })],
   ["--docker", switchFlag((o) => { o.docker = true; })],
   ["--ai-advisory", switchFlag((o) => { o.aiAdvisory = true; })],
+  ["--all", switchFlag((o) => { o.all = true; })],
   ["--max-issues", valueFlag((o, value) => {
     const n = Number.parseInt(value ?? "", 10);
     if (Number.isInteger(n) && n >= 0) o.maxIssues = n;

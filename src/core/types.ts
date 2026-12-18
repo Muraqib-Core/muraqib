@@ -80,6 +80,8 @@ export interface GuardFinding {
   message: string;
   file?: string;
   line?: number;
+  /** Advice specific to this finding; when absent the guard's general advice is used. */
+  recommendation?: string;
 }
 
 /** Scan policy and coverage retained by unified reports. */

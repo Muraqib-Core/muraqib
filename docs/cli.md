@@ -49,14 +49,26 @@ muraqib audit --report -o "$GITHUB_STEP_SUMMARY"  # Markdown security scorecard
 | `--fail-on-warning` | Treat warnings as failures |
 | `-i`, `--interactive` | Guided mode: choose what to audit, review colour-coded results, then fixes / AI hand-off / HTML report (terminal only) |
 | `--no-interactive` | Disable the spinner and prompts in a terminal |
+| `--all` | Text report: list every info finding. By default repeated info findings (same code) are listed 3 times per module and the rest are counted in one line (`... and 9 more "Potentially Unused Export" (info)`). `--json`, `--format html/csv/md` are never shortened |
 | `-v, --verbose` | Verbose logging |
+
+#### Environment variables
+
+| Variable | Effect |
+|---|---|
+| `GEMINI_API_KEY` (`GOOGLE_API_KEY` is the legacy name) | Key for the optional AI features |
+| `MURAQIB_AI_MODEL` | Gemini model for every AI feature (`--ai-advisory`, `muraqib-agent --explain`, `--ai-fix`). When set it is the only model asked. `MURAQIB_AGENT_MODEL` is the older name and still works; `MURAQIB_AI_MODEL` wins when both are set. Without either, a 404 on the default moves on to a short fallback list (`src/ai/model-config.ts`, names unverified) |
+| `MURAQIB_ASCII` | `1` replaces emoji and box-drawing characters with ASCII, `0` keeps them. Unset: ASCII is used on Windows when the output is piped or redirected (a legacy code page shows them as `?`). `--json`, `--sarif` and `--format json` output is never changed |
+
+On Windows `muraqib resolve` and the other scan-layer commands start `npm`, `yarn` or `pnpm` as `npm.cmd` (`src/utils/package-manager-command.ts`); before, the bare `npm` name failed with `ENOENT`.
 
 #### Security scorecard (`--report` / `--format md`)
 
 The Markdown report opens with a README-ready badge and an overall **0–100 score**, then breaks it down by severity (Critical, High, Medium, Low) and by domain (Security, Dependencies, Code Quality). Paste it into a README or write it to `$GITHUB_STEP_SUMMARY` in CI. The score is a pure function of the findings, so the same report always yields the same score:
 
 - Starting from 100, each finding subtracts 25 (critical), 10 (high), 4 (medium) or 1 (low); the score never goes below 0. Informational findings are listed but not scored.
-- **Hard cap:** any critical finding limits the overall score to **59** (grade F), however little else is wrong.
+- **Hard cap:** any critical finding in production code limits the overall score to **59** (grade F), however little else is wrong.
+- **Test-context cap:** findings in test context (tests, `e2e/`, seed data, fixtures, examples, docs; `isNonProductionPath`) are scored like any other, but together they can lower the score to **80** (grade B) at most, and a critical among them never triggers the 59 cap. If production findings alone already put the score under 80, test findings take nothing more off. The report says so when the limit applied (`TEST_CONTEXT_SCORE_FLOOR` in `src/core/scorecard.ts`). The limit is a project decision: it stops a pile of fixtures from failing a clean codebase, and it can hide real problems that live in those folders, which are still listed.
 - Grades: A ≥ 90, B ≥ 80, C ≥ 70, D ≥ 60, F below 60.
 - Guard `error` findings count as high and `warning` as medium; the scan layer's own five-level severity is used as reported. Findings from `security-guard`, scan findings in the `security` category count as Security; package, image and compatibility findings count as Dependencies; everything else counts as Code Quality.
 - The report lists which modules were evaluated: modules that were not run do not affect the score, so run the full audit for a meaningful number. The score does not change the exit code.

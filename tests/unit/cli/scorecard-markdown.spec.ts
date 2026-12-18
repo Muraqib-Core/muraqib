@@ -159,3 +159,29 @@ describe("findingsFromReport", () => {
     expect(scorecardFromReport(CLEAN).scorecard.score).toBe(100);
   });
 });
+
+describe("test-context findings in the report", () => {
+  const manyInTests = report({
+    "secret-guard": result(
+      "secret-guard",
+      Array.from({ length: 8 }, (_, i) =>
+        issue("critical", "Hardcoded secret", { location: { file: `e2e/case-${i}.ts`, line: 2 }, tags: ["security", "non-production"] })
+      )
+    ),
+  });
+
+  test("they are listed as test context, never cap the score at 59, and the report says why the score stopped at 80", () => {
+    const md = formatMarkdown(manyInTests);
+    expect(md).toContain("**Overall score: 80/100 (grade B)**");
+    expect(md).toContain("Test-context cap");
+    expect(md).toContain("_test context_");
+    expect(md).not.toContain("Score capped at 59");
+    expect(md).toContain("can lower the score to 80 at most");
+  });
+
+  test("the files are recognised even without the tag", () => {
+    const data = scorecardFromReport(report({ "async-guard": result("async-guard", [issue("error", "x", { location: { file: "prisma/seed.ts" } })]) }));
+    expect(data.findings[0]?.testContext).toBe(true);
+    expect(data.scorecard.score).toBe(90);
+  });
+});

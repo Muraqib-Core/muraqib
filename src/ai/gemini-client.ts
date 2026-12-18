@@ -1,5 +1,7 @@
 import type { GoogleGenAI } from "@google/genai";
 import { warn } from "../shared/logger.js";
+import { describeGeminiError } from "./gemini-errors.js";
+import { MODEL_ENV, MODEL_HELP, ModelNotFoundError, ModelRequestError } from "./model-config.js";
 import { loadOptionalDependency, MissingOptionalDependencyError } from "../utils/optional-dependency.js";
 
 /**
@@ -73,4 +75,23 @@ export function noticeBeforeAiFixSend(what: string): void {
 /** Test hook: lets a test see the notice again. */
 export function resetAiFixNoticeForTests(): void {
   aiFixNoticeShown = false;
+}
+
+/**
+ * Print a visible warning (stderr, through the shared logger) that an optional AI advisory call failed. An advisory must
+ * never break the audit, but it must never fail silently either: the line names the model and what to set.
+ * The raw SDK message is never copied (it could echo request details); only {@link describeGeminiError} text is shown.
+ *
+ * @param error - What the request threw; a {@link ModelRequestError} or {@link ModelNotFoundError} from `withModelFallback` is unwrapped
+ * @param label - Which feature failed, for example `AI advisory`
+ */
+export function warnAdvisoryFailure(error: unknown, label = "AI advisory"): void {
+  if (error instanceof ModelNotFoundError) {
+    const many = error.tried.length > 1;
+    warn(`[muraqib] ${label} failed: ${many ? "models" : "model"} ${error.tried.join(", ")} ${many ? "all " : ""}answered HTTP 404 (model not found${many ? "; the fallback names are unverified guesses" : ""}). No advice was produced. ${MODEL_HELP}`);
+    return;
+  }
+  const cause = error instanceof ModelRequestError ? error.cause : error;
+  const model = error instanceof ModelRequestError ? ` (model ${error.model})` : "";
+  warn(`[muraqib] ${label} failed${model}: ${describeGeminiError(cause)}. No advice was produced. To choose another model, set ${MODEL_ENV}.`);
 }

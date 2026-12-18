@@ -10,7 +10,9 @@ import os from "node:os";
 import type { AuditResult, AuditIssue } from "../core/types.js";
 import { payloadContainsSecret, redactDependencySpecs, redactSecretsInText } from "./safe-metadata.js";
 import { firstNonEmpty } from "../utils/defaults.js";
-import { createGeminiClient, noticeBeforeAiSend, warnIfGenAIMissing } from "./gemini-client.js";
+import { createGeminiClient, noticeBeforeAiSend, warnAdvisoryFailure, warnIfGenAIMissing } from "./gemini-client.js";
+import { ModelRequestError, withModelFallback } from "./model-config.js";
+import { MissingOptionalDependencyError } from "../utils/optional-dependency.js";
 import { warn } from "../shared/logger.js";
 
 /**
@@ -62,7 +64,7 @@ Do not claim that an upgrade is safe or compatible unless the supplied determini
 export interface AIAdvisorConfig {
   /** Google API key for Gemini */
   apiKey?: string;
-  /** Model to use (default: "gemini-1.5-flash") */
+  /** Model to use. When set it is the only model asked; otherwise the shared list in `model-config.ts` is used. */
   model?: string;
   /** Maximum tokens in response */
   maxTokens?: number;
@@ -213,19 +215,15 @@ export async function generateAdvisory(
 
     const prompt = buildAdvisoryPrompt(filteredIssues);
 
-    const response = await client.models.generateContent({
-      model: config.model ?? "gemini-1.5-flash",
-      contents: [
-        {
-          role: "user",
-          parts: [
-            {
-              text: prompt,
-            },
-          ],
-        },
-      ],
-    });
+    noticeBeforeAiSend();
+    const { value: response } = await withModelFallback(
+      (model) =>
+        client.models.generateContent({
+          model,
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+        }),
+      { explicit: config.model }
+    );
 
     const jsonText = extractJsonPayload(extractResponseText(response));
 
@@ -237,8 +235,7 @@ export async function generateAdvisory(
       duration: Date.now() - startTime,
     };
   } catch (error) {
-    const errorMessage =
-      error instanceof Error ? error.message : String(error);
+    const errorMessage = error instanceof Error ? error.message : String(error);
     return {
       success: false,
       suggestions: [],
@@ -373,13 +370,20 @@ Generate the compliance advice now as plain text.`;
 
     const ai = await createGeminiClient(apiKey);
     noticeBeforeAiSend();
-    const response = await ai.models.generateContent({
-      model: config.model ?? "gemini-2.5-flash",
-      contents,
-    });
+    const { value: response } = await withModelFallback(
+      (model) => ai.models.generateContent({ model, contents }),
+      { explicit: config.model }
+    );
     return response.text?.trim() ?? null;
   } catch (error) {
-    warnIfGenAIMissing(error);
+    reportAdvisoryError(error);
     return null;
   }
+}
+
+/** A missing optional package has its own once-per-process warning; every other failure gets the visible advisory warning. */
+function reportAdvisoryError(error: unknown): void {
+  const cause = error instanceof ModelRequestError ? error.cause : error;
+  if (cause instanceof MissingOptionalDependencyError) warnIfGenAIMissing(cause);
+  else warnAdvisoryFailure(error);
 }

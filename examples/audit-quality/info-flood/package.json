@@ -1,0 +1,1 @@
+{ "name": "info-flood", "version": "1.0.0", "description": "x", "license": "MIT", "engines": { "node": ">=18" }, "scripts": { "test": "vitest" } }

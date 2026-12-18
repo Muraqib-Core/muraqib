@@ -237,12 +237,12 @@ function noteOptionalConfigs(root: string, sink: AuditSink, configFiles: ConfigF
  * Applies the setting rules to the already-parsed files. A file that failed to parse was reported as
  * invalid JSON earlier and has nothing to check here.
  */
-function checkParsedSettings(pkg: PackageJson | undefined, compilerOptions: CompilerOptions | undefined, sink: AuditSink): void {
+function checkParsedSettings(pkg: PackageJson | undefined, compilerOptions: CompilerOptions | undefined, sink: AuditSink, root: string): void {
   if (compilerOptions !== undefined) {
     applyRules(TSCONFIG_RULES, compilerOptions, "unsafe_setting", sink.issues, sink.reports);
   }
   if (pkg !== undefined) {
-    applyRules(PACKAGE_RULES, pkg, "missing_config", sink.issues, sink.reports);
+    applyRules(PACKAGE_RULES, pkg, "missing_config", sink.issues, sink.reports, root);
     const testScript = recordField(pkg, "scripts")?.["test"];
     if (testScript) sink.reports.push(`✅ Test script found: ${String(testScript)}`);
   }
@@ -258,7 +258,7 @@ export function performConfigAuditInternal(projectRoot?: string): ConfigAuditRes
   const { pkg, parseError } = readPackageJson(root);
   const compilerOptions = auditCriticalConfigs(root, pkg, parseError, sink, configFiles);
   noteOptionalConfigs(root, sink, configFiles);
-  checkParsedSettings(pkg, compilerOptions, sink);
+  checkParsedSettings(pkg, compilerOptions, sink, root);
   checkEnvFiles(root, sink.issues, sink.reports);
 
   const { issues, reports } = sink;

@@ -3,6 +3,7 @@
  */
 import type { readCompilerOptions } from "./helpers/tsconfig-parser.js";
 import type { ConfigIssue } from "./config-types.js";
+import { FALLBACK_ENGINES_NODE, suggestNodeEngines } from "../agent-v2/fix/engines-range.js";
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -15,6 +16,20 @@ interface SettingRule<Source> {
   issue: Omit<ConfigIssue, "type">;
   report?: string;
   isViolated: (source: Source) => boolean;
+  /** Builds the suggestion from the project instead of using the fixed text in `issue`. */
+  suggest?: (projectRoot: string) => string;
+}
+
+/**
+ * Suggestion text for a missing `engines.node`: the range the agent fixer would write
+ * ({@link suggestNodeEngines}), with where it came from. When it is only the default, it says so.
+ */
+export function enginesSuggestion(projectRoot: string): string {
+  const { range, derived, source } = suggestNodeEngines(projectRoot);
+  const add = `Add "engines": { "node": "${range}" } to package.json`;
+  return derived
+    ? `${add} (derived from ${source}, which needs Node.js ${range})`
+    : `${add}. This range is a default (${FALLBACK_ENGINES_NODE}), NOT derived from your dependencies: ${source}. Check which Node.js versions you actually support before you keep it.`;
 }
 
 export const TSCONFIG_RULES: readonly SettingRule<CompilerOptions>[] = [
@@ -80,6 +95,7 @@ export const PACKAGE_RULES: readonly SettingRule<PackageJson>[] = [
       suggestion: 'Add "engines": { "node": ">=18.0.0" } to package.json',
     },
     isViolated: (pkg) => !recordField(pkg, "engines")?.["node"],
+    suggest: enginesSuggestion,
   },
   {
     issue: {
@@ -100,11 +116,13 @@ export function applyRules<Source>(
   source: Source,
   type: ConfigIssue["type"],
   issues: ConfigIssue[],
-  reports: string[]
+  reports: string[],
+  projectRoot?: string
 ): void {
   for (const rule of rules) {
     if (!rule.isViolated(source)) continue;
-    issues.push({ type, ...rule.issue });
+    const suggestion = rule.suggest !== undefined && projectRoot !== undefined ? rule.suggest(projectRoot) : rule.issue.suggestion;
+    issues.push({ type, ...rule.issue, suggestion });
     if (rule.report !== undefined) reports.push(rule.report);
   }
 }

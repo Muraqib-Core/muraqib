@@ -80,7 +80,7 @@ async function promptAuditChoices(ui: InteractiveUi, options: ExtendedCliOptions
 
 /** Performs one follow-up the user picked after the report was shown. */
 function performFollowUp(ui: InteractiveUi, report: AuditReport, action: string): void {
-  if (action === "all") console.log(formatReport(report, "text"));
+  if (action === "all") console.log(formatReport(report, "text", { all: true }));
   else if (action === "fixes") ui.showFixes(report);
   else if (action === "ai") ui.showAssistantPrompt(report);
   else if (action === "html") {
@@ -170,7 +170,7 @@ async function runAuditCommand(options: ExtendedCliOptions, load: InteractiveUiL
     ? await ui.withSpinner("Running audit modules...", () => createAuditReport(auditOptions))
     : await createAuditReport(auditOptions);
 
-  await deliverReport(ui, options, report, formatReport(report, auditOptions.format));
+  await deliverReport(ui, options, report, formatReport(report, auditOptions.format, { all: options.all }));
 
   if (ui) ui.showOutro(report);
   if (options.verbose) {

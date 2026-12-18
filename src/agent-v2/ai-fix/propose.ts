@@ -1,8 +1,8 @@
 import { resolveApiKey } from "../../ai/advisor.js";
 import { noticeBeforeAiFixSend } from "../../ai/gemini-client.js";
 import { MissingOptionalDependencyError } from "../../utils/optional-dependency.js";
-import { candidateModels } from "../explain/config.js";
-import { createGeminiTextGenerator, describeGeminiError, isModelNotFound, MODEL_HELP, type TextGenerator } from "../explain/gemini.js";
+import { ModelNotFoundError, ModelRequestError, withModelFallback } from "../../ai/model-config.js";
+import { createGeminiTextGenerator, describeGeminiError, type TextGenerator } from "../explain/gemini.js";
 import type { CommandChecker } from "../fix/command-check.js";
 import type { AiFixHook, AiProposal, AiRunInfo, FileEdit, ProposedFix } from "../fix/types.js";
 import { parseEdits } from "./edits.js";
@@ -18,7 +18,7 @@ export interface AiFixHookOptions {
   /** `--ai-fix --dry-run`: print the exact request, send nothing, do not even look for a key. */
   dryRun: boolean;
   factory?: GeneratorFactory | undefined;
-  /** Environment to read the key and `MURAQIB_AGENT_MODEL` from (default `process.env`). */
+  /** Environment to read the key and `MURAQIB_AI_MODEL` (or `MURAQIB_AGENT_MODEL`) from (default `process.env`). */
   env?: NodeJS.ProcessEnv | undefined;
   /** Called with the notice text instead of printing, for tests. */
   notice?: ((what: string) => void) | undefined;
@@ -28,27 +28,22 @@ function blank(dryRun: boolean): AiRunInfo {
   return { dryRun, sent: false, errorsFound: 0, snippetsSent: 0, patchesProposed: 0, discarded: [], notes: [] };
 }
 
-/** Asks each candidate model in turn; only a model-not-found answer moves on, and which model answered is reported. */
+/** Asks each candidate model in turn (the shared list in `src/ai/model-config.ts`); only a 404 moves on, and which model answered is reported. */
 async function askModels(request: { system: string; prompt: string }, apiKey: string, factory: GeneratorFactory, env: NodeJS.ProcessEnv, info: AiRunInfo): Promise<string | undefined> {
-  const models = candidateModels(env);
-  const missing: string[] = [];
-  for (const model of models) {
-    try {
-      const generator = await factory(apiKey, model);
-      const reply = await generator.generate(request);
-      info.model = model;
-      if (missing.length > 0) info.notes.push(`${missing.join(", ")} answered 404 (model not found); used ${model} instead`);
-      return reply;
-    } catch (error) {
-      if (!isModelNotFound(error)) {
-        info.failure = error instanceof MissingOptionalDependencyError ? error.message : describeGeminiError(error);
-        return undefined;
-      }
-      missing.push(model);
+  try {
+    const outcome = await withModelFallback(async (model) => (await factory(apiKey, model)).generate(request), { env });
+    info.model = outcome.model;
+    if (outcome.skipped.length > 0) info.notes.push(`${outcome.skipped.join(", ")} answered 404 (model not found); used ${outcome.model} instead`);
+    return outcome.value;
+  } catch (error) {
+    if (error instanceof ModelNotFoundError) {
+      info.failure = error.message;
+    } else {
+      const cause = error instanceof ModelRequestError ? error.cause : error;
+      info.failure = cause instanceof MissingOptionalDependencyError ? cause.message : describeGeminiError(cause);
     }
+    return undefined;
   }
-  info.failure = `no model answered: ${missing.join(", ")} returned HTTP 404 (model not found). ${MODEL_HELP}`;
-  return undefined;
 }
 
 function mergeEdits(flip: ProposedFix, annotations: readonly FileEdit[]): FileEdit[] {

@@ -7,7 +7,7 @@ import { isWithinRoot } from "../../../shared/paths.js";
 import { createScanIssue, type ScanIssueInput } from "../../core/findings/finding.js";
 import { defaultDocker, instructions, safeName, toComposeDocument } from "./docker-shared.js";
 import type { ComposeDocument, DockerCommand, ScanState } from "./docker-shared.js";
-import { endOfLifeRelease, isMutableTag, runsAsRoot } from "./docker-image-rules.js";
+import { defaultNonRootUser, endOfLifeRelease, isMutableTag, rootAdvice, runsAsRoot } from "./docker-image-rules.js";
 import type { DockerfileState } from "./docker-image-rules.js";
 import { SENSITIVE, copySources, readBuildDockerfile, readIgnoreRules, resolveBuildContext, skipped, sourceMatches } from "./docker-build-context.js";
 import { composeMembers, isSupersededOverride } from "./docker-compose-files.js";
@@ -203,7 +203,7 @@ export class DockerScanner implements ScannerEngine {
   }
 
   private analyzeDockerfile(content: string, file: string, findings: ScanIssueInput[]): void {
-    const state: DockerfileState = { aliases: new Set(), args: new Map(), stageUsers: new Map(), stage: null };
+    const state: DockerfileState = { aliases: new Set(), args: new Map(), stageUsers: new Map(), stageImages: new Map(), stage: null };
     for (const { text, line } of instructions(content)) {
       const arg = /^ARG\s+([\w]+)(?:=(\S+))?/i.exec(text);
       if (arg?.[1] && arg[2]) state.args.set(arg[1], arg[2]);
@@ -218,7 +218,7 @@ export class DockerScanner implements ScannerEngine {
     // Only the final stage produces the runtime image.
     const last = state.stage;
     if (last && !last.scratch && runsAsRoot(last.user)) {
-      findings.push({ id: "IM-03", title: "Container runs as root", message: "The final image stage has no non-root USER, so the container runs as root.", severity: "medium", category: "security", source: this.name, confidence: "inferred", file, line: last.line, remediation: "Add a USER instruction with a non-root user before the final CMD or ENTRYPOINT." });
+      findings.push({ id: "IM-03", title: "Container runs as root", message: "The final image stage has no non-root USER, so the container runs as root.", severity: "medium", category: "security", source: this.name, confidence: "inferred", file, line: last.line, remediation: rootAdvice(last.image) });
     }
   }
 
@@ -232,14 +232,18 @@ export class DockerScanner implements ScannerEngine {
     findings: ScanIssueInput[]
   ): void {
     // Remember the finished stage's effective USER so a later stage built FROM it inherits it.
-    if (state.stage?.alias) state.stageUsers.set(state.stage.alias, state.stage.user);
+    if (state.stage?.alias) {
+      state.stageUsers.set(state.stage.alias, state.stage.user);
+      state.stageImages.set(state.stage.alias, state.stage.image);
+    }
     const image = rawImage.replace(/^\$\{?(\w+)\}?$/, (_, key: string) => state.args.get(key) ?? "unknown");
     const parent = image.toLowerCase();
     const isStageRef = state.aliases.has(parent);
     state.stage = {
       ...(alias ? { alias: alias.toLowerCase() } : {}),
+      image: isStageRef ? (state.stageImages.get(parent) ?? image) : image,
       line,
-      user: isStageRef ? state.stageUsers.get(parent) : undefined,
+      user: isStageRef ? state.stageUsers.get(parent) : defaultNonRootUser(image),
       scratch: parent === "scratch",
     };
     if (image !== "unknown" && parent !== "scratch" && !isStageRef && isMutableTag(image)) {

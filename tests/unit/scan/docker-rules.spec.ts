@@ -18,6 +18,33 @@ describe("Docker IM-02 end-of-life base image and IM-03 root user", () => {
   });
   afterAll(() => fs.rm(dir, { recursive: true, force: true }));
 
+  test("IM-03 does not flag nginx-unprivileged images, which run as the nginx user", async () => {
+    for (const image of ["nginxinc/nginx-unprivileged:1.27-alpine", "docker.io/nginxinc/nginx-unprivileged:1.27", "nginx-unprivileged:1.27", "nginxinc/nginx-unprivileged@sha256:abc"]) {
+      assert.ok(!(await scanDockerfile(dir, "Dockerfile.unpriv", `FROM ${image}\nCOPY dist /usr/share/nginx/html\n`)).includes("IM-03"), image);
+    }
+  });
+
+  test("IM-03 still flags nginx-unprivileged when it is switched back to root, and plain nginx", async () => {
+    assert.ok((await scanDockerfile(dir, "Dockerfile.unpriv-root", "FROM nginxinc/nginx-unprivileged:1.27\nUSER root\n")).includes("IM-03"));
+    assert.ok((await scanDockerfile(dir, "Dockerfile.nginx", "FROM nginx:1.27\n")).includes("IM-03"));
+    assert.ok((await scanDockerfile(dir, "Dockerfile.lookalike", "FROM myorg/not-nginx-unprivileged-at-all:1\n")).includes("IM-03"));
+  });
+
+  test("IM-03 advice fits the image: nginx and httpd get web-server advice, others the generic one", async () => {
+    const advice = async (name: string, content: string): Promise<string> => {
+      await fs.writeFile(path.join(dir, name), content);
+      const result = await new DockerScanner().scan({ projectPath: dir, files: [], dockerfiles: [name] });
+      return JSON.stringify(result.findings.find((f) => f.code === "IM-03"));
+    };
+    assert.match(await advice("Dockerfile.a1", "FROM nginx:1.27-alpine\n"), /nginx-unprivileged/);
+    assert.match(await advice("Dockerfile.a2", "FROM docker.io/library/nginx\n"), /USER nginx/);
+    assert.match(await advice("Dockerfile.a3", "FROM httpd:2.4\n"), /Listen/);
+    assert.match(await advice("Dockerfile.a4", "FROM httpd:2.4 AS web\nFROM web\n"), /daemon/);
+    const generic = await advice("Dockerfile.a5", "FROM node:22\n");
+    assert.match(generic, /Add a USER instruction/);
+    assert.doesNotMatch(generic, /nginx/);
+  });
+
   test("IM-02 flags end-of-life official images", async () => {
     for (const image of ["node:14", "node:18-alpine", "node:20.11.1", "python:3.8-slim", "python:3.9", "ubuntu:20.04", "ubuntu:18.04", "debian:11-slim", "docker.io/library/node:16"]) {
       assert.ok((await scanDockerfile(dir, "Dockerfile.eol", `FROM ${image}\nUSER app\n`)).includes("IM-02"), image);

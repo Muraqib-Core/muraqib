@@ -8,12 +8,17 @@
  * - Every scored finding subtracts a fixed, integer penalty from 100 (see {@link SEVERITY_PENALTY}).
  * - Hard cap: a single critical finding caps the overall score at {@link CRITICAL_SCORE_CAP}
  *   (59, a failing grade) no matter how few other findings exist.
+ * - Test-context cap: findings that sit in test context (tests, `e2e/`, seed data, fixtures, examples, docs; see
+ *   `isNonProductionPath`) are scored like any other, but together they can never lower the score below
+ *   {@link TEST_CONTEXT_SCORE_FLOOR} (80, grade B). If production findings alone already put the score under 80, test
+ *   findings take nothing more off. A critical finding in test context does not trigger the critical hard cap either.
  * - `info` findings are advisory: they are counted but never affect the score.
  * - Each domain is scored independently with the same rules; the overall score is computed from
  *   all findings together (not averaged), so the hard cap can never be diluted by a clean domain.
  */
 import type { AuditIssue } from "./types.js";
 import type { FindingCategory, FindingSeverity } from "../scan/core/findings/finding.js";
+import { isNonProductionPath } from "../utils/non-production-path.js";
 
 /** Severity levels that affect the score, most severe first. */
 export const SCORE_SEVERITIES = ["critical", "high", "medium", "low"] as const;
@@ -37,6 +42,12 @@ export const SEVERITY_PENALTY: Readonly<Record<ScoreSeverity, number>> = {
 /** Maximum overall (and per-domain) score while at least one critical finding exists. */
 export const CRITICAL_SCORE_CAP = 59;
 
+/**
+ * Lowest score that findings from test-context files alone can cause. Production findings can still go lower; this
+ * only stops a pile of findings in `e2e/`, seed or test files from failing a project whose shipped code is clean.
+ */
+export const TEST_CONTEXT_SCORE_FLOOR = 80;
+
 /** Minimum score for each grade; anything lower is an `F`. The critical cap always yields `F`. */
 const GRADE_THRESHOLDS: ReadonlyArray<readonly [ScoreGrade, number]> = [
   ["A", 90],
@@ -49,6 +60,8 @@ const GRADE_THRESHOLDS: ReadonlyArray<readonly [ScoreGrade, number]> = [
 export interface ScorecardFinding {
   severity: ScoreSeverity | "info";
   domain: ScoreDomain;
+  /** True when the finding sits in test context; see {@link TEST_CONTEXT_SCORE_FLOOR}. Absent means production. */
+  testContext?: boolean;
 }
 
 /** Score for one slice of the findings (the whole project, or a single domain). */
@@ -60,6 +73,8 @@ export interface ScoreSlice {
   uncappedScore: number;
   /** True when the critical hard cap lowered the score. */
   capped: boolean;
+  /** Present (true) only when {@link TEST_CONTEXT_SCORE_FLOOR} kept test-context findings from lowering the score further. */
+  testContextLimited?: true;
   /** Number of scored findings (critical + high + medium + low). */
   findings: number;
 }
@@ -108,20 +123,38 @@ function countBySeverity(findings: readonly ScorecardFinding[]): SeverityCounts 
   return counts;
 }
 
+/** Counts of the production findings and of the test-context ones. */
+interface SplitCounts {
+  production: SeverityCounts;
+  test: SeverityCounts;
+}
+
+function splitCounts(findings: readonly ScorecardFinding[]): SplitCounts {
+  return {
+    production: countBySeverity(findings.filter((finding) => finding.testContext !== true)),
+    test: countBySeverity(findings.filter((finding) => finding.testContext === true)),
+  };
+}
+
 function totalPenalty(counts: Readonly<SeverityCounts>): number {
   return SCORE_SEVERITIES.reduce((sum, severity) => sum + counts[severity] * SEVERITY_PENALTY[severity], 0);
 }
 
-function sliceFromCounts(counts: Readonly<SeverityCounts>): ScoreSlice {
-  const uncappedScore = Math.max(0, 100 - totalPenalty(counts));
-  const capped = counts.critical > 0 && uncappedScore > CRITICAL_SCORE_CAP;
+function sliceFromCounts({ production, test }: Readonly<SplitCounts>): ScoreSlice {
+  const productionScore = Math.max(0, 100 - totalPenalty(production));
+  const allScore = Math.max(0, 100 - totalPenalty(production) - totalPenalty(test));
+  // Test-context findings may take the score down to the floor, never below it (and never below what production alone gives).
+  const floor = Math.min(productionScore, TEST_CONTEXT_SCORE_FLOOR);
+  const uncappedScore = Math.max(allScore, floor);
+  const capped = production.critical > 0 && uncappedScore > CRITICAL_SCORE_CAP;
   const score = capped ? CRITICAL_SCORE_CAP : uncappedScore;
   return {
     score,
     grade: gradeFor(score),
     uncappedScore,
     capped,
-    findings: SCORE_SEVERITIES.reduce((sum, severity) => sum + counts[severity], 0),
+    ...(uncappedScore > allScore ? { testContextLimited: true as const } : {}),
+    findings: SCORE_SEVERITIES.reduce((sum, severity) => sum + production[severity] + test[severity], 0),
   };
 }
 
@@ -134,15 +167,15 @@ function sliceFromCounts(counts: Readonly<SeverityCounts>): ScoreSlice {
 export function calculateScorecard(findings: readonly ScorecardFinding[]): Scorecard {
   const overall = countBySeverity(findings);
   return {
-    ...sliceFromCounts(overall),
+    ...sliceFromCounts(splitCounts(findings)),
     bySeverity: SCORE_SEVERITIES.map((severity) => ({
       severity,
       count: overall[severity],
       penalty: overall[severity] * SEVERITY_PENALTY[severity],
     })),
     byDomain: SCORE_DOMAINS.map((domain) => {
-      const counts = countBySeverity(findings.filter((finding) => finding.domain === domain));
-      return { domain, counts, ...sliceFromCounts(counts) };
+      const inDomain = findings.filter((finding) => finding.domain === domain);
+      return { domain, counts: countBySeverity(inDomain), ...sliceFromCounts(splitCounts(inDomain)) };
     }),
     info: findings.filter((finding) => finding.severity === "info").length,
   };
@@ -158,6 +191,8 @@ export interface ClassifiableIssue {
   category?: FindingCategory | undefined;
   module?: string | undefined;
   tags?: readonly string[] | undefined;
+  /** Where the finding is; a path in test context (see `isNonProductionPath`) marks it as test-context. */
+  file?: string | undefined;
   /** Presence marks a package advisory. */
   dependencyProblem?: unknown;
   /** Presence marks a container-image advisory. */
@@ -214,5 +249,6 @@ export function scoreDomainOf(issue: Omit<ClassifiableIssue, "severity" | "level
  * @returns Its score severity and domain
  */
 export function classifyIssue(issue: ClassifiableIssue): ScorecardFinding {
-  return { severity: scoreSeverityOf(issue), domain: scoreDomainOf(issue) };
+  const testContext = (issue.tags ?? []).includes("non-production") || (issue.file !== undefined && isNonProductionPath(issue.file));
+  return { severity: scoreSeverityOf(issue), domain: scoreDomainOf(issue), ...(testContext ? { testContext: true } : {}) };
 }

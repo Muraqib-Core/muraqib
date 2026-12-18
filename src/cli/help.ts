@@ -59,6 +59,7 @@ OPTIONS:
       --engine <name>        Env validation engine: custom, zod, valibot, arktype (implies the scan layer)
       --docker               Enable Docker discovery
       --ai-advisory          Enable AI-powered advisory
+      --all                  List every info finding (repeated ones are grouped after the first 3 by default)
       --docker-native        Use the local Docker daemon for image checks
       --json                 Shorthand for --format json
       --report               Shorthand for --format md (security scorecard & compliance report)
