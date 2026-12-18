@@ -12,6 +12,17 @@ export interface TextGenerator {
   generate(request: { system: string; prompt: string }): Promise<string>;
 }
 
+/** How to choose another model, shown whenever a model answers 404. Never contains a key. */
+export const MODEL_HELP =
+  'set MURAQIB_AGENT_MODEL to a model your key can use (bash: export MURAQIB_AGENT_MODEL=<model>; PowerShell: $env:MURAQIB_AGENT_MODEL = "<model>"; "If it says fallback" in src/agent-v2/README.md has the steps)';
+
+/** True for a model-not-found answer (HTTP 404, `NOT_FOUND`). */
+export function isModelNotFound(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const { status, message } = error as { status?: unknown; message?: unknown };
+  return status === 404 || /\b404\b|NOT_FOUND/.test(String(message ?? ""));
+}
+
 /** True for a rate-limit / quota error (HTTP 429, `RESOURCE_EXHAUSTED`). */
 export function isRateLimitError(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;
@@ -51,7 +62,7 @@ export function describeGeminiError(error: unknown): string {
       400: "the request was rejected; the key type or the request format may not be accepted",
       401: "authentication failed; this key type or value is not accepted",
       403: "permission denied; the key may be restricted, or the Gemini API is not enabled for its project",
-      404: "model not found or no longer available (Google can keep listing a retired model); set MURAQIB_AGENT_MODEL to another one",
+      404: `model not found or no longer available (Google can keep listing a retired model); ${MODEL_HELP}`,
     };
     const hint = hints[status] ?? (status >= 500 ? "Gemini server error; try again later" : "unexpected response");
     return `${base} (HTTP ${status}: ${hint})`;
@@ -65,12 +76,12 @@ export function describeGeminiError(error: unknown): string {
  * Builds the real Gemini-backed generator. Lazy: `@google/genai` is an optional peer
  * dependency, so a missing package surfaces as a `MissingOptionalDependencyError` here.
  */
-export async function createGeminiTextGenerator(apiKey: string): Promise<TextGenerator> {
+export async function createGeminiTextGenerator(apiKey: string, model: string = resolveModel()): Promise<TextGenerator> {
   const client = await createGeminiClient(apiKey);
   return {
     async generate({ system, prompt }): Promise<string> {
       const response = await client.models.generateContent({
-        model: resolveModel(),
+        model,
         contents: prompt,
         config: {
           systemInstruction: system,

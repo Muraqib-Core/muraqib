@@ -82,6 +82,11 @@ export interface CommandCheckerOptions {
   timeoutMs: number;
   /** The real project: its `node_modules` is linked into every temp copy. Never written to. */
   projectRoot: string;
+  /**
+   * When true a command that already fails on the unmodified copy REJECTS the fix instead of being ignored. Used for the
+   * checks an AI-written patch must pass (the project's tests): a check that cannot pass before the change proves nothing after it.
+   */
+  strictBaseline?: boolean | undefined;
   /** Test hook: creates the `node_modules` link. Defaults to a dir symlink (junction on Windows). */
   link?: ((target: string, path: string) => void) | undefined;
 }
@@ -164,7 +169,7 @@ export function safeOutput(output: string): string {
 }
 
 /** The diagnostic lines of `after` that `before` did not have (each line counted once per occurrence), in order. */
-function newLines(before: readonly string[], after: readonly string[]): string {
+export function newErrorLines(before: readonly string[], after: readonly string[]): string[] {
   const left = new Map<string, number>();
   for (const line of before) left.set(line, (left.get(line) ?? 0) + 1);
   const added = after.filter((line) => {
@@ -173,7 +178,12 @@ function newLines(before: readonly string[], after: readonly string[]): string {
     left.set(line, n - 1);
     return false;
   });
-  return added.join("\n");
+  return added;
+}
+
+/** {@link newErrorLines} as one text block. */
+function newLines(before: readonly string[], after: readonly string[]): string {
+  return newErrorLines(before, after).join("\n");
 }
 
 /** Verdict of {@link CommandChecker.countErrors}: both counts and the errors that are new (redacted), or why they could not be measured. */
@@ -205,6 +215,7 @@ export class CommandChecker {
       const usable: string[] = [];
       for (const command of this.options.commands) {
         if (await this.baseline(command, copy)) usable.push(command);
+        else if (this.options.strictBaseline === true) return { ok: false, reason: `verify command already fails before the change, so it cannot judge it: ${command}`, output: "", summary };
         else summary.warnings.push(`${BASELINE_FAILING}: ${command}`);
       }
       applyEdits(copy, fix.edits);
@@ -249,6 +260,32 @@ export class CommandChecker {
         removeCopy(copy);
       } catch {
         // The verdict is already decided; a copy a killed process still holds is left to the OS temp cleanup.
+      }
+    }
+  }
+
+  /**
+   * Runs a type-check command on a copy of the working tree with `edits` applied and returns its diagnostic lines.
+   * One run, nothing cached; the real project is never written.
+   *
+   * @param workRoot - Project folder to copy
+   * @param edits - Files to overwrite in the copy before the run (none: measure the tree as it is)
+   * @param command - Shell command that prints TypeScript diagnostics on separate lines
+   * @returns The lines (at most 2000), or why they are unknown (a run that fails without a single diagnostic)
+   */
+  async measureErrors(workRoot: string, edits: ProposedFix["edits"], command: string): Promise<{ ok: true; lines: string[] } | { ok: false; reason: string }> {
+    const copy = copyProject(workRoot);
+    try {
+      this.linkModules(copy, { passed: [], warnings: [] });
+      applyEdits(copy, edits);
+      const run = await runCommand(command, copy, this.options.timeoutMs);
+      if (!run.ok && run.tsErrors === 0) return { ok: false, reason: `the compiler could not run (${run.detail})` };
+      return { ok: true, lines: run.errorLines };
+    } finally {
+      try {
+        removeCopy(copy);
+      } catch {
+        // A copy a killed process still holds is left to the OS temp cleanup.
       }
     }
   }

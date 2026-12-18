@@ -52,3 +52,25 @@ export function warnIfGenAIMissing(error: unknown): void {
     warn(`[muraqib] AI advisor disabled: ${error.message}`);
   }
 }
+
+let aiFixNoticeShown = false;
+
+/**
+ * Printed to stderr (once per process) right before `muraqib-agent --ai-fix` sends code to Gemini. Unlike every other
+ * AI feature, this one sends lines of source code, so the notice names exactly what leaves the machine.
+ *
+ * @param what - Plain-language list of what is sent (files, line counts), built from the real payload
+ */
+export function noticeBeforeAiFixSend(what: string): void {
+  if (aiFixNoticeShown) return;
+  aiFixNoticeShown = true;
+  warn(
+    `[muraqib] AI fix: sending ${what} to Gemini: the lines of code at the compiler errors with 3 lines of context each, the compiler messages and the file paths. Secrets are redacted first and nothing is sent if one is still found. No other file and no .env file is sent. ` +
+      "On the Gemini free tier Google may use submitted data to improve its products; use a paid-tier key if that is not acceptable. Use --ai-fix --dry-run to see the exact request without sending it."
+  );
+}
+
+/** Test hook: lets a test see the notice again. */
+export function resetAiFixNoticeForTests(): void {
+  aiFixNoticeShown = false;
+}
