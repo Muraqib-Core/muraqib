@@ -8,7 +8,7 @@ sources:
   - code: docs/limitations.md
   - code: docs/cli.md
   - code: src/shared/ascii.ts
-verified_at: 0c172ef
+verified_at: a59d9a2
 ---
 
 <div dir="rtl" align="right">
