@@ -8,6 +8,44 @@ export interface ChangelogRelease {
 /** Newest first. Keep the top entry in sync with `package.json` (a unit test enforces it). */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: "1.5.0",
+    date: "2026-12-19",
+    groups: [
+      {
+        title: "Added",
+        items: [
+          "`muraqib-agent fix` / `run` reject a fix that makes the project's own `npm run lint` worse (`--no-lint-gate` turns it off)",
+          "`muraqib-agent` adds `engines.node` (derived from Vite or Next.js, with a labelled fallback) and flips `noImplicitAny` to `true` only when `tsc` reports no more errors than before",
+          "`--offer-ignore-secret` offers a `muraqib-ignore-secret` comment for likely false positives; suppressions are reported apart from fixes",
+          "`--ai-fix` (off by default) asks Gemini for type annotations when `noImplicitAny` adds errors. It sends lines of code, after redaction and with a notice; a patch is kept only if the audit, `tsc` and your tests pass on a copy",
+          "A floating promise outside an async function offers `--choose <id>=void`",
+          "One Gemini model list for every AI feature (`MURAQIB_AI_MODEL`; `MURAQIB_AGENT_MODEL` stays as an alias); `--ai-advisory` now warns when it has no advice instead of staying silent",
+          "Text report: module status (`ran`, `skipped`, `failed`), grouped repeated info findings (`--all` lists them) and a severity key",
+          "`e2e/` and seed paths count as test context, and test-context findings alone can lower the score to 80 at most",
+          "`MURAQIB_ASCII=1|0` ASCII fallback for emoji and box characters",
+        ],
+      },
+      {
+        title: "Fixed",
+        items: [
+          "`muraqib resolve` could hang forever on Windows and leave `package.json` and the lockfile disagreeing: package-manager commands now kill the whole process tree on timeout or Ctrl+C and restore both files (`MURAQIB_PM_TIMEOUT_MS` sets the timeout)",
+          "Package managers start as `.cmd` on Windows (fixes `ENOENT`)",
+          "`muraqib audit <path>` says it ignores a positional directory instead of ignoring it silently",
+          "The env-docs audit no longer reports Vite's built-in `import.meta.env` values; `engines.node` is derived instead of a fixed `>=18.0.0`",
+          "`muraqib-agent --explain` prints its pre-send notice on stderr",
+          "Docker IM-03 no longer fires on `nginx-unprivileged` images; a dropped call in a non-async callback gets `void` advice instead of `await`",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "Plan JSON `summary.byFixClass` has two new keys, `config-engines` and `tsconfig-flag` (`schemaVersion` stays `1.0`)",
+          "Pages that said Gemini never sends code now say that holds for `--explain` and `--ai-advisory` only",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.4.3",
     date: "2026-12-17",
     groups: [
