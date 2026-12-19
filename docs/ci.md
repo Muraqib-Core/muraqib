@@ -60,6 +60,7 @@ Workflows (generated from `.github/workflows/`):
 | Commit Identity | `.github/workflows/commit-identity.yml` | pull_request | `check-commit-identity` |
 | Docs | `.github/workflows/docs.yml` | push, schedule, workflow_dispatch | `refresh` |
 | Release VS Code extension | `.github/workflows/extension-release.yml` | push | `release` |
+| Website | `.github/workflows/pages.yml` | push, pull_request, workflow_dispatch | `build`, `deploy` |
 | Release | `.github/workflows/release.yml` | push | `release` |
 <!-- AUTO:workflows:end -->
 
