@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { killProcessTree } from "../../utils/run-manager.js";
 import { existsSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { containsSecret, redactText } from "../explain/redact.js";
@@ -102,16 +103,6 @@ function defaultLink(target: string, path: string): void {
   symlinkSync(target, path, process.platform === "win32" ? "junction" : "dir");
 }
 
-function killTree(pid: number | undefined): void {
-  if (pid === undefined) return;
-  try {
-    if (process.platform === "win32") spawn("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true }).on("error", () => undefined);
-    else process.kill(-pid, "SIGKILL");
-  } catch {
-    // process already gone
-  }
-}
-
 function tail(text: string): string {
   return text.split(/\r?\n/).filter((l) => l.trim() !== "").slice(-OUTPUT_LINES).join("\n");
 }
@@ -138,7 +129,7 @@ export function runCommand(command: string, cwd: string, timeoutMs: number): Pro
     };
     const child = spawn(command, { cwd, shell: true, env: commandEnv(), detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     const timer = setTimeout(() => {
-      killTree(child.pid);
+      if (child.pid !== undefined) killProcessTree(child.pid);
       child.stdout?.destroy();
       child.stderr?.destroy();
       done({ ok: false, detail: `timed out after ${Math.round(timeoutMs / MS_PER_SECOND)}s` });

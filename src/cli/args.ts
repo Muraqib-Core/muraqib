@@ -11,6 +11,8 @@ import { printHelp } from "./help.js";
 import { readPackageVersion } from "./package-version.js";
 
 export interface ExtendedCliOptions extends Partial<CliOptions> {
+  /** Positional arguments that look like a directory and were not used; the CLI warns about each one. */
+  ignoredPaths?: string[];
   command?: "audit" | "resolve" | "agent" | "context" | "tool-schema";
   dockerNative?: boolean;
   maxIssues?: number;
@@ -42,6 +44,27 @@ export function resolveProjectRoot(raw: string): string {
     throw new Error(`Project path not found or not a directory: ${expanded}`);
   }
   return expanded;
+}
+
+/** A bare argument (not a flag) that is an existing directory or is written like a path (`./app`, `..\\app`, `~/app`, `a/b`). */
+function looksLikeDirectory(arg: string): boolean {
+  if (arg === "" || arg.startsWith("-")) return false;
+  if (/^(\.{1,2}|~)([\\/]|$)|[\\/]/.test(arg)) return true;
+  try {
+    return statSync(arg).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The warning for a positional path that `parseArgs` did not use.
+ *
+ * @param path - The ignored argument as typed
+ * @returns A one-line message
+ */
+export function ignoredPathWarning(path: string): string {
+  return `Ignoring '${path}'; use -p <path> to choose the project`;
 }
 
 const COMMAND_WORDS: ReadonlyMap<string, NonNullable<ExtendedCliOptions["command"]>> = new Map([
@@ -168,7 +191,12 @@ export function parseArgs(args: string[]): ExtendedCliOptions {
       options.command = command;
       continue;
     }
-    i += FLAG_HANDLERS.get(arg)?.(options, args[i + 1]) ?? 0;
+    const handler = FLAG_HANDLERS.get(arg);
+    if (handler === undefined) {
+      if (looksLikeDirectory(arg)) (options.ignoredPaths ??= []).push(arg);
+      continue;
+    }
+    i += handler(options, args[i + 1]);
   }
 
   options.projectRoot ||= process.cwd();

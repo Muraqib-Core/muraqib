@@ -1,21 +1,19 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { execFile } from "child_process";
+import { runManager } from "../utils/run-manager.js";
 import { detectProjectPackageManager } from "../utils/manager-detector.js";
 import { runMuraqibUpgradeOrchestrator, type OrchestratorConfig } from "./upgrade-orchestrator";
 
-vi.mock("child_process");
+vi.mock("../utils/run-manager.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../utils/run-manager.js")>()),
+  runManager: vi.fn(),
+}));
 vi.mock("../utils/manager-detector.js");
 vi.mock("../config/presets.js");
 
 describe("runMuraqibUpgradeOrchestrator", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    // The orchestrator runs commands through execFile with a node-style callback; succeed immediately.
-    vi.mocked(execFile).mockImplementation(((...args: unknown[]) => {
-      const callback = args[args.length - 1];
-      if (typeof callback === "function") callback(null, "", "");
-      return undefined;
-    }) as unknown as typeof execFile);
+    vi.mocked(runManager).mockResolvedValue("");
   });
 
   afterEach(() => {
@@ -223,7 +221,7 @@ describe("runMuraqibUpgradeOrchestrator", () => {
 
     expect(result.schemaMigrated).toBe(true);
     expect(detectProjectPackageManager).toHaveBeenCalledWith("/projects/other");
-    const calls = vi.mocked(execFile).mock.calls;
+    const calls = vi.mocked(runManager).mock.calls;
     expect(calls).toHaveLength(2);
     for (const call of calls) {
       expect(call[2]).toMatchObject({ cwd: "/projects/other" });
@@ -241,6 +239,6 @@ describe("runMuraqibUpgradeOrchestrator", () => {
       cwd: "/projects/other",
     });
 
-    expect(execFile).not.toHaveBeenCalled();
+    expect(runManager).not.toHaveBeenCalled();
   });
 });

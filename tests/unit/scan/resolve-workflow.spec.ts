@@ -39,7 +39,7 @@ vi.mock("../../../src/scan/core/resolution/resolution-applier.js", () => ({
   },
 }));
 
-import { runResolveWorkflow } from "../../../src/scan/cli/resolve-workflow.js";
+import { runResolveWorkflow, startHeartbeat } from "../../../src/scan/cli/resolve-workflow.js";
 import type { ProjectContext } from "../../../src/scan/core/context/project-context.js";
 
 const context = { projectPath: "/tmp/project" } as unknown as ProjectContext;
@@ -81,6 +81,8 @@ describe("runResolveWorkflow", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.useRealTimers();
+    process.exitCode = undefined;
   });
 
   test("exits 1 when the dependency scan fails", async () => {
@@ -204,5 +206,75 @@ describe("runResolveWorkflow", () => {
     h.select.mockResolvedValueOnce("no");
     await runResolveWorkflow(context);
     expect(exitSpy).not.toHaveBeenCalled();
+  });
+
+  test("tells the user the install can take minutes and how to cancel, before it starts", async () => {
+    h.generatePlans.mockReturnValue([makePlan("a")]);
+    h.select.mockResolvedValueOnce("yes");
+    let outputWhenApplyStarted = "";
+    h.apply.mockImplementation(async () => {
+      outputWhenApplyStarted = logs.join("\n");
+      return { status: "applied", applied: true, message: "ok", verificationResults: [] };
+    });
+    await runResolveWorkflow(context);
+    expect(outputWhenApplyStarted).toContain("This can take several minutes; press Ctrl+C to cancel and restore package.json and the lockfile.");
+  });
+
+  test("prints a heartbeat while the install runs and stops it afterwards", async () => {
+    vi.useFakeTimers();
+    h.generatePlans.mockReturnValue([makePlan("a")]);
+    h.select.mockResolvedValueOnce("yes");
+    h.apply.mockImplementation(async () => {
+      await vi.advanceTimersByTimeAsync(31_000);
+      return { status: "applied", applied: true, message: "ok", verificationResults: [] };
+    });
+    await runResolveWorkflow(context);
+    const beats = logs.filter((line) => line.includes("still running"));
+    expect(beats).toHaveLength(2);
+    expect(beats[0]).toContain("npm install still running (15s elapsed)");
+    const before = logs.length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(logs).toHaveLength(before);
+  });
+
+  test("a cancelled apply reports the restore and exits 130 for SIGINT", async () => {
+    h.generatePlans.mockReturnValue([makePlan("a")]);
+    h.select.mockResolvedValueOnce("yes");
+    h.apply.mockResolvedValue({ status: "failed", applied: false, cancelled: true, signal: "SIGINT", message: "Cancelled. restored" });
+    await runResolveWorkflow(context);
+    expect(logs.join("\n")).toContain("Cancelled. restored");
+    expect(logs.join("\n")).not.toContain("Failed to apply resolution");
+    expect(process.exitCode).toBe(130);
+  });
+
+  test("a SIGTERM cancel exits 143", async () => {
+    h.generatePlans.mockReturnValue([makePlan("a")]);
+    h.select.mockResolvedValueOnce("yes");
+    h.apply.mockResolvedValue({ status: "failed", applied: false, cancelled: true, signal: "SIGTERM", message: "Cancelled." });
+    await runResolveWorkflow(context);
+    expect(process.exitCode).toBe(143);
+  });
+
+  test("a failed apply exits non-zero", async () => {
+    h.generatePlans.mockReturnValue([makePlan("a")]);
+    h.select.mockResolvedValueOnce("yes");
+    h.apply.mockResolvedValue({ status: "failed", applied: false, message: "install failed" });
+    await runResolveWorkflow(context);
+    expect(process.exitCode).toBe(1);
+  });
+});
+
+describe("startHeartbeat", () => {
+  afterEach(() => vi.useRealTimers());
+
+  test("writes one line per interval until stopped", () => {
+    vi.useFakeTimers();
+    const lines: string[] = [];
+    const stop = startHeartbeat((line) => lines.push(line), "pnpm install", 1000);
+    vi.advanceTimersByTime(3000);
+    stop();
+    vi.advanceTimersByTime(5000);
+    expect(lines).toHaveLength(3);
+    expect(lines[2]).toContain("pnpm install still running (3s elapsed)");
   });
 });

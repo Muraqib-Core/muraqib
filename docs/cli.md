@@ -58,7 +58,10 @@ muraqib audit --report -o "$GITHUB_STEP_SUMMARY"  # Markdown security scorecard
 |---|---|
 | `GEMINI_API_KEY` (`GOOGLE_API_KEY` is the legacy name) | Key for the optional AI features |
 | `MURAQIB_AI_MODEL` | Gemini model for every AI feature (`--ai-advisory`, `muraqib-agent --explain`, `--ai-fix`). When set it is the only model asked. `MURAQIB_AGENT_MODEL` is the older name and still works; `MURAQIB_AI_MODEL` wins when both are set. Without either, a 404 on the default moves on to a short fallback list (`src/ai/model-config.ts`, names unverified) |
+| `MURAQIB_PM_TIMEOUT_MS` | Milliseconds a package-manager command of `muraqib resolve` may run before its process tree is killed and the files are restored. Default `300000` (5 minutes); a value that is not a positive integer is ignored |
 | `MURAQIB_ASCII` | `1` replaces emoji and box-drawing characters with ASCII, `0` keeps them. Unset: ASCII is used on Windows when the output is piped or redirected (a legacy code page shows them as `?`). `--json`, `--sarif` and `--format json` output is never changed |
+
+`muraqib audit ./other-app` warns `Ignoring './other-app'; use -p <path> to choose the project` (stderr) instead of ignoring the path silently; the project is chosen only with `-p`.
 
 On Windows `muraqib resolve` and the other scan-layer commands start `npm`, `yarn` or `pnpm` as `npm.cmd` (`src/utils/package-manager-command.ts`); before, the bare `npm` name failed with `ENOENT`.
 
@@ -99,6 +102,8 @@ muraqib -p ./my-app resolve
 ```
 
 Builds a resolution plan from OSV evidence, shows it for approval, applies it, verifies the result and rolls back on failure. Put `-p` **before** `resolve`; `resolve` itself takes no other flags.
+
+The install and the verification commands run through `src/utils/run-manager.ts`. They time out after 5 minutes (`MURAQIB_PM_TIMEOUT_MS=<ms>` changes that); on a timeout or on Ctrl+C / SIGTERM the whole process tree is killed, `package.json` and the lockfile are restored from the snapshot taken before the change, and the command exits non-zero (`130` for Ctrl+C, `143` for SIGTERM, `1` for a failure). While the install runs, a "still running" line is printed every 15 seconds.
 
 ### `image` and `runtime`
 

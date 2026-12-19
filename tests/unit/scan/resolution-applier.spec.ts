@@ -3,7 +3,10 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
-vi.mock("node:child_process", () => ({ execFileSync: vi.fn() }));
+vi.mock("../../../src/utils/run-manager.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../src/utils/run-manager.js")>()),
+  runManager: vi.fn(),
+}));
 vi.mock("../../../src/scan/scanners/dependency/osv-engine.js", () => ({
   OsvScanner: vi.fn(),
 }));
@@ -11,14 +14,14 @@ vi.mock("../../../src/scan/scanners/compatibility/compatibility-engine.js", () =
   CompatibilityEngine: vi.fn(),
 }));
 
-import { execFileSync } from "node:child_process";
+import { runManager } from "../../../src/utils/run-manager.js";
 import { OsvScanner } from "../../../src/scan/scanners/dependency/osv-engine.js";
 import { CompatibilityEngine } from "../../../src/scan/scanners/compatibility/compatibility-engine.js";
 import { DependencyGraph } from "../../../src/scan/core/resolution/dependency-graph.js";
 import { ResolutionApplier } from "../../../src/scan/core/resolution/resolution-applier.js";
 import type { ResolutionPlan } from "../../../src/scan/core/resolution/resolution-plan.js";
 
-const exec = vi.mocked(execFileSync);
+const exec = vi.mocked(runManager);
 
 interface ScannerStub {
   supports: () => boolean;
@@ -70,7 +73,7 @@ describe("ResolutionApplier (mocked package manager)", () => {
     pkgFile = path.join(dir, "package.json");
     writePkg({ name: "app", dependencies: { lodash: "^4.17.0" } });
     exec.mockReset();
-    exec.mockReturnValue(Buffer.from(""));
+    exec.mockResolvedValue("");
     stubOsv(passing());
     stubCompat(passing());
   });
@@ -88,13 +91,6 @@ describe("ResolutionApplier (mocked package manager)", () => {
     expect(steps).toEqual(
       expect.arrayContaining(["dependencies", "typecheck", "tests", "securityScan", "compatibilityScan"])
     );
-  });
-
-  test("raises the captured-output limit so a verbose install is not mistaken for a failure", async () => {
-    await applier().apply(plan(), "approved");
-    const options = exec.mock.calls.map((call) => call[2] as { maxBuffer?: number });
-    expect(options.length).toBeGreaterThan(0);
-    for (const option of options) expect(option.maxBuffer).toBeGreaterThan(1024 * 1024);
   });
 
   test("reports stale when package.json is gone", async () => {
@@ -200,12 +196,12 @@ describe("ResolutionApplier (mocked package manager)", () => {
     fs.writeFileSync(path.join(dir, "tsconfig.json"), "{}");
     writePkg({ name: "app", dependencies: { lodash: "^4.17.0" }, scripts: { test: "vitest" } });
     const before = fs.readFileSync(pkgFile, "utf8");
-    exec.mockImplementation((_cmd, args) => {
+    exec.mockImplementation(async (_cmd, args) => {
       if (args?.[0] === "run") {
         const err = Object.assign(new Error("tests broke"), { code: "ETIMEDOUT" });
         throw err;
       }
-      return Buffer.from("");
+      return "";
     });
     const result = await applier().apply(plan(), "approved");
     expect(exec).toHaveBeenCalledWith("npm", ["exec", "--", "tsc", "--noEmit"], expect.any(Object));
@@ -218,16 +214,16 @@ describe("ResolutionApplier (mocked package manager)", () => {
 
   test("classifies a missing binary as unavailable and plain errors as failed", async () => {
     fs.writeFileSync(path.join(dir, "tsconfig.json"), "{}");
-    exec.mockImplementation((_cmd, args) => {
-      if (args?.[0] === "install") return Buffer.from("");
+    exec.mockImplementation(async (_cmd, args) => {
+      if (args?.[0] === "install") return "";
       throw Object.assign(new Error("no tsc"), { code: "ENOENT" });
     });
     const result = await applier().apply(plan(), "approved");
     const typecheck = result.verificationResults?.find((r) => r.step === "typecheck");
     expect(typecheck?.status).toBe("unavailable");
 
-    exec.mockImplementation((_cmd, args) => {
-      if (args?.[0] === "install") return Buffer.from("");
+    exec.mockImplementation(async (_cmd, args) => {
+      if (args?.[0] === "install") return "";
       throw new Error("type error");
     });
     const second = await applier().apply(plan(), "approved");

@@ -3,7 +3,7 @@
  * Main entry point for running audits from the command line
  */
 import { pathToFileURL } from "url";
-import { parseArgs, resolveProjectRoot } from "./args.js";
+import { ignoredPathWarning, parseArgs, resolveProjectRoot } from "./args.js";
 import { runCommand, runScanLayer } from "./commands.js";
 import { installAsciiOutput } from "../shared/ascii.js";
 import { CLI_FLAGS } from "../shared/constants.js";
@@ -62,6 +62,8 @@ export async function runCli(args: string[]): Promise<number> {
 
     const options = parseArgs(args);
     const command = options.command ?? "audit";
+    // stderr, so a JSON or SARIF report on stdout stays parseable
+    for (const ignored of options.ignoredPaths ?? []) console.error(`⚠ ${ignoredPathWarning(ignored)}`);
 
     if (command !== "context" && command !== "tool-schema") {
       options.projectRoot = resolveProjectRoot(options.projectRoot ?? process.cwd());

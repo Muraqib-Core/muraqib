@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-vi.mock("child_process", () => ({ execFile: vi.fn() }));
+vi.mock("../../../src/utils/run-manager.js", async (importOriginal) =>
+  (await import("./exec-file-adapter.js")).runManagerViaExecFile(await importOriginal<typeof import("../../../src/utils/run-manager.js")>()),
+);
 vi.mock("../../../src/utils/manager-detector.js", () => ({
   detectProjectPackageManager: vi.fn(),
 }));
@@ -9,7 +11,7 @@ vi.mock("../../../src/config/presets.js", () => ({
   fetchRemoteMuraqibPresets: vi.fn(),
 }));
 
-import { execFile } from "child_process";
+import { execFile } from "./exec-file-adapter.js";
 import { detectProjectPackageManager } from "../../../src/utils/manager-detector.js";
 import { fetchRemoteMuraqibPresets } from "../../../src/config/presets.js";
 import { runMuraqibUpgradeOrchestrator } from "../../../src/core/upgrade-orchestrator.js";
@@ -132,20 +134,8 @@ describe("upgrade orchestrator branches", () => {
     expect(result.updatedVersion).toBe("^1.0.0");
   });
 
-  describe("on win32", () => {
-    const original = Object.getOwnPropertyDescriptor(process, "platform");
-    beforeEach(() => {
-      Object.defineProperty(process, "platform", { value: "win32" });
-    });
-    afterEach(() => {
-      if (original) Object.defineProperty(process, "platform", original);
-    });
-
-    test("launches the .cmd shim through a shell", async () => {
-      await run();
-      const call = vi.mocked(execFile).mock.calls[0];
-      expect(call?.[0]).toBe("npm.cmd");
-      expect(call?.[2]).toMatchObject({ shell: true });
-    });
+  test("hands the plain manager name to the runner, which adds the .cmd shim on win32", async () => {
+    await run();
+    expect(vi.mocked(execFile).mock.calls[0]?.[0]).toBe("npm");
   });
 });

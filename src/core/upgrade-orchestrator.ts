@@ -1,5 +1,4 @@
-import { execFile } from "child_process";
-import { managerCommand } from "../utils/package-manager-command.js";
+import { ManagerCommandError, runManager } from "../utils/run-manager.js";
 import semver from "semver";
 import { log, error as logError, warn as logWarn } from "../shared/logger.js";
 import { getMuraqibNewVersionValue, type VersionUpdateStrategy } from "./muraqib-version.js";
@@ -52,23 +51,16 @@ interface CommandOutcome {
 }
 
 /**
- * Runs a process without a shell and without blocking the event loop.
- * On win32 the package-manager shims are `.cmd` files, which Node can only launch through a shell;
- * the arguments are static strings defined in this module, never user input.
+ * Runs a process without blocking the event loop. The arguments are static strings defined in this module, never
+ * user input. `runManager` handles the Windows `.cmd` shim and kills the whole process tree on timeout, so a
+ * migration or build that hangs cannot leave `npx`/`npm` grandchildren holding the pipes.
  */
-function runCommand(step: MigrationStep, cwd: string, timeout: number): Promise<CommandOutcome> {
-  const { command, shell } = managerCommand(step.command);
-  return new Promise<CommandOutcome>((resolve) => {
-    execFile(
-      command,
-      step.args,
-      { cwd, timeout, maxBuffer: 10 * 1024 * 1024, shell, windowsHide: true },
-      (err, stdout, stderr) => {
-        const output = `${String(stdout ?? "")}${String(stderr ?? "")}`;
-        resolve({ ok: err === null || err === undefined, output });
-      },
-    );
-  });
+async function runCommand(step: MigrationStep, cwd: string, timeout: number): Promise<CommandOutcome> {
+  try {
+    return { ok: true, output: await runManager(step.command, step.args, { cwd, timeoutMs: timeout }) };
+  } catch (error: unknown) {
+    return { ok: false, output: error instanceof ManagerCommandError ? `${error.message}\n${error.output}` : String(error) };
+  }
 }
 
 function tailLines(text: string, count: number): string {
