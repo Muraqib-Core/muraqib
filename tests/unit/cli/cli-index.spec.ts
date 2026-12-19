@@ -100,6 +100,28 @@ describe("CLI entry (runCli)", () => {
     expect(scanMain).not.toHaveBeenCalled();
   });
 
+  test("warns instead of silently ignoring a positional directory after audit", async () => {
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), "muraqib-other-"));
+    try {
+      expect(await runCli(["audit", other, "-p", dir])).toBe(0);
+      expect(out.join("\n")).toContain(`Ignoring '${other}'; use -p <path> to choose the project`);
+      expect(execute).toHaveBeenCalledTimes(1);
+    } finally {
+      fs.rmSync(other, { recursive: true, force: true });
+    }
+  });
+
+  test("warns about a path-looking positional even when it does not exist, and never reads it as the project", async () => {
+    expect(await runCli(["audit", "./no-such-app", "-p", dir])).toBe(0);
+    expect(out.join("\n")).toContain("Ignoring './no-such-app'; use -p <path> to choose the project");
+  });
+
+  test("does not warn for flag values, commands or plain words", async () => {
+    expect(await runCli(["audit", "-p", dir, "--format", "json"])).toBe(0);
+    expect(await runCli(["-p", dir, "whatever"])).toBe(0);
+    expect(out.join("\n")).not.toContain("Ignoring");
+  });
+
   test("rejects a project path that is a file", async () => {
     const file = path.join(dir, "file.txt");
     fs.writeFileSync(file, "x");
