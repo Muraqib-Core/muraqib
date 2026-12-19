@@ -1,9 +1,11 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { execFile } from "child_process";
+import { execFile } from "./exec-file-adapter.js";
 import { detectProjectPackageManager } from "../../../src/utils/manager-detector.js";
 import { runMuraqibUpgradeOrchestrator, type OrchestratorConfig } from "../../../src/core/upgrade-orchestrator";
 
-vi.mock("child_process");
+vi.mock("../../../src/utils/run-manager.js", async (importOriginal) =>
+  (await import("./exec-file-adapter.js")).runManagerViaExecFile(await importOriginal<typeof import("../../../src/utils/run-manager.js")>()),
+);
 vi.mock("../../../src/utils/manager-detector.js");
 vi.mock("../../../src/config/presets.js");
 
@@ -237,7 +239,7 @@ describe("runMuraqibUpgradeOrchestrator", () => {
     const calls = vi.mocked(execFile).mock.calls;
     expect(calls).toHaveLength(2);
     for (const call of calls) {
-      expect(call[2]).toMatchObject({ cwd: "/projects/other", timeout: expect.any(Number) });
+      expect(call[2]).toMatchObject({ cwd: "/projects/other", timeoutMs: expect.any(Number) });
     }
     expect(tool(calls[0]?.[0])).toBe("npx");
     expect(calls[0]?.[1]).toEqual(["react-codemod@latest", "update-react-imports", "--force"]);

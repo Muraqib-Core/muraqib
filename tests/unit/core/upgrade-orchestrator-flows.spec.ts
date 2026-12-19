@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-vi.mock("child_process", () => ({ execFile: vi.fn() }));
+vi.mock("../../../src/utils/run-manager.js", async (importOriginal) =>
+  (await import("./exec-file-adapter.js")).runManagerViaExecFile(await importOriginal<typeof import("../../../src/utils/run-manager.js")>()),
+);
 vi.mock("../../../src/utils/manager-detector.js", () => ({
   detectProjectPackageManager: vi.fn(),
 }));
@@ -9,7 +11,7 @@ vi.mock("../../../src/config/presets.js", () => ({
   fetchRemoteMuraqibPresets: vi.fn(),
 }));
 
-import { execFile } from "child_process";
+import { execFile } from "./exec-file-adapter.js";
 import { detectProjectPackageManager } from "../../../src/utils/manager-detector.js";
 import { fetchRemoteMuraqibPresets } from "../../../src/config/presets.js";
 import { runMuraqibUpgradeOrchestrator } from "../../../src/core/upgrade-orchestrator.js";

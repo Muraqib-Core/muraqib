@@ -59,7 +59,7 @@ async function runCommand(step: MigrationStep, cwd: string, timeout: number): Pr
   try {
     return { ok: true, output: await runManager(step.command, step.args, { cwd, timeoutMs: timeout }) };
   } catch (error: unknown) {
-    return { ok: false, output: error instanceof ManagerCommandError ? `${error.output}\n${error.message}` : String(error) };
+    return { ok: false, output: error instanceof ManagerCommandError ? `${error.message}\n${error.output}` : String(error) };
   }
 }
 
