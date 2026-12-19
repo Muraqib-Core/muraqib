@@ -1,14 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { ConfigGuard, performConfigAudit } from "./config-guard.js";
-import { writeFileSync, mkdirSync, rmSync } from "fs";
+import { writeFileSync, mkdirSync, mkdtempSync, rmSync } from "fs";
 import { join } from "path";
 
 describe("Config Guard", () => {
   let tempDir: string;
 
   beforeEach(() => {
-    tempDir = join(process.cwd(), `.temp-config-test-${Date.now()}`);
-    mkdirSync(tempDir, { recursive: true });
+    // mkdtemp gives every test its own directory; a Date.now() name collides when two spec files start in the same millisecond.
+    tempDir = mkdtempSync(join(process.cwd(), ".temp-config-test-"));
   });
 
   afterEach(() => {
