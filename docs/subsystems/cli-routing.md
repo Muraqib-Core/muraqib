@@ -22,16 +22,18 @@ old single file.
 
 ## Routing order
 
+0. `runCli` first splits `--flag=value` into `--flag value` (`expandInlineValues`).
 1. `resolve`, `image`, `runtime` go to `runScanLayer` in `src/cli/commands.ts`.
 2. `hook` is imported on demand from `src/hooks/cli.ts`, so git hooks start fast.
-3. One of the legacy workflow flags hands off to the workflow runner `src/cli/audit-cli.ts`: `--url`, `--path`, `--upgrade`, `--safe`, `--presets`, `--schedule`, `--silent`, or one of the exact legacy `--skip-<module>` names (`LEGACY_SKIP_FLAGS`, `src/cli/index.ts:22`, for example `--skip-env`, `--skip-network`, `--skip-memory`). Matching is by exact name.
-4. Everything else is parsed by `parseArgs` (`src/cli/args.ts`), the project root is
+3. `assertKnownArguments` (`src/cli/args.ts`) rejects the first unknown option or command with a `UsageError`, which `runCli` prints on stderr and turns into exit `2` (`EXIT_USAGE`, `src/shared/usage-error.ts`). It runs before the workflow routing so that `--silent --typo` is caught too. `-h`/`--help` and a printing `--version` end the check, empty arguments are skipped, and a positional directory is left to the `Ignoring` warning. The scan layer raises the same error for its own unknown options (`parseScanArgs`, `src/scan/cli.ts`). `hook` is routed earlier and keeps its own parser.
+4. One of the legacy workflow flags hands off to the workflow runner `src/cli/audit-cli.ts`: `--url`, `--path`, `--upgrade`, `--safe`, `--presets`, `--schedule`, `--silent`, or one of the exact legacy `--skip-<module>` names (`LEGACY_SKIP_FLAGS`, `src/cli/index.ts:22`, for example `--skip-env`, `--skip-network`, `--skip-memory`). Matching is by exact name.
+5. Everything else is parsed by `parseArgs` (`src/cli/args.ts`), the project root is
    resolved, and `runCommand` dispatches `audit`, `agent`, `context`, `tool-schema` and the
    interactive mode.
 
 ## `--skip-modules` is not a legacy flag
 
-`--skip-modules <list>` (`src/cli/args.ts:118`) belongs to the main CLI: it leaves the named modules out of `audit` (same matching as `--modules`) and is parsed by `parseArgs`. It never reaches the workflow runner, because step 3 compares exact names and `--skip-modules` is not in `LEGACY_SKIP_FLAGS`.
+`--skip-modules <list>` (`src/cli/args.ts:118`) belongs to the main CLI: it leaves the named modules out of `audit` (same matching as `--modules`) and is parsed by `parseArgs`. It never reaches the workflow runner, because step 4 compares exact names and `--skip-modules` is not in `LEGACY_SKIP_FLAGS`.
 
 > ⚠️ Do not widen step 3 back to a `--skip-*` prefix test. It would send `--skip-modules` to the workflow runner, which does not know it, and the flag would be ignored.
 
@@ -44,7 +46,7 @@ old single file.
 | File | Owns |
 |---|---|
 | `src/cli/index.ts` | routing, entry block, public re-exports |
-| `src/cli/args.ts` | flag table, `parseArgs`, `resolveProjectRoot` |
+| `src/cli/args.ts` | flag table, `parseArgs`, `resolveProjectRoot`, `assertKnownArguments`, `expandInlineValues` |
 | `src/cli/commands.ts` | `runScanLayer`, `runCommand` and its runners |
 | `src/cli/audit-report.ts` | `createAuditReport` |
 | `src/cli/formatters.ts` | `formatReport` (text), including the hidden, skipped and not-analysed lines |

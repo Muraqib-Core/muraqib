@@ -153,10 +153,11 @@ Opt-in or URL-based: `bundle-budget-guard` (14 KB first-round-trip budget), `sec
 |---:|---|
 | `0` | No blocking findings. Warnings and info items do not fail the run. |
 | `1` | At least one `critical` or `error` finding. With `--fail-on-warning`, any `warning` too. A guard that crashes is reported as a `GUARD_ERROR` (severity error), so it also exits `1`. |
+| `2` | Usage error: an unknown option or command (for example a mistyped `--fail-on-warnning`). Nothing is audited. |
 | `3` | A scanner failed, so the result is not reliable. Takes precedence over `1`. |
 | `130` | Interactive mode (`-i`) cancelled by the user. |
 
-Codes `0`, `1` and `3` are computed in `src/core/audit-exit-code.ts`; `130` is the interactive cancel ([docs/cli.md](docs/cli.md)). `muraqib-agent` has its own codes: see [docs/agent-v2.md](docs/agent-v2.md).
+Codes `0`, `1` and `3` are computed in `src/core/audit-exit-code.ts`; `2` is the usage error (`src/shared/usage-error.ts`); `130` is the interactive cancel ([docs/cli.md](docs/cli.md)). `muraqib-agent` has its own codes: see [docs/agent-v2.md](docs/agent-v2.md).
 
 ## Configuration
 
