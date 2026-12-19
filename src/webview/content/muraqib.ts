@@ -10,6 +10,7 @@ export const DEPENDENCY_PURPOSE: Readonly<Record<string, string>> = {
   glob: "Project file discovery",
   ignore: "`.dockerignore`-style path filtering",
   semver: "Version and peer-dependency comparison",
+  typescript: "Parsing source code for the opt-in SQL injection analysis (`sql-injection-guard`)",
   yaml: "Parsing Docker Compose and YAML configuration",
   zod: "Environment validation engine (`--engine zod`) and internal schemas",
 };

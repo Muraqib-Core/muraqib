@@ -22,6 +22,7 @@ import { EnvDocsGuard } from "./env-docs-guard.js";
 import { SecretGuard } from "./secret-guard.js";
 import { ReactGuard } from "./react-guard.js";
 import { SecurityPatternsGuard } from "./security-patterns-guard.js";
+import { SqlInjectionGuard } from "./sql-injection-guard.js";
 import { DeadCodeGuard } from "../rules/dead-code-guard.js";
 import { BundleBudgetGuard } from "../rules/bundle-budget-guard.js";
 
@@ -43,6 +44,8 @@ export interface GuardConfig {
   reactProjectRoot?: string;
   /** Project root whose JavaScript and TypeScript source is checked for insecure code patterns ({@link SecurityPatternsGuard}). */
   securityPatternsProjectRoot?: string;
+  /** Project root whose request handlers are checked for SQL injection with data-flow analysis ({@link SqlInjectionGuard}); opt-in. */
+  sqlInjectionProjectRoot?: string | undefined;
   networkTargetUrl?: string;
   /** Opt-in guards: they are only created when their setting is present. */
   bundleTargetPath?: string;
@@ -217,6 +220,16 @@ export class GuardFactory {
   }
 
   /**
+   * Create the opt-in guard that follows request input to SQL text.
+   *
+   * @param projectRoot - Project root to scan
+   * @returns A {@link SqlInjectionGuard}
+   */
+  createSqlInjectionGuard(projectRoot: string): SqlInjectionGuard {
+    return new SqlInjectionGuard(projectRoot, this.context);
+  }
+
+  /**
    * Create the guard that finds hardcoded secrets in a project's source.
    *
    * @param projectRoot - Project root to scan
@@ -313,6 +326,7 @@ export class GuardFactory {
       ...(config.envDocsProjectRoot ? [this.createEnvDocsGuard(config.envDocsProjectRoot)] : []),
       ...(config.reactProjectRoot ? [this.createReactGuard(config.reactProjectRoot)] : []),
       ...(config.securityPatternsProjectRoot ? [this.createSecurityPatternsGuard(config.securityPatternsProjectRoot)] : []),
+      ...(config.sqlInjectionProjectRoot ? [this.createSqlInjectionGuard(config.sqlInjectionProjectRoot)] : []),
       ...(config.bundleTargetPath ? [this.createBundleBudgetGuard(config.bundleTargetPath)] : []),
       ...(config.renderBlockingTargetPath ? [this.createRenderBlockingGuard(config.renderBlockingTargetPath)] : []),
       ...(config.httpOptimizer ? [this.createHttpOptimizerGuard(config.httpOptimizer.targetPath, config.httpOptimizer.url)] : []),

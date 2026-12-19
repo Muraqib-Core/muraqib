@@ -6,7 +6,7 @@
  * importing files are transpiled the way `tsc` would (`ts.transpileModule`, with the compiler options of the
  * audited project's tsconfig) and the cycle is dropped when at least one of its edges is gone from the output.
  *
- * `typescript` is never a dependency of Muraqib: the compiler is resolved from the audited project itself, first
+ * The compiler is resolved from the audited project itself, not from Muraqib's own `typescript` dependency, first
  * `typescript`, then `@typescript/typescript6` (the 6.x compiler API that Microsoft publishes next to typescript 7).
  * Without a usable one, nothing is filtered. The filter only ever removes cycles; it cannot add one.
  */
