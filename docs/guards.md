@@ -2,10 +2,10 @@
 title: Guards and checks
 type: reference
 created: 2026-11-04
-updated: 2026-12-16
+updated: 2026-12-19
 sources:
   - code: src/core/base-guard.ts
-verified_at: f8df45f
+verified_at: 0c172ef
 ---
 
 # Guards and checks
@@ -107,6 +107,10 @@ Generated from every class that `extends BaseGuard` (the purpose comes from its 
 | `SecurityGuard` | `src/core/security-guard.ts` | Probes a target URL for missing HTTP security headers and common web vulnerabilities. Severity levels used: error, warning, critical. |
 | `SecurityPatternsGuard` | `src/core/security-patterns-guard.ts` | Guard that reports insecure code patterns in a project's JavaScript and TypeScript source: disabled TLS verification, weak or default signing secrets, and `eval`, shell commands and SQL built from request input. Severity levels used: warning. |
 <!-- AUTO:guards:end -->
+
+#### Advice for a dropped call in a plain callback (`async-guard`)
+
+For a `.ts` file, `ASYNC_FLOATING_PROMISE` and `ASYNC_MISSING_AWAIT` normally say "add `await`". When the dropped call sits inside a callback that is not `async` (an effect body or an event handler in a hook file), `await` would be a syntax error, so the finding carries its own recommendation: write `void name()` to start it on purpose (a rejection then stays unhandled) or `name().catch(handleError)` to handle it, and do not make the callback `async` (`callbackAdvice`, `src/core/async-guard.ts`). A guard finding may now carry its own `recommendation`; `BaseGuard` uses it instead of the guard-wide one (`src/core/base-guard.ts`). `.tsx`, `.jsx` and `.js` files do not report such a call at all.
 
 #### React guard in `muraqib audit`
 
