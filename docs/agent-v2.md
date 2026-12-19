@@ -2,7 +2,7 @@
 title: Agent v2
 type: reference
 created: 2026-11-04
-updated: 2026-12-18
+updated: 2026-12-19
 sources:
   - code: src/agent-v2/cli.ts
   - code: src/agent-v2/fix/suppress.ts
@@ -15,7 +15,7 @@ sources:
   - code: src/agent-v2/ai-fix/propose.ts
   - code: src/agent-v2/ai-fix/payload.ts
   - code: src/agent-v2/ai-fix/guardrails.ts
-verified_at: 5926d68
+verified_at: 0c172ef
 ---
 
 # 🛠️ Agent v2: ranked plan, verified fixes, optional Gemini
@@ -77,6 +77,8 @@ Gemini is optional and has two separate uses. `plan --explain` only writes expla
 4. **Run and check:** `muraqib-agent plan --explain --lang ar`. The last lines should read `Explanations: llm (gemini-flash-lite-latest, 1 request(s), ...)`. A second run reads `cached` and makes 0 requests. If it says `fallback`, the note below it tells you why (no key, package missing, rate limit reached, or a request error).
 
 Limits: one batched request for the top 10 steps (`--explain-top`), at most 3 requests per run, up to 2 retries after HTTP 429 or 503 (temporary overload), results cached in `~/.cache/muraqib-agent`. The default model is the alias `gemini-flash-lite-latest`, because Google retires named models (a retired model answers HTTP 404 even while it is still listed). To try another one without editing code: `$env:MURAQIB_AI_MODEL = "gemini-3.5-flash"` (PowerShell) or `export MURAQIB_AI_MODEL=gemini-3.5-flash` (`MURAQIB_AGENT_MODEL` is the older name and still works). The model list is shared with `audit --ai-advisory` and lives in `src/ai/model-config.ts`. Never commit your key or paste it into issues or chats.
+
+`muraqib-agent` honours `MURAQIB_ASCII` like `muraqib` does (`installAsciiOutput` in `src/agent-v2/cli.ts`): `1` replaces emoji and box characters with ASCII, `0` keeps them, and by default ASCII is used on Windows only when the output is piped. `--json` output is never changed. The variable is described in [[cli]].
 
 If it prints `fallback`, the `Note:` line under it gives the reason (no key, package missing, retired model, key rejected, temporary overload, network). The full table and the commands to check which models your key can use are in [`src/agent-v2/README.md`](../src/agent-v2/README.md#if-it-says-fallback). A real-key run has been checked once by hand; see [`EVALUATION.md`](../src/agent-v2/EVALUATION.md) for what is and is not measured.
 
