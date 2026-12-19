@@ -196,12 +196,12 @@ describe("ResolutionApplier (mocked package manager)", () => {
     fs.writeFileSync(path.join(dir, "tsconfig.json"), "{}");
     writePkg({ name: "app", dependencies: { lodash: "^4.17.0" }, scripts: { test: "vitest" } });
     const before = fs.readFileSync(pkgFile, "utf8");
-    exec.mockImplementation((_cmd, args) => {
+    exec.mockImplementation(async (_cmd, args) => {
       if (args?.[0] === "run") {
         const err = Object.assign(new Error("tests broke"), { code: "ETIMEDOUT" });
         throw err;
       }
-      return Buffer.from("");
+      return "";
     });
     const result = await applier().apply(plan(), "approved");
     expect(exec).toHaveBeenCalledWith("npm", ["exec", "--", "tsc", "--noEmit"], expect.any(Object));
@@ -214,16 +214,16 @@ describe("ResolutionApplier (mocked package manager)", () => {
 
   test("classifies a missing binary as unavailable and plain errors as failed", async () => {
     fs.writeFileSync(path.join(dir, "tsconfig.json"), "{}");
-    exec.mockImplementation((_cmd, args) => {
-      if (args?.[0] === "install") return Buffer.from("");
+    exec.mockImplementation(async (_cmd, args) => {
+      if (args?.[0] === "install") return "";
       throw Object.assign(new Error("no tsc"), { code: "ENOENT" });
     });
     const result = await applier().apply(plan(), "approved");
     const typecheck = result.verificationResults?.find((r) => r.step === "typecheck");
     expect(typecheck?.status).toBe("unavailable");
 
-    exec.mockImplementation((_cmd, args) => {
-      if (args?.[0] === "install") return Buffer.from("");
+    exec.mockImplementation(async (_cmd, args) => {
+      if (args?.[0] === "install") return "";
       throw new Error("type error");
     });
     const second = await applier().apply(plan(), "approved");
