@@ -42,3 +42,8 @@ Append-only. Newest entries at the bottom.
 
 - Prose changed: [[agent-v2]] (new section on `--ai-fix`), [[limitations]] (what is sent to Gemini now has a row for code snippets, the opt-in and residual-risk text, the fixer section), [[ai]] (pointer). Every page that said Gemini never edits code or never sends file contents now says that holds for `--explain` and `--ai-advisory` only.
 
+
+## [2026-12-19] update | sync of the ten pages that were behind
+
+- Prose changed: [[cli-routing]] (ASCII output, ignored positional paths, module state lines, severity key, info grouping with `--all`), [[cli]] (pointer to the module lines), [[guards]] (`void` advice for a dropped call in a plain callback), [[agent-v2]] (`MURAQIB_ASCII`), [[README.ar]] (rewritten against the English README and the current flags: commands, `audit` options, ASCII mode, exit codes, agent settings, `--ai-fix` in the privacy section).
+- Moved `verified_at` after reading the code diffs, body unchanged: [[ai]] (shared model list, already described), [[limitations]], [[install]] and [[development]] (version bump only), [[validation]] (the async advice text changed, not the counts).
