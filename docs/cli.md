@@ -2,10 +2,10 @@
 title: CLI usage
 type: reference
 created: 2026-11-04
-updated: 2026-11-04
+updated: 2026-12-19
 sources:
   - code: src/cli/args.ts
-verified_at: f8df45f
+verified_at: 0c172ef
 ---
 
 # CLI usage
@@ -60,6 +60,8 @@ muraqib audit --report -o "$GITHUB_STEP_SUMMARY"  # Markdown security scorecard
 | `MURAQIB_AI_MODEL` | Gemini model for every AI feature (`--ai-advisory`, `muraqib-agent --explain`, `--ai-fix`). When set it is the only model asked. `MURAQIB_AGENT_MODEL` is the older name and still works; `MURAQIB_AI_MODEL` wins when both are set. Without either, a 404 on the default moves on to a short fallback list (`src/ai/model-config.ts`, names unverified) |
 | `MURAQIB_PM_TIMEOUT_MS` | Milliseconds a package-manager command of `muraqib resolve` may run before its process tree is killed and the files are restored. Default `300000` (5 minutes); a value that is not a positive integer is ignored |
 | `MURAQIB_ASCII` | `1` replaces emoji and box-drawing characters with ASCII, `0` keeps them. Unset: ASCII is used on Windows when the output is piped or redirected (a legacy code page shows them as `?`). `--json`, `--sarif` and `--format json` output is never changed |
+
+In the text report every module line starts with `ran`, `skipped` or `failed` and a short detail, a `Modules: N ran, M skipped, K failed` line follows the summary, and a severity key lists what each severity costs in the `--report` score; see [[cli-routing]].
 
 `muraqib audit ./other-app` warns `Ignoring './other-app'; use -p <path> to choose the project` (stderr) instead of ignoring the path silently; the project is chosen only with `-p`.
 
