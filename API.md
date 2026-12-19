@@ -37,7 +37,7 @@ npm install @google/genai   # AI advisor (--ai-advisory)
 <!-- AUTO:requirements:start -->
 - Node.js 20.12.0+ (see `engines.node` in `package.json`)
 - npm 9.0.0+
-- TypeScript 6.x for development (the published package ships compiled JavaScript and `.d.ts` files)
+- TypeScript .x for development (the published package ships compiled JavaScript and `.d.ts` files)
 <!-- AUTO:requirements:end -->
 
 ---
@@ -350,7 +350,7 @@ muraqib --verbose
 
 ```
 -p, --project <path>       Project root directory (default: cwd)
--f, --format <format>      Output format: json|text|html|csv
+-f, --format <format>      Output format: json|text|html|csv|md|sarif
 -o, --output <path>        Output file path
 -v, --verbose              Enable verbose logging
 -m, --modules <list>       Specific modules to run

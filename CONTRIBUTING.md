@@ -18,7 +18,7 @@ The full text is in [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). In short:
 <!-- AUTO:requirements:start -->
 - Node.js 20.12.0+ (see `engines.node` in `package.json`)
 - npm 9.0.0+
-- TypeScript 6.x for development (the published package ships compiled JavaScript and `.d.ts` files)
+- TypeScript .x for development (the published package ships compiled JavaScript and `.d.ts` files)
 <!-- AUTO:requirements:end -->
 
 ### Setup Development Environment

@@ -38,6 +38,7 @@ _None yet._
 - [[ai]] -- AI agent commands and API
 - [[agent-v2]] -- ranked plan, verified fixes, Gemini
 - [[guards]] -- guard lists and BaseGuard API
+- [[sql-injection]] -- the opt-in SQL injection data-flow analysis: sources, sinks, limits, benchmark
 - [[webview]] -- documentation web view
 - [[REFERENCE]] -- generated project reference
 - [[limitations]] -- the full list of what Muraqib cannot see or needs

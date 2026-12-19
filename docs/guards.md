@@ -106,6 +106,7 @@ Generated from every class that `extends BaseGuard` (the purpose comes from its 
 | `SecretGuard` | `src/core/secret-guard.ts` | Detects hardcoded secrets, in the added lines of a change or in a whole project, and reports them as {@link AuditIssue}s (see the file header). |
 | `SecurityGuard` | `src/core/security-guard.ts` | Probes a target URL for missing HTTP security headers and common web vulnerabilities. Severity levels used: error, warning, critical. |
 | `SecurityPatternsGuard` | `src/core/security-patterns-guard.ts` | Guard that reports insecure code patterns in a project's JavaScript and TypeScript source: disabled TLS verification, weak or default signing secrets, and `eval`, shell commands and SQL built from request input. Severity levels used: warning. |
+| `SqlInjectionGuard` | `src/core/sql-injection-guard.ts` | Guard that follows request input to SQL text with data-flow analysis inside each function (SQL injection, CWE-89). Severity levels used: warning. |
 <!-- AUTO:guards:end -->
 
 #### React guard in `muraqib audit`
@@ -139,6 +140,10 @@ Not reported, on purpose: a setting behind an explicit opt-in or development-onl
 It reads `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts` and `.cts` files and no other guard's extension list changes. It skips everything `isNonProductionPath` skips (tests, mocks, fixtures, benchmarks, examples, docs), plus `integration/` and `scripts/` folders and `test-environment*` files; build output, minified and generated files; files over 200,000 characters; and a `.js`, `.jsx`, `.mjs` or `.cjs` file that has a TypeScript source of the same name next to it. Silence a finding with `muraqib-ignore-security` on its line or on the line above it, or list the file in `.muraqibignore`. Leave the guard out with `--skip-modules security-patterns-guard`; `--skip-security` only turns off the HTTP headers check. The agent keeps every `SEC_*` issue as a `manual` step.
 
 **Not detected** (a lexical check has no data flow or types): a value that reaches the call through a function parameter, another function or another file; SQL built into a variable and passed later (`const q = ...; db.query(q)`); `eval`-like APIs other than `eval` (`new Function`, `vm`); `execa`, `shelljs` and other shell wrappers; weak hashes (`md5`, `sha1`), `Math.random()` for tokens, `createCipher`; CORS settings, cookie flags, helmet, open redirects and path traversal; TLS settings in `.env`, Docker or CI files.
+
+#### SQL injection guard (opt-in)
+
+`sql-injection-guard` follows request input through variables, branches and loops until it reaches SQL text (`SEC_SQL_INJECTION`, a `warning`). It is not part of a default audit; run it with `--modules sql-injection-guard`. Sources, sinks, accepted checks, limits and benchmark results: [[sql-injection]].
 
 #### Secret and env guards in `muraqib audit`
 

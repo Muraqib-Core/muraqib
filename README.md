@@ -9,7 +9,7 @@
 [العربية](docs/README.ar.md)
 
 <!-- AUTO:badges:start -->
-[![TypeScript](https://img.shields.io/badge/TypeScript-6.x-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-.x-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Node.js](https://img.shields.io/badge/Node.js-20.12+-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Vitest](https://img.shields.io/badge/Vitest-5.x-729B1B?logo=vitest&logoColor=white)](https://vitest.dev)
 [![CI/CD](https://img.shields.io/github/actions/workflow/status/Muraqib-Core/muraqib/ci.yml?branch=main&label=CI%2FCD&logo=github)](https://github.com/Muraqib-Core/muraqib/actions/workflows/ci.yml)
@@ -170,7 +170,7 @@ Codes `0`, `1` and `3` are computed in `src/core/audit-exit-code.ts`; `2` is the
 | No prompts or spinner (CI) | `--no-interactive`. |
 | Choose the folder | `-p, --project <path>`. |
 
-Output formats (`--format json|text|html|csv|md`, `--report` for the 0-100 scorecard) and every other flag: [docs/cli.md](docs/cli.md) or `muraqib --help`.
+Output formats (`--format json|text|html|csv|md|sarif`, `--report` for the 0-100 scorecard) and every other flag: [docs/cli.md](docs/cli.md) or `muraqib --help`.
 
 ## Quality
 

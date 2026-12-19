@@ -21,7 +21,7 @@ verified_at: f8df45f
 | Version | `1.5.0` |
 | License | ISC |
 | Node.js | `>=20.12.0` |
-| TypeScript (dev) | `^6.0.3` |
+| TypeScript (dev) | `n/a` |
 | Test runner | Vitest `^5.0.3` |
 | CLI binary | `muraqib`, `muraqib-agent` |
 
@@ -87,6 +87,7 @@ Run `muraqib --help` for the description of each flag.
 | `SecretGuard` | `src/core/secret-guard.ts` | Detects hardcoded secrets, in the added lines of a change or in a whole project, and reports them as {@link AuditIssue}s (see the file header). |
 | `SecurityGuard` | `src/core/security-guard.ts` | Probes a target URL for missing HTTP security headers and common web vulnerabilities. Severity levels used: error, warning, critical. |
 | `SecurityPatternsGuard` | `src/core/security-patterns-guard.ts` | Guard that reports insecure code patterns in a project's JavaScript and TypeScript source: disabled TLS verification, weak or default signing secrets, and `eval`, shell commands and SQL built from request input. Severity levels used: warning. |
+| `SqlInjectionGuard` | `src/core/sql-injection-guard.ts` | Guard that follows request input to SQL text with data-flow analysis inside each function (SQL injection, CWE-89). Severity levels used: warning. |
 
 ## CI/CD workflows
 
@@ -113,9 +114,9 @@ Run `muraqib --help` for the description of each flag.
 - **Generated Docs** (`docs-check`)
 - **Security Scan** (`security-scan`)
 
-## Public API (`src/index.ts`, 226 exports)
+## Public API (`src/index.ts`, 228 exports)
 
-### Class (25)
+### Class (26)
 
 | Export | Description | Source |
 |--------|-------------|--------|
@@ -142,10 +143,11 @@ Run `muraqib --help` for the description of each flag.
 | `SecretGuard` | Detects hardcoded secrets, in the added lines of a change or in a whole project, and reports them as {@link AuditIssue}s (see the file header). | `src/core/secret-guard.ts` |
 | `SecurityGuard` | Probes a target URL for missing HTTP security headers and common web vulnerabilities. Severity levels used: error, warning, critical. | `src/core/security-guard.ts` |
 | `SecurityPatternsGuard` | Guard that reports insecure code patterns in a project's JavaScript and TypeScript source: disabled TLS verification, weak or default signing secrets, and `eval`, shell commands and SQL built from request input. Severity levels used: warning. | `src/core/security-patterns-guard.ts` |
+| `SqlInjectionGuard` | Guard that follows request input to SQL text with data-flow analysis inside each function (SQL injection, CWE-89). Severity levels used: warning. | `src/core/sql-injection-guard.ts` |
 | `ValibotEngine` | Valibot Validation Engine - Unified validation interface for Valibot schemas | `src/guard/engines/valibot-engine.ts` |
 | `ZodEngine` | Zod Validation Engine - Unified validation interface for Zod schemas | `src/guard/engines/zod-engine.ts` |
 
-### Const (18)
+### Const (19)
 
 | Export | Description | Source |
 |--------|-------------|--------|
@@ -166,6 +168,7 @@ Run `muraqib --help` for the description of each flag.
 | `SCORE_SEVERITIES` | Severity levels that affect the score, most severe first. | `src/core/scorecard.ts` |
 | `SECRET_IGNORE_MARKER` | Inline marker that suppresses findings on its line. | `src/core/secret-guard.ts` |
 | `SEVERITY_PENALTY` | Points removed from 100 per finding of each severity. | `src/core/scorecard.ts` |
+| `SQL_INJECTION_MODULE` | Module name of {@link SqlInjectionGuard}. | `src/core/sql-injection-guard.ts` |
 | `TEST_CONTEXT_SCORE_FLOOR` | Lowest score that findings from test-context files alone can cause. Production findings can still go lower; this only stops a pile of findings in `e2e/`, seed or test files from failing a project whose shipped code is clean. | `src/core/scorecard.ts` |
 
 ### Function (86)
