@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-19
+
 ### Added
 
 - `muraqib-agent fix` and `run` run the project's own `npm run lint` (when `package.json` has a `lint` script) on the copy before and after every fix, `--ai-fix` patches included, and reject a fix that makes lint worse. `--no-lint-gate` turns it off.
