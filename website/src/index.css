@@ -1,0 +1,155 @@
+@import "tailwindcss";
+
+/*
+ * Geist and Geist Mono (SIL OFL, from @fontsource-variable), Latin subset only. vite.config.ts inlines them into
+ * the CSS, so the fonts never depend on a second request.
+ */
+@font-face {
+  font-family: "Geist Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Geist Mono Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/*
+ * Black, neutral system. The primary colour is green (#11862F for buttons, a lighter green for text on black);
+ * greys are neutral, without a blue tint.
+ */
+@theme {
+  --color-page: #000000;
+  --color-sidebar: #000000;
+  --color-surface: #0d0d0d;
+  --color-raised: #262626;
+  --color-fill: #171717;
+  --color-hairline: #262626;
+  --color-label: #f5f5f5;
+  --color-secondary: #a3a3a3;
+  --color-tertiary: #737373;
+
+  --color-accent: #11862f;
+  --color-accent-hover: #149a37;
+  --color-accent-ink: #3fb950;
+  --color-accent-tint: rgb(63 185 80 / 0.12);
+  --color-on-accent: #ffffff;
+
+  --color-term: #0a0a0a;
+  --color-term-bar: #141414;
+  --color-term-line: #2e2e2e;
+  --color-term-fg: #f5f5f5;
+  --color-term-dim: #8a8a8a;
+
+  --color-sys-red: #ff453a;
+  --color-sys-orange: #ff9f0a;
+  --color-sys-yellow: #ffd60a;
+  --color-sys-blue: #64d2ff;
+  --color-sys-green: #30d158;
+
+  --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --shadow-lift: 0 16px 40px rgb(0 0 0 / 0.6);
+  --shadow-term: 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background-color: var(--color-page);
+    color: var(--color-label);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background-color: rgb(63 185 80 / 0.35);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent-ink);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  .thin-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(255 255 255 / 0.12) transparent;
+  }
+  .term-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-term-line) transparent;
+  }
+
+  /* Prose for documentation pages. */
+  .prose-doc p {
+    margin-top: 1rem;
+    color: var(--color-secondary);
+    line-height: 1.75;
+  }
+  .prose-doc strong {
+    color: var(--color-label);
+    font-weight: 600;
+  }
+  .prose-doc a:not(.no-prose) {
+    color: var(--color-accent-ink);
+    text-decoration: underline;
+    text-decoration-color: rgb(63 185 80 / 0.4);
+    text-underline-offset: 3px;
+  }
+  .prose-doc a:not(.no-prose):hover {
+    text-decoration-color: var(--color-accent-ink);
+  }
+  .prose-doc ul.bullets {
+    margin-top: 1rem;
+    list-style: disc;
+    padding-left: 1.25rem;
+    color: var(--color-secondary);
+    line-height: 1.75;
+  }
+  .prose-doc ul.bullets > li {
+    margin-top: 0.35rem;
+  }
+  .prose-doc ul.bullets > li::marker {
+    color: var(--color-tertiary);
+  }
+  .prose-doc ol.steps {
+    margin-top: 1rem;
+    list-style: decimal;
+    padding-left: 1.25rem;
+    color: var(--color-secondary);
+    line-height: 1.75;
+  }
+  .prose-doc ol.steps > li {
+    margin-top: 0.35rem;
+    padding-left: 0.25rem;
+  }
+}
