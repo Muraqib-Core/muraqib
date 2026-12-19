@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Opt-in SQL injection analysis** (`--modules sql-injection-guard`, code `SEC_SQL_INJECTION`, severity `warning`): parses JavaScript and TypeScript and follows request input through variables, branches, loops and arrays inside one function until it becomes SQL text. It knows bound parameters, allow-lists, number conversions and SQL quoting. A default audit does not run it, and `SEC_SQL_CONCAT` is unchanged. See `docs/sql-injection.md`.
+- `--format sarif`: SARIF 2.1.0 output. The SQL rules carry CWE-89.
+
+### Changed
+
+- `typescript` `^6.0.3` is now a runtime dependency (about 24 MB installed), used only by `sql-injection-guard`. Side effect: in a project without its own `typescript`, npm usually places this copy where the type-only filter of `DEPENDENCY_CIRCULAR` finds it, so cycles that exist only in types may no longer be reported there.
+
 ### Fixed
 
 - **Behavior change: `muraqib` now rejects an unknown option or command with exit `2`.** Before, `muraqib audit --fail-on-warnning` (a typo), `muraqib audit --bogus-flag` and `muraqib bogus` ran a full audit and ignored the unknown word, so a CI step with a typo exited `0` with the gate off. They now print `Unknown argument: <option>` or `Unknown command: <word>` (with `Did you mean ...?` when it looks like a typo) and `Run 'muraqib --help' for usage.` on stderr, run no audit and exit `2`, the code `muraqib-agent` already uses for a usage error. This covers the guard audit, the workflow flags (`--silent`, `--url`, `--skip-*`, ...) and the scan-layer commands (`resolve`, `image`, `runtime`). **A script that passed a wrong option and passed by mistake will now fail with exit `2`**; fix the option (nothing else about a correct command changes). `--help`/`-h` and `--version` are unchanged; an empty argument (an unset shell variable) and a positional directory (the existing `Ignoring '<path>'` warning) are still accepted.

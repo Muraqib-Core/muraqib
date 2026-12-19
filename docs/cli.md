@@ -27,7 +27,7 @@ After `npm run build`, the `muraqib` binary (`bin/muraqib.js`) exposes five comm
 
 ```bash
 muraqib audit                              # text report of every module
-muraqib audit --format json                # json | text | html | csv | md
+muraqib audit --format json                # json | text | html | csv | md | sarif
 muraqib audit --format html -o report.html # write the report to a file
 muraqib audit -p ./my-app                  # audit another project root
 muraqib audit -m memory-guard,security-guard  # only matching modules
@@ -41,7 +41,7 @@ muraqib audit --report -o "$GITHUB_STEP_SUMMARY"  # Markdown security scorecard
 | `--docker` | Add the scan layer: Docker configuration discovery (Dockerfile / Compose) |
 | `--ai-advisory` | Add the scan layer plus an optional AI advisory (needs `GEMINI_API_KEY` or `GOOGLE_API_KEY`; secrets are redacted before anything is sent and the call is aborted if one survives; see [[limitations]]) |
 | `-p, --project <path>` | Project root (default: current directory) |
-| `-f, --format <fmt>` | `text`, `json`, `html`, `csv` or `md` (`markdown` is accepted as an alias) |
+| `-f, --format <fmt>` | `text`, `json`, `html`, `csv`, `md` (`markdown` is accepted as an alias) or `sarif` (SARIF 2.1.0 for code-scanning tools) |
 | `--report` | Shorthand for `--format md`: the security scorecard and compliance report |
 | `-o, --output <path>` | Write the report to a file instead of stdout |
 | `-m, --modules <list>` | Comma-separated module name filter |
@@ -59,7 +59,7 @@ muraqib audit --report -o "$GITHUB_STEP_SUMMARY"  # Markdown security scorecard
 | `GEMINI_API_KEY` (`GOOGLE_API_KEY` is the legacy name) | Key for the optional AI features |
 | `MURAQIB_AI_MODEL` | Gemini model for every AI feature (`--ai-advisory`, `muraqib-agent --explain`, `--ai-fix`). When set it is the only model asked. `MURAQIB_AGENT_MODEL` is the older name and still works; `MURAQIB_AI_MODEL` wins when both are set. Without either, a 404 on the default moves on to a short fallback list (`src/ai/model-config.ts`, names unverified) |
 | `MURAQIB_PM_TIMEOUT_MS` | Milliseconds a package-manager command of `muraqib resolve` may run before its process tree is killed and the files are restored. Default `300000` (5 minutes); a value that is not a positive integer is ignored |
-| `MURAQIB_ASCII` | `1` replaces emoji and box-drawing characters with ASCII, `0` keeps them. Unset: ASCII is used on Windows when the output is piped or redirected (a legacy code page shows them as `?`). `--json`, `--sarif` and `--format json` output is never changed |
+| `MURAQIB_ASCII` | `1` replaces emoji and box-drawing characters with ASCII, `0` keeps them. Unset: ASCII is used on Windows when the output is piped or redirected (a legacy code page shows them as `?`). `--json`, `--format json` and `--format sarif` output is never changed |
 
 `muraqib audit ./other-app` warns `Ignoring './other-app'; use -p <path> to choose the project` (stderr) instead of ignoring the path silently; the project is chosen only with `-p`.
 

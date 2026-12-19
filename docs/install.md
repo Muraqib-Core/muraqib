@@ -55,7 +55,7 @@ Used for: `valibot` → `--engine valibot` / `ValibotEngine`; `arktype` → `--e
 
 ### TypeScript for type-only cycle filtering
 
-`typescript` is not a dependency of Muraqib. To ignore import cycles that exist only in types (`DEPENDENCY_CIRCULAR`), the audited project needs one of these setups; the compiler is looked up in the project's `node_modules` (or a parent's), never in Muraqib's own:
+`typescript` 6 is installed with `@muraqib/core` for the opt-in SQL injection analysis ([[sql-injection]]). The cycle filter does not load it on purpose, but in a project that has no `typescript` of its own, npm usually places this copy in the project's `node_modules`, where the filter finds it. To ignore import cycles that exist only in types (`DEPENDENCY_CIRCULAR`), the audited project needs one of these setups; the compiler is looked up in the project's `node_modules` (or a parent's), not in Muraqib's own folder:
 
 | Project has | Type-only filtering |
 |---|---|

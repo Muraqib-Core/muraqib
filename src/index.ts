@@ -146,6 +146,8 @@ export * from "./core/secret-guard.js";
 export * from "./core/react-guard.js";
 /** Guard that finds insecure code patterns (disabled TLS verification, weak signing secrets, eval / shell input, SQL concatenation) */
 export * from "./core/security-patterns-guard.js";
+/** Opt-in guard that follows request input to SQL text with data-flow analysis */
+export * from "./core/sql-injection-guard.js";
 /** Git hooks: pre-commit secret scan and opt-in pre-push audit (what `muraqib hook install` manages) */
 export { installHooks, uninstallHooks, resolveHooksLocation, type HookOutcome, type HooksLocation, type InstallOptions } from "./hooks/install.js";
 /** AI-powered recommendations and issue advisory */

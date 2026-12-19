@@ -5,7 +5,7 @@ import type { SkippedSummary } from "../utils/skipped-files.js";
  * CLI Types and Interfaces
  */
 
-export type OutputFormat = "json" | "text" | "html" | "csv" | "md";
+export type OutputFormat = "json" | "text" | "html" | "csv" | "md" | "sarif";
 
 export interface CliOptions {
   projectRoot: string;

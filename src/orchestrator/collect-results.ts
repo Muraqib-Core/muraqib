@@ -4,6 +4,7 @@
  */
 import { AuditOrchestrator } from "../core/orchestrator.js";
 import { buildAuditContext } from "../core/audit-context.js";
+import { SQL_INJECTION_MODULE } from "../core/sql-injection-guard.js";
 import { applyMuraqibIgnore, type IgnoredSummary } from "./apply-ignore.js";
 import { runScanAudit } from "../scan/bridge.js";
 import { findNotAnalysed, type NotAnalysedSummary } from "./not-analysed.js";
@@ -63,6 +64,8 @@ export async function collectAuditResults(options: CollectOptions): Promise<Coll
     envDocsProjectRoot: root,
     reactProjectRoot: root,
     securityPatternsProjectRoot: root,
+    // Opt-in: created only when a filter names it, so a default audit and filters such as `guard` stay as they were.
+    sqlInjectionProjectRoot: wanted.some((name) => name.startsWith("sql") && SQL_INJECTION_MODULE.includes(name)) ? root : undefined,
     securityTargetUrl: options.securityUrl,
     moduleFilter: wanted,
     skipModules: skipped,
