@@ -116,9 +116,9 @@ describe("CLI entry (runCli)", () => {
     expect(out.join("\n")).toContain("Ignoring './no-such-app'; use -p <path> to choose the project");
   });
 
-  test("does not warn for flag values, commands or plain words", async () => {
+  test("does not warn for flag values or commands, and a plain word is an unknown command (exit 2), not a path", async () => {
     expect(await runCli(["audit", "-p", dir, "--format", "json"])).toBe(0);
-    expect(await runCli(["-p", dir, "whatever"])).toBe(0);
+    expect(await runCli(["-p", dir, "whatever"])).toBe(2);
     expect(out.join("\n")).not.toContain("Ignoring");
   });
 

@@ -6,6 +6,8 @@ import { homedir } from "os";
 import { resolve } from "path";
 import type { CliOptions, OutputFormat } from "./types.js";
 import type { ValidationEngineName } from "../scan/guard/core/engine-detector.js";
+import { CLI_FLAGS } from "../shared/constants.js";
+import { UsageError, usageMessage } from "../shared/usage-error.js";
 import { nonEmpty } from "../utils/defaults.js";
 import { printHelp } from "./help.js";
 import { readPackageVersion } from "./package-version.js";
@@ -84,12 +86,18 @@ const switchFlag = (apply: (options: ExtendedCliOptions) => void): FlagHandler =
   return 0;
 };
 
+/** Handlers of flags that take a value, so `--flag=value` can be split and a value is never taken for a command. */
+const VALUE_HANDLERS = new WeakSet<FlagHandler>();
+
 /** A flag that always consumes the next argument. */
-const valueFlag = (apply: (options: ExtendedCliOptions, value: string | undefined) => void): FlagHandler =>
-  (options, value) => {
+const valueFlag = (apply: (options: ExtendedCliOptions, value: string | undefined) => void): FlagHandler => {
+  const handler: FlagHandler = (options, value) => {
     apply(options, value);
     return 1;
   };
+  VALUE_HANDLERS.add(handler);
+  return handler;
+};
 
 /** Exits the process; typed as returning so callers keep parsing if `exit` is stubbed (as in tests). */
 function exitProcess(code: number): void {
@@ -201,4 +209,116 @@ export function parseArgs(args: string[]): ExtendedCliOptions {
 
   options.projectRoot ||= process.cwd();
   return options;
+}
+
+/** Switches of the 13-module workflow runner (`src/cli/audit-cli.ts`); `src/cli/index.ts` routes to it by these names. */
+const WORKFLOW_SWITCHES: readonly string[] = [
+  CLI_FLAGS.SKIP_ENV,
+  CLI_FLAGS.SKIP_NETWORK,
+  CLI_FLAGS.SKIP_MEMORY,
+  CLI_FLAGS.SKIP_SECURITY,
+  CLI_FLAGS.SKIP_DEAD_CODE,
+  CLI_FLAGS.SKIP_DEPENDENCIES,
+  CLI_FLAGS.SKIP_ASYNC,
+  CLI_FLAGS.SKIP_CONFIG,
+  CLI_FLAGS.SKIP_PERFORMANCE,
+  CLI_FLAGS.SKIP_OPTIMIZER,
+  CLI_FLAGS.SKIP_RENDER_BLOCKING,
+  CLI_FLAGS.SILENT,
+  CLI_FLAGS.SAFE,
+  CLI_FLAGS.UPGRADE,
+];
+
+/** Workflow flags that take a value (`--security-url` is also in the main flag table). */
+const WORKFLOW_VALUE_FLAGS: readonly string[] = [CLI_FLAGS.URL, CLI_FLAGS.PATH, CLI_FLAGS.SCHEDULE, CLI_FLAGS.PRESETS];
+
+/** Every flag name `muraqib` accepts, for the checks below; `parseArgs` and the workflow runner read their own. */
+export const KNOWN_FLAGS: readonly string[] = [...FLAG_HANDLERS.keys(), ...WORKFLOW_SWITCHES, ...WORKFLOW_VALUE_FLAGS];
+
+/** Commands `src/cli/index.ts` routes by the first argument, before `parseArgs`; anywhere else they would only be ignored. */
+const FIRST_ONLY_COMMANDS: readonly string[] = ["image", "runtime", "hook"];
+
+const KNOWN_COMMANDS: readonly string[] = [...COMMAND_WORDS.keys(), ...FIRST_ONLY_COMMANDS];
+
+/** Whether `--name` takes a value, for splitting `--name=value`. `--version` takes one only after `resolve`, so it is left out. */
+function takesValue(name: string): boolean {
+  if (name === "--version") return false;
+  if (name === "--format") return true;
+  if (WORKFLOW_VALUE_FLAGS.includes(name)) return true;
+  const handler = FLAG_HANDLERS.get(name);
+  return handler !== undefined && VALUE_HANDLERS.has(handler);
+}
+
+/**
+ * Split `--flag=value` into `--flag`, `value` for flags that take a value, so every parser downstream sees the
+ * `--flag value` form (the main parser and `getArg` of the workflow runner only know that one).
+ *
+ * @param args - Arguments as typed
+ * @returns The same arguments, with inline values split off
+ */
+export function expandInlineValues(args: readonly string[]): string[] {
+  return args.flatMap((arg) => {
+    const eq = arg.indexOf("=");
+    if (!arg.startsWith("--") || eq < 0 || !takesValue(arg.slice(0, eq))) return [arg];
+    return [arg.slice(0, eq), arg.slice(eq + 1)];
+  });
+}
+
+/** Edit distance, for the "Did you mean" hint. */
+function editDistance(a: string, b: string): number {
+  let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      const substitution = (previous[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1);
+      row.push(Math.min(substitution, (previous[j] ?? 0) + 1, (row[j - 1] ?? 0) + 1));
+    }
+    previous = row;
+  }
+  return previous[b.length] ?? 0;
+}
+
+/** The known name closest to `typed`, when it is close enough to be a typo (at most 2 edits, and under half the name). */
+function closestName(typed: string, known: readonly string[]): string | undefined {
+  const limit = Math.min(2, Math.floor(typed.length / 2));
+  let best: { name: string; distance: number } | undefined;
+  for (const name of known) {
+    const distance = editDistance(typed, name);
+    if (distance <= limit && (best === undefined || distance < best.distance)) best = { name, distance };
+  }
+  return best?.name;
+}
+
+/**
+ * Throw a {@link UsageError} for the first argument `muraqib` does not know: an option that is not in the flag
+ * table, or a word that is neither a command nor a directory (a directory only gets the warning from `parseArgs`).
+ * Values of flags that take one are skipped, `-h`/`--help` and a printing `--version` end the check because
+ * `parseArgs` exits at them, and an empty argument (an unset shell variable) is ignored.
+ *
+ * @param args - Arguments with inline values already split by {@link expandInlineValues}
+ * @throws UsageError naming the argument, with a suggestion when it looks like a typo
+ */
+export function assertKnownArguments(args: readonly string[]): void {
+  let command: ExtendedCliOptions["command"] = "audit";
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? "";
+    if (arg === "") continue;
+    const word = COMMAND_WORDS.get(arg);
+    if (word !== undefined) {
+      command = word;
+    } else if (arg === "-h" || arg === "--help" || (arg === "--version" && command !== "resolve")) {
+      return;
+    } else if (arg === "--version" || arg === "--format" || arg === "-f" || takesValue(arg)) {
+      // `--format` accepts only a known format in `parseArgs`; the check does not judge the value, so it never reads it as a command
+      i += 1;
+    } else if (WORKFLOW_SWITCHES.includes(arg) || FLAG_HANDLERS.has(arg)) {
+      continue;
+    } else if (arg.startsWith("-")) {
+      throw new UsageError(usageMessage(`Unknown argument: ${arg}`, closestName(arg, KNOWN_FLAGS.filter((flag) => flag.startsWith("--")))));
+    } else if (FIRST_ONLY_COMMANDS.includes(arg)) {
+      throw new UsageError(usageMessage(`'${arg}' must be the first argument: muraqib ${arg} [options]`));
+    } else if (!looksLikeDirectory(arg)) {
+      throw new UsageError(usageMessage(`Unknown command: ${arg}`, closestName(arg, KNOWN_COMMANDS)));
+    }
+  }
 }
