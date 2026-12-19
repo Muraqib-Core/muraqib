@@ -136,5 +136,8 @@ The exit code is the same as in non-interactive runs (`1` on critical/error, `13
 |------|---------|
 | `0` | No blocking findings |
 | `1` | Blocking findings (critical/error; warnings too with `--fail-on-warning`) |
+| `2` | Usage error: an unknown option or command (`Unknown argument: --x` / `Unknown command: x` on stderr, no audit runs). `muraqib-agent` uses `2` the same way |
 | `3` | A scanner failed, so the result is not reliable |
 | `130` | Interactive prompt cancelled by the user |
+
+An option or command `muraqib` does not know is an error, not something to skip: `muraqib audit --fail-on-warnning` exits `2` with `Did you mean --fail-on-warning?`, so a typo in CI cannot leave the gate off. Options that take a value accept `--flag value` and `--flag=value`. `-h`/`--help` and `--version` are not affected, and an empty argument is ignored. Behavior change: a script that used to pass a wrong option and succeed now fails with `2`.

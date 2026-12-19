@@ -87,6 +87,7 @@ All three AI features are opt-in and need `@google/genai` and a key. `--ai-advis
 
 - **Warnings do not fail the run.** Exit `1` needs a critical or error finding, or any warning with `--fail-on-warning` (`src/core/audit-exit-code.ts`). `npm run self-audit` therefore exits `0` while reporting warnings and info items.
 - **A guard crash exits `1`**: it is reported as a `GUARD_ERROR` of severity error.
+- **An unknown option or command exits `2`** and nothing is audited (`src/cli/args.ts`, `assertKnownArguments`). A value after `--format` is not checked: `--format xml` is still ignored and the text report is printed. `muraqib hook ...` parses its own options and does not use this check.
 
 ## The fixer, `muraqib-agent fix`
 

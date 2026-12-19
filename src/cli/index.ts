@@ -3,10 +3,11 @@
  * Main entry point for running audits from the command line
  */
 import { pathToFileURL } from "url";
-import { ignoredPathWarning, parseArgs, resolveProjectRoot } from "./args.js";
+import { assertKnownArguments, expandInlineValues, ignoredPathWarning, parseArgs, resolveProjectRoot } from "./args.js";
 import { runCommand, runScanLayer } from "./commands.js";
 import { installAsciiOutput } from "../shared/ascii.js";
 import { CLI_FLAGS } from "../shared/constants.js";
+import { EXIT_USAGE, UsageError } from "../shared/usage-error.js";
 import type { InteractiveUi } from "./commands.js";
 
 export { formatReport } from "./formatters.js";
@@ -44,14 +45,19 @@ function usesWorkflowFlags(args: string[]): boolean {
  * @param args - Args
  * @returns Run cli result
  */
-export async function runCli(args: string[]): Promise<number> {
-  installAsciiOutput(args);
+export async function runCli(typedArgs: string[]): Promise<number> {
+  installAsciiOutput(typedArgs);
+  // `--flag=value` becomes `--flag value`, the form every parser below reads
+  const args = expandInlineValues(typedArgs);
   try {
     // resolve / image / runtime are served by the scan layer (dependency resolution, Trivy image, runtime inspection)
     if (args[0] && SCAN_COMMANDS.has(args[0])) return await runScanLayer(args);
 
     // hook install / uninstall / run manage the git hooks (loaded on demand so hooks start fast)
     if (args[0] === "hook") return await (await import("../hooks/cli.js")).runHookCli(args.slice(1));
+
+    // An unknown option or command is an error (exit 2), also for the workflow flags below, which read their own
+    assertKnownArguments(args);
 
     // Workflow-style audit (13 modules, --skip-*, --url, --upgrade ...) is served by the workflow runner
     if (usesWorkflowFlags(args) && !args.some((a) => SCAN_COMMANDS.has(a))) {
@@ -70,6 +76,10 @@ export async function runCli(args: string[]): Promise<number> {
     }
     return await runCommand(command, options, loadInteractiveUi);
   } catch (error) {
+    if (error instanceof UsageError) {
+      console.error(error.message);
+      return EXIT_USAGE;
+    }
     console.error(
       "❌ Error:",
       error instanceof Error ? error.message : String(error)

@@ -6,8 +6,19 @@ import { runResolveWorkflow } from "./cli/resolve-workflow.js";
 import { DockerImageScanner } from "./scanners/docker/image-engine.js";
 import { DockerRuntimeScanner } from "./scanners/docker/runtime-engine.js";
 import type { ScanResult } from "./core/contracts/scanner-engine.js";
+import { EXIT_USAGE, UsageError, usageMessage } from "../shared/usage-error.js";
 
 const SCAN_COMMANDS = new Set(["resolve", "image", "runtime"]);
+
+const SCAN_OPTIONS = {
+  json: { type: "boolean" },
+  image: { type: "string" },
+  container: { type: "string" },
+  // Accepted for flag parity with `audit --osv`; resolve always queries OSV.
+  osv: { type: "boolean" },
+  help: { type: "boolean", short: "h" },
+} as const;
+type ScanOptions = typeof SCAN_OPTIONS;
 
 function renderTargetScan(result: ScanResult, json: boolean): number {
   const exitCode = result.status === "success" ? (result.findings.some(f => f.level === "high" || f.level === "critical") ? 1 : 0) : 3;
@@ -21,24 +32,29 @@ function renderTargetScan(result: ScanResult, json: boolean): number {
   return exitCode;
 }
 
+/** Parses the scan-layer arguments; an unknown option or a stray word is a usage error (exit 2), not a crash. */
+function parseScanArgs(argv: string[]): ReturnType<typeof parseArgs<{ options: ScanOptions; allowPositionals: true }>> {
+  let parsed;
+  try {
+    parsed = parseArgs({ args: argv, options: SCAN_OPTIONS, allowPositionals: true, strict: true });
+  } catch (error: unknown) {
+    const code = error instanceof Error && "code" in error ? String(error.code) : "";
+    if (!code.startsWith("ERR_PARSE_ARGS_")) throw error;
+    const named = /^(Unknown option|Option) '([^']+)'/.exec(error instanceof Error ? error.message : "");
+    if (named?.[1] === "Unknown option") throw new UsageError(usageMessage(`Unknown argument: ${named[2] ?? ""}`));
+    throw new UsageError(usageMessage(error instanceof Error ? (error.message.split(". ")[0] ?? error.message) : String(error)));
+  }
+  const stray = parsed.positionals[1];
+  if (stray !== undefined) throw new UsageError(usageMessage(`Unknown command: ${stray}`));
+  return parsed;
+}
+
 /**
  * Scan-layer subcommands (`resolve`, `image`, `runtime`).
  * The `audit` command lives in the primary CLI (`src/cli/index.ts`), which delegates here.
  */
 export async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
-  const { values, positionals } = parseArgs({
-    args: argv,
-    options: {
-      json: { type: "boolean" },
-      image: { type: "string" },
-      container: { type: "string" },
-      // Accepted for flag parity with `audit --osv`; resolve always queries OSV.
-      osv: { type: "boolean" },
-      help: { type: "boolean", short: "h" },
-    },
-    allowPositionals: true,
-    strict: true,
-  });
+  const { values, positionals } = parseScanArgs(argv);
 
   const command = positionals[0];
   const isJson = Boolean(values.json);
@@ -83,6 +99,11 @@ Run \`muraqib --help\` for the audit command.`);
 const isMain = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
   main().catch((err) => {
+    if (err instanceof UsageError) {
+      console.error(err.message);
+      process.exitCode = EXIT_USAGE;
+      return;
+    }
     const message = err instanceof Error ? err.message : String(err);
     console.error(`Muraqib could not start: ${message}`);
     process.exitCode = 3;
