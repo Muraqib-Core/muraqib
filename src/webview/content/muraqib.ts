@@ -74,7 +74,7 @@ function detailsTab(info: PackageInfo): TabContent {
         "npm install",
         "npm run build",
         "npx muraqib audit                 # text report of every module",
-        "npx muraqib audit --format json   # json | text | html | csv | md",
+        "npx muraqib audit --format json   # json | text | html | csv | md | sarif",
         "npx muraqib audit --osv           # also check dependencies against OSV",
       ].join("\n"),
     },
@@ -174,7 +174,7 @@ function configurationTab(): TabContent {
         headers: ["Flag", "Effect"],
         rows: [
           ["`-p, --project <path>`", "Project root (default: current directory)"],
-          ["`-f, --format <fmt>`", "`text`, `json`, `html`, `csv` or `md`"],
+          ["`-f, --format <fmt>`", "`text`, `json`, `html`, `csv`, `md` or `sarif`"],
           ["`--report`", "Shorthand for `--format md`: Markdown security scorecard (0-100) for READMEs and CI summaries"],
           ["`-o, --output <path>`", "Write the report to a file instead of stdout"],
           ["`-m, --modules <list>`", "Comma-separated module name filter"],

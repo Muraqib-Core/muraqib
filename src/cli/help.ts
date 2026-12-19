@@ -48,7 +48,7 @@ COMMANDS:
 
 OPTIONS:
   -p, --project <path>       Project root directory (default: cwd)
-  -f, --format <format>      Output format: json|text|html|csv|md (default: text)
+  -f, --format <format>      Output format: json|text|html|csv|md|sarif (default: text)
   -o, --output <path>        Output file path (default: stdout)
   -v, --verbose              Enable verbose logging
   -m, --modules <list>       Specific modules to run (comma-separated)
@@ -97,6 +97,7 @@ FORMATS:
   html   - Interactive HTML report
   csv    - Spreadsheet-compatible format
   md     - Markdown security scorecard (0-100 score, README badge, CI step summary)
+  sarif  - SARIF 2.1.0 for code-scanning tools
 
 For more information, visit: https://github.com/Muraqib-Core/muraqib
 `);

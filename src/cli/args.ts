@@ -160,7 +160,7 @@ const FLAG_HANDLERS: ReadonlyMap<string, FlagHandler> = new Map<string, FlagHand
   ["-h", showHelp],
 ]);
 
-const OUTPUT_FORMATS: readonly OutputFormat[] = ["json", "text", "html", "csv", "md"];
+const OUTPUT_FORMATS: readonly OutputFormat[] = ["json", "text", "html", "csv", "md", "sarif"];
 
 /** `--format` consumes its value only when it is a known format (`markdown` is an alias of `md`). */
 function formatFlag(options: ExtendedCliOptions, value: string | undefined): number {

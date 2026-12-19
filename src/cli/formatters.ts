@@ -1,8 +1,9 @@
 /**
- * Output Formatters for different formats (JSON, Text, HTML, CSV)
+ * Output Formatters for different formats (JSON, Text, HTML, CSV, Markdown, SARIF)
  */
 import { scanCoverageLines } from "./scan-coverage.js";
 import { escapeHtml } from "../webview/render/escape.js";
+import { formatSarif } from "./sarif.js";
 import { formatMarkdown } from "./scorecard-markdown.js";
 import { formatNotAnalysedLines } from "../orchestrator/not-analysed.js";
 import { formatSkippedLine } from "../utils/skipped-files.js";
@@ -456,6 +457,8 @@ export function formatReport(
       return formatHtml(report);
     case "csv":
       return formatCsv(report);
+    case "sarif":
+      return formatSarif(report);
     case "text":
     default:
       return formatText(report, options);
