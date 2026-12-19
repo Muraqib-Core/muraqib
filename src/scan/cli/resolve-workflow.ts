@@ -123,6 +123,29 @@ function printVerification(result: ResolutionResult): void {
   }
 }
 
+const EXIT_SIGINT = 130;
+const EXIT_SIGTERM = 143;
+const HEARTBEAT_MS = 15_000;
+const MS_PER_SECOND = 1000;
+
+/**
+ * Prints "still running" lines so a long install visibly stays alive. Plain lines, no spinner: a spinner is silent
+ * when output is not a terminal, and it installs its own SIGINT handler.
+ *
+ * @param write - Where the line goes
+ * @param label - What is running
+ * @param intervalMs - Time between lines
+ * @returns A function that stops the heartbeat
+ */
+export function startHeartbeat(write: (line: string) => void, label: string, intervalMs: number = HEARTBEAT_MS): () => void {
+  const started = Date.now();
+  const timer = setInterval(() => {
+    write(`  ... ${label} still running (${Math.round((Date.now() - started) / MS_PER_SECOND)}s elapsed)`);
+  }, intervalMs);
+  timer.unref();
+  return () => clearInterval(timer);
+}
+
 /** Applies an approved plan, reporting each stage; failure and stale states end the flow early. */
 async function applyApprovedPlan(plan: ResolutionPlan, graph: DependencyGraph): Promise<void> {
   // Explicit approval decision
@@ -137,11 +160,22 @@ async function applyApprovedPlan(plan: ResolutionPlan, graph: DependencyGraph): 
   }
 
   console.log("\nUpdating lockfile...");
-  const applySpinner = x.spinner();
-  applySpinner.start(`Running ${graph.packageManager} to update lockfile and node_modules...`);
+  console.log(styleText("dim", `Running ${graph.packageManager} install. This can take several minutes; press Ctrl+C to cancel and restore package.json and the lockfile.`));
+  const stopHeartbeat = startHeartbeat((line) => console.log(styleText("dim", line)), `${graph.packageManager} install`);
 
-  const result = await applier.apply(plan, decision);
-  applySpinner.stop("Complete\n");
+  let result: ResolutionResult;
+  try {
+    result = await applier.apply(plan, decision);
+  } finally {
+    stopHeartbeat();
+  }
+  console.log("");
+
+  if (result.cancelled === true) {
+    console.log(styleText("yellow", `✗ ${result.message}`));
+    process.exitCode = result.signal === "SIGTERM" ? EXIT_SIGTERM : EXIT_SIGINT;
+    return;
+  }
 
   if (result.status === "stale") {
     console.log(styleText("red", `✗ ${result.message}`));
@@ -150,6 +184,7 @@ async function applyApprovedPlan(plan: ResolutionPlan, graph: DependencyGraph): 
 
   if (!result.applied) {
     console.log(styleText("red", `✗ Failed to apply resolution: ${result.message}`));
+    process.exitCode = 1;
     return;
   }
 

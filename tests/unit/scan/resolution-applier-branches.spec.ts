@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { execFileSync } from "node:child_process";
+import { runManager } from "../../../src/utils/run-manager.js";
 import { DependencyGraph } from "../../../src/scan/core/resolution/dependency-graph.js";
 import { ResolutionApplier } from "../../../src/scan/core/resolution/resolution-applier.js";
 import { runVerification } from "../../../src/scan/core/resolution/resolution-verifier.js";
@@ -11,12 +11,15 @@ import type {
   ResolutionPlan,
 } from "../../../src/scan/core/resolution/resolution-plan.js";
 
-vi.mock("node:child_process", () => ({ execFileSync: vi.fn() }));
+vi.mock("../../../src/utils/run-manager.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../src/utils/run-manager.js")>()),
+  runManager: vi.fn(),
+}));
 vi.mock("../../../src/scan/core/resolution/resolution-verifier.js", () => ({
   runVerification: vi.fn(),
 }));
 
-const exec = vi.mocked(execFileSync);
+const exec = vi.mocked(runManager);
 const verify = vi.mocked(runVerification);
 const tmpDirs: string[] = [];
 

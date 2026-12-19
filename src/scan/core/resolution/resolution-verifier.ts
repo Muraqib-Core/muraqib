@@ -1,14 +1,15 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { execFileSync } from "node:child_process";
-import { COMMAND_MAX_BUFFER } from "./resolution-plan.js";
 import type { ResolutionPlan, VerificationStepResult } from "./resolution-plan.js";
 import type { DependencyGraph } from "./dependency-graph.js";
-import { managerCommand } from "../../../utils/package-manager-command.js";
+import { ManagerCommandError, runManager } from "../../../utils/run-manager.js";
 import { OsvScanner } from "../../scanners/dependency/osv-engine.js";
 import { CompatibilityEngine } from "../../scanners/compatibility/compatibility-engine.js";
 
-function runProjectCommand(graph: DependencyGraph, kind: "typecheck" | "tests"): void {
+const TYPECHECK_TIMEOUT_MS = 60_000;
+const TESTS_TIMEOUT_MS = 300_000;
+
+async function runProjectCommand(graph: DependencyGraph, kind: "typecheck" | "tests", signal?: AbortSignal): Promise<void> {
   const manager = graph.packageManager;
   const args = kind === "tests"
     ? ["run", "test"]
@@ -18,14 +19,10 @@ function runProjectCommand(graph: DependencyGraph, kind: "typecheck" | "tests"):
         ? ["x", "tsc", "--noEmit"]
         : ["exec", "tsc", "--noEmit"];
 
-  const launcher = managerCommand(manager);
-  execFileSync(launcher.command, args, {
-    shell: launcher.shell,
+  await runManager(manager, args, {
     cwd: graph.projectPath,
-    stdio: "pipe",
-    env: process.env,
-    timeout: kind === "tests" ? 300_000 : 60_000,
-    maxBuffer: COMMAND_MAX_BUFFER,
+    timeoutMs: kind === "tests" ? TESTS_TIMEOUT_MS : TYPECHECK_TIMEOUT_MS,
+    ...(signal === undefined ? {} : { signal }),
   });
 }
 
@@ -35,7 +32,7 @@ interface ProjectPackageJson {
   devDependencies?: Record<string, string>;
 }
 
-function typecheckResult(graph: DependencyGraph): VerificationStepResult {
+async function typecheckResult(graph: DependencyGraph, signal?: AbortSignal): Promise<VerificationStepResult> {
   if (!fs.existsSync(path.join(graph.projectPath, "tsconfig.json"))) {
     return {
       step: "typecheck",
@@ -45,7 +42,7 @@ function typecheckResult(graph: DependencyGraph): VerificationStepResult {
     };
   }
   try {
-    runProjectCommand(graph, "typecheck");
+    await runProjectCommand(graph, "typecheck", signal);
     return { step: "typecheck", passed: true, status: "passed", message: "TypeScript typecheck passed." };
   } catch (err: unknown) {
     return {
@@ -58,7 +55,7 @@ function typecheckResult(graph: DependencyGraph): VerificationStepResult {
 }
 
 /** Tests are optional: they run only when a real test script is defined. */
-function testsResult(graph: DependencyGraph, pkgJson: ProjectPackageJson): VerificationStepResult {
+async function testsResult(graph: DependencyGraph, pkgJson: ProjectPackageJson, signal?: AbortSignal): Promise<VerificationStepResult> {
   if (!pkgJson.scripts?.test || pkgJson.scripts.test.includes("no test specified")) {
     return {
       step: "tests",
@@ -68,7 +65,7 @@ function testsResult(graph: DependencyGraph, pkgJson: ProjectPackageJson): Verif
     };
   }
   try {
-    runProjectCommand(graph, "tests");
+    await runProjectCommand(graph, "tests", signal);
     return { step: "tests", passed: true, status: "passed", message: "Project tests passed." };
   } catch (err: unknown) {
     return { step: "tests", passed: false, status: classifyCommandFailure(err), message: String(err) };
@@ -184,7 +181,7 @@ async function compatibilityScanResult(
  * 4. Security scan (re-scans to verify vulnerability resolved)
  * 5. Compatibility scan
  */
-export async function runVerification(graph: DependencyGraph, plan: ResolutionPlan): Promise<VerificationStepResult[]> {
+export async function runVerification(graph: DependencyGraph, plan: ResolutionPlan, signal?: AbortSignal): Promise<VerificationStepResult[]> {
   const results: VerificationStepResult[] = [];
 
   // 1. Dependency installation verification
@@ -196,13 +193,13 @@ export async function runVerification(graph: DependencyGraph, plan: ResolutionPl
   });
 
   // 2. Typecheck verification
-  results.push(typecheckResult(graph));
+  results.push(await typecheckResult(graph, signal));
 
   // 3. Tests verification (optional, run only if test script is defined)
   const pkgJson = JSON.parse(
     fs.readFileSync(path.join(graph.projectPath, "package.json"), "utf8")
   ) as ProjectPackageJson;
-  results.push(testsResult(graph, pkgJson));
+  results.push(await testsResult(graph, pkgJson, signal));
 
   // 4. Security scan verification, then 5. compatibility scan verification
   for (const result of [await securityScanResult(graph, pkgJson, plan), await compatibilityScanResult(graph, pkgJson)]) {
@@ -213,6 +210,7 @@ export async function runVerification(graph: DependencyGraph, plan: ResolutionPl
 }
 
 function classifyCommandFailure(error: unknown): "failed" | "unavailable" | "timed-out" | "infrastructure-error" {
+  if (error instanceof ManagerCommandError && error.kind === "cancelled") return "failed";
   if (typeof error === "object" && error !== null && "code" in error) {
     const code = String((error as { code?: unknown }).code ?? "");
     if (code === "ENOENT") return "unavailable";

@@ -1,8 +1,5 @@
 import type { ScanIssue } from "../findings/finding.js";
 
-/** Captured stdout/stderr limit for package-manager and project commands; the 1 MiB default aborts a verbose install. */
-export const COMMAND_MAX_BUFFER = 64 * 1024 * 1024;
-
 export type ApprovalDecision = "approved" | "rejected";
 export type ResolutionDirection =
   | "upgrade"
@@ -58,4 +55,8 @@ export interface ResolutionResult {
   appliedChanges?: PackageChange[];
   verificationResults?: VerificationStepResult[];
   rolledBack?: boolean;
+  /** True when the user cancelled (Ctrl+C or SIGTERM); the project files were restored. */
+  cancelled?: boolean;
+  /** The signal that cancelled the run. */
+  signal?: "SIGINT" | "SIGTERM";
 }

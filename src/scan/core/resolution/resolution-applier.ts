@@ -1,7 +1,6 @@
-import { managerCommand } from "../../../utils/package-manager-command.js";
+import { ManagerCommandError, runManager } from "../../../utils/run-manager.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { execFileSync } from "node:child_process";
 import type {
   ResolutionPlan,
   ApprovalDecision,
@@ -9,7 +8,6 @@ import type {
   VerificationStepResult,
   PackageChange,
 } from "./resolution-plan.js";
-import { COMMAND_MAX_BUFFER } from "./resolution-plan.js";
 import { DependencyGraph } from "./dependency-graph.js";
 import type { PackageManifest } from "./dependency-graph.js";
 import { runVerification } from "./resolution-verifier.js";
@@ -66,22 +64,56 @@ export class ResolutionApplier {
     }
 
     // 4. PACKAGE MANAGER & LOCKFILE UPDATE
+    const cancel = new AbortController();
+    const onSignal = (name: "SIGINT" | "SIGTERM"): void => {
+      cancelledBy = name;
+      cancel.abort();
+    };
+    let cancelledBy: "SIGINT" | "SIGTERM" | undefined;
+    const onInt = (): void => onSignal("SIGINT");
+    const onTerm = (): void => onSignal("SIGTERM");
+    process.on("SIGINT", onInt);
+    process.on("SIGTERM", onTerm);
     try {
-      this.runPackageManagerInstall();
+      await this.runPackageManagerInstall(cancel.signal);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
+      process.off("SIGINT", onInt);
+      process.off("SIGTERM", onTerm);
       this.restoreProjectFiles(originalFiles);
+      const cancelled = err instanceof ManagerCommandError && err.kind === "cancelled";
       return {
         applied: false,
         status: "failed",
-        message: `Package manager failed. package.json and the lockfile were restored; run a clean install before continuing: ${msg}`,
+        ...(cancelled ? { cancelled: true, ...(cancelledBy === undefined ? {} : { signal: cancelledBy }) } : {}),
+        message: cancelled
+          ? "Cancelled. package.json and the lockfile were restored to their original content; run a clean install before continuing."
+          : `Package manager failed. package.json and the lockfile were restored; run a clean install before continuing: ${msg}`,
         appliedChanges: plan.changes,
         rolledBack: true,
       };
     }
 
     // 5. POST-MUTATION VERIFICATION
-    const verificationResults = await this.runVerification(plan);
+    let verificationResults: VerificationStepResult[];
+    try {
+      verificationResults = await this.runVerification(plan, cancel.signal);
+    } finally {
+      process.off("SIGINT", onInt);
+      process.off("SIGTERM", onTerm);
+    }
+    if (cancel.signal.aborted) {
+      this.restoreProjectFiles(originalFiles);
+      return {
+        applied: false,
+        status: "failed",
+        cancelled: true,
+        ...(cancelledBy === undefined ? {} : { signal: cancelledBy }),
+        message: "Cancelled. package.json and the lockfile were restored to their original content; run a clean install before continuing.",
+        appliedChanges: plan.changes,
+        rolledBack: true,
+      };
+    }
     const hasFailures = verificationResults.some((r) => !r.passed);
 
     if (hasFailures) {
@@ -249,22 +281,14 @@ export class ResolutionApplier {
   }
 
   /**
-   * Runs the correct package manager without hardcoding.
+   * Runs the correct package manager without hardcoding. Async, with a process-tree kill on timeout or cancel
+   * (see `runManager`); the timeout is 5 minutes unless `MURAQIB_PM_TIMEOUT_MS` says otherwise.
    */
-  private runPackageManagerInstall(): void {
-    const manager = this.graph.packageManager;
-    const launcher = managerCommand(manager);
-    execFileSync(launcher.command, ["install"], {
-      shell: launcher.shell,
-      cwd: this.graph.projectPath,
-      stdio: "pipe",
-      env: process.env,
-      timeout: 300_000,
-      maxBuffer: COMMAND_MAX_BUFFER,
-    });
+  private async runPackageManagerInstall(signal: AbortSignal): Promise<void> {
+    await runManager(this.graph.packageManager, ["install"], { cwd: this.graph.projectPath, signal });
   }
 
-  private async runVerification(plan: ResolutionPlan): Promise<VerificationStepResult[]> {
-    return runVerification(this.graph, plan);
+  private async runVerification(plan: ResolutionPlan, signal: AbortSignal): Promise<VerificationStepResult[]> {
+    return runVerification(this.graph, plan, signal);
   }
 }
