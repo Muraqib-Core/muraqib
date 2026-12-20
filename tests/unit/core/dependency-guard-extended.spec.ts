@@ -358,6 +358,13 @@ describe("dependency-guard (import graph, lock files, patterns)", () => {
       expect(reported).toContain("plain/src/app.ts");
     });
 
+    test("querystring is an info finding (Node calls it legacy, not deprecated); other deprecated APIs stay warnings", () => {
+      write("src/q.ts", `import qs from "querystring";\nexport default qs;\n`);
+      write("src/b.ts", `export const b = new Buffer(4);\n`);
+      const findings = performDependencyAudit(dir).findings.filter((f) => f.code === "DEPENDENCY_DEPRECATED_API");
+      expect(findings.map((f) => `${f.file}:${f.severity}`).sort()).toEqual(["src/b.ts:warning", "src/q.ts:info"]);
+    });
+
     test("flags querystring only when imported or used", () => {
       write("src/q1.ts", `import qs from "querystring";\nexport default qs;\n`);
       write("src/q2.ts", `const querystring = 1;\nexport default querystring;\n`);

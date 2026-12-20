@@ -69,6 +69,8 @@ interface DeprecatedPattern {
   suggestion: string;
   /** Module specifiers whose import is itself deprecated (checked on the unmasked specifier list). */
   modules?: readonly string[];
+  /** `info` for an API that Node documents as legacy but not deprecated (default `warning`). */
+  severity?: "warning" | "info";
 }
 
 const DEPRECATED_PATTERNS: DeprecatedPattern[] = [
@@ -78,6 +80,8 @@ const DEPRECATED_PATTERNS: DeprecatedPattern[] = [
     pattern: /(?<![.\w$])querystring\.(?:parse|stringify|escape|unescape)\b/,
     suggestion: "Use URLSearchParams instead",
     modules: ["querystring", "node:querystring"],
+    // Node documents `querystring` as Legacy ("still maintained, new code should use URLSearchParams"), not as deprecated.
+    severity: "info",
   },
   { id: "createDecipher", pattern: /\bcrypto\.createDecipher\b/, suggestion: "Use crypto.createDecipheriv instead" },
   { id: "new-buffer", pattern: /\bnew\s+Buffer\s*\(/, suggestion: "Use Buffer.from() or Buffer.alloc() explicitly" },
@@ -231,7 +235,7 @@ function performDependencyAuditInternal(targetPath: string): DependencyAuditResu
       const message = `Deprecated API usage in ${file.posix}: ${dp.pattern} -> ${dp.suggestion}`;
       deprecatedImports.push(message);
       reports.push(message);
-      findings.push({ code: "DEPENDENCY_DEPRECATED_API", severity: "warning", message, file: file.posix });
+      findings.push({ code: "DEPENDENCY_DEPRECATED_API", severity: dp.severity ?? "warning", message, file: file.posix });
     }
   }
 
