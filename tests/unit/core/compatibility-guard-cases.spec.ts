@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { performCompatibilityAudit } from "./compatibility-guard.js";
+import { performCompatibilityAudit } from "../../../src/core/compatibility-guard.js";
 import { writeFileSync, rmSync, mkdtempSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
@@ -101,7 +101,7 @@ describe("CompatibilityGuard cross-package rules (scan engine)", () => {
       join(dir, "package.json"),
       JSON.stringify({ name: "x", dependencies: { react: "19.0.0", next: "14.0.1" } })
     );
-    const { CompatibilityGuard } = await import("./compatibility-guard.js");
+    const { CompatibilityGuard } = await import("../../../src/core/compatibility-guard.js");
     const result = await new CompatibilityGuard(dir).run();
     expect(result.status).toBe("issues");
     expect(result.issues.some((i) => i.message.includes("React 19"))).toBe(true);
