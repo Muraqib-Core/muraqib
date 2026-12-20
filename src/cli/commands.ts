@@ -170,7 +170,7 @@ async function runAuditCommand(options: ExtendedCliOptions, load: InteractiveUiL
     ? await ui.withSpinner("Running audit modules...", () => createAuditReport(auditOptions))
     : await createAuditReport(auditOptions);
 
-  await deliverReport(ui, options, report, formatReport(report, auditOptions.format, { all: options.all }));
+  await deliverReport(ui, options, report, formatReport(report, auditOptions.format, { all: options.all, maxLines: options.maxLines, quiet: options.quiet }));
 
   if (ui) ui.showOutro(report);
   if (options.verbose) {
