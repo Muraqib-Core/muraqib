@@ -61,7 +61,16 @@ function withoutForwardingCalls(line: string): string {
 }
 
 /** The inline arrow's own parameter is the callback (`(cb) => setTimeout(cb, 0)`, `callback => run(callback)`): it is handed on, not nested. */
-const OWN_CALLBACK_PARAMETER = /(?:\(\s*(?:callback|cb)\s*\)|\b(?:callback|cb))\s*=>/;
+const OWN_CALLBACK_PARAMETER = /(?:\([^()]*\b(?:callback|cb)\b[^()]*\)|\b(?:callback|cb))\s*=>/;
+
+/**
+ * A line that is the body of an arrow started on the previous line (`(_req, _file, callback) =>` then `callback(null, x));`):
+ * the arrow forwards to the callback, as `=> callback(...)` on one line does.
+ * Accepts "callback(null, name));" and "cb(a)"; rejects "callbacks(a)" and "run(callback)".
+ */
+const CALLBACK_CALL_START = /^(?:callback|cb)\s*\(/;
+/** The previous line ends with an arrow: accepts "((_req, callback) =>"; rejects "a(b)". */
+const ARROW_END = /=>$/;
 
 /** A line that starts a JSX attribute value: `onChange={...}`, `render={...}`. */
 const JSX_PROP_START = /(?:^|\s)[A-Za-z_][\w:-]*=\{/;
@@ -109,6 +118,9 @@ const CONTINUATION_END = /(?:[=(,?:|&+\-<>![]|\b(?:return|await|void|yield|else|
 
 /** Statement that is a bare promise-returning call: `fetch(`, `axios(`, `axios.get(`, `window.fetch(`, `query(`. */
 const FLOATING_START = /^(?:(?:window|globalThis|self)\.)?(?:fetch|request|query)\s*\(|^axios(?:\.[A-Za-z_$][\w$]*)?\s*\(/;
+
+/** The name of a bare call at the start of a statement. Accepts "request(a)" and "fetch (x)"; rejects "window.fetch(x)" and "axios.get(x)". */
+const BARE_CALLEE = /^([A-Za-z_$][\w$]*)\s*\(/;
 
 /** Method/function declaration header such as `query(sql: string): Row[] {`. */
 const DECLARATION_END = /\)\s*(?::\s*[^=;{]+)?\s*\{\s*$/;
@@ -178,6 +190,8 @@ interface LineContext {
   trimmed: string;
   /** The previous non-empty line ends mid-expression, so this line is not a statement of its own. */
   isContinuation: boolean;
+  /** The previous non-empty line, trimmed (empty at the start of the file). */
+  previousLine: string;
   /** This line and the next four, joined (the window in which a `.catch(` is looked for). */
   nextWindow: string;
   /** Lines after this one. */
@@ -346,7 +360,8 @@ const ASYNC_RULES: readonly AsyncRule[] = [
     // A `cb` that is the inline arrow's own parameter (`(cb) => setTimeout(cb, 0)`) is handed on, not nested, and
     // a handler passed as a JSX prop (`onChange={...}`) is React plumbing, not a callback pyramid. An arrow that only
     // forwards to the callback (`client.on(event, (...args) => callback(type, ...args))`) is no nesting either.
-    check: ({ trimmed, relativePath, lineNum, inJsxAttribute }) => {
+    check: ({ trimmed, previousLine, relativePath, lineNum, inJsxAttribute }) => {
+      if (CALLBACK_CALL_START.test(trimmed) && ARROW_END.test(previousLine)) return undefined;
       const callbackDepth = (trimmed.match(/\)/g) ?? []).length;
       if (callbackDepth < 3 || !CALLBACK_ARGUMENT.test(withoutForwardingCalls(trimmed)) || OWN_CALLBACK_PARAMETER.test(trimmed)) return undefined;
       if (mayContainJsx(relativePath) && (JSX_PROP_START.test(trimmed) || inJsxAttribute())) return undefined;
@@ -360,10 +375,14 @@ const ASYNC_RULES: readonly AsyncRule[] = [
     extensions: ASYNC_EXTENSIONS,
     severity: "error",
     bucket: "floatingPromises",
-    check: ({ trimmed, isContinuation, following, relativePath, lineNum, content, offset, line }) => {
+    check: ({ trimmed, isContinuation, following, relativePath, lineNum, content, offset, line, bindings }) => {
       if (!FLOATING_START.test(trimmed) || isContinuation || DECLARATION_END.test(trimmed) || trimmed.includes(".catch(")) {
         return undefined;
       }
+      // `request(...)` where the file declares its own `request` (a function, a constant, a parameter) is that function, not
+      // the global `fetch` family; it is judged as a call to a declared function (ASYNC_MISSING_AWAIT), not by its name.
+      const called = BARE_CALLEE.exec(trimmed)?.[1];
+      if (called !== undefined && bindings().declared.has(called) && !soleAsyncBinding(content, bindings(), called)) return undefined;
       // `fetch(request: {...}): Promise<X>;` in an interface, a `declare` block or an object type declares a member.
       const statementStart = offset + (line.length - line.trimStart().length);
       if (insideTypeDeclaration(content, statementStart) || isDeclarationSignature(content, statementStart)) return undefined;
@@ -434,6 +453,7 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
       if (line === undefined) continue;
       const trimmed = line.trim();
       const isContinuation = CONTINUATION_END.test(previous);
+      const previousLine = previous;
       if (trimmed.length > 0) previous = trimmed;
       if (trimmed.length === 0) continue;
 
@@ -447,6 +467,7 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
         line,
         trimmed,
         isContinuation,
+        previousLine,
         nextWindow: lines.slice(i, Math.min(i + 5, lines.length)).join(" "),
         following: () => lines.slice(i + 1).find((candidate) => candidate.trim().length > 0)?.trim() ?? "",
         content,
