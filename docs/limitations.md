@@ -2,7 +2,7 @@
 title: Limitations
 type: reference
 created: 2026-12-16
-updated: 2026-12-18
+updated: 2026-12-20
 sources:
   - code: src/ai/advisor.ts
   - code: src/ai/fallback.ts
@@ -20,7 +20,7 @@ sources:
   - code: src/agent-v2/fix/fixers/engines-node.ts
   - code: src/agent-v2/fix/suppress.ts
   - code: src/agent-v2/ai-fix/payload.ts
-verified_at: 5926d68
+verified_at: 07a0fa5
 ---
 
 # Limitations
@@ -37,6 +37,7 @@ verified_at: 5926d68
 - **Circular-import detection ignores type-only cycles only when a usable TypeScript compiler API can be found in the project.** Each candidate cycle is checked with `ts.transpileModule` and the options of the nearest `tsconfig.json`, and is dropped when `tsc` would erase one of its imports (`src/core/helpers/type-only-cycles.ts`). The compiler is loaded from the audited project's `node_modules`, or from a parent folder's, in this order: `typescript` when it provides `transpileModule`, then `@typescript/typescript6`. Neither is a dependency of Muraqib, and global folders are not searched. **Supported setups: `typescript` 5.9.3, `typescript` 6.0.3, or `typescript` 7.0.2 together with `@typescript/typescript6` (`npm i -D @typescript/typescript6`; in the check its compiler was typescript 6.0.3).** **`typescript` 7 alone is not supported yet:** its package entry point exposes no `transpileModule` (its package lists separate `unstable/*` entry points instead), so the filter is skipped and the module message says `typescript 7.0.2 was found but does not provide the API needed for type-only filtering; install @typescript/typescript6 next to it (npm i -D @typescript/typescript6) or use typescript 5.9.3 / 6.0.3`, not that it was not found. When `@typescript/typescript6` did the filtering, the module message names it and the compiler version. Other versions are untested. Installing the compat package next to typescript 7.0.2 puts two typescript versions in the lock file, which is reported as `DEPENDENCY_DUPLICATE_PACKAGE` (`info`, no effect on the exit code). If no usable compiler can be found, the module message says that type-only filtering was skipped (`typescript was not found in the project` when there is no `typescript`) and the old rule applies: only `import type`, `export type` and `import { type A }` are left out of the graph, so a plain `import` of a type can still give a cycle that does not exist at runtime (in the NestJS sample, 81 of 93 reported cycles). Even with a compiler, JavaScript files and files that cannot be transpiled always count as runtime imports, and a cycle through a lazy `import()` is reported. With `verbatimModuleSyntax` or decorator metadata the import stays, so the cycle stays too.
 - **Future work: type-only filtering for TypeScript 7 alone.** Using the native `tsc` that ships with TypeScript 7 (its command line, since the `unstable/*` API has no emit) was studied and postponed; it is not implemented.
 - **`ASYNC_CALLBACK_HELL` is a one-line heuristic, not a nesting measure.** It needs three closing parentheses and a `callback` or `cb` handed on or called with arguments on the same line. Not reported: an arrow that is only a forwarding call (`(...args) => callback(type, ...args)`, `x => callback(null, x)`), and a `callback` that is the arrow's only parameter. Other shapes that merely mention the callback (for example `callback(data, ack)` inside `defer(() => ...)`) can still be reported without any nesting; 4 such lines remain in the validation corpus ([[validation]]).
+- **The default text report shows a ranked slice, not every finding.** It stays within 60 lines before its footer, so on a large project it lists the worst rules (critical and error first) and counts the rest in one closing line; `--all` lists everything and `--max-lines <n>` moves the limit. "Fix first" shows one finding per rule, ranked by severity, confidence and production-over-test code (`src/cli/text-report.ts`); it is a reading order, not a measured impact, and it does not change the score or the exit code. The text report also merges one cause reported twice (a cycle seen from each of its files; the same rule at the same file and line from two guards). A cause that two guards report under different codes or at different lines is not recognised and appears twice. The other formats are never merged or shortened.
 - **Recall was not measured on real projects.** Detection of the seeded flaws in `examples/demo-app` is tested; how many real problems a rule misses in other projects is unknown.
 - **Duplicate packages are reported as `info`.** Several versions of one package in a lock file are normal in lock files and monorepos, so `DEPENDENCY_DUPLICATE_PACKAGE` does not affect the score or `--fail-on-warning`.
 - **`async-guard` is line based.** On a single file of tens of thousands of lines it slows down more than linearly.

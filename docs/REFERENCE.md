@@ -335,7 +335,7 @@ Run `muraqib --help` for the description of each flag.
 | `StandardSchemaV1` | StandardSchemaV1 - Universal schema compatibility | `src/core/types.ts` |
 | `SystemContext` | - | `src/agent/system-context.ts` |
 | `TabContent` | - | `src/webview/content/types.ts` |
-| `TextOptions` | Options of the text report. | `src/cli/formatters.ts` |
+| `TextOptions` | Options of the text report (`all`, `maxLines`, `quiet`, `fixFirst`). | `src/cli/formatters.ts` |
 | `UnifiedAuditResult` | - | `src/core/types.ts` |
 | `ValibotValidationResult` | - | `src/guard/engines/valibot-engine.ts` |
 | `ValidationIssue` | One validation failure in the unified shape every public engine reports. | `src/guard/engines/validation-issue.ts` |

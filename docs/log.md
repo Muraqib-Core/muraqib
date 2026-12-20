@@ -42,3 +42,6 @@ Append-only. Newest entries at the bottom.
 
 - Prose changed: [[agent-v2]] (new section on `--ai-fix`), [[limitations]] (what is sent to Gemini now has a row for code snippets, the opt-in and residual-risk text, the fixer section), [[ai]] (pointer). Every page that said Gemini never edits code or never sends file contents now says that holds for `--explain` and `--ai-advisory` only.
 
+## [2026-12-20] update | text report: Fix first, grouped by rule, line budget
+
+- Prose changed: [[cli]] (new flags `--max-lines`, `--quiet`, new `--all` meaning, "Reading the text report"), [[limitations]] (the default report is a ranked slice, what is merged), [[cli-routing]] (where the layout lives).
