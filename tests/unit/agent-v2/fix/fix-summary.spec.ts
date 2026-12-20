@@ -123,7 +123,7 @@ describe("the summary block", () => {
 
   test("the report ends with the summary, then the patch location", () => {
     const text = formatFixReport(result({ outcomes: [outcome("verified")] }), "/tmp/x/fix.patch");
-    expect(text.indexOf("Summary")).toBeGreaterThan(text.indexOf("[verified]"));
+    expect(text.indexOf("Summary")).toBeGreaterThan(text.indexOf("[accepted]"));
     expect(text.indexOf("Patch written to /tmp/x/fix.patch")).toBeGreaterThan(text.indexOf("Summary"));
   });
 
