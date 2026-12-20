@@ -242,9 +242,12 @@ jobs:
         os: [windows-latest, macos-latest]
         node-version: [22.x, 20.12.0]
         exclude:
-          # On Node 20.12.0 npm does not install rolldown's Windows binding, so vitest cannot start there (an npm
-          # optional-dependency bug, see agent-v2-windows.yml). Linux and macOS cover 20.12.0.
+          # On Node 20.12.0 npm does not install rolldown's native binding on Windows or macOS, so vitest cannot start
+          # there ("Cannot find native binding"; an npm optional-dependency bug, see agent-v2-windows.yml). The Linux job
+          # covers 20.12.0.
           - os: windows-latest
+            node-version: 20.12.0
+          - os: macos-latest
             node-version: 20.12.0
 
     defaults:
