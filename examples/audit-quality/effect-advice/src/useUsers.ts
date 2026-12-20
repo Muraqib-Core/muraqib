@@ -5,7 +5,7 @@ async function fetchUsers(): Promise<string[]> {
 }
 
 export function useUsers(): string[] {
-  const [users, setUsers] = useState<string[]>([]);
+  const [users] = useState<string[]>([]);
   useEffect(() => {
     fetchUsers();
   }, []);
