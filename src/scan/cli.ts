@@ -1,10 +1,11 @@
-import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { createProjectContext } from "./core/context/project-context.js";
 import { renderFindings } from "./cli/renderers/finding-renderer.js";
 import { runResolveWorkflow } from "./cli/resolve-workflow.js";
 import { DockerImageScanner } from "./scanners/docker/image-engine.js";
 import { DockerRuntimeScanner } from "./scanners/docker/runtime-engine.js";
+import { installAsciiOutput } from "../shared/ascii.js";
+import { isMainModule } from "../shared/paths.js";
 import type { ScanResult } from "./core/contracts/scanner-engine.js";
 
 const SCAN_COMMANDS = new Set(["resolve", "image", "runtime"]);
@@ -26,6 +27,7 @@ function renderTargetScan(result: ScanResult, json: boolean): number {
  * The `audit` command lives in the primary CLI (`src/cli/index.ts`), which delegates here.
  */
 export async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
+  installAsciiOutput(argv);
   const { values, positionals } = parseArgs({
     args: argv,
     options: {
@@ -80,7 +82,7 @@ Run \`muraqib --help\` for the audit command.`);
   await runResolveWorkflow(createProjectContext(process.cwd()));
 }
 
-const isMain = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
+const isMain = isMainModule(import.meta.url, process.argv[1]);
 if (isMain) {
   main().catch((err) => {
     const message = err instanceof Error ? err.message : String(err);
