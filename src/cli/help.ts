@@ -44,6 +44,7 @@ COMMANDS:
   tool-schema                Print tool definitions (MCP / tool-use compatible) as JSON
   image --image <name>       Trivy scan of a local Docker image
   runtime --container <name> Read-only inspection of a running container
+  ai doctor                  Check the AI setup: key, @google/genai, network, usable models, test call (exit 0 ok, 1 failed, 2 usage)
   hook install|uninstall     Manage git hooks: pre-commit secret scan, opt-in pre-push audit (--pre-push)
 
 OPTIONS:
@@ -87,6 +88,9 @@ EXAMPLES:
 
   # Add OSV vulnerability scanning to the audit
   muraqib audit --osv
+
+  # Find out why --ai-advisory does not work (never prints the key)
+  muraqib ai doctor
 
   # Block commits that stage secrets (add --pre-push for the heavier audit before pushing)
   muraqib hook install

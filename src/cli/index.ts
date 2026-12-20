@@ -53,6 +53,9 @@ export async function runCli(args: string[]): Promise<number> {
     // hook install / uninstall / run manage the git hooks (loaded on demand so hooks start fast)
     if (args[0] === "hook") return await (await import("../hooks/cli.js")).runHookCli(args.slice(1));
 
+    // ai doctor checks the Gemini setup (key, SDK, network, usable models, one test call)
+    if (args[0] === "ai") return await (await import("../ai/doctor.js")).runAiCli(args.slice(1));
+
     // Workflow-style audit (13 modules, --skip-*, --url, --upgrade ...) is served by the workflow runner
     if (usesWorkflowFlags(args) && !args.some((a) => SCAN_COMMANDS.has(a))) {
       const { run: runWorkflowCli } = await import("./audit-cli.js");
