@@ -212,6 +212,22 @@ describe("Config Guard", () => {
       expect(performConfigAudit(tempDir).issues.find((i) => i.file === "tsconfig.json")?.severity).toBe("low");
     });
 
+    it("is info for a JavaScript project whose only TypeScript files are declarations, type tests and examples", async () => {
+      writeFileSync(join(tempDir, "package.json"), JSON.stringify({ name: "js-lib", devDependencies: { typescript: "^5.0.0" } }));
+      writeFileSync(join(tempDir, "index.d.ts"), "export declare const a: number;\n");
+      mkdirSync(join(tempDir, "test", "types"), { recursive: true });
+      writeFileSync(join(tempDir, "test", "types", "a.test-d.ts"), "export {};\n");
+      mkdirSync(join(tempDir, "examples"));
+      writeFileSync(join(tempDir, "examples", "demo.ts"), "export {};\n");
+      const result = await new ConfigGuard({ projectRoot: tempDir }).execute();
+      expect(result.issues.find((i) => i.title.includes("tsconfig.json"))?.severity).toBe("info");
+    });
+
+    it("is info when there is no package.json and no TypeScript signals", async () => {
+      const result = await new ConfigGuard({ projectRoot: tempDir }).execute();
+      expect(result.issues.find((i) => i.title.includes("tsconfig.json"))?.severity).toBe("info");
+    });
+
     it("is high when .ts files exist in src", () => {
       mkdirSync(join(tempDir, "src"));
       writeFileSync(join(tempDir, "src", "a.ts"), "export const a = 1;");
