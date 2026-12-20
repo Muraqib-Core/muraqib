@@ -2,7 +2,7 @@
 title: CLI entry and command routing
 type: subsystem
 created: 2026-11-04
-updated: 2026-12-16
+updated: 2026-12-20
 sources:
   - code: src/cli/index.ts
   - code: src/cli/commands.ts
@@ -11,7 +11,7 @@ sources:
   - code: src/cli/formatters.ts
   - code: src/orchestrator/not-analysed.ts
   - code: tests/unit/cli/lazy-ui.spec.ts
-verified_at: 2508943
+verified_at: 5f03f70
 ---
 
 # CLI entry and command routing
@@ -22,24 +22,28 @@ old single file.
 
 ## Routing order
 
-0. `runCli` first splits `--flag=value` into `--flag value` (`expandInlineValues`).
+0. `runCli` first calls `installAsciiOutput` (`src/shared/ascii.ts`, the ASCII fallback for emoji and box characters, see `MURAQIB_ASCII` in [[cli]]) and then splits `--flag=value` into `--flag value` (`expandInlineValues`).
 1. `resolve`, `image`, `runtime` go to `runScanLayer` in `src/cli/commands.ts`.
 2. `hook` is imported on demand from `src/hooks/cli.ts`, so git hooks start fast.
 3. `assertKnownArguments` (`src/cli/args.ts`) rejects the first unknown option or command with a `UsageError`, which `runCli` prints on stderr and turns into exit `2` (`EXIT_USAGE`, `src/shared/usage-error.ts`). It runs before the workflow routing so that `--silent --typo` is caught too. `-h`/`--help` and a printing `--version` end the check, empty arguments are skipped, and a positional directory is left to the `Ignoring` warning. The scan layer raises the same error for its own unknown options (`parseScanArgs`, `src/scan/cli.ts`). `hook` is routed earlier and keeps its own parser.
-4. One of the legacy workflow flags hands off to the workflow runner `src/cli/audit-cli.ts`: `--url`, `--path`, `--upgrade`, `--safe`, `--presets`, `--schedule`, `--silent`, or one of the exact legacy `--skip-<module>` names (`LEGACY_SKIP_FLAGS`, `src/cli/index.ts:22`, for example `--skip-env`, `--skip-network`, `--skip-memory`). Matching is by exact name.
+4. One of the legacy workflow flags hands off to the workflow runner `src/cli/audit-cli.ts`: `--url`, `--path`, `--upgrade`, `--safe`, `--presets`, `--schedule`, `--silent`, or one of the exact legacy `--skip-<module>` names (`LEGACY_SKIP_FLAGS`, `src/cli/index.ts:24`, for example `--skip-env`, `--skip-network`, `--skip-memory`). Matching is by exact name.
 5. Everything else is parsed by `parseArgs` (`src/cli/args.ts`), the project root is
    resolved, and `runCommand` dispatches `audit`, `agent`, `context`, `tool-schema` and the
    interactive mode.
 
 ## `--skip-modules` is not a legacy flag
 
-`--skip-modules <list>` (`src/cli/args.ts:118`) belongs to the main CLI: it leaves the named modules out of `audit` (same matching as `--modules`) and is parsed by `parseArgs`. It never reaches the workflow runner, because step 4 compares exact names and `--skip-modules` is not in `LEGACY_SKIP_FLAGS`.
+`--skip-modules <list>` (`src/cli/args.ts:152`) belongs to the main CLI: it leaves the named modules out of `audit` (same matching as `--modules`) and is parsed by `parseArgs`. It never reaches the workflow runner, because step 4 compares exact names and `--skip-modules` is not in `LEGACY_SKIP_FLAGS`.
 
 > ⚠️ Do not widen step 3 back to a `--skip-*` prefix test. It would send `--skip-modules` to the workflow runner, which does not know it, and the flag would be ignored.
 
 ## What the text report adds below the summary
 
-`formatReport` (`src/cli/formatters.ts:75-91`) prints, only when they apply: `N issue(s) hidden by .muraqibignore`; a skipped-files line (files over 1 MB, a line over 2,000 characters, unreadable or not UTF-8; `src/utils/skipped-files.ts`); and the "not analysed" lines, for example `N .js file(s) not analysed by async-guard, dead-code-guard` (`src/orchestrator/not-analysed.ts`). The same data is in the JSON report as `ignored`, `skipped` and `notAnalysed`. These lines are information: they do not change the counts or the exit code, and a module marked `ok` next to such a line has not looked at those files.
+`formatText` (`src/cli/formatters.ts:104`, reached through `formatReport`) prints, only when they apply: `N issue(s) hidden by .muraqibignore`; a skipped-files line (files over 1 MB, a line over 2,000 characters, unreadable or not UTF-8; `src/utils/skipped-files.ts`); and the "not analysed" lines, for example `N .js file(s) not analysed by async-guard, dead-code-guard` (`src/orchestrator/not-analysed.ts`). The same data is in the JSON report as `ignored`, `skipped` and `notAnalysed`. These lines are information: they do not change the counts or the exit code, and a module marked `ok` next to such a line has not looked at those files.
+
+## What else the text report prints
+
+Also in `formatText`: a `Modules: N ran, N skipped, N failed` line and a severity key under the summary (`src/cli/module-status.ts`), and each module as `ran`, `skipped` or `failed` with a short detail instead of the raw guard status. Info findings of one kind are listed `INFO_SHOWN_PER_KIND` (3) times and the rest are summarised in one line; `--all` (`src/cli/args.ts`) lists them all, and the interactive "all" follow-up does too. `formatReport` also handles `--format sarif` (`formatSarif`, `src/cli/sarif.ts`).
 
 ## Module map
 
@@ -49,7 +53,7 @@ old single file.
 | `src/cli/args.ts` | flag table, `parseArgs`, `resolveProjectRoot`, `assertKnownArguments`, `expandInlineValues` |
 | `src/cli/commands.ts` | `runScanLayer`, `runCommand` and its runners |
 | `src/cli/audit-report.ts` | `createAuditReport` |
-| `src/cli/formatters.ts` | `formatReport` (text), including the hidden, skipped and not-analysed lines |
+| `src/cli/formatters.ts` | `formatReport` (text, and the dispatch to the other formats), including the hidden, skipped and not-analysed lines, module states, severity key and info grouping |
 
 Related: [[ci-commit-identity]] guards how changes to this subsystem reach `main`.
 

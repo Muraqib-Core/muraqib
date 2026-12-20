@@ -2,10 +2,10 @@
 title: Guards and checks
 type: reference
 created: 2026-11-04
-updated: 2026-12-16
+updated: 2026-12-20
 sources:
   - code: src/core/base-guard.ts
-verified_at: f8df45f
+verified_at: 5f03f70
 ---
 
 # Guards and checks
@@ -213,6 +213,7 @@ abstract execute(): Promise<AuditResult>
 protected ok(message: string): AuditResult
 protected issues(issues: AuditIssue[], message?: string): AuditResult
 protected createResult(status, issues, message): AuditResult
+protected issuesFromFindings(findings: readonly GuardFinding[], title: string, recommendation: string): AuditIssue[]  // a finding's own `recommendation` wins over the shared one
 
 // Issue creation
 protected createIssue(

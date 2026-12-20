@@ -42,3 +42,8 @@ Append-only. Newest entries at the bottom.
 
 - Prose changed: [[agent-v2]] (new section on `--ai-fix`), [[limitations]] (what is sent to Gemini now has a row for code snippets, the opt-in and residual-risk text, the fixer section), [[ai]] (pointer). Every page that said Gemini never edits code or never sends file contents now says that holds for `--explain` and `--ai-advisory` only.
 
+
+## [2026-12-20] sync | stale pages re-verified against main
+
+- Prose fixed: [[README.ar]] (`--ai-fix` sends code, the per-feature AI notice), [[limitations]] (`typescript` is now a Muraqib dependency, not used for the cycle filter), [[cli-routing]] (ASCII fallback step, module states, severity key, info grouping with `--all`, `--format sarif`, shifted line numbers), [[guards]] (`issuesFromFindings`).
+- Checked, `verified_at` only: [[agent-v2]], [[cli]], [[install]], [[development]], [[sql-injection]] (probed against the analyzer), [[validation]], [[ai]].
