@@ -2,7 +2,7 @@
 title: Limitations
 type: reference
 created: 2026-12-16
-updated: 2026-12-18
+updated: 2026-12-20
 sources:
   - code: src/ai/advisor.ts
   - code: src/ai/fallback.ts
@@ -20,7 +20,7 @@ sources:
   - code: src/agent-v2/fix/fixers/engines-node.ts
   - code: src/agent-v2/fix/suppress.ts
   - code: src/agent-v2/ai-fix/payload.ts
-verified_at: 5926d68
+verified_at: 97f4146
 ---
 
 # Limitations

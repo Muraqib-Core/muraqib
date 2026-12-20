@@ -15,7 +15,7 @@ sources:
   - code: src/agent-v2/ai-fix/propose.ts
   - code: src/agent-v2/ai-fix/payload.ts
   - code: src/agent-v2/ai-fix/guardrails.ts
-verified_at: 5926d68
+verified_at: 97f4146
 ---
 
 # 🛠️ Agent v2: ranked plan, verified fixes, optional Gemini
