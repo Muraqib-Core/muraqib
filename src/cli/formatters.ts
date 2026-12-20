@@ -7,6 +7,7 @@ import { formatMarkdown } from "./scorecard-markdown.js";
 import { formatNotAnalysedLines } from "../orchestrator/not-analysed.js";
 import { formatSkippedLine } from "../utils/skipped-files.js";
 import { countModuleStates, moduleRunStatus, severityKeyLines } from "./module-status.js";
+import { DEFAULT_FIX_FIRST, DEFAULT_MAX_LINES, collectFindings, renderFindings, renderQuiet } from "./text-report.js";
 import type { AuditReport, OutputFormat } from "./types.js";
 
 /**
@@ -19,111 +20,47 @@ export function formatJson(report: AuditReport): string {
   return JSON.stringify(report, null, 2);
 }
 
-interface TextIssue {
-  severity: string;
-  title: string;
-  message: string;
-  recommendation?: string;
-  location?: { file?: string; line?: number };
-}
-
-const SEVERITY_ICONS: Record<string, string> = {
-  critical: "🔴",
-  error: "🟠",
-  warning: "🟡",
-  info: "🔵",
-};
-
-function isTextIssue(value: unknown): value is TextIssue {
-  if (typeof value !== "object" || value === null) return false;
-  const v = value as Record<string, unknown>;
-  return typeof v["severity"] === "string" && typeof v["title"] === "string" && typeof v["message"] === "string";
-}
-
 /** Options of the text report. */
 export interface TextOptions {
-  /** List every info finding (`--all`). Without it, repeated info findings are grouped after the first few. */
+  /** No limits (`--all`): every rule, every location and every finding in full, every module line. */
   all?: boolean | undefined;
-}
-
-/** Info findings of one kind (same code) listed in full before the rest are summarised. */
-export const INFO_SHOWN_PER_KIND = 3;
-
-/** Key of an info finding's kind: its code, or its title when it has none. */
-function kindOf(issue: TextIssue): string {
-  const code = (issue as { code?: unknown }).code;
-  return typeof code === "string" && code !== "" ? code : issue.title;
-}
-
-/**
- * Lists a module's findings. Info findings of the same kind are shown `INFO_SHOWN_PER_KIND` times and then summarised
- * in one line ("N more ... (--all lists them)"); every other severity is always listed in full.
- */
-function formatIssueLines(issues: unknown, options: TextOptions): string[] {
-  if (!Array.isArray(issues)) return [];
-  const out: string[] = [];
-  const shownInfo = new Map<string, number>();
-  const hiddenInfo = new Map<string, { title: string; count: number }>();
-  for (const issue of issues) {
-    if (!isTextIssue(issue)) continue;
-    if (issue.severity === "info" && options.all !== true) {
-      const kind = kindOf(issue);
-      const shown = shownInfo.get(kind) ?? 0;
-      if (shown >= INFO_SHOWN_PER_KIND) {
-        const hidden = hiddenInfo.get(kind);
-        hiddenInfo.set(kind, { title: issue.title, count: (hidden?.count ?? 0) + 1 });
-        continue;
-      }
-      shownInfo.set(kind, shown + 1);
-    }
-    const icon = SEVERITY_ICONS[issue.severity] ?? "•";
-    const file = issue.location?.file;
-    const line = issue.location?.line;
-    const showFile = file !== undefined && (line !== undefined || !issue.title.includes(file));
-    const where = showFile ? ` (${file}${line !== undefined ? `:${line}` : ""})` : "";
-    out.push(`      ${icon} [${issue.severity}] ${issue.title}${where}`);
-    out.push(`         ${issue.message}`);
-    if (issue.recommendation) out.push(`         → ${issue.recommendation}`);
-  }
-  for (const { title, count } of hiddenInfo.values()) {
-    out.push(`      🔵 ... and ${count} more "${title}" (info), not listed; --all lists every finding`);
-  }
-  return out;
+  /** Line budget of the report before its footer (`--max-lines`); default {@link DEFAULT_MAX_LINES}. Ignored with `all`. */
+  maxLines?: number | undefined;
+  /** Only critical and error findings and one summary line (`--quiet`). */
+  quiet?: boolean | undefined;
+  /** Rules in the "Fix first" block; default {@link DEFAULT_FIX_FIRST}. */
+  fixFirst?: number | undefined;
 }
 
 /** Fixed-width state word, so module names line up. */
 const STATE_WORD = { ran: "ran    ", skipped: "skipped", failed: "failed " } as const;
 
-/**
- * Format text.
- *
- * @param report - Report
- * @returns Format text result
- */
-export function formatText(report: AuditReport, options: TextOptions = {}): string {
-  const lines: string[] = [];
+/** Module status lines: every module with `all`, otherwise only the ones that did not run (the ones a reader must notice). */
+function moduleLines(modules: Readonly<Record<string, unknown>>, all: boolean): string[] {
+  const lines = Object.entries(modules).flatMap(([name, data]) => {
+    if (typeof data !== "object" || data === null) return [];
+    const run = moduleRunStatus(data);
+    if (!all && run.state === "ran") return [];
+    return [`  ${STATE_WORD[run.state]} ${name} (${run.detail})`];
+  });
+  return lines.length === 0 ? [] : ["🔍 Modules", "──────────────────────────────", ...lines, ""];
+}
 
-  lines.push("╔════════════════════════════════════════════╗");
-  lines.push("║         Muraqib Audit Report              ║");
-  lines.push("╚════════════════════════════════════════════╝");
-  lines.push("");
-
-  lines.push(`📁 Project Root: ${report.projectRoot}`);
-  lines.push(
-    `⏱️  Generated: ${new Date(report.timestamp).toLocaleString()}`
-  );
-  lines.push("");
-
-  lines.push("📊 Summary");
-  lines.push("──────────────────────────────");
-  lines.push(`  Total Issues:  ${report.summary.total}`);
-  lines.push(`  🔴 Critical:   ${report.summary.critical}`);
-  lines.push(`  🟠 Error:      ${report.summary.error}`);
-  lines.push(`  🟡 Warning:    ${report.summary.warning}`);
-  lines.push(`  🔵 Info:       ${report.summary.info}`);
+/** The summary block: totals, what was hidden or skipped, how many modules ran. */
+function summaryLines(report: AuditReport, merged: number): string[] {
+  const lines = [
+    "📊 Summary",
+    "──────────────────────────────",
+    `  Total Issues:  ${report.summary.total}`,
+    `  🔴 Critical:   ${report.summary.critical}`,
+    `  🟠 Error:      ${report.summary.error}`,
+    `  🟡 Warning:    ${report.summary.warning}`,
+    `  🔵 Info:       ${report.summary.info}`,
+  ];
   if (report.ignored !== undefined && report.ignored.issues > 0) {
     lines.push(`  ${report.ignored.issues} issue(s) hidden by .muraqibignore`);
   }
+  if (merged > 0) lines.push(`  ${merged} duplicate finding(s) merged in this view (json keeps them all)`);
   const skippedLine = formatSkippedLine(report.skipped);
   if (skippedLine !== undefined) lines.push(`  ${skippedLine}`);
   for (const line of formatNotAnalysedLines(report.notAnalysed)) lines.push(`  ${line}`);
@@ -132,30 +69,55 @@ export function formatText(report: AuditReport, options: TextOptions = {}): stri
     lines.push(`  Modules:       ${states.ran} ran, ${states.skipped} skipped, ${states.failed} failed`);
   }
   lines.push("");
-  lines.push(...severityKeyLines());
-  lines.push("");
+  return lines;
+}
 
-  // Module breakdown
-  const moduleCount = Object.keys(report.modules).length;
-  if (moduleCount > 0) {
-    lines.push("🔍 Module Results");
-    lines.push("──────────────────────────────");
+/** `Muraqib: 14 findings (1 critical, ...)`, the one line `--quiet` ends with. */
+function quietSummary(report: AuditReport): string {
+  const { total, critical, error, warning, info } = report.summary;
+  return `Muraqib: ${total} finding(s): ${critical} critical, ${error} error, ${warning} warning, ${info} info (--quiet lists critical and error only)`;
+}
 
-    for (const [moduleName, moduleData] of Object.entries(report.modules)) {
-      if (typeof moduleData === "object" && moduleData !== null) {
-        const { issues } = moduleData as { issues?: unknown };
-        const run = moduleRunStatus(moduleData);
-        lines.push(`  ${STATE_WORD[run.state]} ${moduleName} (${run.detail})`);
-        lines.push(...formatIssueLines(issues, options));
-      }
-    }
-  }
+/**
+ * Format text.
+ *
+ * The default report is built to be read top down: totals, modules that did not run, a "Fix first" block, then the
+ * findings grouped by rule, all within {@link DEFAULT_MAX_LINES} lines before the footer. Repeats of one cause are merged
+ * here only; the other formats keep every finding.
+ *
+ * @param report - Report
+ * @param options - `all`, `maxLines`, `quiet`, `fixFirst`
+ * @returns Format text result
+ */
+export function formatText(report: AuditReport, options: TextOptions = {}): string {
+  const all = options.all === true;
+  const limits = {
+    all,
+    quiet: options.quiet === true,
+    maxLines: options.maxLines ?? DEFAULT_MAX_LINES,
+    fixFirst: options.fixFirst ?? DEFAULT_FIX_FIRST,
+  };
+  const { findings, merged } = collectFindings(report.modules);
+  if (limits.quiet) return renderQuiet(findings, quietSummary(report), limits).join("\n");
 
-  lines.push("");
-  lines.push("═══════════════════════════════════════════════");
+  const lines: string[] = [
+    "╔════════════════════════════════════════════╗",
+    "║         Muraqib Audit Report              ║",
+    "╚════════════════════════════════════════════╝",
+    "",
+    `📁 Project Root: ${report.projectRoot}`,
+    `⏱️  Generated: ${new Date(report.timestamp).toLocaleString()}`,
+    "",
+    ...summaryLines(report, merged),
+    ...moduleLines(report.modules, all),
+  ];
+  // The blank line before the footer counts toward the budget.
+  lines.push(...renderFindings(findings, { ...limits, maxLines: limits.maxLines - 1 }, lines.length));
+
+  lines.push("", "═══════════════════════════════════════════════");
   const coverage = scanCoverageLines(report);
   if (coverage.length) lines.push("Scanner Coverage", ...coverage, "");
-  lines.push("End of Report");
+  lines.push(...severityKeyLines(), "", "End of Report");
 
   return lines.join("\n");
 }

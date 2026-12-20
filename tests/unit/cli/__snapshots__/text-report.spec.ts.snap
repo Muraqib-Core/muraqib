@@ -1,0 +1,72 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the default text report on a large result > matches the snapshot 1`] = `
+"╔════════════════════════════════════════════╗
+║         Muraqib Audit Report              ║
+╚════════════════════════════════════════════╝
+
+📁 Project Root: /p
+
+📊 Summary
+──────────────────────────────
+  Total Issues:  500
+  🔴 Critical:   140
+  🟠 Error:      120
+  🟡 Warning:    120
+  🔵 Info:       120
+  Modules:       5 ran, 0 skipped, 0 failed
+
+🔧 Fix first
+──────────────────────────────
+  1. 🔴 [critical] Rule 0 problem - src/dir0/file0.ts:1 (+19 like it)
+     → Fix rule 0
+  2. 🔴 [critical] Rule 4 problem - src/dir14/file254.ts:75 (+19 like it)
+     → Fix rule 4
+  3. 🔴 [critical] Rule 8 problem - src/dir13/file133.ts:44 (+19 like it)
+     → Fix rule 8
+  4. 🔴 [critical] Rule 12 problem - src/dir12/file12.ts:13 (+19 like it)
+     → Fix rule 12
+  5. 🔴 [critical] Rule 16 problem - src/dir1/file241.ts:62 (+19 like it)
+     → Fix rule 16
+
+🔍 Findings by rule
+──────────────────────────────
+  🔴 [critical] Rule 0 problem x20
+     src/dir0/file0.ts:1, src/dir0/file200.ts:21, src/dir0/file400.ts:41  +17 more (use --all)
+  🔴 [critical] Rule 4 problem x20
+     src/dir14/file254.ts:75, src/dir14/file454.ts:5, src/dir14/file54.ts:55  +17 more (use --all)
+  🔴 [critical] Rule 8 problem x20
+     src/dir13/file133.ts:44, src/dir13/file333.ts:64, src/dir18/file258.ts:79  +17 more (use --all)
+  🔴 [critical] Rule 12 problem x20
+     src/dir12/file12.ts:13, src/dir12/file212.ts:33, src/dir12/file412.ts:53  +17 more (use --all)
+  🔴 [critical] Rule 16 problem x20
+     src/dir1/file241.ts:62, src/dir1/file41.ts:42, src/dir1/file441.ts:82  +17 more (use --all)
+  🔴 [critical] Rule 20 problem x20
+     src/dir0/file120.ts:31, src/dir0/file320.ts:51, src/dir10/file170.ts:81  +17 more (use --all)
+  🔴 [critical] Rule 24 problem x20
+     src/dir14/file174.ts:85, src/dir14/file374.ts:15, src/dir19/file299.ts:30  +17 more (use --all)
+  🟠 [error] Rule 1 problem x20
+     src/dir1/file1.ts:2, src/dir1/file201.ts:22, src/dir1/file401.ts:42  +17 more (use --all)
+  🟠 [error] Rule 5 problem x20
+     src/dir0/file280.ts:11, src/dir0/file480.ts:31, src/dir0/file80.ts:81  +17 more (use --all)
+  🟠 [error] Rule 9 problem x20
+     src/dir14/file134.ts:45, src/dir14/file334.ts:65, src/dir19/file259.ts:80  +17 more (use --all)
+  🟠 [error] Rule 13 problem x20
+     src/dir13/file13.ts:14, src/dir13/file213.ts:34, src/dir13/file413.ts:54  +17 more (use --all)
+  🟠 [error] Rule 17 problem x20
+     src/dir12/file292.ts:23, src/dir12/file492.ts:43, src/dir12/file92.ts:3  +17 more (use --all)
+  🟠 [error] Rule 21 problem x20
+     src/dir1/file121.ts:32, src/dir1/file321.ts:52, src/dir11/file171.ts:82  +17 more (use --all)
+  +12 more rule(s), 240 finding(s) (120 warning, 120 info); --all lists everything, --max-lines <n> raises the limit
+
+═══════════════════════════════════════════════
+Severity key (points each finding takes off the 0-100 score of --report)
+  critical          -25  and the score cannot exceed 59 while one exists in production code
+  error (high)      -10
+  warning (medium)   -4
+  low                -1  scan layer only (--osv, --docker)
+  info                0  listed, never scored
+  Findings in tests, e2e/, seeds, fixtures, examples and docs together cost at most down to 80.
+
+End of Report"
+`;
