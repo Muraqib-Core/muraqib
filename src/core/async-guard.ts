@@ -205,23 +205,24 @@ const isPlainTs = (file: string): boolean => extensionOf(file) === "ts";
 const AWAIT_ADVICE_CODES: ReadonlySet<string> = new Set(["ASYNC_FLOATING_PROMISE", "ASYNC_MISSING_AWAIT"]);
 
 /**
- * Advice for a `.ts` file where the dropped call sits in a plain (non-async) callback, such as a `useEffect` body in a
- * hook file. There `await` is a syntax error and making the callback async is wrong (React would receive a Promise as
- * the cleanup function), so the advice is the `void` style. `.tsx`, `.jsx` and `.js` files do not report such a call at
- * all (see {@link awaitIsPossible}).
+ * Advice for a dropped call that sits in a plain (non-async) callback, such as a `useEffect` body or an event handler,
+ * in any file type the rules read (`.ts`, `.tsx`, `.jsx`, ...). There `await` is a syntax error and making the callback
+ * async is wrong (React would receive a Promise as the cleanup function), so the advice is the `void` / `.catch()` style.
  *
  * @returns The advice, or `undefined` when the general "await it" advice is right
  */
-function callbackAdvice(code: string, ctx: Pick<LineContext, "relativePath" | "enclosing" | "bareCall" | "trimmed">): string | undefined {
-  if (!AWAIT_ADVICE_CODES.has(code) || !isPlainTs(ctx.relativePath) || ctx.enclosing() !== "sync") return undefined;
+function callbackAdvice(code: string, ctx: Pick<LineContext, "enclosing" | "bareCall" | "trimmed">): string | undefined {
+  if (!AWAIT_ADVICE_CODES.has(code) || ctx.enclosing() !== "sync") return undefined;
   const callee = ctx.bareCall()?.callee ?? /^([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*\(/.exec(ctx.trimmed)?.[1] ?? "call";
   return `This call is inside a callback that is not async (an effect or event handler), where \`await\` is a syntax error. Write \`void ${callee}()\` to start it on purpose (a rejection then stays unhandled), or \`${callee}().catch(handleError)\` to handle it. Do not make the callback async.`;
 }
 
 /**
  * Whether `await` can be written where the statement is. In `.ts` files that is not asked (the rule is unchanged); in
- * the other extensions a call dropped inside a plain callback (a `useEffect` body, a JSX handler) is not reported,
- * because the advice "add await" cannot be followed there: the callback is not async and must not be made async.
+ * the other extensions a local or imported async function called bare inside a plain callback (a `useEffect` body, a JSX
+ * handler) is a deliberate non-finding: fire-and-forget is common there and the maintainers chose not to warn. Calls
+ * that are certain promises (`fetch`, `axios`, `new Promise`, `.then()` chains) are not gated by this and are reported
+ * everywhere, with the `void` / `.catch()` advice of {@link callbackAdvice} when the callback is not async.
  */
 function awaitIsPossible(ctx: Pick<LineContext, "relativePath" | "enclosing" | "topLevelAwait">): boolean {
   if (isPlainTs(ctx.relativePath)) return true;
