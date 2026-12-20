@@ -8,10 +8,27 @@ const ANSI_CODES = {
   BOLD: "\x1b[1m",
 } as const;
 
-/** https://no-color.org: any non-empty NO_COLOR value turns colored output off. */
-const colorDisabled = (process.env.NO_COLOR ?? "") !== "";
+/**
+ * Whether ANSI colour should be written to stdout.
+ *
+ * - `NO_COLOR` (any non-empty value, https://no-color.org) turns colour off.
+ * - `FORCE_COLOR` (anything but empty, `0` or `false`) turns it on, for a CI log that renders colour.
+ * - Otherwise colour is on only for a terminal: piped or redirected output (a file, a Windows pipe, `| more`) gets
+ *   plain text instead of `\x1b[31m` noise.
+ *
+ * @param env - Environment (default `process.env`)
+ * @param stdoutIsTTY - Whether stdout is a terminal (default: the real stdout)
+ */
+export function shouldUseColor(env: NodeJS.ProcessEnv = process.env, stdoutIsTTY: boolean = process.stdout.isTTY === true): boolean {
+  if ((env["NO_COLOR"] ?? "") !== "") return false;
+  const forced = (env["FORCE_COLOR"] ?? "").trim().toLowerCase();
+  if (forced !== "") return forced !== "0" && forced !== "false";
+  return stdoutIsTTY;
+}
 
-// ANSI Color codes (empty strings when NO_COLOR is set)
+const colorDisabled = !shouldUseColor();
+
+// ANSI Color codes (empty strings when colour is off, see shouldUseColor)
 export const COLORS: Readonly<Record<keyof typeof ANSI_CODES, string>> = colorDisabled
   ? { RESET: "", RED: "", GREEN: "", YELLOW: "", CYAN: "", DIM: "", BOLD: "" }
   : ANSI_CODES;
