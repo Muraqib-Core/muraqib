@@ -112,7 +112,7 @@ Run `muraqib --help` for the description of each flag.
 - **Self-Audit (muraqib audit)** (`self-audit`)
 - **VS Code extension** (`extension`)
 - **Install Smoke (npm pack)** (`install-smoke`)
-- **${{ matrix.os }} / Node ${{ matrix.node-version }}** (`cross-platform`) (matrix: os windows-latest, macos-latest; node-version 22.x, 20.12.0; exclude [object Object])
+- **${{ matrix.os }} / Node ${{ matrix.node-version }}** (`cross-platform`) (matrix: os windows-latest, macos-latest; node-version 22.x, 20.12.0; exclude [object Object], [object Object])
 - **Quality Gate** (`quality-gate`) - needs: `lint-and-build`, `test-and-coverage`, `cross-platform`, `self-audit`, `package-contents`, `security-scan`, `docs-check`, `extension`, `install-smoke`
 - **Package Contents** (`package-contents`)
 - **Generated Docs** (`docs-check`)
