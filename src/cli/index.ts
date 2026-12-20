@@ -2,10 +2,10 @@
  * Muraqib CLI - Command Line Interface
  * Main entry point for running audits from the command line
  */
-import { pathToFileURL } from "url";
 import { assertKnownArguments, expandInlineValues, ignoredPathWarning, parseArgs, resolveProjectRoot } from "./args.js";
 import { runCommand, runScanLayer } from "./commands.js";
 import { installAsciiOutput } from "../shared/ascii.js";
+import { isMainModule } from "../shared/paths.js";
 import { CLI_FLAGS } from "../shared/constants.js";
 import { EXIT_USAGE, UsageError } from "../shared/usage-error.js";
 import type { InteractiveUi } from "./commands.js";
@@ -91,7 +91,7 @@ export async function runCli(typedArgs: string[]): Promise<number> {
 }
 
 // CLI entry point
-const isMain = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
+const isMain = isMainModule(import.meta.url, process.argv[1]);
 if (isMain) {
   const args = process.argv.slice(2);
   runCli(args)

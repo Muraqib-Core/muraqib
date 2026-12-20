@@ -5,6 +5,8 @@
  * directly for `hook` commands instead of the full audit CLI.
  */
 import path from "path";
+import { installAsciiOutput } from "../shared/ascii.js";
+import { relativePosix } from "../shared/paths.js";
 import { HOOK_NAMES } from "./hook-script.js";
 import type { HookName } from "./hook-script.js";
 import { installHooks, uninstallHooks } from "./install.js";
@@ -54,13 +56,13 @@ const LOCATION_LABEL: Record<HooksLocation["kind"], string> = {
 };
 
 function describeOutcome(outcome: HookOutcome, gitRoot: string): string {
-  const file = path.relative(gitRoot, outcome.file) || outcome.file;
+  const file = relativePosix(gitRoot, outcome.file) || outcome.file;
   const note = outcome.reason === undefined ? "" : ` (${outcome.reason})`;
   return `  ${outcome.action === "skipped" ? "!" : "✔"} ${outcome.hook}: ${outcome.action} ${file}${note}`;
 }
 
 function report(location: HooksLocation, outcomes: HookOutcome[]): void {
-  console.log(`Hooks directory: ${path.relative(location.gitRoot, location.dir) || "."} (${LOCATION_LABEL[location.kind]})`);
+  console.log(`Hooks directory: ${relativePosix(location.gitRoot, location.dir) || "."} (${LOCATION_LABEL[location.kind]})`);
   for (const outcome of outcomes) console.log(describeOutcome(outcome, location.gitRoot));
 }
 
@@ -91,6 +93,7 @@ async function runInstalledHook(parsed: HookArgs): Promise<number> {
  * @returns Process exit code
  */
 export async function runHookCli(args: string[], cwd: string = process.cwd()): Promise<number> {
+  installAsciiOutput(args);
   const parsed = parseHookArgs(args, cwd);
   if (parsed.help || parsed.action === undefined) {
     console.log(USAGE);

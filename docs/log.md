@@ -47,3 +47,7 @@ Append-only. Newest entries at the bottom.
 
 - Prose fixed: [[README.ar]] (`--ai-fix` sends code, the per-feature AI notice), [[limitations]] (`typescript` is now a Muraqib dependency, not used for the cycle filter), [[cli-routing]] (ASCII fallback step, module states, severity key, info grouping with `--all`, `--format sarif`, shifted line numbers), [[guards]] (`issuesFromFindings`).
 - Checked, `verified_at` only: [[agent-v2]], [[cli]], [[install]], [[development]], [[sql-injection]] (probed against the analyzer), [[validation]], [[ai]].
+
+## [2026-12-20] update | Windows support audit
+
+- New page: [[windows]] (hazards found and fixed, CI status, unknowns). Prose changed: [[limitations]] (platforms), [[install]], [[ci]], [[index]]. Windows is described as expected to work, with a CI job added and not yet observed green.

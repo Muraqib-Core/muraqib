@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import { log, error, warn } from "../shared/logger.js";
 import { SKIPPED_DIR_NAMES } from "../shared/constants.js";
+import { relativePosix } from "../shared/paths.js";
 import { readDirEntries } from "../shared/fs-safe.js";
 
 const BUNDLE_LIMIT_KB = 14;
@@ -61,7 +62,7 @@ export const runComprehensiveBundleAudit = (targetPath?: string): BundleAuditRes
         const sizeKB = size / 1024;
         if (sizeKB <= BUNDLE_LIMIT_KB) continue;
 
-        const filePath = path.relative(projectRoot, file);
+        const filePath = relativePosix(projectRoot, file);
         violations.push({ filePath, sizeKB: Number(sizeKB.toFixed(2)), limitKB: BUNDLE_LIMIT_KB });
 
         error(`❌ [Budget Violation]: ${filePath} is ${sizeKB.toFixed(2)}KB (limit ${BUNDLE_LIMIT_KB}KB).`);

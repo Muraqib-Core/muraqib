@@ -8,6 +8,7 @@ import { maskLiteralsAndComments } from "../utils/code-mask.js";
 import { blankJsxText, mayContainJsx } from "../utils/jsx-text.js";
 import { createLazyLineLocator, type LineLocator } from "../utils/line-index.js";
 import { extensionsToScan, ruleAppliesTo } from "../utils/rule-extensions.js";
+import { stripBom } from "../shared/json-text.js";
 
 /**
  * Result of a dead code audit
@@ -97,7 +98,7 @@ function collectPackageTargets(value: unknown, out: string[]): void {
 function readPackageEntrypoints(targetPath: string): Set<string> {
   const entries = new Set<string>();
   try {
-    const pkg: unknown = JSON.parse(fs.readFileSync(path.join(targetPath, "package.json"), "utf-8"));
+    const pkg: unknown = JSON.parse(stripBom(fs.readFileSync(path.join(targetPath, "package.json"), "utf-8")));
     if (typeof pkg !== "object" || pkg === null) return entries;
     const record = pkg as Record<string, unknown>;
     const targets: string[] = [];

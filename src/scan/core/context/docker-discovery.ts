@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { SKIPPED_DIR_NAMES } from "../../../shared/constants.js";
+import { isWithinRoot, relativePosix } from "../../../shared/paths.js";
 
 export interface DockerDiscoveryResult {
   dockerfiles: string[];
@@ -34,7 +35,7 @@ function resolveEntryKind(
   }
   try {
     const realPath = fs.realpathSync(fullPath);
-    if (realPath !== rootAbsolute && !realPath.startsWith(rootAbsolute + path.sep)) return undefined; // prevent symlink escape
+    if (!isWithinRoot(rootAbsolute, realPath)) return undefined; // prevent symlink escape
     const stat = fs.statSync(realPath);
     return { isDir: stat.isDirectory(), isFile: stat.isFile(), targetName: path.basename(realPath) };
   } catch {
@@ -96,7 +97,7 @@ export function discoverDockerFiles(projectRoot: string): DockerDiscoveryResult 
         if (!ignored) walk(fullPath, depth + 1);
       } else if (kind.isFile) {
         const list = discoveryKind(entry.name.toLowerCase());
-        if (list) found[list].push(path.relative(rootAbsolute, fullPath));
+        if (list) found[list].push(relativePosix(rootAbsolute, fullPath));
       }
     }
   }

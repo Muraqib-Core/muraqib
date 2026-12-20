@@ -29,6 +29,11 @@ const REPLACEMENTS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\u{1F6A8}|\u{1F4A5}/gu, "[!!]"],
   [/\u2192/g, "->"],
   [/\u2022/g, "*"],
+  [/\u203A/g, ">"],
+  [/\u2039/g, "<"],
+  [/[\u2018\u2019]/g, "'"],
+  [/[\u201C\u201D]/g, '"'],
+  [/\u00D7/g, "x"],
   [/\u2026/g, "..."],
   [/[\u2013\u2014]/g, "-"],
   // A pictograph that starts a line is a bullet: drop it with all the spaces after it, keeping the indentation.
