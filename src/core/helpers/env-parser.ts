@@ -10,7 +10,7 @@ export const ENV_FILE_PATTERN = /^\.env(?:\..+)?$/;
  * `_` suffix (`.env.example-e2e`, `.env.sample_ci`).
  * Accepts ".env.example", ".env.example-e2e"; rejects ".env", ".env.local", ".env.examples".
  */
-export const ENV_TEMPLATE_PATTERN = /\.(?:example|sample|template|dist|defaults?)(?:[-_][\w.-]+)?$/i;
+export const ENV_TEMPLATE_PATTERN = /\.(?:example|sample|template|dist|defaults?)(?:[-_][\w.-]{1,32})?$/i;
 
 export interface EnvEntry {
   key: string;
