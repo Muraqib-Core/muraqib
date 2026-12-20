@@ -47,6 +47,12 @@ describe("non-production paths", () => {
     expect(where(await scan(project({ "src/a.ts": "export const password = 'x9QvT3kLm8Rz2Wp';\n" })))).toEqual(["src/a.ts:1:SECRET_PASSWORD:warning"]);
   });
 
+  test("a weak match in a sample/ app or a top-level integration/ folder is skipped, src/integration/ is not", async () => {
+    const line = "export const password = 'x9QvT3kLm8Rz2Wp';\n";
+    expect(await scan(project({ "sample/05-sql/app.module.ts": line, "integration/typeorm/app.module.ts": line }))).toEqual([]);
+    expect(where(await scan(project({ "src/integration/db.ts": line })))).toEqual(["src/integration/db.ts:1:SECRET_PASSWORD:warning"]);
+  });
+
   test("a weak match is skipped", async () => {
     expect(await scan(project({ "src/a.test.ts": "export const password = 'hunter2hunter2';\n", "bench/b.ts": "export const password = 'x9QvT3kLm8Rz2Wp';\n" }))).toEqual([]);
   });
