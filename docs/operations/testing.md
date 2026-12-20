@@ -13,7 +13,7 @@ verified_at: f8df45f
 
 # Running the test suite
 
-`npm test` runs Vitest over `tests/**/*.spec.ts` and `src/**/*.spec.ts` (the specs that sit next to their source). Coverage thresholds are 85% for lines, functions, branches and statements (`vitest.config.ts`). Linux and macOS need nothing special; the notes below are for Windows and unusual machines.
+`npm test` runs Vitest over `tests/**/*.spec.ts`. Coverage thresholds are 85% for lines, functions, branches and statements (`vitest.config.ts`). Linux and macOS need nothing special; the notes below are for Windows and unusual machines.
 
 ## Git-based tests need a clean temp directory
 
