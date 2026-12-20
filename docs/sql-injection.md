@@ -3,7 +3,7 @@ title: SQL injection analysis
 type: reference
 created: 2026-12-19
 updated: 2026-12-19
-verified_at: 87c9438
+verified_at: 5f03f70
 sources:
   - code: src/core/sql-injection-guard.ts
   - code: src/core/sql-injection/analyzer.ts
