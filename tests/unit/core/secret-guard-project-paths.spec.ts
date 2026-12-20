@@ -20,7 +20,7 @@ async function scan(root: string): Promise<AuditIssue[]> {
 const where = (issues: readonly AuditIssue[]): string[] => issues.map((i) => `${i.location?.file}:${i.location?.line}:${i.code}:${i.severity}`);
 
 // Built from pieces so this file never contains a literal that looks like a credential.
-const awsKey = (): string => ["AKIA", "IOSFODNN7", "EXAMPLE"].join("");
+const awsKey = (): string => ["AKIA", "Q3Z7XK2M9", "PLR4TVB"].join("");
 const pem = (): string => ["-----BEGIN RSA PRIVATE ", "KEY-----\nMIIEowIBAAKCAQEA1234567890abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLM\n-----END RSA PRIVATE ", "KEY-----"].join("");
 const jwt = (): string => ["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", "dBjftJeZ4CVPmB92K27uhbUJU1p1r_wW1gFWFOEjXk"].join(".");
 
@@ -45,6 +45,12 @@ describe("non-production paths", () => {
   test("a weak match in e2e/ or a seed file is skipped, in src/ it is not", async () => {
     expect(await scan(project({ "e2e/a.ts": "export const password = 'x9QvT3kLm8Rz2Wp';\n", "prisma/seed.ts": "export const password = 'x9QvT3kLm8Rz2Wp';\n" }))).toEqual([]);
     expect(where(await scan(project({ "src/a.ts": "export const password = 'x9QvT3kLm8Rz2Wp';\n" })))).toEqual(["src/a.ts:1:SECRET_PASSWORD:warning"]);
+  });
+
+  test("a weak match in a sample/ app or a top-level integration/ folder is skipped, src/integration/ is not", async () => {
+    const line = "export const password = 'x9QvT3kLm8Rz2Wp';\n";
+    expect(await scan(project({ "sample/05-sql/app.module.ts": line, "integration/typeorm/app.module.ts": line }))).toEqual([]);
+    expect(where(await scan(project({ "src/integration/db.ts": line })))).toEqual(["src/integration/db.ts:1:SECRET_PASSWORD:warning"]);
   });
 
   test("a weak match is skipped", async () => {

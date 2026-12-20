@@ -50,6 +50,16 @@ node validation/sample.mjs <resultsDir> 20261216 60
 
 Pool: every critical/error/warning finding of the corpus (170), info excluded, sorted, shuffled with mulberry32 seeded 20261216. Labels: TRUE POSITIVE (the claim is correct), FALSE POSITIVE (the claim is wrong for this code, or the code is a fixture/example), UNCLEAR (correct claim but whether it matters is a maintainer decision). For `DEPENDENCY_CIRCULAR` every edge of the reported cycle was checked: an edge that imports only types is erased by `tsc`, so the cycle does not exist at runtime. In `triage.csv` the line of a cycle finding is the line of the first import of the cycle (the guard reports line 0).
 
+## Precision per rule
+
+```bash
+npm run precision                                   # offline: labels of triage-current.csv against precision-baseline.json
+node validation/precision.mjs                       # the per-rule table
+node validation/precision.mjs --results <resultsDir> --check   # a fresh run of run.sh: every finding must have a label
+```
+
+`triage-current.csv` is a census, not a sample: all critical, error and warning findings of the run at the commit named in [docs/validation.md](../docs/validation.md). Precision is true / (true + false); unclear rows are counted in `n` only, and a rule's numbers describe these labelled findings, not the rule on other projects. After a change to a rule, run `run.sh`, run `precision.mjs --results ... --check`, label the findings it lists in `triage-current.csv` (one row each, same columns, TRUE POSITIVE / FALSE POSITIVE / UNCLEAR with a reason) and update `precision-baseline.json`. Labels are by one labeler.
+
 ## Files
 
 | File | Purpose |
@@ -59,7 +69,11 @@ Pool: every critical/error/warning finding of the corpus (170), info excluded, s
 | `measure.py` | wall time / peak RSS / exit code wrapper |
 | `summarize.mjs` | builds the table and `summary.json` from the results folder |
 | `sample.mjs` | seeded random sample of findings for manual triage |
-| `triage.csv` | the 60 labelled findings |
+| `triage.csv` | the 60 labelled findings of the first run (plus 12 second-pass rows), historical |
+| `triage-before-fixes.csv` | every critical/error/warning finding (76) of the build before the second round of fixes, labelled |
+| `triage-current.csv` | every critical/error/warning finding (46) of the current build, labelled; the input of `precision.mjs` |
+| `precision.mjs` | precision per rule from the labels; `--check` compares with `precision-baseline.json`; `--results <dir>` judges a fresh run |
+| `precision-baseline.json` | the most false positives and fewest true positives each guarded rule may have |
 | `compare.mjs` | compares the findings of two result folders (determinism check) |
 | `offline-check.sh` | offline claim: network namespace + strace checks |
 

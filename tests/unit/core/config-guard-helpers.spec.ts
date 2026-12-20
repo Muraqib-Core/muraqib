@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConfigGuard, performConfigAudit } from "../../../src/core/config-guard.js";
@@ -44,6 +44,33 @@ describe("ConfigGuard tsconfig handling (tsconfig-parser)", () => {
     expect(result.issues.some((i) => i.type === "invalid_json" && i.file === "tsconfig.json")).toBe(true);
   });
 
+  describe("test script of a coordinating root package.json", () => {
+    const missing = (): boolean => performConfigAudit(dir).issues.some((i) => i.setting === "scripts.test");
+
+    it("is reported when no package of the project has a test script", () => {
+      writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "root" }));
+      mkdirSync(join(dir, "apps", "web"), { recursive: true });
+      writeFileSync(join(dir, "apps", "web", "package.json"), JSON.stringify({ name: "web", scripts: { build: "tsc" } }));
+      expect(missing()).toBe(true);
+    });
+
+    it("is not reported when an app below the root defines one", () => {
+      writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "root", scripts: { prepare: "echo" } }));
+      mkdirSync(join(dir, "apps", "web"), { recursive: true });
+      writeFileSync(join(dir, "apps", "web", "package.json"), JSON.stringify({ name: "web", scripts: { test: "vitest run" } }));
+      expect(missing()).toBe(false);
+    });
+
+    it("ignores npm's placeholder script and packages in node_modules", () => {
+      writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "root" }));
+      mkdirSync(join(dir, "apps", "web"), { recursive: true });
+      writeFileSync(join(dir, "apps", "web", "package.json"), JSON.stringify({ scripts: { test: 'echo "Error: no test specified" && exit 1' } }));
+      mkdirSync(join(dir, "node_modules", "dep"), { recursive: true });
+      writeFileSync(join(dir, "node_modules", "dep", "package.json"), JSON.stringify({ scripts: { test: "jest" } }));
+      expect(missing()).toBe(true);
+    });
+  });
+
   describe("tracked environment files (git-protection)", () => {
     it("flags tracked env files but not templates or untracked ones", () => {
       expect(runGit(["init", "-q"], dir).status).toBe(0);
@@ -54,6 +81,33 @@ describe("ConfigGuard tsconfig handling (tsconfig-parser)", () => {
       const tracked = performConfigAudit(dir).issues.filter((i) => i.type === "tracked_env_file");
       expect(tracked.map((i) => i.file)).toEqual([".env"]);
       expect(tracked[0]?.severity).toBe("high");
+    });
+
+    it("treats a template variant such as .env.example-e2e as a template", () => {
+      expect(runGit(["init", "-q"], dir).status).toBe(0);
+      writeFileSync(join(dir, ".env.example-e2e"), "A=http://localhost:3000\n");
+      writeFileSync(join(dir, ".env.sample_ci"), "A=1\n");
+      expect(runGit(["add", ".env.example-e2e", ".env.sample_ci"], dir).status).toBe(0);
+      expect(performConfigAudit(dir).issues.filter((i) => i.type === "tracked_env_file" || i.type === "exposed_secret")).toEqual([]);
+    });
+
+    it("reports a tracked .env of an examples folder as a medium finding, not critical or high", () => {
+      expect(runGit(["init", "-q"], dir).status).toBe(0);
+      mkdirSync(join(dir, "examples", "app"), { recursive: true });
+      writeFileSync(join(dir, "examples", "app", ".env"), "NEXTAUTH_SECRET=supersecret\n");
+      writeFileSync(join(dir, "examples", "app", ".env.local"), "URL=http://localhost\n");
+      expect(runGit(["add", "examples/app/.env", "examples/app/.env.local"], dir).status).toBe(0);
+      const issues = performConfigAudit(dir).issues.filter((i) => i.type === "exposed_secret" || i.type === "tracked_env_file");
+      expect(issues.map((i) => `${i.file}:${i.type}:${i.severity}`).sort()).toEqual(["examples/app/.env.local:tracked_env_file:medium", "examples/app/.env:exposed_secret:medium"]);
+    });
+
+    it("keeps a real-format credential critical even in an examples folder", () => {
+      expect(runGit(["init", "-q"], dir).status).toBe(0);
+      mkdirSync(join(dir, "examples"), { recursive: true });
+      writeFileSync(join(dir, "examples", ".env"), `TOKEN=ghp_${"Zq8L2mVx9TrBn4KdYw7PcJf3Hs6Ua1EgXoNi"}\n`);
+      expect(runGit(["add", "examples/.env"], dir).status).toBe(0);
+      const issue = performConfigAudit(dir).issues.find((i) => i.file === "examples/.env");
+      expect(issue).toMatchObject({ type: "exposed_secret", severity: "critical" });
     });
 
     it("ignores tracked env files that define no variables or are missing on disk", () => {

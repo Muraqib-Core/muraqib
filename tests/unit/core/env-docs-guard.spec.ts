@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { collectUsages, EnvDocsGuard, readDocumentedKeys } from "../../../src/core/env-docs-guard.js";
+import { collectUsages, EnvDocsGuard, readDocumentedKeys, readNestedExamples } from "../../../src/core/env-docs-guard.js";
 import type { AuditIssue } from "../../../src/core/types.js";
 import { makeTmpProject, removeProject, writeProjectFile } from "../agent-v2/support.js";
 
@@ -107,6 +107,60 @@ describe("EnvDocsGuard extras", () => {
     expect(readDocumentedKeys(project())).toBeUndefined();
   });
 
+  test("a monorepo with an .env.example in each app has no missing root template", async () => {
+    const root = project();
+    writeProjectFile(root, "apps/web/.env.example", "WEB_URL=\n");
+    writeProjectFile(root, "apps/api/.env.example", "API_PORT=\n");
+    writeProjectFile(root, "apps/web/src/a.ts", "export const a = process.env.WEB_URL;\n");
+    writeProjectFile(root, "apps/api/src/b.ts", "export const b = process.env.API_PORT;\nexport const c = process.env.API_ONLY_IN_CODE;\n");
+    const result = await new EnvDocsGuard(root).execute();
+    expect(result.issues.map((issue) => `${issue.code}:${issue.message.split(" ")[0]}`)).toEqual(["ENV_UNDOCUMENTED:API_ONLY_IN_CODE"]);
+  });
+
+  test("nested templates are searched in app folders only, not in node_modules", async () => {
+    const root = project();
+    writeProjectFile(root, "node_modules/pkg/.env.example", "A_VAR=\n");
+    writeProjectFile(root, "src/a.ts", "export const a = process.env.A_VAR;\n");
+    const result = await new EnvDocsGuard(root).execute();
+    expect(result.issues[0]).toMatchObject({ code: "ENV_EXAMPLE_MISSING" });
+    expect(readNestedExamples(root)).toEqual([]);
+  });
+
+  test("an app's template covers only the files under its own folder", async () => {
+    const root = project();
+    writeProjectFile(root, "examples/demo/.env.example", "DEMO_VAR=\n");
+    writeProjectFile(root, "src/a.ts", "export const a = process.env.SRC_VAR;\n");
+    writeProjectFile(root, "apps/web/.env.example", "WEB_VAR=\n");
+    writeProjectFile(root, "apps/web/src/b.ts", "export const b = process.env.WEB_VAR + process.env.WEB_MISSING;\n");
+    const result = await new EnvDocsGuard(root).execute();
+    expect(result.issues).toHaveLength(1);
+    expect(result.issues[0]).toMatchObject({ code: "ENV_EXAMPLE_MISSING" });
+    expect(result.issues[0]?.message).toContain("SRC_VAR");
+    expect(result.issues[0]?.message).not.toContain("WEB_VAR");
+  });
+
+  test("an undocumented variable of an app names that app's template", async () => {
+    const root = project();
+    writeProjectFile(root, "apps/web/.env.example", "WEB_VAR=\n");
+    writeProjectFile(root, "apps/web/src/b.ts", "export const b = process.env.WEB_VAR + process.env.WEB_MISSING;\n");
+    const result = await new EnvDocsGuard(root).execute();
+    expect(result.issues.map((issue) => issue.message)).toEqual(["WEB_MISSING is read in apps/web/src/b.ts:1 but missing from apps/web/.env.example"]);
+  });
+
+  test("a root template and a nested one both document", async () => {
+    const root = project();
+    writeProjectFile(root, ".env.example", "ROOT_VAR=\n");
+    writeProjectFile(root, "apps/web/.env.example", "WEB_VAR=\n");
+    writeProjectFile(root, "src/a.ts", "export const a = process.env.ROOT_VAR + process.env.WEB_VAR;\n");
+    expect((await new EnvDocsGuard(root).execute()).issues).toEqual([]);
+  });
+
+  test("INIT_CWD, set by npm for scripts, is not a variable to document", async () => {
+    const root = project();
+    writeProjectFile(root, "src/a.ts", "export const a = process.env.INIT_CWD;\n");
+    expect([...collectUsages(root).keys()]).toEqual([]);
+  });
+
   test("missing .env.example is a warning located at the template", async () => {
     const root = project();
     writeProjectFile(root, "src/a.ts", "export const a = process.env.A_VAR;\n");
@@ -164,5 +218,15 @@ describe("EnvDocsGuard platform variables and non-production paths", () => {
     const root = project();
     writeProjectFile(root, "src/a.ts", "export const a = process.env.MODE;\nconst { PROD } = process.env;\n");
     expect([...collectUsages(root).keys()].sort()).toEqual(["MODE", "PROD"]);
+  });
+
+  test("variables set by Next.js, Vercel and test runners are not reported, NEXT_PUBLIC_ ones the project defines are", async () => {
+    const root = project();
+    writeProjectFile(root, ".env.example", "OTHER=1\n");
+    writeProjectFile(root, "src/a.ts", reads(["NEXT_RUNTIME", "VERCEL_ENV", "VERCEL_URL", "VITEST", "JEST_WORKER_ID", "NEXT_PUBLIC_API_URL", "VERCEL_TOKEN"]));
+    const names = (await detect(root)).map((issue) => issue.message);
+    expect(names).toHaveLength(2);
+    expect(names.some((message) => message.includes("NEXT_PUBLIC_API_URL"))).toBe(true);
+    expect(names.some((message) => message.includes("VERCEL_TOKEN"))).toBe(true);
   });
 });

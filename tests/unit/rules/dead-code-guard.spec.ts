@@ -20,6 +20,18 @@ afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+describe("findUnreachableLines: a member named like a jump keyword is not a jump", () => {
+  it("does not treat `return: T;` in a type literal as a return statement", () => {
+    const lines = ["type Shape<T> = {", "  yield: T;", "  return: T;", "  next: T;", "};"];
+    expect(findUnreachableLines(lines)).toEqual([]);
+    expect(findUnreachableLines(["type A = {", "  return?: string;", "  break: number;", "  next: number;", "};"])).toEqual([]);
+  });
+
+  it("still finds code after a real return", () => {
+    expect(findUnreachableLines(["function f() {", "  return;", "  doIt();", "}"])).toEqual([3]);
+  });
+});
+
 describe("findUnreachableLines", () => {
   it("flags a statement right after a complete jump", () => {
     expect(findUnreachableLines(["function f() {", "  return 1;", "  doIt();", "}"])).toEqual([3]);

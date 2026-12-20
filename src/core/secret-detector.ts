@@ -13,6 +13,7 @@
 
 import { decodeBasicCredentials, MIN_BASIC_TOKEN_LENGTH, parseCredentialPair } from "./basic-credentials.js";
 import { TOKEN_FORMATS } from "./secret-formats.js";
+import { isKnownExampleValue, isPlaceholderToken, KNOWN_EXAMPLE_VALUES } from "../utils/known-example-values.js";
 import type { DetectedSecret, FindSecretsOptions, SecretMatch, SecretType } from "./secret-formats.js";
 import { isExposedEnvValue, isPlaceholder, isSensitiveKey, safeDecode, shannonEntropy, tryParseUrl } from "./secret-values.js";
 
@@ -71,7 +72,8 @@ const isSampleCredential = (value: string): boolean => {
 };
 
 /** A quoted assignment is blocking when its value is long, not a placeholder and not a sample. */
-const isRealLookingValue = (value: string): boolean => value.length >= 16 && !isPlaceholder(value) && !isSampleCredential(value);
+const isRealLookingValue = (value: string): boolean =>
+  value.length >= 16 && !isPlaceholder(value) && !isSampleCredential(value) && !isPlaceholderToken(value) && !KNOWN_EXAMPLE_VALUES.has(value);
 
 /** Shortest token that counts after `Bearer`: real tokens are far longer, prose such as `Missing Bearer token` is not. */
 const MIN_BEARER_TOKEN_LENGTH = 20;
@@ -250,10 +252,15 @@ function toMatch(rule: TextRule, match: RegExpMatchArray, content: string, optio
   };
 }
 
+/**
+ * A documented example or an obvious placeholder is dropped when `ignorePlaceholders` is set (see `known-example-values.ts`):
+ * a token-format match is judged as a whole, an assignment by its quoted value. A real-format key that is not a known example stays.
+ */
 function isDroppedPlaceholder(rule: TextRule, match: RegExpMatchArray, options: FindSecretsOptions): boolean {
-  if (!options.ignorePlaceholders || rule.valueGroup === undefined) return false;
+  if (!options.ignorePlaceholders) return false;
+  if (rule.valueGroup === undefined) return rule.heuristic ? false : isKnownExampleValue(match[0]);
   const value = match[rule.valueGroup];
-  return value !== undefined && isPlaceholder(value);
+  return value !== undefined && (isPlaceholder(value) || KNOWN_EXAMPLE_VALUES.has(value));
 }
 
 /**

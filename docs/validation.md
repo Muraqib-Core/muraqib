@@ -2,15 +2,20 @@
 title: Real-project validation
 type: operation
 created: 2026-12-16
-updated: 2026-12-16
+updated: 2026-12-20
 sources:
   - code: validation/run.sh
   - code: validation/corpus.tsv
   - code: validation/offline-check.sh
   - code: validation/triage.csv
+  - code: validation/triage-before-fixes.csv
+  - code: validation/triage-current.csv
+  - code: validation/precision.mjs
+  - code: validation/precision-baseline.json
+  - code: src/utils/known-example-values.ts
   - code: src/core/helpers/type-only-cycles.ts
   - code: src/core/async-guard.ts
-verified_at: 5f03f70
+verified_at: aa2517b
 ---
 
 # Real-project validation
@@ -78,6 +83,54 @@ The first run and the manual triage below found three defects. Each was fixed in
 - **Without `typescript` in the project** nothing changes for cycles: the counts are the old ones and the module message says that type-only filtering was skipped. That is the case for any project audited from a place where `typescript` is not installed.
 - **What the filter does and does not do:** it erases an edge exactly when `tsc` would (with `verbatimModuleSyntax`, `importsNotUsedAsValues: preserve` or decorator metadata the import stays, so the cycle stays). It judges only TypeScript files; for JavaScript, a transpile error or an unreadable tsconfig it keeps the cycle. A bundler that elides imports differently from `tsc` is not modelled.
 
+## Precision after the false-positive fixes (second round)
+
+A later round looked at the false positives that remained, fixed the ones a precise rule could fix, and measured again. Everything below is from `aa2517b` (`VALIDATION_TYPESCRIPT=$PWD/node_modules/typescript sh validation/run.sh`), on the same 8 pinned repositories and the same machine; two runs gave identical findings for all eight (`validation/compare.mjs`).
+
+**What was labelled.** Every critical, error and warning finding of the run, not a sample: 76 findings before the fixes ([`validation/triage-before-fixes.csv`](../validation/triage-before-fixes.csv): the build before this round, 1 critical, 25 error, 50 warning, the same counts as the table above) and 46 after ([`validation/triage-current.csv`](../validation/triage-current.csv): 0 critical, 19 error, 27 warning). Labels and reasons were written by one labeler, an AI agent that also wrote the fixes, with the method and the three labels of [`validation/triage.csv`](../validation/triage.csv). 29 of the 76 rows reuse the label and reason of an earlier row of `triage.csv` for the same finding; the other 47 are new. The 698 info findings were not labelled.
+
+| Rule | Before: n / true / false / unclear | After: n / true / false / unclear |
+|---|---|---|
+| `DEPENDENCY_CIRCULAR` | 17 / 14 / 0 / 3 | 17 / 14 / 0 / 3 |
+| `DEPENDENCY_DEPRECATED_API` | 11 / 0 / 8 / 3 | 3 / 0 / 0 / 3 |
+| `SECRET_PASSWORD` | 11 / 1 / 10 / 0 | 1 / 1 / 0 / 0 |
+| `CONFIG_TRACKED_ENV_FILE` | 6 / 0 / 3 / 3 | 3 / 0 / 0 / 3 |
+| `ENV_EXAMPLE_MISSING` | 4 / 0 / 1 / 3 | 3 / 0 / 0 / 3 |
+| `ASYNC_THEN_WITHOUT_CATCH` | 4 / 4 / 0 / 0 | 4 / 4 / 0 / 0 |
+| `ASYNC_CALLBACK_HELL` | 4 / 0 / 4 / 0 | 2 / 0 / 2 / 0 |
+| `CONFIG_MISSING_CONFIG` | 4 / 3 / 1 / 0 | 3 / 3 / 0 / 0 |
+| `ENV_UNDOCUMENTED` | 3 / 3 / 0 / 0 | 4 / 3 / 0 / 1 |
+| `ASYNC_FLOATING_PROMISE` | 3 / 0 / 3 / 0 | none |
+| `CONFIG_UNSAFE_SETTING` | 3 / 1 / 0 / 2 | 3 / 1 / 0 / 2 |
+| `UNREACHABLE_CODE` | 1 / 0 / 1 / 0 | none |
+| `CONFIG_EXPOSED_SECRET` | 1 / 0 / 1 / 0 | 1 / 0 / 1 / 0 |
+| `EMPTY_FUNCTION` | 1 / 0 / 1 / 0 | none |
+| `SEC_WEAK_SECRET` | 1 / 0 / 1 / 0 | none |
+| `compat-node-engine-mismatch` | 1 / 1 / 0 / 0 | 1 / 1 / 0 / 0 |
+| `ASYNC_MISSING_AWAIT` | 1 / 0 / 0 / 1 | 1 / 0 / 0 / 1 |
+| **All 17 rules** | **76 / 27 / 34 / 15** | **46 / 27 / 3 / 16** |
+
+- **Over all labelled findings** the false-positive share went from 34 of 76 (45%) to 3 of 46 (7%), and the strict precision (true / (true + false), unclear left out) from 27 of 61 (44%) to 27 of 30 (90%). The same 27 findings are true before and after: no finding labelled true was lost. Exit code of bulletproof-react went from 1 to 0 (its only errors were the three `.env.example-e2e` templates); the other seven repositories are unchanged.
+- **These numbers are not an independent test.** The fixes were written by looking at these very findings, so "after" shows how well the fixes remove the cases they were written for, on the corpus they came from. It says nothing about the rate on other projects, and it cannot be compared with the 27% that was measured on other projects. One labeler, who is also the author of the fixes: reasonable people would label some of the 16 unclear and the 27 true rows differently.
+- **The 3 remaining false positives:** `ASYNC_CALLBACK_HELL` on nest `io-adapter.ts:363` (`defer(() => transform(callback(data, ack)))` is one call, not nesting) and on trpc `createProxy.ts:81` (a function passed through), and `CONFIG_EXPOSED_SECRET` on a tracked example `.env` in trpc whose only value is `NEXTAUTH_SECRET=supersecret` (now a warning, no longer critical). The baseline lists them, so they cannot get worse unnoticed.
+
+**What changed in the tool** (each change has tests):
+
+| Fix | Findings removed or demoted on this corpus |
+|---|---|
+| `src/utils/known-example-values.ts`: a registry of vendor-documented example keys (AWS `AKIAIOSFODNN7EXAMPLE` and its secret key, the Stripe docs keys, the GitHub docs token, the jwt.io token) and placeholder shapes (a value ending `EXAMPLE` / `EXAMPLEKEY`, `xxxx`, `****` or `0000` filler, `your-key-here`-style words). `findSecrets` and the env value checks skip them. A real-format key that is not in the registry is still reported; in added lines, a real-format key in a Markdown file or an `.env.example` is a warning instead of critical | None: public repositories contain no such value outside tests. Covered by regression tests with the literal examples and with near-miss keys that must still be reported |
+| `.env.example-e2e`-style names count as templates; a tracked `.env` in an examples, fixtures, tests or docs folder is a warning instead of critical or error, unless a value has a real credential format | 3 `CONFIG_TRACKED_ENV_FILE` false positives removed; 4 findings demoted to warning (one was the only critical of the corpus) |
+| `require()` in TypeScript compiled to CommonJS (tsconfig `module` commonjs, node16 or nodenext, and the package not `type: module`) is not reported; `fs.exists` counts only on Node's `fs`; `querystring` is `info`, because Node documents it as legacy, not deprecated | 8 `DEPENDENCY_DEPRECATED_API` false positives |
+| `sample/` folders and a top-level `integration/` folder are non-production paths (a weak secret there is skipped) | 10 `SECRET_PASSWORD` and 1 `SEC_WEAK_SECRET` false positives |
+| a locally declared `request` / `query` / `fetch` is not the global promise-returning call; an arrow that takes the callback as one of its own parameters forwards it | 3 `ASYNC_FLOATING_PROMISE` and 2 `ASYNC_CALLBACK_HELL` false positives |
+| a type member named `return` is not a jump; a no-op assigned to a member of another object is a stub | 1 `UNREACHABLE_CODE` and 1 `EMPTY_FUNCTION` false positive |
+| a variable is judged against the `.env.example` of the app that reads it (monorepo); `INIT_CWD`, `NEXT_RUNTIME`, Vercel, Netlify, Cloudflare Pages, Lambda and test-runner variables are platform-provided | 1 `ENV_EXAMPLE_MISSING` false positive removed; 1 new `ENV_UNDOCUMENTED` finding (unclear) appears because an app's own template is now consulted |
+| a root `package.json` without a test script is not reported when an app below it has one | 1 `CONFIG_MISSING_CONFIG` false positive |
+
+The path rules (`sample/`, `integration/`, examples folders) are heuristics: a project whose `sample/` folder is shipped code would have weak secrets skipped there. A real-format key is never dropped by them, only demoted.
+
+**Measuring it again.** `npm run precision` runs `node validation/precision.mjs --check`: it reads `validation/triage-current.csv` and fails when a rule listed in `validation/precision-baseline.json` has more false positives or fewer true positives than the baseline. It runs offline, and `npm test` runs the same check. `node validation/precision.mjs --results <results folder of run.sh> --check` judges a fresh run: each critical, error or warning finding is joined to a label by repository, rule, file and line, and a finding without a label fails the check, so a changed rule cannot add findings unseen. After a new run, label the new rows in `triage-current.csv`, then update the baseline.
+
 ## Offline claim
 
 > A default audit makes no network connection. The flags `--osv`, `--docker`, `--env` and `--engine` enable the scan layer and need network access.
@@ -136,14 +189,15 @@ What the labels say:
 
 - One labeler (the author of this page), no second opinion, no inter-rater agreement. Reasonable people would label some `UNCLEAR` and `FALSE POSITIVE` rows differently.
 - 60 findings is a small sample. Shares for rules with n of 1 to 3 carry almost no information, and a rule with n = 0 was not tested at all (for example `ASYNC_FLOATING_PROMISE`, `CONFIG_UNSAFE_SETTING`, `UNREACHABLE_CODE`, `SEC_WEAK_SECRET`).
-- The pool is dominated by nest (93 of the 98 `DEPENDENCY_CIRCULAR` findings come from it), so the overall 10-of-60 figure mostly describes nest's cycles and must not be read as a general precision of Muraqib. No overall precision figure is given for that reason.
+- The pool is dominated by nest (93 of the 98 `DEPENDENCY_CIRCULAR` findings come from it), so the overall 10-of-60 figure mostly describes nest's cycles and must not be read as a general precision of Muraqib. No overall precision figure is given for that reason. (The second round below labels every finding of the corpus; its totals carry their own caveats.)
 - The second pass covers one repository (nest) and one labeler, and the 4 `ASYNC_CALLBACK_HELL` findings that remain (trpc `createProxy.ts:81`, nest `io-adapter.ts:363`, `disk.storage.ts:87` and `:92`) were looked at but not added to `triage.csv`; they are not nested pyramids but fall outside the forwarding pattern.
 - Only critical, error and warning findings were drawn; the 698 info findings were not triaged. The single critical finding (trpc, `CONFIG_EXPOSED_SECRET` on a tracked `.env`) was not in the sample.
 
 ## What is not measured
 
 - **Recall on real projects.** Nothing here shows what Muraqib misses. The only recall evidence is the 14 findings seeded into `examples/demo-app`, which the golden tests check; seeds written by the tool's authors say little about real defects.
-- **Secret detection.** Public, clean repositories contain almost no live secrets, so the real-project findings of `secret-guard` can only be false positives or fixtures. Detection of real secrets is not validated here.
+- **Secret detection.** Public, clean repositories contain almost no live secrets, so the real-project findings of `secret-guard` can only be false positives or fixtures.  Detection of real secrets is not validated here. The example-value registry (`src/utils/known-example-values.ts`) is tested with the literal documented keys and with near-miss keys that must still be reported; no real project in the corpus contains one of those keys, so its effect on real-world false positives is not measured, and its entries were written from the examples the vendors publish without fetching their pages again.
+- **Precision outside the corpus.** The second round (above) labelled all 76 and 46 findings of these 8 repositories, once, by one labeler who also wrote the fixes. The false-positive rate on other projects, the 27% measured elsewhere, and the precision of the rules that report nothing here (`REACT_PUBLIC_ENV_SECRET`, most `SEC_*` rules) are not measured. A rule with fewer than 5 labelled rows carries almost no information.
 - **Other tools.** No comparison with ESLint, Semgrep, gitleaks or similar.
 - **Other machines and larger inputs.** One machine, runs of at most 2.4 s and 169 MiB, largest corpus project 2397 source files. No Windows or macOS run, no project with dependencies installed.
 - **The type-only filter on other projects.** It was checked on nest and execa and by unit tests (decorator metadata, `verbatimModuleSyntax`, `extends`, unreadable tsconfig, missing `typescript`). Projects with several tsconfig files per package, a `tsconfig` that extends a package, or a build that does not use `tsc` were not in the corpus.

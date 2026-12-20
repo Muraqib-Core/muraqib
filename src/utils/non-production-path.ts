@@ -2,9 +2,11 @@ import { toPosixPath } from "./muraqib-ignore.js";
 
 /**
  * Folders that hold tests, end-to-end tests (`e2e/`), seed data (`seed/`, `seeds/`, `seeders/`), mocks, benchmarks,
- * fixtures, examples or documentation rather than shipped code.
+ * fixtures, examples (`example/`, `sample/`, `samples/`) or documentation rather than shipped code, and a top-level
+ * `integration/` folder (integration tests, as in NestJS and Angular; `src/integration/` is not matched).
+ * Accepts "sample/05-sql/app.module.ts" and "integration/typeorm/a.ts"; rejects "src/integration/stripe.ts".
  */
-const NON_PRODUCTION_DIR = /(^|\/)(?:tests?|__tests__|__mocks__|e2e|seeds?|seeders?|bench|benchmarks?|fixtures?|examples?|docs?)\//;
+const NON_PRODUCTION_DIR = /(^|\/)(?:tests?|__tests__|__mocks__|e2e|seeds?|seeders?|bench|benchmarks?|fixtures?|examples?|samples?|docs?)\/|^integration\//;
 
 /** Folders that hold tests only. */
 const TEST_DIR = /(^|\/)(?:tests?|__tests__|e2e)\//;
@@ -27,7 +29,7 @@ function isSeedFileName(posix: string): boolean {
  *
  * @param file - Project-relative (or absolute) file path
  * @returns `true` for `*.test.*`, `*.spec.*`, `*.e2e-spec.*`, `seed.*` and files under `test/`, `tests/`, `__tests__/`,
- *   `__mocks__/`, `e2e/`, `seed/`, `seeds/`, `seeders/`, `bench/`, `benchmark(s)/`, `fixture(s)/`, `example(s)/`, `doc(s)/`
+ *   `__mocks__/`, `e2e/`, `seed/`, `seeds/`, `seeders/`, `bench/`, `benchmark(s)/`, `fixture(s)/`, `example(s)/`, `sample(s)/`, `doc(s)/`, and a top-level `integration/`
  */
 export function isNonProductionPath(file: string): boolean {
   const posix = toPosixPath(file);

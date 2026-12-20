@@ -5,8 +5,12 @@
 
 /** Matches `.env`, `.env.local`, `.env.production`, ... */
 export const ENV_FILE_PATTERN = /^\.env(?:\..+)?$/;
-/** Matches templates that are meant to be committed, such as `.env.example`. */
-export const ENV_TEMPLATE_PATTERN = /\.(?:example|sample|template|dist|defaults?)$/i;
+/**
+ * Matches templates that are meant to be committed, such as `.env.example`, and a template variant named with a `-` or
+ * `_` suffix (`.env.example-e2e`, `.env.sample_ci`).
+ * Accepts ".env.example", ".env.example-e2e"; rejects ".env", ".env.local", ".env.examples".
+ */
+export const ENV_TEMPLATE_PATTERN = /\.(?:example|sample|template|dist|defaults?)(?:[-_][\w.-]+)?$/i;
 
 export interface EnvEntry {
   key: string;
