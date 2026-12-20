@@ -1,6 +1,6 @@
 import type { FixOutcome, FixSessionResult } from "./session.js";
 import { aiLines } from "../ai-fix/cli.js";
-import { acceptanceWord, checksLines, testGateLine } from "./layers.js";
+import { acceptanceWord, checksLine, notCheckedSummary, testGateLine } from "./layers.js";
 import { attribution, suppressedSentence, suppressionTotals } from "./suppress.js";
 
 function plural(n: number, one: string, many: string): string {
@@ -74,7 +74,7 @@ function outcomeLines(o: FixOutcome): string[] {
   const label = o.status === "verified" ? acceptanceWord(o.checks) : o.status;
   const lines = [`[${label}] ${o.fix.title}`];
   if (o.note !== undefined) lines.push(`   ${o.note}`);
-  if (kept) for (const line of checksLines(o.checks)) lines.push(`   ${line}`);
+  if (kept && o.checks !== undefined) lines.push(`   ${checksLine(o.checks)}`);
   if (o.verification !== undefined && !o.verification.accepted) {
     for (const key of [...o.verification.stillPresent, ...o.verification.introduced]) lines.push(`   - ${key.split("|").slice(0, 3).join(" | ")}`);
   }
@@ -114,6 +114,9 @@ export function formatFixReport(result: FixSessionResult, patchPath?: string): s
   lines.push("", ...formatFixSummary(result));
   lines.push(...omittedNote(result));
   lines.push(...aiLines(result.ai));
+  const keptChecks = result.outcomes.filter((o) => o.status === "applied" || o.status === "verified").map((o) => o.checks);
+  const notChecked = notCheckedSummary(keptChecks);
+  if (notChecked.length > 0) lines.push("", ...notChecked.map((line) => `  ${line}`));
   lines.push(...testGateLines(result));
   if (patchPath !== undefined) lines.push("", `Patch written to ${patchPath} (apply with: git apply ${patchPath})`);
   return `${lines.join("\n")}\n`;

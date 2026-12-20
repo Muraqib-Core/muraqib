@@ -1,7 +1,7 @@
 import type { AgentIssue, AgentSeverity } from "../../agent/types.js";
 import { redactText } from "../explain/redact.js";
 import type { FixOutcome, FixSessionResult } from "../fix/session.js";
-import { checksLines, testGateLine } from "../fix/layers.js";
+import { checksLine, notCheckedSummary, testGateLine } from "../fix/layers.js";
 import type { AgentPlan } from "../types.js";
 import { attribution, suppressedSentence, suppressionTotals } from "../fix/suppress.js";
 import { SEVERITIES, behaviorNote, leftForYou, secretAdvice, severityCounts } from "./summary.js";
@@ -36,7 +36,7 @@ function table(before: Record<AgentSeverity, number>, after: Record<AgentSeverit
 function fixItem(outcome: FixOutcome): string[] {
   const files = [...new Set(outcome.fix.edits.map((e) => e.file))].map(fence).join(", ");
   const note = behaviorNote(outcome);
-  return [`- ${outcome.fix.title} (${files})`, ...checksLines(outcome.checks).map((line) => `  - ${line}`), ...(note === undefined ? [] : [`  - Behavior: ${note}`]), ...outcome.fix.warnings.map((w) => `  - Warning: ${w}`)];
+  return [`- ${outcome.fix.title} (${files})`, ...(outcome.checks === undefined ? [] : [`  - ${checksLine(outcome.checks)}`]), ...(note === undefined ? [] : [`  - Behavior: ${note}`]), ...outcome.fix.warnings.map((w) => `  - Warning: ${w}`)];
 }
 
 /** The test layer's line for the summary (what ran and what it cost, or why it did not run). */
@@ -66,7 +66,7 @@ function section(title: string, body: readonly string[]): string[] {
 function appliedSection(data: RunReportData): string[] {
   const done = (data.applied ?? data.dry)?.outcomes.filter((o) => o.status === "applied" || o.status === "verified") ?? [];
   const heading = data.outcome === "applied" ? "Applied fixes" : "Accepted fixes (not applied)";
-  return section(heading, done.length === 0 ? ["None."] : done.flatMap(fixItem));
+  return section(heading, done.length === 0 ? ["None."] : [...done.flatMap(fixItem), ...notCheckedSummary(done.map((o) => o.checks)).map((line) => `- ${line}`)]);
 }
 
 function rejectedSection(data: RunReportData): string[] {

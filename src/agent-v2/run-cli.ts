@@ -6,7 +6,7 @@ import type { AgentIssue } from "../agent/types.js";
 import { applyBlocker, createFixBranch, insideProject } from "./fix/apply.js";
 import { largeProjectNotice } from "./fix-cli.js";
 import { DEFAULT_FIXERS } from "./fix/registry.js";
-import { testGateLine } from "./fix/layers.js";
+import { notCheckedSummary, testGateLine } from "./fix/layers.js";
 import { runFixSession, type FixSessionOptions, type FixSessionResult } from "./fix/session.js";
 import { DEFAULT_TEST_TIMEOUT_MS, testGateNotice, testGatePlan } from "./fix/test-gate.js";
 import type { AiFixHook, FixDecision } from "./fix/types.js";
@@ -263,6 +263,7 @@ function printVerification(result: FixSessionResult, io: RunIo, parsed: RunArgs)
   const rejected = result.outcomes.filter((o) => o.status === "rejected");
   io.out(`Accepted fixes: ${verified.length}\n`);
   for (const o of verified) io.out(`${fixLines(o).join("\n")}\n`);
+  for (const line of notCheckedSummary(verified.map((o) => o.checks))) io.out(`  ${line}\n`);
   if (rejected.length > 0) io.out(`Rejected fixes: ${rejected.length}\n`);
   for (const o of rejected) io.out(`  - ${o.fix.title}: ${o.note ?? "rejected by the verification"}\n`);
   if (result.testGate !== undefined) io.out(`${testGateLine(result.testGate)}\n`);

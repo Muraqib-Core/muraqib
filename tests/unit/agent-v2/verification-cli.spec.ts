@@ -97,7 +97,7 @@ describe("run shows the layers per fix, in the terminal and in the report", () =
     const text = out.join("");
     expect(text).toContain("Accepted fixes:");
     expect(text).toContain("      checked: audit ok, tsc skipped (no tsconfig.json)");
-    expect(text).toContain("      not checked: tests (no test script in package.json)");
+    expect(text).toContain("  not checked: tests (no test script in package.json) [1 of 1 fix]");
     expect(text).not.toMatch(/Verified fixes|\[verified\]/);
     const md = readFileSync(report, "utf-8");
     expect(md).toContain("Accepted fixes (not applied)");

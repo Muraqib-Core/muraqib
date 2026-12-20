@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { acceptanceWord, checksLine, checksLines, fullyVerified, notCheckedLines, testGateLine, type FixChecks } from "../../../../src/agent-v2/fix/layers.js";
+import { acceptanceWord, checksLine, fullyVerified, notCheckedSummary, testGateLine, type FixChecks } from "../../../../src/agent-v2/fix/layers.js";
 
 const ok = { status: "ok" } as const;
 const all: FixChecks = { audit: ok, tsc: ok, lint: ok, tests: ok };
@@ -16,15 +16,19 @@ describe("verification layers wording", () => {
   test("the checked line names every layer and the reason of each skipped one", () => {
     const checks: FixChecks = { audit: ok, tsc: ok, lint: ok, tests: { status: "skipped", reason: "no test script" } };
     expect(checksLine(checks)).toBe("checked: audit ok, tsc ok, lint ok, tests skipped (no test script)");
-    expect(notCheckedLines(checks)).toEqual(["not checked: tests (no test script)"]);
-    expect(checksLines(checks)).toEqual([checksLine(checks), "not checked: tests (no test script)"]);
+    expect(checksLine({ ...all, tsc: { status: "skipped" } })).toContain("tsc skipped");
   });
 
-  test("a fully checked fix has no not-checked line, and a missing reason is said so", () => {
-    expect(notCheckedLines(all)).toEqual([]);
-    expect(checksLines(all)).toEqual(["checked: audit ok, tsc ok, lint ok, tests ok"]);
-    expect(notCheckedLines({ ...all, tsc: { status: "skipped" } })).toEqual(["not checked: tsc (no reason given)"]);
-    expect(checksLines(undefined)).toEqual([]);
+  test("not-checked lines are grouped once per layer and reason, with how many fixes they concern", () => {
+    const noTests: FixChecks = { ...all, tests: { status: "skipped", reason: "no test script" } };
+    const noTsc: FixChecks = { ...noTests, tsc: { status: "skipped", reason: "no tsconfig.json" } };
+    expect(notCheckedSummary([noTests, noTsc, undefined])).toEqual([
+      "not checked: tsc (no tsconfig.json) [1 of 2 fixes]",
+      "not checked: tests (no test script) [2 of 2 fixes]",
+    ]);
+    expect(notCheckedSummary([noTests])).toEqual(["not checked: tests (no test script) [1 of 1 fix]"]);
+    expect(notCheckedSummary([all])).toEqual([]);
+    expect(notCheckedSummary([{ ...all, lint: { status: "skipped" } }])).toEqual(["not checked: lint (no reason given) [1 of 1 fix]"]);
   });
 
   test("a failed layer is shown as FAILED", () => {

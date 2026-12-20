@@ -34,11 +34,6 @@ export function checksLine(checks: FixChecks): string {
   return `checked: ${LAYER_NAMES.map((name) => `${name} ${layerWord(checks[name])}`).join(", ")}`;
 }
 
-/** One `not checked: <layer> (<reason>)` line per layer that did not run; empty when all four ran. */
-export function notCheckedLines(checks: FixChecks): string[] {
-  return LAYER_NAMES.filter((name) => checks[name].status === "skipped").map((name) => `not checked: ${name} (${checks[name].reason ?? "no reason given"})`);
-}
-
 /** True only when every layer ran and passed: the one case in which a report may say "verified". */
 export function fullyVerified(checks: FixChecks | undefined): boolean {
   return checks !== undefined && LAYER_NAMES.every((name) => checks[name].status === "ok");
@@ -49,10 +44,18 @@ export function acceptanceWord(checks: FixChecks | undefined): "verified" | "acc
   return fullyVerified(checks) ? "verified" : "accepted";
 }
 
-/** The two report lines of a kept fix: what was checked, and what was not (absent when everything ran). */
-export function checksLines(checks: FixChecks | undefined): string[] {
-  if (checks === undefined) return [];
-  return [checksLine(checks), ...notCheckedLines(checks)];
+/**
+ * The `not checked:` lines of a list of kept fixes, once per distinct (layer, reason) with how many fixes it concerns, so
+ * a report of thirty fixes says "tests not checked: no test script [30 of 30 fixes]" once instead of thirty times. Each
+ * fix's own `checked:` line still names every layer, so nothing is hidden by the grouping.
+ */
+export function notCheckedSummary(all: readonly (FixChecks | undefined)[]): string[] {
+  const kept = all.filter((c): c is FixChecks => c !== undefined);
+  return LAYER_NAMES.flatMap((name) => {
+    const reasons = new Map<string, number>();
+    for (const checks of kept) if (checks[name].status === "skipped") reasons.set(checks[name].reason ?? "no reason given", (reasons.get(checks[name].reason ?? "no reason given") ?? 0) + 1);
+    return [...reasons].map(([reason, n]) => `not checked: ${name} (${reason}) [${n} of ${kept.length} fix${kept.length === 1 ? "" : "es"}]`);
+  });
 }
 
 /** The shape {@link testGateLine} reads (a subset of the session's `testGate`). */
