@@ -45,7 +45,11 @@ const DEAD_CODE_RULE_EXTENSIONS: Readonly<Record<"EMPTY_FUNCTION" | "UNREACHABLE
 /** Every extension at least one dead-code rule is enabled on: the files `dead-code-guard` reads. */
 export const DEAD_CODE_RULE_ENABLED_EXTENSIONS: readonly string[] = extensionsToScan(Object.values(DEAD_CODE_RULE_EXTENSIONS));
 const IDENTIFIER_REGEX = /[A-Za-z_$][\w$]*/g;
-const JUMP_STATEMENT_REGEX = /^(?:return|throw|break|continue)\b/;
+/**
+ * A jump statement at the start of a line. Accepts "return x;" and "break;"; rejects "return: $Return;" and "return?: T;"
+ * (a type member or object key that is named like a keyword is not a jump).
+ */
+const JUMP_STATEMENT_REGEX = /^(?:return|throw|break|continue)\b(?!\s*[:?])/;
 
 /** Public entry points and barrels are the package API: their exports are consumed outside the repo. */
 function isEntryOrBarrel(relativePath: string): boolean {
