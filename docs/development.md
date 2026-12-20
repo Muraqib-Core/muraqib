@@ -2,7 +2,7 @@
 title: Development
 type: operation
 created: 2026-11-04
-updated: 2026-12-16
+updated: 2026-12-20
 sources:
   - code: package.json
 verified_at: 5f03f70
@@ -68,7 +68,7 @@ The scripts `dev` and `audit:demo` no longer exist (they pointed at files that a
 npm test
 
 # Run tests in watch mode
-npm test -- --watch
+npm run test:watch
 
 # Run specific test file
 npm test -- tests/unit/core/base-guard.spec.ts
