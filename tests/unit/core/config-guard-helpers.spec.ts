@@ -44,6 +44,33 @@ describe("ConfigGuard tsconfig handling (tsconfig-parser)", () => {
     expect(result.issues.some((i) => i.type === "invalid_json" && i.file === "tsconfig.json")).toBe(true);
   });
 
+  describe("test script of a coordinating root package.json", () => {
+    const missing = (): boolean => performConfigAudit(dir).issues.some((i) => i.setting === "scripts.test");
+
+    it("is reported when no package of the project has a test script", () => {
+      writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "root" }));
+      mkdirSync(join(dir, "apps", "web"), { recursive: true });
+      writeFileSync(join(dir, "apps", "web", "package.json"), JSON.stringify({ name: "web", scripts: { build: "tsc" } }));
+      expect(missing()).toBe(true);
+    });
+
+    it("is not reported when an app below the root defines one", () => {
+      writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "root", scripts: { prepare: "echo" } }));
+      mkdirSync(join(dir, "apps", "web"), { recursive: true });
+      writeFileSync(join(dir, "apps", "web", "package.json"), JSON.stringify({ name: "web", scripts: { test: "vitest run" } }));
+      expect(missing()).toBe(false);
+    });
+
+    it("ignores npm's placeholder script and packages in node_modules", () => {
+      writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "root" }));
+      mkdirSync(join(dir, "apps", "web"), { recursive: true });
+      writeFileSync(join(dir, "apps", "web", "package.json"), JSON.stringify({ scripts: { test: 'echo "Error: no test specified" && exit 1' } }));
+      mkdirSync(join(dir, "node_modules", "dep"), { recursive: true });
+      writeFileSync(join(dir, "node_modules", "dep", "package.json"), JSON.stringify({ scripts: { test: "jest" } }));
+      expect(missing()).toBe(true);
+    });
+  });
+
   describe("tracked environment files (git-protection)", () => {
     it("flags tracked env files but not templates or untracked ones", () => {
       expect(runGit(["init", "-q"], dir).status).toBe(0);
