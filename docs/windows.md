@@ -12,7 +12,7 @@ sources:
   - code: src/agent-v2/fix/command-check.ts
   - code: .github/workflows/ci.yml
   - code: .github/workflows/agent-v2-windows.yml
-verified_at: 73e4476
+verified_at: abd9493
 ---
 
 # Windows and other platforms
