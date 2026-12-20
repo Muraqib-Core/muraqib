@@ -62,6 +62,7 @@ describe("floating-promise fixer on .tsx, .mts and .cts", () => {
     const { result } = await proposeOne(root);
     expect(result.kind).toBe("skip");
     expect(result.kind === "skip" ? result.reason : "").toContain("React hook callback");
+    expect(result.kind === "skip" ? result.reason : "").toContain("void fetch()");
   });
 
   test.each(["useCallback", "useMemo", "useLayoutEffect", "useMutation"])("never touches a call inside a %s callback", async (hook) => {
@@ -83,10 +84,28 @@ describe("floating-promise fixer on .tsx, .mts and .cts", () => {
     expect(result.kind).toBe("decision");
   });
 
-  test("a .ts file keeps asking about a hook callback, as before", async () => {
+  test("a .ts file still asks about a hook callback, but never offers to make it async", async () => {
     const root = project("src/a.ts", "export function useThing(): void {\n  useEffect(() => {\n    fetch('/track');\n  }, []);\n}\n");
     const { result } = await proposeOne(root);
     expect(result.kind).toBe("decision");
+    const keys = result.kind === "decision" ? result.decision.options.map((option) => option.key) : [];
+    expect(keys).toEqual(["catch", "void"]);
+  });
+
+  test("a .ts hook callback refuses a stale \"async\" choice and still accepts void", async () => {
+    const root = project("src/a.ts", "export function useThing(): void {\n  useEffect(() => {\n    fetch('/track');\n  }, []);\n}\n");
+    const { step } = await proposeOne(root);
+    const refused = await proposeOne(root, new Map([[step.issueId, "async"]]));
+    expect(refused.result.kind).toBe("skip");
+    const voided = await proposeOne(root, new Map([[step.issueId, "void"]]));
+    expect(content(voided.result)).toContain("    void fetch('/track');");
+  });
+
+  test("a plain function in a .ts file still offers async first", async () => {
+    const root = project("src/a.ts", "export function warm(): void {\n  fetch('/warm');\n}\n");
+    const { result } = await proposeOne(root);
+    const keys = result.kind === "decision" ? result.decision.options.map((option) => option.key) : [];
+    expect(keys).toEqual(["async", "catch", "void"]);
   });
 
   test("the .catch fix still writes TypeScript syntax in a .tsx file", async () => {
