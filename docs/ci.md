@@ -54,6 +54,7 @@ Workflows (generated from `.github/workflows/`):
 | Workflow | File | Triggers | Jobs |
 |----------|------|----------|------|
 | agent-v2 on Windows | `.github/workflows/agent-v2-windows.yml` | pull_request | `windows` |
+| AI smoke | `.github/workflows/ai-smoke.yml` | workflow_dispatch, schedule | `doctor` |
 | Audit | `.github/workflows/audit.yml` | push, pull_request, workflow_dispatch | `audit` |
 | CI/CD Pipeline | `.github/workflows/ci.yml` | push, pull_request | `lint-and-build`, `test-and-coverage`, `self-audit`, `extension`, `install-smoke`, `cross-platform`, `quality-gate`, `package-contents`, `docs-check`, `security-scan` |
 | CodeQL | `.github/workflows/codeql.yml` | push, pull_request, schedule | `analyze` |

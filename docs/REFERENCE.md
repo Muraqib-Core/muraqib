@@ -95,6 +95,7 @@ Run `muraqib --help` for the description of each flag.
 | Workflow | File | Triggers | Jobs |
 |----------|------|----------|------|
 | agent-v2 on Windows | `.github/workflows/agent-v2-windows.yml` | pull_request | `windows` |
+| AI smoke | `.github/workflows/ai-smoke.yml` | workflow_dispatch, schedule | `doctor` |
 | Audit | `.github/workflows/audit.yml` | push, pull_request, workflow_dispatch | `audit` |
 | CI/CD Pipeline | `.github/workflows/ci.yml` | push, pull_request | `lint-and-build`, `test-and-coverage`, `self-audit`, `extension`, `install-smoke`, `cross-platform`, `quality-gate`, `package-contents`, `docs-check`, `security-scan` |
 | CodeQL | `.github/workflows/codeql.yml` | push, pull_request, schedule | `analyze` |
@@ -117,7 +118,7 @@ Run `muraqib --help` for the description of each flag.
 - **Generated Docs** (`docs-check`)
 - **Security Scan** (`security-scan`)
 
-## Public API (`src/index.ts`, 228 exports)
+## Public API (`src/index.ts`, 227 exports)
 
 ### Class (26)
 
@@ -150,7 +151,7 @@ Run `muraqib --help` for the description of each flag.
 | `ValibotEngine` | Valibot Validation Engine - Unified validation interface for Valibot schemas | `src/guard/engines/valibot-engine.ts` |
 | `ZodEngine` | Zod Validation Engine - Unified validation interface for Zod schemas | `src/guard/engines/zod-engine.ts` |
 
-### Const (19)
+### Const (18)
 
 | Export | Description | Source |
 |--------|-------------|--------|
@@ -164,7 +165,6 @@ Run `muraqib --help` for the description of each flag.
 | `CRITICAL_SCORE_CAP` | Maximum overall (and per-domain) score while at least one critical finding exists. | `src/core/scorecard.ts` |
 | `DEAD_CODE_RULE_ENABLED_EXTENSIONS` | Every extension at least one dead-code rule is enabled on: the files `dead-code-guard` reads. | `src/rules/dead-code-guard.ts` |
 | `FINDINGS_ADVISORY_LAYOUT` | Plain-text layout rules for the compliance advisory (terminal output). Appended to ADVISOR_SYSTEM_PROMPT by generateFindingsAdvisory only; the JSON suggestion flow keeps the base prompt. | `src/ai/advisor.ts` |
-| `INFO_SHOWN_PER_KIND` | Info findings of one kind (same code) listed in full before the rest are summarised. | `src/cli/formatters.ts` |
 | `REACT_ASYNC_EFFECT` | Stable code of the async-effect finding. | `src/core/react-guard.ts` |
 | `SCHEMA_MIGRATIONS_REGISTRY` | Known breaking-major schema migrations. | `src/core/upgrade-orchestrator.ts` |
 | `SCORE_DOMAINS` | Domains a finding is attributed to, in report order. | `src/core/scorecard.ts` |
@@ -341,7 +341,7 @@ Run `muraqib --help` for the description of each flag.
 | `StandardSchemaV1` | StandardSchemaV1 - Universal schema compatibility | `src/core/types.ts` |
 | `SystemContext` | - | `src/agent/system-context.ts` |
 | `TabContent` | - | `src/webview/content/types.ts` |
-| `TextOptions` | Options of the text report (`all`, `maxLines`, `quiet`, `fixFirst`). | `src/cli/formatters.ts` |
+| `TextOptions` | Options of the text report. | `src/cli/formatters.ts` |
 | `UnifiedAuditResult` | - | `src/core/types.ts` |
 | `ValibotValidationResult` | - | `src/guard/engines/valibot-engine.ts` |
 | `ValidationIssue` | One validation failure in the unified shape every public engine reports. | `src/guard/engines/validation-issue.ts` |
