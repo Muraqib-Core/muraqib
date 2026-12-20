@@ -2,13 +2,13 @@
 title: Running the test suite
 type: operation
 created: 2026-11-05
-updated: 2026-12-16
+updated: 2026-12-20
 sources:
   - code: vitest.config.ts
   - code: tests/setup-git-ceiling.ts
   - code: tests/unit/symlink-support.ts
   - code: tests/unit/hooks/git-fixture.ts
-verified_at: f8df45f
+verified_at: eecc62f
 ---
 
 # Running the test suite
