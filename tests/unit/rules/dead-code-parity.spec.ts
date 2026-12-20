@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { countOccurrences, performDeadCodeAudit } from "./dead-code-guard";
+import { countOccurrences, performDeadCodeAudit } from "../../../src/rules/dead-code-guard";
 
 const SEED_FIRST = 1;
 const SEED_SECOND = 2;

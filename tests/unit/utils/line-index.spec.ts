@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { performDeadCodeAudit } from "../rules/dead-code-guard";
-import { createLazyLineLocator, createLineLocator } from "./line-index";
+import { performDeadCodeAudit } from "../../../src/rules/dead-code-guard";
+import { createLazyLineLocator, createLineLocator } from "../../../src/utils/line-index";
 
 /** The formula the locator replaces: correct, but it re-reads the text before the offset on every call. */
 const referenceLine = (content: string, offset: number): number => content.slice(0, offset).split("\n").length;

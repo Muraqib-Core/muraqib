@@ -1,14 +1,14 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { runManager } from "../utils/run-manager.js";
-import { detectProjectPackageManager } from "../utils/manager-detector.js";
-import { runMuraqibUpgradeOrchestrator, type OrchestratorConfig } from "./upgrade-orchestrator";
+import { runManager } from "../../../src/utils/run-manager.js";
+import { detectProjectPackageManager } from "../../../src/utils/manager-detector.js";
+import { runMuraqibUpgradeOrchestrator, type OrchestratorConfig } from "../../../src/core/upgrade-orchestrator";
 
-vi.mock("../utils/run-manager.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../utils/run-manager.js")>()),
+vi.mock("../../../src/utils/run-manager.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../src/utils/run-manager.js")>()),
   runManager: vi.fn(),
 }));
-vi.mock("../utils/manager-detector.js");
-vi.mock("../config/presets.js");
+vi.mock("../../../src/utils/manager-detector.js");
+vi.mock("../../../src/config/presets.js");
 
 describe("runMuraqibUpgradeOrchestrator", () => {
   beforeEach(() => {
