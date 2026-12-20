@@ -71,7 +71,8 @@ describe("formatters", () => {
           noStatusClean: { issues: [] },
           unknownShape: {},
           notAnObject: "text",
-        })
+        }),
+        { all: true }
       );
       expect(text).toContain("ran     withStatus (1 finding: 1 critical)");
       expect(text).toContain("🔴 [critical] Leak (a.ts:3)");

@@ -10,6 +10,7 @@ import { CLI_FLAGS } from "../shared/constants.js";
 import { UsageError, usageMessage } from "../shared/usage-error.js";
 import { nonEmpty } from "../utils/defaults.js";
 import { printHelp } from "./help.js";
+import { MIN_MAX_LINES } from "./text-report.js";
 import { readPackageVersion } from "./package-version.js";
 
 export interface ExtendedCliOptions extends Partial<CliOptions> {
@@ -22,8 +23,12 @@ export interface ExtendedCliOptions extends Partial<CliOptions> {
   osv?: boolean;
   docker?: boolean;
   aiAdvisory?: boolean;
-  /** `--all`: list every info finding in the text report instead of grouping repeated ones. */
+  /** `--all`: no limits in the text report (every rule, location and finding in full). */
   all?: boolean;
+  /** `--quiet`: the text report lists only critical and error findings, then one summary line. */
+  quiet?: boolean;
+  /** `--max-lines <n>`: line budget of the text report before its footer. */
+  maxLines?: number;
   env?: "build" | "prod";
   engine?: ValidationEngineName;
   packageName?: string | undefined;
@@ -137,6 +142,9 @@ const FLAG_HANDLERS: ReadonlyMap<string, FlagHandler> = new Map<string, FlagHand
   ["--docker", switchFlag((o) => { o.docker = true; })],
   ["--ai-advisory", switchFlag((o) => { o.aiAdvisory = true; })],
   ["--all", switchFlag((o) => { o.all = true; })],
+  ["--quiet", switchFlag((o) => { o.quiet = true; })],
+  ["-q", switchFlag((o) => { o.quiet = true; })],
+  ["--max-lines", valueFlag(setMaxLines)],
   ["--max-issues", valueFlag((o, value) => {
     const n = Number.parseInt(value ?? "", 10);
     if (Number.isInteger(n) && n >= 0) o.maxIssues = n;
@@ -168,6 +176,22 @@ function formatFlag(options: ExtendedCliOptions, value: string | undefined): num
   if (format === undefined) return 0;
   options.format = format;
   return 1;
+}
+
+/** `--max-lines` needs a whole number of at least {@link MIN_MAX_LINES}; anything else is an error, not silently ignored. */
+function setMaxLines(options: ExtendedCliOptions, value: string | undefined): void {
+  const n = /^\d+$/.test(value ?? "") ? Number.parseInt(value ?? "", 10) : Number.NaN;
+  if (!Number.isInteger(n) || n < MIN_MAX_LINES) {
+    throw new Error(`Invalid --max-lines '${value ?? ""}'. Expected a whole number of at least ${MIN_MAX_LINES}.`);
+  }
+  options.maxLines = n;
+}
+
+/** Rejects flag combinations that contradict each other; the flags are checked after the whole line is read. */
+function assertCompatibleFlags(options: ExtendedCliOptions): void {
+  if (options.all === true && options.maxLines !== undefined) {
+    throw new Error("--all lists everything and cannot be combined with --max-lines.");
+  }
 }
 
 function setEnvMode(options: ExtendedCliOptions, value: string | undefined): void {
@@ -207,6 +231,7 @@ export function parseArgs(args: string[]): ExtendedCliOptions {
     i += handler(options, args[i + 1]);
   }
 
+  assertCompatibleFlags(options);
   options.projectRoot ||= process.cwd();
   return options;
 }

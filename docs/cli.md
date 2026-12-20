@@ -2,10 +2,11 @@
 title: CLI usage
 type: reference
 created: 2026-11-04
-updated: 2026-11-04
+updated: 2026-12-20
 sources:
   - code: src/cli/args.ts
-verified_at: 5f03f70
+  - code: src/cli/text-report.ts
+verified_at: 07a0fa5
 ---
 
 # CLI usage
@@ -49,8 +50,24 @@ muraqib audit --report -o "$GITHUB_STEP_SUMMARY"  # Markdown security scorecard
 | `--fail-on-warning` | Treat warnings as failures |
 | `-i`, `--interactive` | Guided mode: choose what to audit, review colour-coded results, then fixes / AI hand-off / HTML report (terminal only) |
 | `--no-interactive` | Disable the spinner and prompts in a terminal |
-| `--all` | Text report: list every info finding. By default repeated info findings (same code) are listed 3 times per module and the rest are counted in one line (`... and 9 more "Potentially Unused Export" (info)`). `--json`, `--format html/csv/md` are never shortened |
+| `--all` | Text report without limits: every rule, every location and every finding in full (message and recommendation), and every module line. Cannot be combined with `--max-lines`. `--json`, `--format html/csv/md` are never shortened |
+| `--max-lines <n>` | Text report: line budget before the footer (default `60`, whole number of at least `10`). A smaller or invalid value is an error (exit `1`) |
+| `-q`, `--quiet` | Text report: only critical and error findings (grouped by rule), then one summary line. Works with `--all` and `--max-lines`; exit codes are unchanged |
 | `-v, --verbose` | Verbose logging |
+
+#### Reading the text report
+
+The default text report is built to be read from the top, within **60 lines before its footer** (the footer is the scanner coverage, the severity key and `End of Report`):
+
+1. **Summary**: totals by severity, what `.muraqibignore` hid, files skipped or not analysed, how many modules ran, were skipped or failed.
+2. **Modules**: only the modules that did *not* run (skipped, failed) with the reason. `--all` lists every module.
+3. **Fix first**: the top 5 rules, one finding each, ranked by severity, then confidence (`confirmed`, `inferred`, `advisory`), then production code before tests, fixtures and examples. Each shows `file:line` and a one-line action (the recommendation, else the message), and `(+N like it)` when the rule has more findings. Info findings are never listed here.
+4. **Findings by rule**: findings grouped by rule code (by title when a finding has no code) and severity, worst first. A rule with several findings prints its count and the first 3 locations, then `+N more (use --all)`; an info rule is one line (`[info] Potentially Unused Export x374 (--all lists them)`).
+5. When the budget cuts the list, one closing line says how many rules and findings were left out and their severities (`+12 more rule(s), 240 finding(s) (120 warning, 120 info); --all lists everything, --max-lines <n> raises the limit`). Nothing is dropped without that line.
+
+**Merged in the text report only.** One finding per cause: a circular import seen from each file of the cycle is listed once, as the cycle (`a.ts → b.ts → a.ts`), and the same rule at the same file and line reported by two guards is listed once. The summary then says `N duplicate finding(s) merged in this view`. `--json`, `--format html`, `csv`, `md` (and SARIF) keep every finding, and the counts in the summary are the unmerged ones.
+
+`MURAQIB_ASCII=1` gives the same layout and the same number of lines with plain ASCII (`🔴` becomes `(critical)`, `→` becomes `->`).
 
 #### Environment variables
 

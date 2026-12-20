@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { formatReport, formatText, INFO_SHOWN_PER_KIND } from "../../../src/cli/formatters.js";
+import { formatReport, formatText } from "../../../src/cli/formatters.js";
 import { countModuleStates, moduleRunStatus, severityKeyLines } from "../../../src/cli/module-status.js";
 import { SEVERITY_PENALTY } from "../../../src/core/scorecard.js";
 import { parseArgs } from "../../../src/cli/args.js";
@@ -65,43 +65,38 @@ describe("the text report", () => {
     "bad-guard": { status: "error", issues: [issue("error", { code: "GUARD_ERROR", message: "boom" })] },
   });
 
-  test("each module shows ran, skipped or failed, and the summary counts them", () => {
+  test("modules that did not run are listed, the ones that ran only with --all, and the summary counts them", () => {
     const text = formatText(flood);
-    expect(text).toContain("ran     dead-code-guard (9 findings: 9 info)");
-    expect(text).toContain("ran     config-guard (1 finding: 1 warning)");
     expect(text).toContain("skipped render-blocking-guard (No index.html)");
     expect(text).toContain("failed  bad-guard (guard crashed: boom)");
     expect(text).toContain("Modules:       2 ran, 1 skipped, 1 failed");
+    expect(text).not.toContain("ran     dead-code-guard");
+    const all = formatText(flood, { all: true });
+    expect(all).toContain("ran     dead-code-guard (9 findings: 9 info)");
+    expect(all).toContain("ran     config-guard (1 finding: 1 warning)");
   });
 
-  test("repeated info findings are grouped: the first few are listed, the rest counted", () => {
+  test("repeated info findings collapse to one line per rule", () => {
     const text = formatText(flood);
-    expect(INFO_SHOWN_PER_KIND).toBe(3);
-    expect(text).toContain("export 0");
-    expect(text).toContain("export 2");
-    expect(text).not.toContain("export 3");
-    expect(text).toContain('... and 6 more "Potentially Unused Export" (info), not listed; --all lists every finding');
+    expect(text).toContain("[info] Potentially Unused Export x9 (--all lists them)");
+    expect(text).not.toContain("export 0");
   });
 
-  test("--all lists every info finding and prints no grouping line", () => {
+  test("--all lists every finding in full and prints no collapsed line", () => {
     const text = formatText(flood, { all: true });
     for (let i = 0; i < 9; i += 1) expect(text).toContain(`export ${i}`);
-    expect(text).not.toContain("not listed");
+    expect(text).not.toContain("--all lists them");
     expect(formatReport(flood, "text", { all: true })).toBe(text);
     expect(formatReport(flood, "text")).toBe(formatText(flood));
   });
 
-  test("only info is grouped: errors and warnings are always listed in full, kinds are counted apart, a missing code groups by title", () => {
-    const many = (severity: string, code: string): unknown[] => Array.from({ length: 5 }, (_, i) => issue(severity, { code, message: `${severity}-${code}-${i}` }));
-    const text = formatText(report({ m: { issues: [...many("warning", "W"), ...many("info", "A"), ...many("info", "B"), ...Array.from({ length: 4 }, (_, i) => ({ severity: "info", title: "No code", message: `nc-${i}` }))] } }));
-    for (let i = 0; i < 5; i += 1) expect(text).toContain(`warning-W-${i}`);
-    expect(text).toContain("info-A-2");
-    expect(text).not.toContain("info-A-3");
-    expect(text).toContain("info-B-2");
-    expect(text).toContain('... and 2 more "T" (info)');
-    expect(text).toContain("nc-2");
-    expect(text).not.toContain("nc-3");
-    expect(text).toContain('... and 1 more "No code" (info)');
+  test("rules are separated by severity and a missing code groups by title", () => {
+    const many = (severity: string, code: string): unknown[] => Array.from({ length: 5 }, (_, i) => issue(severity, { code, message: `${severity}-${code}-${i}`, location: { file: `f${i}.ts`, line: i + 1 } }));
+    const text = formatText(report({ m: { issues: [...many("warning", "W"), ...many("info", "A"), ...Array.from({ length: 4 }, (_, i) => ({ severity: "info", title: "No code", message: `nc-${i}` }))] } }));
+    expect(text).toContain("[warning] T x5");
+    expect(text).toContain("f0.ts:1, f1.ts:2, f2.ts:3  +2 more (use --all)");
+    expect(text).toContain("[info] T x5 (--all lists them)");
+    expect(text).toContain("[info] No code x4 (--all lists them)");
   });
 
   test("json, html and csv are never shortened", () => {
