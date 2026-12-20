@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 const generateContent = vi.fn();
@@ -53,6 +56,45 @@ describe("createGeminiTextGenerator", () => {
   test("client creation failure propagates", async () => {
     createGeminiClient.mockRejectedValue(new Error("missing dep"));
     await expect(createGeminiTextGenerator("k")).rejects.toThrow("missing dep");
+  });
+});
+
+describe("createGeminiTextGenerator model discovery (--explain)", () => {
+  const status = (code: number): Error => Object.assign(new Error(`HTTP ${code}`), { status: code });
+
+  test("a 404 on every built-in name falls back to the live model list, and the working model is reused", async () => {
+    const cacheDir = mkdtempSync(join(tmpdir(), "muraqib-exp-"));
+    process.env["MURAQIB_AI_CACHE_DIR"] = cacheDir;
+    try {
+      const list = vi.fn(async () => (async function* () { yield { name: "models/next-flash", supportedActions: ["generateContent"] }; })());
+      createGeminiClient.mockResolvedValue({ models: { generateContent, list } });
+      generateContent.mockImplementation(async ({ model }: { model: string }) => {
+        if (model !== "next-flash") throw status(404);
+        return { text: "{}" };
+      });
+      const gen = await createGeminiTextGenerator("k");
+      await gen.generate({ system: "s", prompt: "p" });
+      const calls = generateContent.mock.calls.length;
+      await gen.generate({ system: "s", prompt: "p" });
+      expect(generateContent.mock.calls.length).toBe(calls + 1);
+      expect(list).toHaveBeenCalledTimes(1);
+    } finally {
+      delete process.env["MURAQIB_AI_CACHE_DIR"];
+      rmSync(cacheDir, { recursive: true, force: true });
+    }
+  });
+
+  test("a rate limit is re-thrown as the original error so retry logic still sees status 429", async () => {
+    const cacheDir = mkdtempSync(join(tmpdir(), "muraqib-exp-"));
+    process.env["MURAQIB_AI_CACHE_DIR"] = cacheDir;
+    try {
+      generateContent.mockRejectedValue(status(429));
+      const gen = await createGeminiTextGenerator("k");
+      await expect(gen.generate({ system: "s", prompt: "p" })).rejects.toMatchObject({ status: 429 });
+    } finally {
+      delete process.env["MURAQIB_AI_CACHE_DIR"];
+      rmSync(cacheDir, { recursive: true, force: true });
+    }
   });
 });
 

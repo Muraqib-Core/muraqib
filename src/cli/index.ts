@@ -56,6 +56,8 @@ export async function runCli(typedArgs: string[]): Promise<number> {
     // hook install / uninstall / run manage the git hooks (loaded on demand so hooks start fast)
     if (args[0] === "hook") return await (await import("../hooks/cli.js")).runHookCli(args.slice(1));
 
+    // ai doctor checks the Gemini setup (key, SDK, network, usable models, one test call)
+    if (args[0] === "ai") return await (await import("../ai/doctor.js")).runAiCli(args.slice(1));
     // An unknown option or command is an error (exit 2), also for the workflow flags below, which read their own
     assertKnownArguments(args);
 

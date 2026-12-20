@@ -236,7 +236,7 @@ const WORKFLOW_VALUE_FLAGS: readonly string[] = [CLI_FLAGS.URL, CLI_FLAGS.PATH, 
 export const KNOWN_FLAGS: readonly string[] = [...FLAG_HANDLERS.keys(), ...WORKFLOW_SWITCHES, ...WORKFLOW_VALUE_FLAGS];
 
 /** Commands `src/cli/index.ts` routes by the first argument, before `parseArgs`; anywhere else they would only be ignored. */
-const FIRST_ONLY_COMMANDS: readonly string[] = ["image", "runtime", "hook"];
+const FIRST_ONLY_COMMANDS: readonly string[] = ["image", "runtime", "hook", "ai"];
 
 const KNOWN_COMMANDS: readonly string[] = [...COMMAND_WORDS.keys(), ...FIRST_ONLY_COMMANDS];
 

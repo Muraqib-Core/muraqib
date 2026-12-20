@@ -61,7 +61,7 @@ describe("withModelFallback", () => {
       return `answer from ${model}`;
     }, { env: {} });
     expect(asked).toEqual([GEMINI_MODEL, FALLBACK_MODELS[0]]);
-    expect(outcome).toEqual({ value: `answer from ${FALLBACK_MODELS[0]}`, model: FALLBACK_MODELS[0], skipped: [GEMINI_MODEL] });
+    expect(outcome).toEqual({ value: `answer from ${FALLBACK_MODELS[0]}`, model: FALLBACK_MODELS[0], skipped: [GEMINI_MODEL], discovered: false });
   });
 
   test("throws ModelNotFoundError naming every model when all answer 404", async () => {

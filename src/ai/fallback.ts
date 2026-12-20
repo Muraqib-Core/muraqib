@@ -307,8 +307,8 @@ Respond with ONLY a raw JSON array: [{"path": ["VARIABLE_NAME"], "message": "exp
     const ai = await createGeminiClient(apiKey);
     noticeBeforeAiSend();
     const { value: response } = await withModelFallback((model) =>
-      ai.models.generateContent({ model, contents: prompt, config: { responseMimeType: "application/json" } })
-    );
+      ai.models.generateContent({ model, contents: prompt, config: { responseMimeType: "application/json" } }),
+    { apiKey });
     const text = response.text?.trim();
     if (!text) return [];
     const parsed: unknown = JSON.parse(text);
