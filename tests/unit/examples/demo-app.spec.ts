@@ -128,13 +128,14 @@ describe("examples/demo-app fixed by muraqib-agent run --yes", () => {
   afterEach(() => roots.splice(0).forEach(removeProject));
 
   /** A terminal that records what the agent prints and never asks anything. */
-  function silentIo(): RunIo & { stdout: string } {
+  function silentIo(): RunIo & { stdout: string; stderr: string } {
     const io = {
       stdout: "",
+      stderr: "",
       interactive: false,
       ask: (): Promise<string> => Promise.resolve(""),
       out: (text: string): void => void (io.stdout += text),
-      err: (): void => undefined,
+      err: (text: string): void => void (io.stderr += text),
       now: (): Date => new Date("2026-12-15T10:20:30Z"),
       tempDir: (): string => {
         const dir = makeTmpProject("demo-run-report-");
@@ -167,9 +168,15 @@ describe("examples/demo-app fixed by muraqib-agent run --yes", () => {
     } finally {
       memory.mockRestore();
     }
-    expect((Date.now() - started) / 1000).toBeLessThan(MAX_SECONDS);
-    expect(code).toBe(0);
-    expect(io.stdout).toContain("Issues: 14 -> 10  (critical 1 -> 0, error 3 -> 2, warning 7 -> 5, info 3 -> 3)");
-    expect(io.stdout).toContain("Fixes applied: 3 of 4 accepted");
+    try {
+      expect((Date.now() - started) / 1000).toBeLessThan(MAX_SECONDS);
+      expect(code).toBe(0);
+      expect(io.stdout).toContain("Issues: 14 -> 10  (critical 1 -> 0, error 3 -> 2, warning 7 -> 5, info 3 -> 3)");
+      expect(io.stdout).toContain("Fixes applied: 3 of 4 accepted");
+    } catch (error) {
+      // Vitest's own reporter cannot print a failure on some Node 20 builds (it needs Map.groupBy), so show what the run printed.
+      process.stderr.write(`demo-app agent run: exit code ${String(code)}\n--- stdout ---\n${io.stdout}\n--- stderr ---\n${io.stderr}\n`);
+      throw error;
+    }
   });
 });
