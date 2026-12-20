@@ -42,3 +42,6 @@ Append-only. Newest entries at the bottom.
 
 - Prose changed: [[agent-v2]] (new section on `--ai-fix`), [[limitations]] (what is sent to Gemini now has a row for code snippets, the opt-in and residual-risk text, the fixer section), [[ai]] (pointer). Every page that said Gemini never edits code or never sends file contents now says that holds for `--explain` and `--ai-advisory` only.
 
+## [2026-12-20] update | Windows support audit
+
+- New page: [[windows]] (hazards found and fixed, CI status, unknowns). Prose changed: [[limitations]] (platforms), [[install]], [[ci]], [[index]]. Windows is described as expected to work, with a CI job added and not yet observed green.

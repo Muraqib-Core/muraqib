@@ -14,7 +14,7 @@ verified_at: 0919ec0
 
 ## 🖥️ Requirements and supported platforms
 
-Node >= 20.12 and npm >= 9; Git is required for the hooks and the git-tracked-file checks. CI tests Linux (Node 20.12 and 22); on Windows the agent test suite runs in CI; macOS is expected to work but is not tested. Supported project types and the platform limits are listed in [[limitations]].
+Node >= 20.12 and npm >= 9; Git is required for the hooks and the git-tracked-file checks. CI tests Linux (Node 20.12 and 22). Windows and macOS are expected to work and a CI job runs the full suite on both, but it has not yet been observed green on a real Windows machine ([[windows]]). Supported project types and the platform limits are listed in [[limitations]].
 
 ## 📦 Usage from npm
 

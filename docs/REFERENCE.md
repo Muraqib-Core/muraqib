@@ -94,7 +94,7 @@ Run `muraqib --help` for the description of each flag.
 |----------|------|----------|------|
 | agent-v2 on Windows | `.github/workflows/agent-v2-windows.yml` | pull_request | `windows` |
 | Audit | `.github/workflows/audit.yml` | push, pull_request, workflow_dispatch | `audit` |
-| CI/CD Pipeline | `.github/workflows/ci.yml` | push, pull_request | `lint-and-build`, `test-and-coverage`, `self-audit`, `extension`, `install-smoke`, `quality-gate`, `package-contents`, `docs-check`, `security-scan` |
+| CI/CD Pipeline | `.github/workflows/ci.yml` | push, pull_request | `lint-and-build`, `test-and-coverage`, `self-audit`, `extension`, `install-smoke`, `cross-platform`, `quality-gate`, `package-contents`, `docs-check`, `security-scan` |
 | CodeQL | `.github/workflows/codeql.yml` | push, pull_request, schedule | `analyze` |
 | Commit Identity | `.github/workflows/commit-identity.yml` | pull_request | `check-commit-identity` |
 | Docs | `.github/workflows/docs.yml` | push, schedule, workflow_dispatch | `refresh` |
@@ -108,7 +108,8 @@ Run `muraqib --help` for the description of each flag.
 - **Self-Audit (muraqib audit)** (`self-audit`)
 - **VS Code extension** (`extension`)
 - **Install Smoke (npm pack)** (`install-smoke`)
-- **Quality Gate** (`quality-gate`) - needs: `lint-and-build`, `test-and-coverage`, `self-audit`, `package-contents`, `security-scan`, `docs-check`, `extension`, `install-smoke`
+- **${{ matrix.os }} / Node ${{ matrix.node-version }}** (`cross-platform`) (matrix: os windows-latest, macos-latest; node-version 22.x, 20.12.0; exclude [object Object])
+- **Quality Gate** (`quality-gate`) - needs: `lint-and-build`, `test-and-coverage`, `cross-platform`, `self-audit`, `package-contents`, `security-scan`, `docs-check`, `extension`, `install-smoke`
 - **Package Contents** (`package-contents`)
 - **Generated Docs** (`docs-check`)
 - **Security Scan** (`security-scan`)

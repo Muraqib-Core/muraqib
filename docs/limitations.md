@@ -16,6 +16,7 @@ sources:
   - code: src/scan/scanners/docker/image-engine.ts
   - code: src/scan/config/osv.config.ts
   - code: .github/workflows/ci.yml
+  - code: src/shared/paths.ts
   - code: src/agent-v2/fix/fixers/tsconfig-flag.ts
   - code: src/agent-v2/fix/fixers/engines-node.ts
   - code: src/agent-v2/fix/suppress.ts
@@ -79,9 +80,9 @@ All three AI features are opt-in and need `@google/genai` and a key. `--ai-advis
 
 ## Platforms
 
-- **Linux is the tested platform for the CLI.** CI runs the full suite on Linux with Node 20.12 and 22 (`.github/workflows/ci.yml`).
-- **Windows:** only the `muraqib-agent` test suite runs there (`.github/workflows/agent-v2-windows.yml`).
-- **macOS:** expected to work, never tested.
+- **Linux is the platform with proven runs.** CI runs the full suite on Linux with Node 20.12 and 22 (`.github/workflows/ci.yml`).
+- **Windows and macOS: expected to work; CI added; not yet observed green.** A `cross-platform` job runs type-check, build, the full `npm test` and an audit smoke test on `windows-latest` (Node 22 only, because npm cannot install rolldown's Windows binding on Node 20.12.0) and `macos-latest` (Node 22 and 20.12.0). No one has seen it pass on a real Windows machine, and lint is not run there. The Windows fixes were checked on Linux with `path.win32` and a fake `platform`. The list of hazards found and fixed is in [[windows]].
+- **Windows consoles:** emoji and box characters are replaced with ASCII when the output is piped (`MURAQIB_ASCII=1` forces it, `0` disables it); a `--output` file is UTF-8 without a byte order mark. Git hooks need Git for Windows' `sh`.
 
 ## Exit codes
 
