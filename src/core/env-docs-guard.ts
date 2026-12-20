@@ -117,20 +117,28 @@ const EXAMPLE_SEARCH_SKIP: ReadonlySet<string> = new Set(["node_modules", ".git"
 /** How many folders below the project root are searched for an app's own `.env.example`. */
 const EXAMPLE_SEARCH_DEPTH = 4;
 
-/** Names documented by `.env.example` files in sub-folders (`apps/web/.env.example`), or `undefined` when there is none. */
-export function readNestedDocumentedKeys(projectRoot: string): Set<string> | undefined {
-  let found: Set<string> | undefined;
+/** An app's own `.env.example`: the folder it sits in (project-relative, `/`) and the names it documents. */
+export interface NestedExample {
+  dir: string;
+  keys: ReadonlySet<string>;
+}
+
+/** The `.env.example` files in sub-folders (`apps/web/.env.example`), each with the folder it covers. */
+export function readNestedExamples(projectRoot: string): NestedExample[] {
+  const found: NestedExample[] = [];
   const visit = (relative: string, depth: number): void => {
     for (const entry of readDirEntries(join(projectRoot, relative))) {
-      if (entry.isDirectory() && depth < EXAMPLE_SEARCH_DEPTH && !EXAMPLE_SEARCH_SKIP.has(entry.name)) visit(join(relative, entry.name), depth + 1);
-      if (entry.isFile() && entry.name === ENV_EXAMPLE && relative !== "") {
-        found ??= new Set<string>();
-        for (const key of readDocumentedKeys(join(projectRoot, relative)) ?? []) found.add(key);
-      }
+      if (entry.isDirectory() && depth < EXAMPLE_SEARCH_DEPTH && !EXAMPLE_SEARCH_SKIP.has(entry.name)) visit(relative === "" ? entry.name : `${relative}/${entry.name}`, depth + 1);
+      if (entry.isFile() && entry.name === ENV_EXAMPLE && relative !== "") found.push({ dir: relative, keys: readDocumentedKeys(join(projectRoot, relative)) ?? new Set<string>() });
     }
   };
   visit("", 0);
   return found;
+}
+
+/** The nested example whose folder holds `file` (the deepest one), if any. */
+function coveringExample(examples: readonly NestedExample[], file: string): NestedExample | undefined {
+  return examples.filter((example) => file.startsWith(`${example.dir}/`)).sort((a, b) => b.dir.length - a.dir.length)[0];
 }
 
 /** True for a Vite built-in read from `import.meta.env`. */
@@ -217,41 +225,51 @@ export class EnvDocsGuard extends BaseGuard {
   async execute(): Promise<AuditResult> {
     const usages = collectUsages(this.projectRoot);
     if (usages.size === 0) return this.ok("No environment variables read in source");
-    // A monorepo documents each app's variables in the app's own `.env.example`: those count as documentation too.
-    const nested = readNestedDocumentedKeys(this.projectRoot);
     const rootKeys = readDocumentedKeys(this.projectRoot);
-    const documented = rootKeys === undefined && nested === undefined ? undefined : new Set([...(rootKeys ?? []), ...(nested ?? [])]);
+    // A monorepo documents each app's variables in the app's own `.env.example`: a variable read inside such an app is judged
+    // against that file, and counts as documented when any template of the project names it.
+    const nested = readNestedExamples(this.projectRoot);
     const names = [...usages.keys()].sort();
+    const covered = (name: string): boolean => {
+      const usage = usages.get(name);
+      return usage !== undefined && coveringExample(nested, usage.file) !== undefined;
+    };
 
-    if (documented === undefined) {
-      return this.issues(
-        [
-          this.createIssue(
-            "ENV_EXAMPLE_MISSING",
-            "warning",
-            "Missing .env.example",
-            `Source reads ${names.length} environment variable(s) (${names.join(", ")}) but ${ENV_EXAMPLE} does not exist`,
-            { file: ENV_EXAMPLE },
-            `Create ${ENV_EXAMPLE} listing every variable with a placeholder value`,
-            ["env"]
-          ),
-        ],
-        `${ENV_EXAMPLE} is missing`
-      );
+    if (rootKeys === undefined) {
+      const uncovered = names.filter((name) => !covered(name));
+      if (uncovered.length > 0) {
+        return this.issues(
+          [
+            this.createIssue(
+              "ENV_EXAMPLE_MISSING",
+              "warning",
+              "Missing .env.example",
+              `Source reads ${uncovered.length} environment variable(s) (${uncovered.join(", ")}) but ${ENV_EXAMPLE} does not exist`,
+              { file: ENV_EXAMPLE },
+              `Create ${ENV_EXAMPLE} listing every variable with a placeholder value`,
+              ["env"]
+            ),
+          ],
+          `${ENV_EXAMPLE} is missing`
+        );
+      }
     }
 
+    const documented = new Set<string>([...(rootKeys ?? []), ...nested.flatMap((example) => [...example.keys])]);
     const issues: AuditIssue[] = [];
-    for (const name of names) {
+    for (const name of names.filter((candidate) => rootKeys !== undefined || covered(candidate))) {
       const usage = usages.get(name);
       if (usage === undefined || documented.has(name)) continue;
+      const template = coveringExample(nested, usage.file);
+      const templatePath = template === undefined ? ENV_EXAMPLE : `${template.dir}/${ENV_EXAMPLE}`;
       issues.push(
         this.createIssue(
           "ENV_UNDOCUMENTED",
           "warning",
           "Undocumented environment variable",
-          `${name} is read in ${usage.file}:${usage.line} but missing from ${ENV_EXAMPLE}`,
+          `${name} is read in ${usage.file}:${usage.line} but missing from ${templatePath}`,
           { file: usage.file, line: usage.line },
-          `Add ${name}= with a placeholder to ${ENV_EXAMPLE}`,
+          `Add ${name}= with a placeholder to ${templatePath}`,
           ["env"]
         )
       );

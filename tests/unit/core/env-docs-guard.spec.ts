@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { collectUsages, EnvDocsGuard, readDocumentedKeys, readNestedDocumentedKeys } from "../../../src/core/env-docs-guard.js";
+import { collectUsages, EnvDocsGuard, readDocumentedKeys, readNestedExamples } from "../../../src/core/env-docs-guard.js";
 import type { AuditIssue } from "../../../src/core/types.js";
 import { makeTmpProject, removeProject, writeProjectFile } from "../agent-v2/support.js";
 
@@ -123,7 +123,28 @@ describe("EnvDocsGuard extras", () => {
     writeProjectFile(root, "src/a.ts", "export const a = process.env.A_VAR;\n");
     const result = await new EnvDocsGuard(root).execute();
     expect(result.issues[0]).toMatchObject({ code: "ENV_EXAMPLE_MISSING" });
-    expect(readNestedDocumentedKeys(root)).toBeUndefined();
+    expect(readNestedExamples(root)).toEqual([]);
+  });
+
+  test("an app's template covers only the files under its own folder", async () => {
+    const root = project();
+    writeProjectFile(root, "examples/demo/.env.example", "DEMO_VAR=\n");
+    writeProjectFile(root, "src/a.ts", "export const a = process.env.SRC_VAR;\n");
+    writeProjectFile(root, "apps/web/.env.example", "WEB_VAR=\n");
+    writeProjectFile(root, "apps/web/src/b.ts", "export const b = process.env.WEB_VAR + process.env.WEB_MISSING;\n");
+    const result = await new EnvDocsGuard(root).execute();
+    expect(result.issues).toHaveLength(1);
+    expect(result.issues[0]).toMatchObject({ code: "ENV_EXAMPLE_MISSING" });
+    expect(result.issues[0]?.message).toContain("SRC_VAR");
+    expect(result.issues[0]?.message).not.toContain("WEB_VAR");
+  });
+
+  test("an undocumented variable of an app names that app's template", async () => {
+    const root = project();
+    writeProjectFile(root, "apps/web/.env.example", "WEB_VAR=\n");
+    writeProjectFile(root, "apps/web/src/b.ts", "export const b = process.env.WEB_VAR + process.env.WEB_MISSING;\n");
+    const result = await new EnvDocsGuard(root).execute();
+    expect(result.issues.map((issue) => issue.message)).toEqual(["WEB_MISSING is read in apps/web/src/b.ts:1 but missing from apps/web/.env.example"]);
   });
 
   test("a root template and a nested one both document", async () => {
