@@ -154,9 +154,19 @@ describe("examples/demo-app fixed by muraqib-agent run --yes", () => {
     git("add", "-A");
     git("-c", "user.name=demo", "-c", "user.email=demo@example.com", "commit", "-q", "-m", "init");
 
+    // memory-guard measures this very process, so under a loaded CI run it can add a MEMORY_HEAP_FRAGMENTATION warning
+    // that has nothing to do with the demo project. Pin the reading so the counts below are about the project only.
+    const MB = 1024 * 1024;
+    const memory = vi.spyOn(process, "memoryUsage").mockReturnValue({ rss: 80 * MB, heapTotal: 100 * MB, heapUsed: 20 * MB, external: 1 * MB, arrayBuffers: 0 });
+
     const io = silentIo();
     const started = Date.now();
-    const code = await runRunCli(["--yes", "--project", copy], io);
+    let code: number;
+    try {
+      code = await runRunCli(["--yes", "--project", copy], io);
+    } finally {
+      memory.mockRestore();
+    }
     expect((Date.now() - started) / 1000).toBeLessThan(MAX_SECONDS);
     expect(code).toBe(0);
     expect(io.stdout).toContain("Issues: 14 -> 10  (critical 1 -> 0, error 3 -> 2, warning 7 -> 5, info 3 -> 3)");
