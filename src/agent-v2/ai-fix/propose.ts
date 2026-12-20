@@ -31,9 +31,9 @@ function blank(dryRun: boolean): AiRunInfo {
 /** Asks each candidate model in turn (the shared list in `src/ai/model-config.ts`); only a 404 moves on, and which model answered is reported. */
 async function askModels(request: { system: string; prompt: string }, apiKey: string, factory: GeneratorFactory, env: NodeJS.ProcessEnv, info: AiRunInfo): Promise<string | undefined> {
   try {
-    const outcome = await withModelFallback(async (model) => (await factory(apiKey, model)).generate(request), { env });
+    const outcome = await withModelFallback(async (model) => (await factory(apiKey, model)).generate(request), { env, apiKey });
     info.model = outcome.model;
-    if (outcome.skipped.length > 0) info.notes.push(`${outcome.skipped.join(", ")} answered 404 (model not found); used ${outcome.model} instead`);
+    if (outcome.skipped.length > 0) info.notes.push(`${outcome.skipped.join(", ")} answered 404 (model not found); used ${outcome.model} instead${outcome.discovered ? " (found in your key's live model list)" : ""}`);
     return outcome.value;
   } catch (error) {
     if (error instanceof ModelNotFoundError) {

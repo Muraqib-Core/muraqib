@@ -222,7 +222,7 @@ export async function generateAdvisory(
           model,
           contents: [{ role: "user", parts: [{ text: prompt }] }],
         }),
-      { explicit: config.model }
+      { explicit: config.model, apiKey }
     );
 
     const jsonText = extractJsonPayload(extractResponseText(response));
@@ -372,7 +372,7 @@ Generate the compliance advice now as plain text.`;
     noticeBeforeAiSend();
     const { value: response } = await withModelFallback(
       (model) => ai.models.generateContent({ model, contents }),
-      { explicit: config.model }
+      { explicit: config.model, apiKey }
     );
     return response.text?.trim() ?? null;
   } catch (error) {

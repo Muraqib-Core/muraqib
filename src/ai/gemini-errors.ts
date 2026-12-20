@@ -2,7 +2,7 @@
  * @file src/ai/gemini-errors.ts
  * @description Safe, short descriptions of failed Gemini requests, shared by every AI feature.
  */
-import { MODEL_HELP } from "./model-config.js";
+import { MODEL_HELP, ModelNotFoundError, ModelRequestError } from "./model-config.js";
 
 /**
  * A short, safe reason for a failed Gemini request, shown to the user instead of the raw error.
@@ -12,6 +12,8 @@ import { MODEL_HELP } from "./model-config.js";
  */
 export function describeGeminiError(error: unknown): string {
   const base = "Gemini request failed";
+  if (error instanceof ModelNotFoundError) return error.message;
+  if (error instanceof ModelRequestError) return describeGeminiError(error.cause);
   if (typeof error !== "object" || error === null) return base;
   const { status, message, cause, code } = error as { status?: unknown; message?: unknown; cause?: unknown; code?: unknown };
   const text = String(message ?? "");

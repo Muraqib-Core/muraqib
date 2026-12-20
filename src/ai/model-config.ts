@@ -5,6 +5,8 @@
  *
  * Why a list and not one name: Google retires named models, and a retired model answers HTTP 404 even while it is
  * still listed. The default is an alias Google moves forward, but real keys have been seen to get 404 on it too.
+ * So the names below are only a first guess: when they all answer 404, `withModelFallback` asks the key's live model
+ * list (see `model-discovery.ts`) and uses a model the key can really call.
  */
 
 /** Main environment variable that names the model, for example `gemini-2.5-flash`. */
@@ -40,6 +42,10 @@ function explicitModel(env: NodeJS.ProcessEnv): string | undefined {
   return undefined;
 }
 
+function explicitModelFrom(env: NodeJS.ProcessEnv, explicit?: string): string | undefined {
+  return explicit !== undefined && MODEL_NAME.test(explicit) ? explicit : explicitModel(env);
+}
+
 /** The first model to ask: the user's choice, else {@link GEMINI_MODEL}. */
 export function resolveModel(env: NodeJS.ProcessEnv = process.env): string {
   return explicitModel(env) ?? GEMINI_MODEL;
@@ -50,7 +56,7 @@ export function resolveModel(env: NodeJS.ProcessEnv = process.env): string {
  * a different model is never used silently. Otherwise the default followed by {@link FALLBACK_MODELS}.
  */
 export function modelCandidates(env: NodeJS.ProcessEnv = process.env, explicit?: string): string[] {
-  const chosen = explicit !== undefined && MODEL_NAME.test(explicit) ? explicit : explicitModel(env);
+  const chosen = explicitModelFrom(env, explicit);
   return chosen !== undefined ? [chosen] : [GEMINI_MODEL, ...FALLBACK_MODELS];
 }
 
@@ -69,10 +75,17 @@ export function isModelNotFound(error: unknown): boolean {
 export class ModelNotFoundError extends Error {
   /** Models that answered 404, in the order they were tried. */
   readonly tried: readonly string[];
-  constructor(tried: readonly string[]) {
-    super(`no model answered: ${tried.join(", ")} returned HTTP 404 (model not found). ${MODEL_HELP}`);
+  /** True when the live model list was asked (and gave nothing usable). */
+  readonly discoveryTried: boolean;
+  constructor(tried: readonly string[], discoveryTried = false) {
+    super(
+      `no model answered: ${tried.join(", ")} returned HTTP 404 (model not found).` +
+        (discoveryTried ? " The live model list of your key was asked too and gave no usable model." : "") +
+        ` Run "muraqib ai doctor" to see which models your key can use. ${MODEL_HELP}`
+    );
     this.name = "ModelNotFoundError";
     this.tried = tried;
+    this.discoveryTried = discoveryTried;
   }
 }
 
@@ -97,27 +110,70 @@ export interface FallbackOutcome<T> {
   model: string;
   /** Models that answered 404 before it. */
   skipped: string[];
+  /** True when the model came from the live model list (or its cache) instead of the built-in names. */
+  discovered: boolean;
+}
+
+/** Options of {@link withModelFallback}. */
+export interface FallbackOptions {
+  env?: NodeJS.ProcessEnv | undefined;
+  /** A model chosen in code; like the env var it is the only one asked. */
+  explicit?: string | undefined;
+  /** The user's key. When given (and no model was named), a 404 on every built-in name triggers model discovery. */
+  apiKey?: string | undefined;
+  /** Replaces the real `models.list` call; for tests. */
+  lister?: ((apiKey: string) => Promise<{ name: string; actions: readonly string[] }[]>) | undefined;
 }
 
 /**
  * Runs `run(model)` for each candidate in turn. Only a 404 moves on to the next candidate; any other failure stops at
  * once (a rate limit or a bad key will not be fixed by another model).
  *
+ * Discovery: with `apiKey` and no model named by the user, a still-fresh cached discovered model is tried first; when
+ * every built-in name has answered 404, the live model list of the key is read (`models.list`), the best
+ * `generateContent` model (prefer `flash`, `-latest`) is tried and the choice is cached for 24 hours. A model named
+ * through {@link MODEL_ENV} (or `explicit`) is the only one asked and never triggers discovery.
+ *
  * @throws ModelNotFoundError when every candidate answered 404
  * @throws ModelRequestError for any other failure, carrying the model that was being asked
  */
 export async function withModelFallback<T>(
   run: (model: string) => Promise<T>,
-  options: { env?: NodeJS.ProcessEnv | undefined; explicit?: string | undefined } = {}
+  options: FallbackOptions = {}
 ): Promise<FallbackOutcome<T>> {
+  const env = options.env ?? process.env;
+  const named = modelCandidates(env, options.explicit);
+  const userChose = explicitModelFrom(env, options.explicit) !== undefined;
+  const discovery = !userChose && options.apiKey !== undefined ? await import("./model-discovery.js") : undefined;
+  const cached = discovery?.readDiscoveryCache(env) ?? [];
   const skipped: string[] = [];
-  for (const model of modelCandidates(options.env ?? process.env, options.explicit)) {
+
+  const attempt = async (model: string, discovered: boolean): Promise<FallbackOutcome<T> | undefined> => {
     try {
-      return { value: await run(model), model, skipped };
+      return { value: await run(model), model, skipped, discovered };
     } catch (error) {
       if (!isModelNotFound(error)) throw new ModelRequestError(model, error);
       skipped.push(model);
+      if (discovered) discovery?.clearDiscoveryCache(env);
+      return undefined;
+    }
+  };
+
+  for (const model of cached) {
+    const done = await attempt(model, true);
+    if (done !== undefined) return done;
+  }
+  for (const model of named) {
+    if (skipped.includes(model)) continue;
+    const done = await attempt(model, false);
+    if (done !== undefined) return done;
+  }
+  if (discovery !== undefined && options.apiKey !== undefined) {
+    for (const model of await discovery.discoverModels(options.apiKey, env, options.lister)) {
+      if (skipped.includes(model)) continue;
+      const done = await attempt(model, true);
+      if (done !== undefined) return done;
     }
   }
-  throw new ModelNotFoundError(skipped);
+  throw new ModelNotFoundError(skipped, discovery !== undefined);
 }
