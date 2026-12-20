@@ -61,6 +61,14 @@ function normalizedFindings(stdout: string): string {
   return `${lines.sort().join("\n")}\n`;
 }
 
+/** The text report without the two lines that depend on the machine: the project path and the local time. */
+function normalizedText(stdout: string): string {
+  return stdout.split("\n").filter((line) => !line.startsWith("📁 Project Root:") && !line.startsWith("⏱️  Generated:")).join("\n");
+}
+
+/** Lines of the text report before its footer (the line of `═`). */
+const FOOTER_LINE = "═══════════════════════════════════════════════";
+
 function golden(name: string): string {
   return readFileSync(join(GOLDEN, name), "utf-8");
 }
@@ -80,6 +88,33 @@ describe("examples/demo-app audit", () => {
     const first = normalizedFindings(runAudit(["--no-interactive", "--format", "json"]).stdout);
     const second = normalizedFindings(runAudit(["--no-interactive", "--format", "json"]).stdout);
     expect(second).toBe(first);
+  });
+
+  test("the default text report matches the golden file and stays within the 60-line budget", () => {
+    const run = runAudit(["--no-interactive"]);
+    expect(run.status).toBe(1);
+    expect(normalizedText(run.stdout)).toBe(golden("expected-text-report.txt"));
+    const lines = run.stdout.split("\n");
+    expect(lines.indexOf(FOOTER_LINE)).toBeGreaterThan(0);
+    expect(lines.indexOf(FOOTER_LINE)).toBeLessThanOrEqual(60);
+  });
+
+  test("MURAQIB_ASCII=1 keeps the layout and the line count and leaves no emoji or box characters", () => {
+    const plain = runAudit(["--no-interactive"]);
+    const result = spawnSync(process.execPath, [TSX, CLI, "audit", "--no-interactive"], { cwd: DEMO, encoding: "utf-8", env: { ...process.env, MURAQIB_ASCII: "1" } });
+    const ascii = result.stdout;
+    expect(ascii.split("\n")).toHaveLength(plain.stdout.split("\n").length);
+    expect(ascii).not.toMatch(/[\u2500-\u257F\u{1F000}-\u{1FAFF}\u2190-\u21FF]/u);
+    expect(ascii).toContain("Fix first");
+  });
+
+  test("--quiet lists only the critical and error findings and one summary line", () => {
+    const run = runAudit(["--no-interactive", "--quiet"]);
+    expect(run.status).toBe(1);
+    const lines = run.stdout.trim().split("\n");
+    expect(lines.at(-1)).toBe("Muraqib: 14 finding(s): 1 critical, 3 error, 7 warning, 3 info (--quiet lists critical and error only)");
+    expect(lines.join("\n")).not.toContain("[warning]");
+    expect(lines.filter((line) => line.includes("[critical]") || line.includes("[error]"))).toHaveLength(4);
   });
 
   test("scorecard report matches the golden file", () => {
