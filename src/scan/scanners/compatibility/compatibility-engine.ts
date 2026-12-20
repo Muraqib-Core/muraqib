@@ -3,6 +3,7 @@ import * as path from "node:path";
 import semver, { type SemVer } from "semver";
 import type { ScannerEngine, ScanContext, ScanResult } from "../../core/contracts/scanner-engine.js";
 import { createScanIssue, type ScanIssueInput } from "../../core/findings/finding.js";
+import { stripBom } from "../../../shared/json-text.js";
 
 interface KnownRule {
   packageA: string;
@@ -72,7 +73,7 @@ export class CompatibilityEngine implements ScannerEngine {
     };
 
     try {
-      const parsed: unknown = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+      const parsed: unknown = JSON.parse(stripBom(fs.readFileSync(pkgPath, "utf8")));
       // A package.json holding null, a scalar or an array has no fields to check.
       packageJson = typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? parsed : {};
     } catch {

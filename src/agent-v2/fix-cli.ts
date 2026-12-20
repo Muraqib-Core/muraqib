@@ -7,6 +7,7 @@ import { DEFAULT_FIXERS } from "./fix/registry.js";
 import { formatFixPreview } from "./fix/preview.js";
 import { formatFixReport } from "./fix/report.js";
 import { runFixSession, type FixSessionResult } from "./fix/session.js";
+import { DEFAULT_TEST_TIMEOUT_MS, testGateNotice, testGatePlan } from "./fix/test-gate.js";
 import type { FixMode, ProposedFix } from "./fix/types.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
 import { AI_FIX_USAGE, aiFailed, setupAiFix } from "./ai-fix/cli.js";
@@ -25,17 +26,24 @@ Options:
   --max-fixes <n>          Stop after n accepted fixes
   --verify-cmd <command>   Also run this shell command on the fixed copy (repeatable, in order);
                            a fix is rejected if it passes before the fix and fails after it
-  --verify-timeout <s>     Time limit per verify command in seconds (default 120)
-  --no-lint-gate           Do not run the project's "npm run lint" before and after each fix. By default, when
-                           package.json has a lint script, a fix that makes lint worse is rejected
+  --verify-timeout <s>     Time limit per verify command in seconds (default 120; the test gate: 300)
+  --no-lint-gate           Do not run lint before and after each fix. By default a fix that makes lint worse is
+                           rejected: the project's "npm run lint" when it has a lint script, else the local ESLint/Biome
+                           (when a config and the binary exist) on only the changed files
+  --no-tsc-gate            Do not run "tsc --noEmit" before and after each fix. By default, with a tsconfig.json and
+                           the project's own TypeScript, a fix that adds compiler errors is rejected
+  --no-test-gate           Do not run the project's tests. By default "npm test" runs once on the untouched project and
+                           once after the batch of kept fixes (2 runs, each limited by --verify-timeout, default 300s);
+                           failing tests reject the batch in propose mode
   --offer-ignore-secret    Offer to hide findings the plan calls a likely false positive with a trailing
                            "muraqib-ignore-secret" comment. It only hides them (they are NOT fixed): nothing is
                            written without --apply and a [y/N] answer for each one, and they are counted apart
 ${AI_FIX_USAGE}  --osv                    Also list dependency advisories (OSV, uses the network). Manual issues only
   --docker                 Also list Docker findings from the scan layer. Manual issues only
 
-Every fix is verified by re-running the audit on a copy: it is kept only if the issue
-disappears and no new issue appears. That verification is always offline, even with --osv / --docker. Exit codes: 0 done, 1 --ai-fix could not do its job, 2 usage error, 3 audit failed.
+Every fix is checked on a copy by up to four layers: the audit (the issue disappears and no new one appears,
+always), tsc, lint and the tests. The report says per fix which layers ran ("checked: ...") and which did not
+("not checked: ..."); a fix is only called "verified" when all four ran. The audit check is always offline, even with --osv / --docker. Exit codes: 0 done, 1 --ai-fix could not do its job or (--apply) the tests fail with the fixes applied, 2 usage error, 3 audit failed.
 `;
 
 interface FixArgs {
@@ -50,6 +58,8 @@ interface FixArgs {
   docker: boolean;
   offerIgnoreSecret: boolean;
   skipLint: boolean;
+  skipTsc: boolean;
+  skipTests: boolean;
   aiFix: boolean;
   /** `--dry-run` typed explicitly (propose is also the default mode, which does not make a request a dry run). */
   dryRun: boolean;
@@ -66,12 +76,14 @@ function applySwitch(parsed: FixArgs, arg: string | undefined): boolean {
   else if (arg === "--docker") parsed.docker = true;
   else if (arg === "--offer-ignore-secret") parsed.offerIgnoreSecret = true;
   else if (arg === "--no-lint-gate") parsed.skipLint = true;
+  else if (arg === "--no-tsc-gate") parsed.skipTsc = true;
+  else if (arg === "--no-test-gate") parsed.skipTests = true;
   else return false;
   return true;
 }
 
 function parseFixArgs(args: readonly string[]): FixArgs | string {
-  const parsed: FixArgs = { project: process.cwd(), mode: "propose", choices: new Map(), verifyCommands: [], osv: false, docker: false, offerIgnoreSecret: false, skipLint: false, aiFix: false, dryRun: false };
+  const parsed: FixArgs = { project: process.cwd(), mode: "propose", choices: new Map(), verifyCommands: [], osv: false, docker: false, offerIgnoreSecret: false, skipLint: false, skipTsc: false, skipTests: false, aiFix: false, dryRun: false };
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     const next = (): string | undefined => {
@@ -189,7 +201,8 @@ export async function runFixCli(args: readonly string[]): Promise<number> {
   }
   const notice = largeProjectNotice(parsed.project);
   if (notice !== undefined) process.stderr.write(notice);
-  const result = await runFixSession({ ...(ai === undefined ? {} : { aiFix: ai.hook }), projectRoot: parsed.project, mode: parsed.mode, choices: parsed.choices, fixers: DEFAULT_FIXERS, approve: (fix) => askApproval(fix, parsed.project), maxFixes: parsed.maxFixes, verifyCommands: parsed.verifyCommands, verifyTimeoutMs: parsed.verifyTimeoutMs, skipLint: parsed.skipLint, scan: { osv: parsed.osv, docker: parsed.docker }, ...(parsed.offerIgnoreSecret ? { suppress: { confirm: (fix: ProposedFix) => askSuppress(fix, parsed.project) } } : {}) });
+  process.stderr.write(testGateNotice(testGatePlan(parsed.project, parsed.verifyCommands, parsed.skipTests), parsed.verifyTimeoutMs ?? DEFAULT_TEST_TIMEOUT_MS));
+  const result = await runFixSession({ ...(ai === undefined ? {} : { aiFix: ai.hook }), projectRoot: parsed.project, mode: parsed.mode, choices: parsed.choices, fixers: DEFAULT_FIXERS, approve: (fix) => askApproval(fix, parsed.project), maxFixes: parsed.maxFixes, verifyCommands: parsed.verifyCommands, verifyTimeoutMs: parsed.verifyTimeoutMs, skipLint: parsed.skipLint, skipTypeCheck: parsed.skipTsc, skipTests: parsed.skipTests, scan: { osv: parsed.osv, docker: parsed.docker }, ...(parsed.offerIgnoreSecret ? { suppress: { confirm: (fix: ProposedFix) => askSuppress(fix, parsed.project) } } : {}) });
   return report(result, parsed);
 }
 
@@ -202,6 +215,10 @@ function report(result: FixSessionResult, parsed: FixArgs): number {
   }
   process.stdout.write(formatFixReport(result, patchPath));
   if (!result.ok) return 3;
+  if (parsed.mode === "apply" && result.testGate?.state === "failed") {
+    process.stderr.write(`The tests fail with the fixes applied: ${result.testGate.reason ?? ""}\nThe fixes are on the new branch, uncommitted: review them or undo with git restore . && git clean -fd\n`);
+    return 1;
+  }
   if (!aiFailed(result.ai)) return 0;
   process.stderr.write(`AI fix did not do its job: ${result.ai?.failure ?? ""}\n`);
   return 1;

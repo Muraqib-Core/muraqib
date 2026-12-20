@@ -39,6 +39,7 @@ describe("discoverDockerFiles", () => {
     await fs.writeFile(path.join(loopDir, "Dockerfile.loop"), "FROM scratch");
 
     const result = discoverDockerFiles(tmpDir);
-    assert.ok(result.dockerfiles.includes(path.join("loop", "Dockerfile.loop")));
+    // Reported paths use "/" on every OS.
+    assert.ok(result.dockerfiles.includes("loop/Dockerfile.loop"));
   });
 });

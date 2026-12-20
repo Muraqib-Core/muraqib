@@ -1,7 +1,7 @@
 import type { GoogleGenAI } from "@google/genai";
 import { warn } from "../shared/logger.js";
 import { describeGeminiError } from "./gemini-errors.js";
-import { MODEL_ENV, MODEL_HELP, ModelNotFoundError, ModelRequestError } from "./model-config.js";
+import { MODEL_ENV, MODEL_HELP, ModelNotFoundError, ModelRequestError } from "./model-errors.js";
 import { loadOptionalDependency, MissingOptionalDependencyError } from "../utils/optional-dependency.js";
 
 /**

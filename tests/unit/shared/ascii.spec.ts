@@ -10,6 +10,11 @@ describe("toAscii", () => {
     expect(toAscii("a → b • c … d — e")).toBe("a -> b * c ... d - e");
   });
 
+  test("turns typographic quotes, angle quotes and the multiplication sign into ASCII", () => {
+    expect(toAscii("a \u203A b \u2039 c")).toBe("a > b < c");
+    expect(toAscii("\u2018x\u2019 \u201Cy\u201D 3\u00D7")).toBe("'x' \"y\" 3x");
+  });
+
   test("drops decorative pictographs with the space after them", () => {
     expect(toAscii("🛡️ Muraqib")).toBe("Muraqib");
     expect(toAscii("⏱️  Generated")).toBe("Generated");

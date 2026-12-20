@@ -1,6 +1,8 @@
 /**
  * Declarative setting rules for tsconfig.json and package.json.
  */
+import { readJsonFile, readDirEntries } from "../shared/fs-safe.js";
+import { join } from "node:path";
 import type { readCompilerOptions } from "./helpers/tsconfig-parser.js";
 import type { ConfigIssue } from "./config-types.js";
 import { FALLBACK_ENGINES_NODE, suggestNodeEngines } from "../agent-v2/fix/engines-range.js";
@@ -11,11 +13,36 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 
 export type CompilerOptions = ReturnType<typeof readCompilerOptions>;
 
+/** Folders never searched for the packages of a repository: dependencies, VCS data and build output. */
+const PACKAGE_SEARCH_SKIP: ReadonlySet<string> = new Set(["node_modules", ".git", "dist", "build", "out", "coverage", ".next", ".turbo", ".cache", "vendor"]);
+/** How many folders below the root are searched for another `package.json` with a test script. */
+const PACKAGE_SEARCH_DEPTH = 3;
+
+/**
+ * Whether a package inside the project (an app of a monorepo that is not a declared workspace, `apps/web/package.json`)
+ * defines a real `test` script, so a root `package.json` without one only coordinates and does not describe the project.
+ */
+function nestedPackageHasTestScript(projectRoot: string | undefined): boolean {
+  if (projectRoot === undefined) return false;
+  const visit = (relative: string, depth: number): boolean =>
+    readDirEntries(join(projectRoot, relative)).some((entry) => {
+      const child = relative === "" ? entry.name : `${relative}/${entry.name}`;
+      if (entry.isFile() && entry.name === "package.json" && relative !== "") {
+        const manifest = readJsonFile(join(projectRoot, child));
+        const scripts = isRecord(manifest) ? manifest["scripts"] : undefined;
+        const test = isRecord(scripts) ? scripts["test"] : undefined;
+        return typeof test === "string" && !test.includes("no test specified");
+      }
+      return entry.isDirectory() && depth < PACKAGE_SEARCH_DEPTH && !PACKAGE_SEARCH_SKIP.has(entry.name) && visit(child, depth + 1);
+    });
+  return visit("", 0);
+}
+
 /** A declarative check on a parsed config file: when `isViolated` holds, `issue` (and `report`) are emitted. */
 interface SettingRule<Source> {
   issue: Omit<ConfigIssue, "type">;
   report?: string;
-  isViolated: (source: Source) => boolean;
+  isViolated: (source: Source, projectRoot?: string) => boolean;
   /** Builds the suggestion from the project instead of using the fixed text in `issue`. */
   suggest?: (projectRoot: string) => string;
 }
@@ -106,7 +133,7 @@ export const PACKAGE_RULES: readonly SettingRule<PackageJson>[] = [
       suggestion: 'Add "test" script to scripts section',
     },
     report: "⚠️ No test script in package.json",
-    isViolated: (pkg) => !recordField(pkg, "scripts")?.["test"],
+    isViolated: (pkg, projectRoot) => !recordField(pkg, "scripts")?.["test"] && !nestedPackageHasTestScript(projectRoot),
   },
 ];
 
@@ -120,7 +147,7 @@ export function applyRules<Source>(
   projectRoot?: string
 ): void {
   for (const rule of rules) {
-    if (!rule.isViolated(source)) continue;
+    if (!rule.isViolated(source, projectRoot)) continue;
     const suggestion = rule.suggest !== undefined && projectRoot !== undefined ? rule.suggest(projectRoot) : rule.issue.suggestion;
     issues.push({ type, ...rule.issue, suggestion });
     if (rule.report !== undefined) reports.push(rule.report);

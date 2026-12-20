@@ -71,3 +71,13 @@ describe("EMPTY_FUNCTION is not fooled by a multi-line generic", () => {
     expect(emptyNames(source)).toEqual([]);
   });
 });
+
+describe("EMPTY_FUNCTION: a no-op assigned to a member of another object is a stub", () => {
+  it("does not report stream._read = () => {} or obj.method = async () => {}", () => {
+    expect(emptyNames("export const s = new Readable();\ns._read = () => {};\nclient.close = async () => {};\n")).toEqual([]);
+  });
+
+  it("still reports a plain empty arrow constant next to it", () => {
+    expect(emptyNames("s._read = () => {};\nexport const reset = () => {};\n")).toEqual(["reset"]);
+  });
+});

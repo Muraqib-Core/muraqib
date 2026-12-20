@@ -8,6 +8,7 @@ import { maskLiteralsAndComments } from "../utils/code-mask.js";
 import { blankJsxText, mayContainJsx } from "../utils/jsx-text.js";
 import { createLazyLineLocator, type LineLocator } from "../utils/line-index.js";
 import { extensionsToScan, ruleAppliesTo } from "../utils/rule-extensions.js";
+import { stripBom } from "../shared/json-text.js";
 
 /**
  * Result of a dead code audit
@@ -45,7 +46,11 @@ const DEAD_CODE_RULE_EXTENSIONS: Readonly<Record<"EMPTY_FUNCTION" | "UNREACHABLE
 /** Every extension at least one dead-code rule is enabled on: the files `dead-code-guard` reads. */
 export const DEAD_CODE_RULE_ENABLED_EXTENSIONS: readonly string[] = extensionsToScan(Object.values(DEAD_CODE_RULE_EXTENSIONS));
 const IDENTIFIER_REGEX = /[A-Za-z_$][\w$]*/g;
-const JUMP_STATEMENT_REGEX = /^(?:return|throw|break|continue)\b/;
+/**
+ * A jump statement at the start of a line. Accepts "return x;" and "break;"; rejects "return: $Return;" and "return?: T;"
+ * (a type member or object key that is named like a keyword is not a jump).
+ */
+const JUMP_STATEMENT_REGEX = /^(?:return|throw|break|continue)\b(?!\s*[:?])/;
 
 /** Public entry points and barrels are the package API: their exports are consumed outside the repo. */
 function isEntryOrBarrel(relativePath: string): boolean {
@@ -93,7 +98,7 @@ function collectPackageTargets(value: unknown, out: string[]): void {
 function readPackageEntrypoints(targetPath: string): Set<string> {
   const entries = new Set<string>();
   try {
-    const pkg: unknown = JSON.parse(fs.readFileSync(path.join(targetPath, "package.json"), "utf-8"));
+    const pkg: unknown = JSON.parse(stripBom(fs.readFileSync(path.join(targetPath, "package.json"), "utf-8")));
     if (typeof pkg !== "object" || pkg === null) return entries;
     const record = pkg as Record<string, unknown>;
     const targets: string[] = [];
@@ -331,7 +336,8 @@ const HANDLER_NAME = /^(?:on|handle)[A-Z_]/;
 /**
  * Whether an empty function is a deliberate no-op: a `noop` name, a placeholder or handler name, a default value
  * (`{ onClose = () => {} }`, `(cb = () => {})`), which is how optional callbacks are written, or a `let` / `var`
- * that is reassigned later (`let unsubscribe = () => {}`).
+ * that is reassigned later (`let unsubscribe = () => {}`), or a no-op assigned to a member of another object
+ * (`stream._read = () => {}`), which stubs a method.
  *
  * @param code - The file's masked source
  * @param index - Offset of the match
@@ -342,6 +348,8 @@ const HANDLER_NAME = /^(?:on|handle)[A-Z_]/;
 function isIntentionalNoop(code: string, index: number, name: string, isArrow: boolean): boolean {
   if (NOOP_NAME.test(name) || PLACEHOLDER_NAME.test(name) || HANDLER_NAME.test(name)) return true;
   if (!isArrow) return false;
+  // `stream._read = () => {}`: assigning a no-op to a member of another object overrides (stubs) a method on purpose.
+  if (code.charAt(index - 1) === ".") return true;
   const before = code.slice(0, index).trimEnd();
   return before.endsWith("{") || before.endsWith(",") || before.endsWith("(") || /(?:^|[^\w$])(?:let|var)$/.test(before);
 }

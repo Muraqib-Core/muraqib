@@ -36,6 +36,7 @@ _None yet._
 
 - [[cli]] -- CLI options and exit codes
 - [[ai]] -- AI agent commands and API
+- [[windows]] -- Windows hazards found and fixed, CI status
 - [[agent-v2]] -- ranked plan, verified fixes, Gemini
 - [[guards]] -- guard lists and BaseGuard API
 - [[sql-injection]] -- the opt-in SQL injection data-flow analysis: sources, sinks, limits, benchmark

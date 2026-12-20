@@ -91,7 +91,7 @@ describe("formatFixReport", () => {
         ],
       }),
     );
-    for (const s of ["[applied] A", "[verified] B", "[declined] C", "[rejected] D", "[verified] E"]) expect(text).toContain(s);
+    for (const s of ["[applied] A", "[accepted] B", "[declined] C", "[rejected] D", "[accepted] E"]) expect(text).toContain(s);
     expect(text).toContain("   apply mode only");
     expect(text).toContain("   WARNING: rotate it");
     expect(text).toContain("   - m | C | f.ts\n");

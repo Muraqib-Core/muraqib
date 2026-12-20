@@ -304,16 +304,23 @@ const JSX_PROP_CALLBACK = /[A-Za-z_][\w:-]*\s*=\s*\{\s*$/;
 function reactCallbackReason(sc: StepContext): string | undefined {
   if (sc.fn === undefined || extensionOf(sc.file) === "ts") return undefined;
   const before = sc.source.slice(Math.max(0, sc.fn.headerStart - 80), sc.fn.headerStart);
-  if (HOOK_CALLBACK.test(before)) return "the call is inside a React hook callback (useEffect, useCallback, ...), which must not be made async; handle the promise by hand";
+  if (HOOK_CALLBACK.test(before)) return `the call is inside a React hook callback (useEffect, useCallback, ...), which must not be made async and cannot use await; handle the promise by hand: write \`void ${callName(sc.text)}\` to start it on purpose or add a .catch()`;
   if (JSX_PROP_CALLBACK.test(before)) return "the call is inside a JSX prop handler; make the handler async or add a .catch() by hand";
   return undefined;
+}
+
+/** Whether the statement sits directly in a callback that a React hook calls (`useEffect(() => { ... })`), which must not become async. */
+function insideHookCallback(sc: StepContext): boolean {
+  if (sc.fn === undefined) return false;
+  return HOOK_CALLBACK.test(sc.source.slice(Math.max(0, sc.fn.headerStart - 80), sc.fn.headerStart));
 }
 
 function makeDecision(sc: StepContext): FixerResult {
   const topLevel = sc.fn === undefined;
   const name = callName(sc.text);
+  const hook = insideHookCallback(sc);
   const options = [
-    { key: "async", label: "Make the enclosing function async and await the call (callers then receive a Promise)" },
+    ...(hook ? [] : [{ key: "async", label: "Make the enclosing function async and await the call (callers then receive a Promise)" }]),
     ...(sc.typed ? [{ key: "catch", label: "Keep the function synchronous and append .catch() that logs the error" }] : []),
     { key: "void", label: `Write \`void ${callName(sc.text)}\`: fire and forget on purpose (a rejection is still not handled)` },
   ];
@@ -361,7 +368,7 @@ function proposeAsyncChoice(sc: StepContext): FixerResult {
 function proposeSynchronous(sc: StepContext, choices: ReadonlyMap<string, string>): FixerResult {
   const choice = choices.get(sc.step.issueId);
   if (choice === undefined) return makeDecision(sc);
-  if (choice === "async") return proposeAsyncChoice(sc);
+  if (choice === "async") return insideHookCallback(sc) ? skip(sc.step, "the call is inside a React hook callback, which must not be made async and cannot use await; choose void or catch") : proposeAsyncChoice(sc);
   if (choice === "catch") return sc.typed ? proposeCatch(sc) : skip(sc.step, "the .catch() fix for a call is not offered in a plain JavaScript file; add it by hand");
   if (choice === "void") return proposeVoid(sc);
   return skip(sc.step, `unknown choice "${choice}" (valid: async, catch, void)`);

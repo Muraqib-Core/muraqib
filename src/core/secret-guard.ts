@@ -13,6 +13,10 @@
  *   format, an HTTP Basic credential (`Basic <base64>` that decodes to `user:password`, `Buffer.from("u:p")`,
  *   `btoa("u:p")`) and a URL with a password (`scheme://user:password@host`)); reported but never blocking.
  *
+ * Documented example keys (AWS's `AKIAIOSFODNN7EXAMPLE`, Stripe's docs keys, ...) and obvious placeholders (`xxxx`,
+ * `your-key-here`, a value ending `EXAMPLE`) are not reported: see `src/utils/known-example-values.ts`. In the added-lines scope a
+ * real-format key in documentation (`*.md`) or an `.env.example` template is demoted to `warning`.
+ *
  * A line containing `muraqib-ignore-secret` is skipped, so a false positive can be acknowledged
  * in the code that triggers it.
  *
@@ -41,6 +45,7 @@ import type { SecretMatch } from "./secret-detector.js";
 import type { AuditContext, AuditIssue, AuditResult } from "./types.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
 import { blankMarkedLines } from "../utils/muraqib-ignore.js";
+import { isDocumentationOrTemplatePath } from "../utils/known-example-values.js";
 import { isNonProductionPath, isTestPath } from "../utils/non-production-path.js";
 import { blankJsxText, mayContainJsx } from "../utils/jsx-text.js";
 import { commentOnlyLines } from "../utils/source-code-mask.js";
@@ -309,6 +314,7 @@ export class SecretGuard extends BaseGuard {
   private scanTarget(target: SecretScanTarget): AuditIssue[] {
     const maxLength = this.options.maxLineLength ?? DEFAULT_MAX_LINE_LENGTH;
     const envFile = isEnvFile(target.file);
+    const illustration = isDocumentationOrTemplatePath(target.file);
     const issues: AuditIssue[] = [];
     for (const { line, text } of target.lines) {
       if (text.length > maxLength || text.includes(SECRET_IGNORE_MARKER)) continue;
@@ -318,7 +324,7 @@ export class SecretGuard extends BaseGuard {
         issues.push(this.envIssue(target.file, line));
         continue;
       }
-      issues.push(...matches.map((match) => this.matchIssue(match, target.file, line)));
+      issues.push(...matches.map((match) => this.matchIssue(match, target.file, line, illustration)));
     }
     return issues;
   }
@@ -327,8 +333,9 @@ export class SecretGuard extends BaseGuard {
     return parseEnvEntries(text).some((entry) => isExposedEnvValue(entry.key, entry.value, new Set()));
   }
 
-  private matchIssue(match: SecretMatch, file: string, line: number): AuditIssue {
-    const blocking = match.blocking;
+  /** A credential-shaped value in documentation or an `.env.example` template is an illustration far more often than a leak: it is reported, as a warning that does not block. */
+  private matchIssue(match: SecretMatch, file: string, line: number, illustration: boolean): AuditIssue {
+    const blocking = match.blocking && !illustration;
     return this.createIssue(
       `SECRET_${match.type.toUpperCase()}`,
       blocking ? "critical" : "warning",
@@ -336,7 +343,7 @@ export class SecretGuard extends BaseGuard {
       `${match.description} (${match.pattern}) at ${file}:${line}`,
       { file, line },
       RECOMMENDATION,
-      ["security", "secrets", match.type]
+      ["security", "secrets", match.type, ...(illustration ? ["documentation"] : [])]
     );
   }
 

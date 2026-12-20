@@ -118,7 +118,7 @@ describe("buildRunReport", () => {
 
   test("a declined or dry run says nothing was applied", () => {
     const text = buildRunReport({ projectRoot: "/p", outcome: "dry-run", planBefore: plan([]), dry: result([outcome("floating-promise", "Add await to f()")]), introduced: [] });
-    expect(text).toContain("Verified fixes (not applied)");
+    expect(text).toContain("Accepted fixes (not applied)");
     expect(text).toContain("| critical | 0 | - |");
     expect(text).toContain("Issues: 0 -> not re-audited");
   });

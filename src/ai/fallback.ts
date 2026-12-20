@@ -10,7 +10,8 @@ import type { AuditIssue } from "../core/types.js";
 import type { AdvisorySuggestion } from "./advisor.js";
 import { resolveApiKey } from "./advisor.js";
 import { createGeminiClient, noticeBeforeAiSend, warnAdvisoryFailure, warnIfGenAIMissing } from "./gemini-client.js";
-import { ModelRequestError, withModelFallback } from "./model-config.js";
+import { withModelFallback } from "./model-config.js";
+import { ModelRequestError } from "./model-errors.js";
 import { MissingOptionalDependencyError } from "../utils/optional-dependency.js";
 import { extractSafeMetadata, payloadContainsSecret } from "./safe-metadata.js";
 import { warn } from "../shared/logger.js";
@@ -307,8 +308,8 @@ Respond with ONLY a raw JSON array: [{"path": ["VARIABLE_NAME"], "message": "exp
     const ai = await createGeminiClient(apiKey);
     noticeBeforeAiSend();
     const { value: response } = await withModelFallback((model) =>
-      ai.models.generateContent({ model, contents: prompt, config: { responseMimeType: "application/json" } })
-    );
+      ai.models.generateContent({ model, contents: prompt, config: { responseMimeType: "application/json" } }),
+    { apiKey });
     const text = response.text?.trim();
     if (!text) return [];
     const parsed: unknown = JSON.parse(text);

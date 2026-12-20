@@ -1,7 +1,8 @@
 import { resolveApiKey } from "../../ai/advisor.js";
 import { noticeBeforeAiFixSend } from "../../ai/gemini-client.js";
 import { MissingOptionalDependencyError } from "../../utils/optional-dependency.js";
-import { ModelNotFoundError, ModelRequestError, withModelFallback } from "../../ai/model-config.js";
+import { withModelFallback } from "../../ai/model-config.js";
+import { ModelNotFoundError, ModelRequestError } from "../../ai/model-errors.js";
 import { createGeminiTextGenerator, describeGeminiError, type TextGenerator } from "../explain/gemini.js";
 import type { CommandChecker } from "../fix/command-check.js";
 import type { AiFixHook, AiProposal, AiRunInfo, FileEdit, ProposedFix } from "../fix/types.js";
@@ -31,9 +32,9 @@ function blank(dryRun: boolean): AiRunInfo {
 /** Asks each candidate model in turn (the shared list in `src/ai/model-config.ts`); only a 404 moves on, and which model answered is reported. */
 async function askModels(request: { system: string; prompt: string }, apiKey: string, factory: GeneratorFactory, env: NodeJS.ProcessEnv, info: AiRunInfo): Promise<string | undefined> {
   try {
-    const outcome = await withModelFallback(async (model) => (await factory(apiKey, model)).generate(request), { env });
+    const outcome = await withModelFallback(async (model) => (await factory(apiKey, model)).generate(request), { env, apiKey });
     info.model = outcome.model;
-    if (outcome.skipped.length > 0) info.notes.push(`${outcome.skipped.join(", ")} answered 404 (model not found); used ${outcome.model} instead`);
+    if (outcome.skipped.length > 0) info.notes.push(`${outcome.skipped.join(", ")} answered 404 (model not found); used ${outcome.model} instead${outcome.discovered ? " (found in your key's live model list)" : ""}`);
     return outcome.value;
   } catch (error) {
     if (error instanceof ModelNotFoundError) {

@@ -32,7 +32,7 @@ describe("image guard", () => {
     write("public/big.png", 600 * 1024);
     write("public/small.jpg", 10 * 1024);
     const { violations } = runImagePerformanceAudit(root);
-    expect(violations.map((v) => v.filePath.endsWith(path.join("public", "big.png")))).toEqual([true]);
+    expect(violations.map((v) => v.filePath.endsWith("public/big.png"))).toEqual([true]);
     expect(violations[0]!.sizeKB).toBe(600);
   });
 
@@ -53,7 +53,7 @@ describe("bundle budget", () => {
     const res = runComprehensiveBundleAudit(root);
     expect(res.skipped).toBe(false);
     expect(res.scannedFiles).toBe(2);
-    expect(res.violations.map((v) => v.filePath)).toEqual([path.join("src", "nested", "huge.ts")]);
+    expect(res.violations.map((v) => v.filePath)).toEqual(["src/nested/huge.ts"]);
   });
 
   it("flags an empty project as skipped, not as a pass", () => {

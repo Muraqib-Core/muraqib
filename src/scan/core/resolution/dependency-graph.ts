@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { createHash } from "node:crypto";
 import type { DependencyType } from "../findings/finding.js";
+import { stripBom } from "../../../shared/json-text.js";
 
 export interface PackageMetadata {
   name: string;
@@ -45,7 +46,7 @@ function readRootManifest(projectPath: string): PackageManifest {
     throw new Error(`No package.json found at ${projectPath}`);
   }
   try {
-    return JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+    return JSON.parse(stripBom(fs.readFileSync(pkgPath, "utf8")));
   } catch {
     throw new Error(`Failed to parse package.json at ${pkgPath}`);
   }
@@ -130,7 +131,7 @@ export class DependencyGraph {
     const pkgPath = path.join(this.projectPath, "node_modules", packageName, "package.json");
     if (!fs.existsSync(pkgPath)) return null;
     try {
-      return JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+      return JSON.parse(stripBom(fs.readFileSync(pkgPath, "utf8")));
     } catch {
       return null;
     }

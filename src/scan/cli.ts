@@ -1,10 +1,11 @@
-import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { createProjectContext } from "./core/context/project-context.js";
 import { renderFindings } from "./cli/renderers/finding-renderer.js";
 import { runResolveWorkflow } from "./cli/resolve-workflow.js";
 import { DockerImageScanner } from "./scanners/docker/image-engine.js";
 import { DockerRuntimeScanner } from "./scanners/docker/runtime-engine.js";
+import { installAsciiOutput } from "../shared/ascii.js";
+import { isMainModule } from "../shared/paths.js";
 import type { ScanResult } from "./core/contracts/scanner-engine.js";
 import { EXIT_USAGE, UsageError, usageMessage } from "../shared/usage-error.js";
 
@@ -54,6 +55,7 @@ function parseScanArgs(argv: string[]): ReturnType<typeof parseArgs<{ options: S
  * The `audit` command lives in the primary CLI (`src/cli/index.ts`), which delegates here.
  */
 export async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
+  installAsciiOutput(argv);
   const { values, positionals } = parseScanArgs(argv);
 
   const command = positionals[0];
@@ -96,7 +98,7 @@ Run \`muraqib --help\` for the audit command.`);
   await runResolveWorkflow(createProjectContext(process.cwd()));
 }
 
-const isMain = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
+const isMain = isMainModule(import.meta.url, process.argv[1]);
 if (isMain) {
   main().catch((err) => {
     if (err instanceof UsageError) {

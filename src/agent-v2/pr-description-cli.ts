@@ -16,6 +16,10 @@ Options:
                            a fix is rejected if it passes before the fix and fails after it, and the
                            commands that passed are listed in the description
   --verify-timeout <s>     Time limit per verify command in seconds (default 120)
+  --no-lint-gate           Leave the lint layer out (the description then says lint was not checked)
+  --no-tsc-gate            Leave the tsc layer out
+  --no-test-gate           Leave the test layer out (by default "npm test" runs twice: on the untouched project and
+                           on the kept fixes, each limited by --verify-timeout, default 300s)
   --json                   Print { title, body } as JSON
   --out <file>             Write the description to a file instead of stdout
   --osv                    Also list dependency advisories (OSV, uses the network). Manual issues only
@@ -33,10 +37,16 @@ interface PrArgs {
   verifyTimeoutMs?: number;
   osv: boolean;
   docker: boolean;
+  skipLint: boolean;
+  skipTsc: boolean;
+  skipTests: boolean;
 }
 
+/** The flags that leave one verification layer out, and the field each one sets. */
+const SKIP_FLAGS: Record<string, string> = { "--no-lint-gate": "skipLint", "--no-tsc-gate": "skipTsc", "--no-test-gate": "skipTests" };
+
 function parsePrArgs(args: readonly string[]): PrArgs | string {
-  const parsed: PrArgs = { project: process.cwd(), json: false, choices: new Map(), verifyCommands: [], osv: false, docker: false };
+  const parsed: PrArgs = { project: process.cwd(), json: false, choices: new Map(), verifyCommands: [], osv: false, docker: false, skipLint: false, skipTsc: false, skipTests: false };
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     const next = (): string | undefined => {
@@ -46,6 +56,7 @@ function parsePrArgs(args: readonly string[]): PrArgs | string {
     if (arg === "--json") parsed.json = true;
     else if (arg === "--osv") parsed.osv = true;
     else if (arg === "--docker") parsed.docker = true;
+    else if (arg !== undefined && arg in SKIP_FLAGS) parsed[SKIP_FLAGS[arg] as "skipLint" | "skipTsc" | "skipTests"] = true;
     else if (arg === "--project") {
       const v = next();
       if (v === undefined) return "--project needs a path";
@@ -81,7 +92,7 @@ export async function runPrDescriptionCli(args: readonly string[]): Promise<numb
     process.stderr.write(`Project path not found or not a directory: ${parsed.project}\n`);
     return 2;
   }
-  const description = await buildPrDescription({ projectRoot: parsed.project, choices: parsed.choices, verifyCommands: parsed.verifyCommands, verifyTimeoutMs: parsed.verifyTimeoutMs, scan: { osv: parsed.osv, docker: parsed.docker } });
+  const description = await buildPrDescription({ projectRoot: parsed.project, choices: parsed.choices, verifyCommands: parsed.verifyCommands, verifyTimeoutMs: parsed.verifyTimeoutMs, scan: { osv: parsed.osv, docker: parsed.docker }, skipLint: parsed.skipLint, skipTypeCheck: parsed.skipTsc, skipTests: parsed.skipTests });
   const text = parsed.json ? `${JSON.stringify(description, null, 2)}\n` : `Title: ${description.title}\n\n${description.body}`;
   if (parsed.out === undefined) process.stdout.write(text);
   else writeFileSync(resolve(parsed.out), text, "utf-8");

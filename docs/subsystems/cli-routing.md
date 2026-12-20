@@ -9,9 +9,10 @@ sources:
   - code: src/cli/args.ts
   - code: src/cli/audit-report.ts
   - code: src/cli/formatters.ts
+  - code: src/cli/text-report.ts
   - code: src/orchestrator/not-analysed.ts
   - code: tests/unit/cli/lazy-ui.spec.ts
-verified_at: 5f03f70
+verified_at: 07a0fa5
 ---
 
 # CLI entry and command routing
@@ -39,11 +40,15 @@ old single file.
 
 ## What the text report adds below the summary
 
-`formatText` (`src/cli/formatters.ts:104`, reached through `formatReport`) prints, only when they apply: `N issue(s) hidden by .muraqibignore`; a skipped-files line (files over 1 MB, a line over 2,000 characters, unreadable or not UTF-8; `src/utils/skipped-files.ts`); and the "not analysed" lines, for example `N .js file(s) not analysed by async-guard, dead-code-guard` (`src/orchestrator/not-analysed.ts`). The same data is in the JSON report as `ignored`, `skipped` and `notAnalysed`. These lines are information: they do not change the counts or the exit code, and a module marked `ok` next to such a line has not looked at those files.
+`formatReport` (`src/cli/formatters.ts`) prints, only when they apply: `N issue(s) hidden by .muraqibignore`; a skipped-files line (files over 1 MB, a line over 2,000 characters, unreadable or not UTF-8; `src/utils/skipped-files.ts`); and the "not analysed" lines, for example `N .js file(s) not analysed by async-guard, dead-code-guard` (`src/orchestrator/not-analysed.ts`). The same data is in the JSON report as `ignored`, `skipped` and `notAnalysed`. These lines are information: they do not change the counts or the exit code, and a module marked `ok` next to such a line has not looked at those files.
 
-## What else the text report prints
+## How the findings are laid out
 
-Also in `formatText`: a `Modules: N ran, N skipped, N failed` line and a severity key under the summary (`src/cli/module-status.ts`), and each module as `ran`, `skipped` or `failed` with a short detail instead of the raw guard status. Info findings of one kind are listed `INFO_SHOWN_PER_KIND` (3) times and the rest are summarised in one line; `--all` (`src/cli/args.ts`) lists them all, and the interactive "all" follow-up does too. `formatReport` also handles `--format sarif` (`formatSarif`, `src/cli/sarif.ts`).
+With `--all` the report also prints one line per module (`ran`, `skipped` or `failed`, `src/cli/module-status.ts`); by default only skipped and failed modules are listed. A severity key follows the summary.
+
+The findings part of the text report lives in `src/cli/text-report.ts` (`collectFindings` merges, `groupByRule` ranks, `renderFindings` applies the line budget); `formatText` in `src/cli/formatters.ts` only builds the header and footer around it. `--all`, `--max-lines` and `--quiet` are parsed in `src/cli/args.ts` and passed through `runAuditCommand`; see [[cli]] for what the report shows.
+
+> ⚠️ The footer (scanner coverage, severity key, `End of Report`) is outside the 60-line budget, and the blank line before it is inside. A new line added above the footer must go through `renderFindings`' budget or the golden test `tests/unit/examples/demo-app.spec.ts` fails.
 
 ## Module map
 
@@ -54,6 +59,7 @@ Also in `formatText`: a `Modules: N ran, N skipped, N failed` line and a severit
 | `src/cli/commands.ts` | `runScanLayer`, `runCommand` and its runners |
 | `src/cli/audit-report.ts` | `createAuditReport` |
 | `src/cli/formatters.ts` | `formatReport` (text, and the dispatch to the other formats), including the hidden, skipped and not-analysed lines, module states, severity key and info grouping |
+| `src/cli/text-report.ts` | Fix first, grouping by rule, merging of repeated causes, the line budget |
 
 Related: [[ci-commit-identity]] guards how changes to this subsystem reach `main`.
 

@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { stripBom } from "../../../shared/json-text.js";
 
 export type ValidationEngineName = "zod" | "valibot" | "arktype" | "custom";
 
@@ -17,7 +18,7 @@ export function detectValidationEngine(projectRoot: string = process.cwd()): Val
   }
 
   try {
-    const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+    const pkg = JSON.parse(stripBom(fs.readFileSync(pkgPath, "utf8")));
 
     const allDeps: Record<string, string> = {
       ...(pkg.dependencies ?? {}),

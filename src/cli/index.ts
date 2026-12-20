@@ -2,10 +2,10 @@
  * Muraqib CLI - Command Line Interface
  * Main entry point for running audits from the command line
  */
-import { pathToFileURL } from "url";
 import { assertKnownArguments, expandInlineValues, ignoredPathWarning, parseArgs, resolveProjectRoot } from "./args.js";
 import { runCommand, runScanLayer } from "./commands.js";
 import { installAsciiOutput } from "../shared/ascii.js";
+import { isMainModule } from "../shared/paths.js";
 import { CLI_FLAGS } from "../shared/constants.js";
 import { EXIT_USAGE, UsageError } from "../shared/usage-error.js";
 import type { InteractiveUi } from "./commands.js";
@@ -56,6 +56,8 @@ export async function runCli(typedArgs: string[]): Promise<number> {
     // hook install / uninstall / run manage the git hooks (loaded on demand so hooks start fast)
     if (args[0] === "hook") return await (await import("../hooks/cli.js")).runHookCli(args.slice(1));
 
+    // ai doctor checks the Gemini setup (key, SDK, network, usable models, one test call)
+    if (args[0] === "ai") return await (await import("../ai/doctor.js")).runAiCli(args.slice(1));
     // An unknown option or command is an error (exit 2), also for the workflow flags below, which read their own
     assertKnownArguments(args);
 
@@ -89,7 +91,7 @@ export async function runCli(typedArgs: string[]): Promise<number> {
 }
 
 // CLI entry point
-const isMain = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
+const isMain = isMainModule(import.meta.url, process.argv[1]);
 if (isMain) {
   const args = process.argv.slice(2);
   runCli(args)

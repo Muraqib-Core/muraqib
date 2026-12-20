@@ -9,6 +9,7 @@ import type { ConfigAuditResult, ConfigIssue } from "./config-types.js";
 import { checkEnvFiles } from "./config-env-files.js";
 import { TSCONFIG_RULES, PACKAGE_RULES, applyRules, isRecord, recordField } from "./config-settings.js";
 import type { CompilerOptions, PackageJson } from "./config-settings.js";
+import { stripBom } from "../shared/json-text.js";
 
 const criticalConfigs = [
   "tsconfig.json",
@@ -126,7 +127,7 @@ function readPackageJson(root: string): { pkg: PackageJson | undefined; parseErr
   const packagePath = join(root, "package.json");
   if (!existsSync(packagePath)) return { pkg: undefined, parseError: undefined };
   try {
-    const parsed: unknown = JSON.parse(readFileSync(packagePath, "utf-8"));
+    const parsed: unknown = JSON.parse(stripBom(readFileSync(packagePath, "utf-8")));
     return { pkg: isRecord(parsed) ? parsed : undefined, parseError: undefined };
   } catch (e) {
     return { pkg: undefined, parseError: errorMessage(e) };
@@ -185,7 +186,7 @@ function validateJsonConfig(
     } else if (packageParseError !== undefined) {
       throw new Error(packageParseError);
     } else if (config !== "package.json") {
-      JSON.parse(readFileSync(configPath, "utf-8"));
+      JSON.parse(stripBom(readFileSync(configPath, "utf-8")));
     }
     sink.reports.push(`✅ Valid JSON: ${config}`);
   } catch (e) {

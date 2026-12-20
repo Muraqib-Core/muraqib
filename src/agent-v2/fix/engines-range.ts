@@ -7,6 +7,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { stripBom } from "../../shared/json-text.js";
 
 /** Written only when no dependency of the project sets a minimum. It is a default, not a derived value. */
 export const FALLBACK_ENGINES_NODE = ">=18.0.0";
@@ -129,7 +130,7 @@ export interface NodeEnginesSuggestion {
 export function suggestNodeEngines(projectRoot: string): NodeEnginesSuggestion {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(readFileSync(join(projectRoot, "package.json"), "utf-8"));
+    parsed = JSON.parse(stripBom(readFileSync(join(projectRoot, "package.json"), "utf-8")));
   } catch {
     parsed = undefined;
   }

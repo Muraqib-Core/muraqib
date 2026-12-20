@@ -2,15 +2,12 @@ import { describe, expect, test } from "vitest";
 import {
   FALLBACK_MODELS,
   GEMINI_MODEL,
-  MODEL_ENV,
-  MODEL_ENV_ALIAS,
-  ModelNotFoundError,
-  ModelRequestError,
   isModelNotFound,
   modelCandidates,
   resolveModel,
   withModelFallback,
 } from "../../../src/ai/model-config.js";
+import { MODEL_ENV, MODEL_ENV_ALIAS, ModelNotFoundError, ModelRequestError } from "../../../src/ai/model-errors.js";
 
 const notFound = (): Error => Object.assign(new Error("models/x is not found"), { status: 404 });
 
@@ -61,7 +58,7 @@ describe("withModelFallback", () => {
       return `answer from ${model}`;
     }, { env: {} });
     expect(asked).toEqual([GEMINI_MODEL, FALLBACK_MODELS[0]]);
-    expect(outcome).toEqual({ value: `answer from ${FALLBACK_MODELS[0]}`, model: FALLBACK_MODELS[0], skipped: [GEMINI_MODEL] });
+    expect(outcome).toEqual({ value: `answer from ${FALLBACK_MODELS[0]}`, model: FALLBACK_MODELS[0], skipped: [GEMINI_MODEL], discovered: false });
   });
 
   test("throws ModelNotFoundError naming every model when all answer 404", async () => {

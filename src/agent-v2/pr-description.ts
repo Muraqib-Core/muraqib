@@ -1,6 +1,7 @@
 import { createPlan } from "./planner.js";
 import { DEFAULT_FIXERS } from "./fix/registry.js";
 import { runFixSession, type FixOutcome, type FixSessionResult } from "./fix/session.js";
+import { LAYER_NAMES, testGateLine, type LayerName } from "./fix/layers.js";
 import type { Fixer } from "./fix/types.js";
 import type { AgentPlan, FixClass, PlanStep, ScanFlags } from "./types.js";
 
@@ -22,6 +23,10 @@ export interface PrDescriptionOptions {
   verifyTimeoutMs?: number | undefined;
   /** Opt-in scan layer for the plan (same as `--osv` / `--docker`); verification stays offline. */
   scan?: ScanFlags | undefined;
+  /** Same as `fix --no-lint-gate`, `--no-tsc-gate` and `--no-test-gate`: leave that layer out (the description then says it was not checked). */
+  skipLint?: boolean | undefined;
+  skipTypeCheck?: boolean | undefined;
+  skipTests?: boolean | undefined;
 }
 
 const MAX_LISTED = 10;
@@ -56,7 +61,7 @@ function buildTitle(outcomes: readonly FixOutcome[]): string {
   if (byClass("env-gitignore") > 0) parts.push("ignore local .env files in .gitignore");
   if (byClass("config-engines") > 0) parts.push("declare engines.node");
   if (byClass("tsconfig-flag") > 0) parts.push("enable a tsconfig safety flag");
-  return parts.length === 0 ? "fix: no verified fixes (nothing to merge)" : `fix: ${parts.join(", ")}`;
+  return parts.length === 0 ? "fix: no accepted fixes (nothing to merge)" : `fix: ${parts.join(", ")}`;
 }
 
 function problemSection(plan: AgentPlan): string[] {
@@ -81,10 +86,10 @@ function solutionSection(result: FixSessionResult): string[] {
   const inPatch = accepted.filter((o) => !o.fix.removesSecret || o.status === "applied");
   const secretOnly = accepted.filter((o) => o.fix.removesSecret && o.status === "verified");
   const rejected = result.outcomes.filter((o) => o.status === "rejected" || o.status === "declined");
-  if (accepted.length === 0) lines.push("No fix passed verification, so there is no change to merge.");
+  if (accepted.length === 0) lines.push("No fix passed the checks, so there is no change to merge.");
   for (const o of inPatch) lines.push(`- ${o.fix.title} (${o.fix.edits.map((e) => e.file).join(", ")})`);
   for (const o of secretOnly) {
-    lines.push(`- ${o.fix.title}: verified, but kept out of the patch file because a diff would contain the removed secret; apply it with \`muraqib-agent fix --apply\``);
+    lines.push(`- ${o.fix.title}: accepted, but kept out of the patch file because a diff would contain the removed secret; apply it with \`muraqib-agent fix --apply\``);
     for (const w of o.fix.warnings) lines.push(`  - WARNING: ${w}`);
   }
   for (const o of rejected) lines.push(`- Not applied: ${o.fix.title} - ${o.note ?? "rejected"}`);
@@ -93,19 +98,33 @@ function solutionSection(result: FixSessionResult): string[] {
   return [...lines, ""];
 }
 
+/** What one layer did across the accepted fixes: how many it judged, and the distinct reasons it did not judge the others. */
+function layerLine(name: LayerName, accepted: readonly FixOutcome[]): string {
+  const ran = accepted.filter((o) => o.checks?.[name].status === "ok").length;
+  const reasons = [...new Set(accepted.flatMap((o) => (o.checks === undefined ? ["no check results recorded"] : o.checks[name].status !== "ok" ? [o.checks[name].reason ?? "no reason given"] : [])))];
+  if (ran === accepted.length) return `- ${name}: checked, ok for ${ran} of ${accepted.length} accepted fixes`;
+  if (ran === 0) return `- ${name}: NOT checked (${reasons.join("; ")})`;
+  return `- ${name}: checked for ${ran} of ${accepted.length} accepted fixes; NOT checked for the rest (${reasons.join("; ")})`;
+}
+
 function testingSection(result: FixSessionResult): string[] {
-  const accepted = result.outcomes.filter((o) => o.status === "verified" || o.status === "applied").length;
+  const accepted = result.outcomes.filter((o) => o.status === "verified" || o.status === "applied");
   const rejected = result.outcomes.filter((o) => o.status === "rejected").length;
   const lines = ["## الاختبار / Testing", ""];
-  lines.push(`- Every fix was applied to a temporary copy of the project and the audit was re-run: ${accepted} accepted, ${rejected} rejected. A fix is accepted only when its issue disappears and no new issue appears.`);
+  lines.push(`- Every fix was applied to a temporary copy of the project and the audit was re-run: ${accepted.length} accepted, ${rejected} rejected. A fix is accepted only when its issue disappears and no new issue appears.`);
   if (result.issuesBefore !== undefined && result.issuesAfter !== undefined) {
     lines.push(`- Issues reported: ${result.issuesBefore} before, ${result.issuesAfter} after the accepted fixes${result.outcomes.some((o) => o.fix.removesSecret && o.status === "verified") ? " (secret fixes are not applied in propose mode, so they still count)" : ""}.`);
   }
+  if (accepted.length > 0) {
+    lines.push("- Layers that judged the accepted fixes:", ...LAYER_NAMES.map((name) => `  ${layerLine(name, accepted)}`));
+  }
+  if (result.testGate !== undefined) lines.push(`- ${testGateLine(result.testGate)}.`);
   const passed = [...new Set(result.outcomes.flatMap((o) => o.commandCheck?.passed ?? []))];
   const unusable = [...new Set(result.outcomes.flatMap((o) => o.commandCheck?.warnings ?? []))];
-  if (passed.length > 0) lines.push(`- Verify commands run on the fixed copy and passed: ${passed.map((c) => `\`${c}\``).join(", ")}.`);
+  if (passed.length > 0) lines.push(`- Commands run on the fixed copy and passed: ${passed.map((c) => `\`${c}\``).join(", ")}.`);
   for (const w of unusable) lines.push(`- ${w}`);
-  lines.push("- Not covered by this tool: the project's own tests. Run `npm run type-check && npm run build && npm run lint && npm test` before pushing.");
+  const allRan = accepted.length > 0 && accepted.every((o) => LAYER_NAMES.every((name) => o.checks?.[name].status === "ok"));
+  if (accepted.length > 0) lines.push(allRan ? "- The build is not run by this tool: run `npm run build` before pushing." : "- A layer marked NOT checked above did not run: run it yourself (`npm run type-check && npm run build && npm run lint && npm test`) before pushing. The build is never run by this tool.");
   return [...lines, ""];
 }
 
@@ -128,6 +147,6 @@ export function formatPrDescription(plan: AgentPlan, result: FixSessionResult): 
  */
 export async function buildPrDescription(options: PrDescriptionOptions): Promise<PrDescription> {
   const plan = await createPlan({ projectRoot: options.projectRoot, osv: options.scan?.osv, docker: options.scan?.docker });
-  const result = await runFixSession({ projectRoot: options.projectRoot, mode: "propose", choices: options.choices, fixers: options.fixers ?? DEFAULT_FIXERS, verifyCommands: options.verifyCommands, verifyTimeoutMs: options.verifyTimeoutMs, scan: options.scan });
+  const result = await runFixSession({ projectRoot: options.projectRoot, mode: "propose", choices: options.choices, fixers: options.fixers ?? DEFAULT_FIXERS, verifyCommands: options.verifyCommands, verifyTimeoutMs: options.verifyTimeoutMs, scan: options.scan, skipLint: options.skipLint, skipTypeCheck: options.skipTypeCheck, skipTests: options.skipTests });
   return formatPrDescription(plan, result);
 }

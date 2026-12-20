@@ -12,7 +12,7 @@ export function git(cwd: string, ...args: string[]): string {
 
 /** A fresh repository with an identity, in a unique temp directory (realpath'd, as git reports it). */
 export function initRepo(): string {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "muraqib-hooks-")));
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "muraqib-hooks-")));
   git(dir, "init", "-q");
   git(dir, "config", "user.email", "test@example.com");
   git(dir, "config", "user.name", "Test");

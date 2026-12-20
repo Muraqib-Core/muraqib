@@ -42,6 +42,7 @@
     "self-audit": "node bin/muraqib.js audit --project . --no-interactive",
     "prepublishOnly": "npm run build && npm test",
     "muraqib": "tsx src/cli/index.ts audit -i",
+    "precision": "node validation/precision.mjs --check",
     "docs:generate": "node scripts/generate-docs.mjs",
     "docs:check": "node scripts/generate-docs.mjs --check"
   },

@@ -3,6 +3,7 @@
  * placeholders, entropy and URL credentials. Pure: no I/O, no globals.
  */
 import { SECRET_VALUE_PATTERNS } from "./secret-formats.js";
+import { isKnownExampleValue } from "../utils/known-example-values.js";
 
 const SENSITIVE_KEY_WORDS = new Set([
   "PASSWORD", "PASSWD", "SECRET", "SECRETS", "TOKEN", "TOKENS",
@@ -177,7 +178,7 @@ export function matchesSecretPattern(value: string): boolean {
  */
 export function isExposedEnvValue(key: string, rawValue: string, muraqibKeys: ReadonlySet<string>): boolean {
   const value = rawValue.trim();
-  if (value === "" || isPlaceholder(value)) return false;
+  if (value === "" || isPlaceholder(value) || isKnownExampleValue(value)) return false;
   if (muraqibKeys.has(key.toUpperCase())) return true;
   if (matchesSecretPattern(value)) return true;
   if (tryParseUrl(value) !== undefined) return false;
@@ -195,7 +196,7 @@ export function isExposedEnvValue(key: string, rawValue: string, muraqibKeys: Re
  */
 export function isExposedPackageValue(key: string, rawValue: string): boolean {
   const value = rawValue.trim();
-  if (value === "" || isPlaceholder(value)) return false;
+  if (value === "" || isPlaceholder(value) || isKnownExampleValue(value)) return false;
   if (matchesSecretPattern(value)) return true;
   if (tryParseUrl(value) !== undefined || isNonSecretLiteral(value)) return false;
   return isSensitiveKey(key, new Set());

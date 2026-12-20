@@ -44,6 +44,7 @@ COMMANDS:
   tool-schema                Print tool definitions (MCP / tool-use compatible) as JSON
   image --image <name>       Trivy scan of a local Docker image
   runtime --container <name> Read-only inspection of a running container
+  ai doctor                  Check the AI setup: key, @google/genai, network, usable models, test call (exit 0 ok, 1 failed, 2 usage)
   hook install|uninstall     Manage git hooks: pre-commit secret scan, opt-in pre-push audit (--pre-push)
 
 OPTIONS:
@@ -59,7 +60,9 @@ OPTIONS:
       --engine <name>        Env validation engine: custom, zod, valibot, arktype (implies the scan layer)
       --docker               Enable Docker discovery
       --ai-advisory          Enable AI-powered advisory
-      --all                  List every info finding (repeated ones are grouped after the first 3 by default)
+      --all                  Text report without limits: every rule, location and finding in full
+      --max-lines <n>        Line budget of the text report before its footer (default 60, minimum 10)
+  -q, --quiet                Text report: only critical and error findings, then one summary line
       --docker-native        Use the local Docker daemon for image checks
       --json                 Shorthand for --format json
       --report               Shorthand for --format md (security scorecard & compliance report)
@@ -87,6 +90,9 @@ EXAMPLES:
 
   # Add OSV vulnerability scanning to the audit
   muraqib audit --osv
+
+  # Find out why --ai-advisory does not work (never prints the key)
+  muraqib ai doctor
 
   # Block commits that stage secrets (add --pre-push for the heavier audit before pushing)
   muraqib hook install

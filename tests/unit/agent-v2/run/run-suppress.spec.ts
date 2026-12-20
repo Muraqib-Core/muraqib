@@ -97,7 +97,7 @@ describe("run --offer-ignore-secret", () => {
     expect(io.asked[1]).toContain("it is NOT fixed");
     expect(readFileSync(join(root, "src/routes.ts"), "utf-8")).toContain("// muraqib-ignore-secret");
     expect(io.stdout).toContain("SUPPRESSED, not fixed");
-    expect(io.stdout).toContain("Fixes applied: 0 of 0 verified");
+    expect(io.stdout).toContain("Fixes applied: 0 of 0 accepted");
     expect(io.stdout).toContain("Hidden: 1 finding suppressed with muraqib-ignore-secret (not fixed)");
     expect(io.stdout).toMatch(/\[1 fewer: 0 from fixes, 1 hidden by suppression, not fixed\]/);
     const text = readFileSync(report, "utf-8");

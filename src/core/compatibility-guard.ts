@@ -6,6 +6,7 @@ import type { AuditResult, AuditIssue, AuditContext } from "./types.js";
 import { CompatibilityEngine } from "../scan/scanners/compatibility/compatibility-engine.js";
 import { enrichIssue } from "../scan/bridge.js";
 import { nonEmpty } from "../utils/defaults.js";
+import { stripBom } from "../shared/json-text.js";
 
 /** A single structured compatibility finding. */
 export interface CompatibilityFinding {
@@ -168,7 +169,7 @@ function performCompatibilityAuditInternal(
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(readFileSync(packageJsonPath, "utf-8"));
+    parsed = JSON.parse(stripBom(readFileSync(packageJsonPath, "utf-8")));
   } catch {
     return invalidPackageJson("❌ Failed to parse package.json", "package.json could not be read or parsed as JSON");
   }

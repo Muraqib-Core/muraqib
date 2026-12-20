@@ -1,0 +1,56 @@
+{
+  "_comment": "Guarded rules of validation/triage-current.csv: the most FALSE POSITIVE rows and the fewest TRUE POSITIVE rows each rule may have. Lower or raise the numbers only when triage-current.csv is relabelled after a new run of validation/run.sh; see validation/README.md.",
+  "rules": {
+    "DEPENDENCY_CIRCULAR": {
+      "maxFalsePositive": 0,
+      "minTruePositive": 14
+    },
+    "DEPENDENCY_DEPRECATED_API": {
+      "maxFalsePositive": 0
+    },
+    "ASYNC_THEN_WITHOUT_CATCH": {
+      "maxFalsePositive": 0,
+      "minTruePositive": 4
+    },
+    "ASYNC_CALLBACK_HELL": {
+      "maxFalsePositive": 2
+    },
+    "ASYNC_FLOATING_PROMISE": {
+      "maxFalsePositive": 0
+    },
+    "CONFIG_MISSING_CONFIG": {
+      "maxFalsePositive": 0,
+      "minTruePositive": 3
+    },
+    "CONFIG_TRACKED_ENV_FILE": {
+      "maxFalsePositive": 0
+    },
+    "CONFIG_EXPOSED_SECRET": {
+      "maxFalsePositive": 1
+    },
+    "ENV_UNDOCUMENTED": {
+      "maxFalsePositive": 0,
+      "minTruePositive": 3
+    },
+    "ENV_EXAMPLE_MISSING": {
+      "maxFalsePositive": 0
+    },
+    "SECRET_PASSWORD": {
+      "maxFalsePositive": 0,
+      "minTruePositive": 1
+    },
+    "compat-node-engine-mismatch": {
+      "maxFalsePositive": 0,
+      "minTruePositive": 1
+    },
+    "EMPTY_FUNCTION": {
+      "maxFalsePositive": 0
+    },
+    "UNREACHABLE_CODE": {
+      "maxFalsePositive": 0
+    },
+    "SEC_WEAK_SECRET": {
+      "maxFalsePositive": 0
+    }
+  }
+}

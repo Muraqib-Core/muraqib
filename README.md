@@ -184,7 +184,7 @@ CI enforces a minimum of 85% coverage (lines, functions, branches, statements). 
 - `memory-guard` measures the Muraqib process itself, not your application.
 - `image-guard` reports file paths relative to the current working directory, not to `--project`.
 - Docker image checks need `docker` and `trivy`; `--osv` needs network access.
-- Linux is the tested platform for the CLI. On Windows only the agent tests run in CI; macOS is untested.
+- Linux is the platform with proven CI runs. Windows and macOS are expected to work and a CI job now runs the full test suite on both, but it has not yet been observed green on a real Windows machine (details: [docs/windows.md](docs/windows.md)).
 - Analysis is regex-based, not data-flow: a value that reaches `eval` or SQL through another function is not seen.
 
 The full list, with the file behind each item, is in [docs/limitations.md](docs/limitations.md).
@@ -210,6 +210,7 @@ Muraqib complements ESLint, CodeQL and `npm audit`; it does not replace them. It
 
 - The pre-commit hook does not block when Muraqib itself cannot run: a missing binary or exit status 2, 3 or 127 is allowed with a warning (`tests/unit/hooks/hook-script.spec.ts`).
 - AI features are opt-in. `--ai-advisory` and `muraqib-agent --explain` never send file contents; `muraqib-agent fix --ai-fix` does send a few lines of code around compiler errors (redacted, with a notice, never without the flag; `--ai-fix --dry-run` prints the request instead). `--explain` sends the file path and line number of each finding, `--ai-advisory` sends no file paths. Both redact text before sending and abort the call, sending nothing, if a secret still survives redaction (`tests/unit/ai/advisor.spec.ts`, `tests/unit/agent-v2/explain/explainer.spec.ts`). `--ai-advisory` also sends dependency names with plain version ranges and env variable names; the exact fields per flag are listed in [docs/limitations.md](docs/limitations.md#what-is-sent-to-gemini).
+- If an AI feature does not answer, run `muraqib ai doctor`: it checks key, `@google/genai`, network and the models your key can use, and when the built-in Gemini names are dead the AI features pick a working model from your key's own list (untested with a real key; see [docs/ai.md](docs/ai.md#which-model-is-used-and-muraqib-ai-doctor)).
 - The [VS Code extension](extension/README.md) runs the same engine and fills the Problems panel. It never edits your code.
 
 ## Documentation

@@ -8,6 +8,8 @@
  * - `ENV_UNDOCUMENTED` (warning): one issue per variable that `.env.example` does not mention
  *   (`KEY=` or `# KEY=` counts as documented), located at its first read.
  *
+ * A monorepo that keeps an `.env.example` in each app is documented by those files too (`apps/web/.env.example`).
+ *
  * Variables the platform provides (`CI`, `NODE_ENV`, CI provider detection variables, `TERM`, `HOME`, `PATH`,
  * `XDG_*`, `npm_config_*`, ... see {@link PLATFORM_VARIABLES}) are never reported. Reads in non-production
  * paths (tests, benchmarks, fixtures, examples, docs), on a line containing `muraqib-ignore-env`, in files
@@ -17,6 +19,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { readDirEntries } from "../shared/fs-safe.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
 import { blankJsxText, mayContainJsx } from "../utils/jsx-text.js";
 import { isNonProductionPath } from "../utils/non-production-path.js";
@@ -34,6 +37,15 @@ const ENV_EXAMPLE = ".env.example";
 export const PLATFORM_VARIABLES: ReadonlySet<string> = new Set([
   // Runtime and tooling
   "NODE_ENV", "CI",
+  // Exported by npm, pnpm and yarn to the scripts they run (the folder where the command was started)
+  "INIT_CWD",
+  // Set by test runners for every worker (Vitest, Jest)
+  "VITEST", "VITEST_WORKER_ID", "VITEST_POOL_ID", "JEST_WORKER_ID",
+  // Set by the Next.js runtime (`nodejs` or `edge`); not by the project
+  "NEXT_RUNTIME",
+  // Set by hosting platforms for every build and invocation (Vercel, Netlify, Cloudflare Pages, AWS Lambda)
+  "VERCEL", "VERCEL_ENV", "VERCEL_URL", "VERCEL_REGION", "VERCEL_GIT_COMMIT_SHA", "VERCEL_GIT_COMMIT_REF",
+  "NETLIFY", "CF_PAGES", "AWS_LAMBDA_FUNCTION_NAME", "AWS_EXECUTION_ENV", "LAMBDA_TASK_ROOT",
   // Terminal and shell
   "TERM", "NO_COLOR", "FORCE_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "COLORTERM", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "PATH", "PWD",
   // Locale, time zone and editor
@@ -98,6 +110,35 @@ export function readDocumentedKeys(projectRoot: string): Set<string> | undefined
     if (match?.[1] !== undefined) keys.add(match[1]);
   }
   return keys;
+}
+
+/** Folders never searched for an app's own `.env.example`: dependencies, VCS data and build output. */
+const EXAMPLE_SEARCH_SKIP: ReadonlySet<string> = new Set(["node_modules", ".git", "dist", "build", "out", "coverage", ".next", ".turbo", ".cache", "vendor"]);
+/** How many folders below the project root are searched for an app's own `.env.example`. */
+const EXAMPLE_SEARCH_DEPTH = 4;
+
+/** An app's own `.env.example`: the folder it sits in (project-relative, `/`) and the names it documents. */
+export interface NestedExample {
+  dir: string;
+  keys: ReadonlySet<string>;
+}
+
+/** The `.env.example` files in sub-folders (`apps/web/.env.example`), each with the folder it covers. */
+export function readNestedExamples(projectRoot: string): NestedExample[] {
+  const found: NestedExample[] = [];
+  const visit = (relative: string, depth: number): void => {
+    for (const entry of readDirEntries(join(projectRoot, relative))) {
+      if (entry.isDirectory() && depth < EXAMPLE_SEARCH_DEPTH && !EXAMPLE_SEARCH_SKIP.has(entry.name)) visit(relative === "" ? entry.name : `${relative}/${entry.name}`, depth + 1);
+      if (entry.isFile() && entry.name === ENV_EXAMPLE && relative !== "") found.push({ dir: relative, keys: readDocumentedKeys(join(projectRoot, relative)) ?? new Set<string>() });
+    }
+  };
+  visit("", 0);
+  return found;
+}
+
+/** The nested example whose folder holds `file` (the deepest one), if any. */
+function coveringExample(examples: readonly NestedExample[], file: string): NestedExample | undefined {
+  return examples.filter((example) => file.startsWith(`${example.dir}/`)).sort((a, b) => b.dir.length - a.dir.length)[0];
 }
 
 /** True for a Vite built-in read from `import.meta.env`. */
@@ -184,38 +225,51 @@ export class EnvDocsGuard extends BaseGuard {
   async execute(): Promise<AuditResult> {
     const usages = collectUsages(this.projectRoot);
     if (usages.size === 0) return this.ok("No environment variables read in source");
-    const documented = readDocumentedKeys(this.projectRoot);
+    const rootKeys = readDocumentedKeys(this.projectRoot);
+    // A monorepo documents each app's variables in the app's own `.env.example`: a variable read inside such an app is judged
+    // against that file, and counts as documented when any template of the project names it.
+    const nested = readNestedExamples(this.projectRoot);
     const names = [...usages.keys()].sort();
+    const covered = (name: string): boolean => {
+      const usage = usages.get(name);
+      return usage !== undefined && coveringExample(nested, usage.file) !== undefined;
+    };
 
-    if (documented === undefined) {
-      return this.issues(
-        [
-          this.createIssue(
-            "ENV_EXAMPLE_MISSING",
-            "warning",
-            "Missing .env.example",
-            `Source reads ${names.length} environment variable(s) (${names.join(", ")}) but ${ENV_EXAMPLE} does not exist`,
-            { file: ENV_EXAMPLE },
-            `Create ${ENV_EXAMPLE} listing every variable with a placeholder value`,
-            ["env"]
-          ),
-        ],
-        `${ENV_EXAMPLE} is missing`
-      );
+    if (rootKeys === undefined) {
+      const uncovered = names.filter((name) => !covered(name));
+      if (uncovered.length > 0) {
+        return this.issues(
+          [
+            this.createIssue(
+              "ENV_EXAMPLE_MISSING",
+              "warning",
+              "Missing .env.example",
+              `Source reads ${uncovered.length} environment variable(s) (${uncovered.join(", ")}) but ${ENV_EXAMPLE} does not exist`,
+              { file: ENV_EXAMPLE },
+              `Create ${ENV_EXAMPLE} listing every variable with a placeholder value`,
+              ["env"]
+            ),
+          ],
+          `${ENV_EXAMPLE} is missing`
+        );
+      }
     }
 
+    const documented = new Set<string>([...(rootKeys ?? []), ...nested.flatMap((example) => [...example.keys])]);
     const issues: AuditIssue[] = [];
-    for (const name of names) {
+    for (const name of names.filter((candidate) => rootKeys !== undefined || covered(candidate))) {
       const usage = usages.get(name);
       if (usage === undefined || documented.has(name)) continue;
+      const template = coveringExample(nested, usage.file);
+      const templatePath = template === undefined ? ENV_EXAMPLE : `${template.dir}/${ENV_EXAMPLE}`;
       issues.push(
         this.createIssue(
           "ENV_UNDOCUMENTED",
           "warning",
           "Undocumented environment variable",
-          `${name} is read in ${usage.file}:${usage.line} but missing from ${ENV_EXAMPLE}`,
+          `${name} is read in ${usage.file}:${usage.line} but missing from ${templatePath}`,
           { file: usage.file, line: usage.line },
-          `Add ${name}= with a placeholder to ${ENV_EXAMPLE}`,
+          `Add ${name}= with a placeholder to ${templatePath}`,
           ["env"]
         )
       );
