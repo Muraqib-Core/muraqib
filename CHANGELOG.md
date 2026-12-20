@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A folder without `package.json` now reports "No package.json found in <path>: this is not a Node.js project", with a hint to use `-p <path>`, instead of the generic missing-config message.
+
 - **Behavior change: `muraqib` now rejects an unknown option or command with exit `2`.** Before, `muraqib audit --fail-on-warnning` (a typo), `muraqib audit --bogus-flag` and `muraqib bogus` ran a full audit and ignored the unknown word, so a CI step with a typo exited `0` with the gate off. They now print `Unknown argument: <option>` or `Unknown command: <word>` (with `Did you mean ...?` when it looks like a typo) and `Run 'muraqib --help' for usage.` on stderr, run no audit and exit `2`, the code `muraqib-agent` already uses for a usage error. This covers the guard audit, the workflow flags (`--silent`, `--url`, `--skip-*`, ...) and the scan-layer commands (`resolve`, `image`, `runtime`). **A script that passed a wrong option and passed by mistake will now fail with exit `2`**; fix the option (nothing else about a correct command changes). `--help`/`-h` and `--version` are unchanged; an empty argument (an unset shell variable) and a positional directory (the existing `Ignoring '<path>'` warning) are still accepted.
 - `--flag=value` now works for every option that takes a value (`--format=json`, `--project=./app`, `--url=http://...`); it used to be ignored without a message.
 

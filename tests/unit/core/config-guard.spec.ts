@@ -27,6 +27,13 @@ describe("Config Guard", () => {
     ).toBe(true);
   });
 
+  it("says the folder is not a Node.js project when package.json is missing", () => {
+    const issue = performConfigAudit(tempDir).issues.find((i) => i.file === "package.json");
+    expect(issue?.type).toBe("missing_config");
+    expect(issue?.message).toContain("not a Node.js project");
+    expect(issue?.suggestion).toContain("-p <path>");
+  });
+
   it("requires .eslintignore when ESLint is used without a flat config", () => {
     writeFileSync(join(tempDir, "package.json"), JSON.stringify({ devDependencies: { eslint: "^8.0.0" } }));
     const result = performConfigAudit(tempDir);

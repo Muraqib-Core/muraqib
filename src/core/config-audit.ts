@@ -146,6 +146,17 @@ function reportMissingConfig(config: string, root: string, pkg: PackageJson | un
     sink.reports.push(`ℹ️ No ${config} (project does not appear to use TypeScript)`);
     return;
   }
+  if (config === "package.json") {
+    sink.issues.push({
+      type: "missing_config",
+      file: config,
+      severity: MISSING_CONFIG_SEVERITY[config] ?? "high",
+      message: `No package.json found in ${root}: this is not a Node.js project`,
+      suggestion: "Run Muraqib from a Node.js project root, or pass the project folder with -p <path>",
+    });
+    sink.reports.push(`❌ No package.json: ${root} is not a Node.js project`);
+    return;
+  }
   sink.issues.push({
     type: "missing_config",
     file: config,
