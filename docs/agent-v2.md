@@ -57,8 +57,11 @@ A fix is checked by up to four layers, each on a temporary copy, before and afte
 ```
 [accepted] Add .catch() to the fetch() chain in src/server.ts:5
    checked: audit ok, tsc ok, lint ok, tests skipped (no test script in package.json)
-   not checked: tests (no test script in package.json)
+
+  not checked: tests (no test script in package.json) [1 of 1 fix]
 ```
+
+Each fix's `checked:` line names every layer with its reason; the `not checked:` lines are printed once per layer and reason with how many fixes they concern, so a report of thirty fixes does not repeat them thirty times.
 
 | Layer | What runs | Skipped when | Switch off |
 |---|---|---|---|
