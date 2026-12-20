@@ -335,7 +335,8 @@ const HANDLER_NAME = /^(?:on|handle)[A-Z_]/;
 /**
  * Whether an empty function is a deliberate no-op: a `noop` name, a placeholder or handler name, a default value
  * (`{ onClose = () => {} }`, `(cb = () => {})`), which is how optional callbacks are written, or a `let` / `var`
- * that is reassigned later (`let unsubscribe = () => {}`).
+ * that is reassigned later (`let unsubscribe = () => {}`), or a no-op assigned to a member of another object
+ * (`stream._read = () => {}`), which stubs a method.
  *
  * @param code - The file's masked source
  * @param index - Offset of the match
@@ -346,6 +347,8 @@ const HANDLER_NAME = /^(?:on|handle)[A-Z_]/;
 function isIntentionalNoop(code: string, index: number, name: string, isArrow: boolean): boolean {
   if (NOOP_NAME.test(name) || PLACEHOLDER_NAME.test(name) || HANDLER_NAME.test(name)) return true;
   if (!isArrow) return false;
+  // `stream._read = () => {}`: assigning a no-op to a member of another object overrides (stubs) a method on purpose.
+  if (code.charAt(index - 1) === ".") return true;
   const before = code.slice(0, index).trimEnd();
   return before.endsWith("{") || before.endsWith(",") || before.endsWith("(") || /(?:^|[^\w$])(?:let|var)$/.test(before);
 }
