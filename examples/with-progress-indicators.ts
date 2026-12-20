@@ -7,11 +7,95 @@
  * - Handling audit results
  */
 
-import { performConfigAudit } from "../src/core/config-guard.js";
-import { performMemoryAudit } from "../src/core/memory-guard.js";
-import { createProgress, MetricsCollector } from "../src/shared/progress.js";
+import { performConfigAudit, type ConfigAuditResult } from "../src/core/config-guard.js";
+import { performMemoryAudit, type MemoryAuditResult } from "../src/core/memory-guard.js";
 
-async function auditProjectWithMetrics(projectPath: string) {
+// ─────────────────────────────────────────────────────────────────────────
+// Self-contained progress + metrics helpers (previously src/shared/progress,
+// removed from the library because nothing in src/ used it).
+// ─────────────────────────────────────────────────────────────────────────
+
+interface AuditMetrics {
+  moduleName: string;
+  duration: number;
+  filesScanned?: number | undefined;
+  itemsFound?: number | undefined;
+}
+
+class SimpleProgress {
+  private readonly startTime = Date.now();
+
+  constructor(
+    private readonly title: string,
+    private readonly silent = false
+  ) {}
+
+  start(): void {
+    if (!this.silent) console.log(`⏳ ${this.title}...`);
+  }
+
+  succeed(message?: string, fileCount?: number): void {
+    if (this.silent) return;
+    const countStr = fileCount !== undefined ? ` (${fileCount} files scanned)` : "";
+    console.log(`✅ ${message ?? "Done"}${countStr} [${this.elapsedSeconds()}s]\n`);
+  }
+
+  fail(error: string): void {
+    if (this.silent) return;
+    console.log(`❌ ${error} [${this.elapsedSeconds()}s]\n`);
+  }
+
+  private elapsedSeconds(): string {
+    return ((Date.now() - this.startTime) / 1000).toFixed(1);
+  }
+}
+
+function createProgress(title: string, silent = false): SimpleProgress {
+  return new SimpleProgress(title, silent);
+}
+
+class MetricsCollector {
+  private readonly metrics: AuditMetrics[] = [];
+
+  constructor(private readonly silent = false) {}
+
+  record(moduleName: string, duration: number, filesScanned?: number, itemsFound?: number): void {
+    this.metrics.push({ moduleName, duration, filesScanned, itemsFound });
+  }
+
+  printSummary(): void {
+    if (this.silent || this.metrics.length === 0) return;
+
+    console.log("\n📊 Audit Performance Metrics:");
+    console.log("────────────────────────────");
+
+    let totalTime = 0;
+    let totalFiles = 0;
+
+    for (const m of this.metrics) {
+      totalTime += m.duration;
+      const fileStr = m.filesScanned !== undefined ? ` | ${m.filesScanned} files` : "";
+      const itemStr = m.itemsFound !== undefined ? ` | ${m.itemsFound} found` : "";
+      console.log(`  ${m.moduleName.padEnd(20)} ${(m.duration / 1000).toFixed(2)}s${fileStr}${itemStr}`);
+      totalFiles += m.filesScanned ?? 0;
+    }
+
+    console.log("────────────────────────────");
+    console.log(`  Total Time: ${(totalTime / 1000).toFixed(2)}s`);
+    if (totalFiles > 0) console.log(`  Total Files: ${totalFiles}`);
+    console.log("");
+  }
+
+  getMetrics(): AuditMetrics[] {
+    return [...this.metrics];
+  }
+}
+
+async function auditProjectWithMetrics(projectPath: string): Promise<{
+  success: boolean;
+  results: { config: ConfigAuditResult; memory: MemoryAuditResult };
+  metrics: AuditMetrics[];
+}> {
   console.log("🚀 Starting Muraqib audit with progress indicators...\n");
 
   const metrics = new MetricsCollector(false); // false = show output
@@ -27,8 +111,8 @@ async function auditProjectWithMetrics(projectPath: string) {
   const configResult = performConfigAudit(projectPath);
   const configDuration = Date.now() - configStart;
 
-  if (configResult.isValid) {
-    configProgress.succeed("✓ Configuration is secure", configResult.reports.length);
+  if (configResult.isHealthy) {
+    configProgress.succeed("Configuration is secure", configResult.configFiles.found.length);
   } else {
     configProgress.fail("Configuration issues found");
     console.log("\nFound issues:");
@@ -40,8 +124,8 @@ async function auditProjectWithMetrics(projectPath: string) {
   metrics.record(
     "Config Audit",
     configDuration,
-    3, // number of config files checked
-    configResult.insecureConfigs.length
+    configResult.configFiles.found.length, // config files found
+    configResult.issues.length
   );
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -55,7 +139,7 @@ async function auditProjectWithMetrics(projectPath: string) {
   const memDuration = Date.now() - memStart;
 
   if (memResult.isOptimized) {
-    memProgress.succeed("✓ Memory usage is optimal");
+    memProgress.succeed("Memory usage is optimal");
   } else {
     memProgress.fail("Memory optimization issues found");
     console.log("\nFound issues:");
@@ -77,14 +161,14 @@ async function auditProjectWithMetrics(projectPath: string) {
 
   // Show results
   console.log("\nResults:");
-  console.log(`  Config Audit:  ${configResult.isValid ? "✅ PASS" : "❌ FAIL"}`);
+  console.log(`  Config Audit:  ${configResult.isHealthy ? "✅ PASS" : "❌ FAIL"}`);
   console.log(`  Memory Audit:  ${memResult.isOptimized ? "✅ PASS" : "❌ FAIL"}`);
 
   // Show metrics
   metrics.printSummary();
 
   // Overall status
-  const allPassed = configResult.isValid && memResult.isOptimized;
+  const allPassed = configResult.isHealthy && memResult.isOptimized;
   console.log(`\n${allPassed ? "✅" : "⚠️"} Overall: ${allPassed ? "HEALTHY" : "NEEDS ATTENTION"}`);
   console.log(`⏱️  Total time: ${(totalDuration / 1000).toFixed(2)}s\n`);
 
@@ -98,10 +182,10 @@ async function auditProjectWithMetrics(projectPath: string) {
 // ─────────────────────────────────────────────────────────────────────────
 // Example with error handling
 // ─────────────────────────────────────────────────────────────────────────
-async function main() {
+async function main(): Promise<void> {
   try {
     // Use current directory or pass custom path
-    const projectPath = process.argv[2] || "./";
+    const projectPath = process.argv[2] ?? "./";
 
     const auditResults = await auditProjectWithMetrics(projectPath);
 
