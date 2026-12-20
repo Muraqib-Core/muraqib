@@ -6,7 +6,7 @@ Muraqib is built to catch the mistakes that AI-generated code tends to leave beh
 
 ## Get started
 
-1. Install **Muraqib** from the Extensions view (or run `ext install muraqib-core.muraqib-vscode`).
+1. Build the extension (`cd extension && npm ci && npm run package`) and install the resulting `.vsix` with `code --install-extension muraqib-vscode-<version>.vsix`. It is not published on the Marketplace.
 2. Open a project folder and trust the workspace when VS Code asks.
 3. Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and run **Muraqib: Run Audit**.
 

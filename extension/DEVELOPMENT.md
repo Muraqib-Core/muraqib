@@ -1,6 +1,6 @@
 # Muraqib for VS Code: development
 
-This file is for people working on the extension. The user-facing description (shown on the Marketplace) is [README.md](README.md).
+This file is for people working on the extension. The user-facing description  is [README.md](README.md).
 
 The extension is a thin client of `muraqib-core`: it calls `runAuditForAgent` for audits and `getWebviewHtml` for the documentation page. It never edits your code.
 
@@ -54,7 +54,7 @@ extension/
   tests/      Vitest specs, including XSS and path-traversal cases
 ```
 
-## Packaging and publishing
+## Packaging
 
 `npm run package` builds the core and the extension and writes `muraqib-vscode-<version>.vsix`. `scripts/bundle.mjs` bundles the extension host together with `muraqib-core` and its runtime dependencies into one CommonJS file (`dist/host/extension.js`, built with esbuild for `node18`), and `scripts/package.mjs` packages it from a clean staging directory, so the `.vsix` runs on a machine that has nothing but VS Code. The AI SDK and schema engines (`@google/genai`, `arktype`, `valibot`) are optional peers of the core and are not shipped.
 
@@ -64,24 +64,11 @@ npm run package
 code --install-extension muraqib-vscode-0.1.0.vsix   # smoke-test in a clean profile
 ```
 
-Releases are published by `.github/workflows/extension-release.yml` when a tag `extension-v<version>` is pushed (the version must match `extension/package.json`):
-
-```bash
-# bump "version" in extension/package.json and add an entry to extension/CHANGELOG.md, merge, then:
-git tag extension-v0.1.0 && git push origin extension-v0.1.0
-```
-
-One-time setup:
-
-1. Create the `muraqib-core` publisher at https://marketplace.visualstudio.com/manage (the `publisher` field must match).
-2. Create an Azure DevOps personal access token (organization: all accessible organizations, scope **Marketplace > Manage**) and save it as the repository secret `VSCE_PAT`.
-3. Optional, for Open VSX (VSCodium, Cursor, ...): create the namespace with `npx ovsx create-namespace muraqib-core -p <token>`, then save the token as the repository secret `OVSX_PAT`. Without it the Open VSX step is skipped.
-
-The Marketplace page shows `README.md` (user-facing). This file is developer documentation and is not shipped in the `.vsix`.
+The extension is **not published** to the Visual Studio Marketplace or Open VSX; it is distributed only as a local `.vsix` built with `npm run package`. There is no release workflow for it, so no `VSCE_PAT` or `OVSX_PAT` secret is needed. If publishing is ever wanted again, add a tag-triggered workflow that runs `vsce publish --packagePath` on the built `.vsix`.
 
 ## Runtime compatibility
 
-The bundle targets `node18` because VS Code 1.85 runs extensions on Node 18, while `muraqib-core` declares `node >=20.12` for its CLI. Before a release, smoke-test the packaged extension on the oldest supported VS Code (1.85) and check that no Node 20-only API is reached from `runAuditForAgent` (the CLI-only `util.styleText` in `src/scan/cli/resolve-workflow.ts` is the known Node 20.12+ API in the bundle).
+The bundle targets `node18` because VS Code 1.85 runs extensions on Node 18, while `muraqib-core` declares `node >=20.12` for its CLI. Before sharing a build, smoke-test the packaged extension on the oldest supported VS Code (1.85) and check that no Node 20-only API is reached from `runAuditForAgent` (the CLI-only `util.styleText` in `src/scan/cli/resolve-workflow.ts` is the known Node 20.12+ API in the bundle).
 
 ## License
 

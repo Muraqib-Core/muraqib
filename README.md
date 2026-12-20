@@ -210,7 +210,7 @@ Muraqib complements ESLint, CodeQL and `npm audit`; it does not replace them. It
 
 - The pre-commit hook does not block when Muraqib itself cannot run: a missing binary or exit status 2, 3 or 127 is allowed with a warning (`tests/unit/hooks/hook-script.spec.ts`).
 - AI features are opt-in. `--ai-advisory` and `muraqib-agent --explain` never send file contents; `muraqib-agent fix --ai-fix` does send a few lines of code around compiler errors (redacted, with a notice, never without the flag; `--ai-fix --dry-run` prints the request instead). `--explain` sends the file path and line number of each finding, `--ai-advisory` sends no file paths. Both redact text before sending and abort the call, sending nothing, if a secret still survives redaction (`tests/unit/ai/advisor.spec.ts`, `tests/unit/agent-v2/explain/explainer.spec.ts`). `--ai-advisory` also sends dependency names with plain version ranges and env variable names; the exact fields per flag are listed in [docs/limitations.md](docs/limitations.md#what-is-sent-to-gemini).
-- The [VS Code extension](extension/README.md) runs the same engine and fills the Problems panel. It never edits your code.
+- The [VS Code extension](extension/README.md) runs the same engine and fills the Problems panel. It never edits your code. It is not published to the Marketplace: build the `.vsix` from `extension/` yourself.
 
 ## Documentation
 

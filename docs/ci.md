@@ -31,7 +31,7 @@ verified_at: f8df45f
   run: npx -p @muraqib/core muraqib audit --no-interactive --report -o "$GITHUB_STEP_SUMMARY"
 ```
 
-Prefer the editor? The [VS Code extension](../extension/README.md) runs the same engine, fills the **Problems** panel and
+Prefer the editor? The [VS Code extension](../extension/README.md) (built locally, not published to the Marketplace) runs the same engine, fills the **Problems** panel and
 shows a status-bar counter. It never edits your code.
 
 ### 📊 Know where you stand
@@ -59,7 +59,6 @@ Workflows (generated from `.github/workflows/`):
 | CodeQL | `.github/workflows/codeql.yml` | push, pull_request, schedule | `analyze` |
 | Commit Identity | `.github/workflows/commit-identity.yml` | pull_request | `check-commit-identity` |
 | Docs | `.github/workflows/docs.yml` | push, schedule, workflow_dispatch | `refresh` |
-| Release VS Code extension | `.github/workflows/extension-release.yml` | push | `release` |
 | Website | `.github/workflows/pages.yml` | push, pull_request, workflow_dispatch | `build`, `deploy` |
 | Release | `.github/workflows/release.yml` | push | `release` |
 <!-- AUTO:workflows:end -->
