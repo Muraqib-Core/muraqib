@@ -15,7 +15,8 @@ import {
   type ListedModel,
   type ModelLister,
 } from "./model-discovery.js";
-import { MODEL_ENV, ModelNotFoundError, ModelRequestError, withModelFallback } from "./model-config.js";
+import { withModelFallback } from "./model-config.js";
+import { MODEL_ENV, ModelNotFoundError, ModelRequestError } from "./model-errors.js";
 import { loadOptionalDependency, MissingOptionalDependencyError } from "../utils/optional-dependency.js";
 
 /** Public Gemini API address, used only for the reachability probe (`GOOGLE_GEMINI_BASE_URL` overrides it, as it does for the SDK). */

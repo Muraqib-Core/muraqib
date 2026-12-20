@@ -1,7 +1,8 @@
 import { resolveApiKey } from "../../ai/advisor.js";
 import { noticeBeforeAiFixSend } from "../../ai/gemini-client.js";
 import { MissingOptionalDependencyError } from "../../utils/optional-dependency.js";
-import { ModelNotFoundError, ModelRequestError, withModelFallback } from "../../ai/model-config.js";
+import { withModelFallback } from "../../ai/model-config.js";
+import { ModelNotFoundError, ModelRequestError } from "../../ai/model-errors.js";
 import { createGeminiTextGenerator, describeGeminiError, type TextGenerator } from "../explain/gemini.js";
 import type { CommandChecker } from "../fix/command-check.js";
 import type { AiFixHook, AiProposal, AiRunInfo, FileEdit, ProposedFix } from "../fix/types.js";

@@ -1,6 +1,7 @@
 import { createGeminiClient } from "../../ai/gemini-client.js";
 import { describeGeminiError } from "../../ai/gemini-errors.js";
-import { ModelRequestError, withModelFallback } from "../../ai/model-config.js";
+import { withModelFallback } from "../../ai/model-config.js";
+import { ModelRequestError } from "../../ai/model-errors.js";
 
 /** The one capability the explainer needs from an LLM; tests replace it with a mock. */
 export interface TextGenerator {
@@ -13,7 +14,8 @@ export interface TextGenerator {
   generate(request: { system: string; prompt: string }): Promise<string>;
 }
 
-export { MODEL_HELP, isModelNotFound } from "../../ai/model-config.js";
+export { isModelNotFound } from "../../ai/model-config.js";
+export { MODEL_HELP } from "../../ai/model-errors.js";
 
 /** True for a rate-limit / quota error (HTTP 429, `RESOURCE_EXHAUSTED`). */
 export function isRateLimitError(error: unknown): boolean {

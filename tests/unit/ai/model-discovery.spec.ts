@@ -16,7 +16,8 @@ import {
   writeDiscoveryCache,
   type ListedModel,
 } from "../../../src/ai/model-discovery.js";
-import { GEMINI_MODEL, ModelNotFoundError, withModelFallback } from "../../../src/ai/model-config.js";
+import { GEMINI_MODEL, withModelFallback } from "../../../src/ai/model-config.js";
+import { ModelNotFoundError } from "../../../src/ai/model-errors.js";
 
 const gen = ["generateContent"];
 const m = (name: string, actions: readonly string[] = gen): ListedModel => ({ name, actions });

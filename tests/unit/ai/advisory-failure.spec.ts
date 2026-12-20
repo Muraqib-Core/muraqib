@@ -12,7 +12,8 @@ import * as advisor from "../../../src/ai/advisor.js";
 import * as fallback from "../../../src/ai/fallback.js";
 import * as client from "../../../src/ai/gemini-client.js";
 import { describeGeminiError } from "../../../src/ai/gemini-errors.js";
-import { FALLBACK_MODELS, GEMINI_MODEL, ModelNotFoundError, ModelRequestError } from "../../../src/ai/model-config.js";
+import { FALLBACK_MODELS, GEMINI_MODEL } from "../../../src/ai/model-config.js";
+import { ModelNotFoundError, ModelRequestError } from "../../../src/ai/model-errors.js";
 
 // Shared module instances; the once-per-process notice tests below load their own copies.
 const m = { ...advisor, ...fallback, ...client };

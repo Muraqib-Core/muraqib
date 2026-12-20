@@ -7,7 +7,8 @@
  * The model list lives in one place, `src/ai/model-config.ts`, shared with `audit --ai-advisory`.
  * These re-exports keep the names the agent code already uses.
  */
-export { FALLBACK_MODELS, GEMINI_MODEL, MODEL_ENV, MODEL_ENV_ALIAS, resolveModel } from "../../ai/model-config.js";
+export { FALLBACK_MODELS, GEMINI_MODEL, resolveModel } from "../../ai/model-config.js";
+export { MODEL_ENV, MODEL_ENV_ALIAS } from "../../ai/model-errors.js";
 export { modelCandidates as candidateModels } from "../../ai/model-config.js";
 
 /** How many of the top-ranked plan steps are explained per run (one batched call). */

@@ -2,7 +2,7 @@
  * @file src/ai/gemini-errors.ts
  * @description Safe, short descriptions of failed Gemini requests, shared by every AI feature.
  */
-import { MODEL_HELP, ModelNotFoundError, ModelRequestError } from "./model-config.js";
+import { MODEL_HELP, ModelNotFoundError, ModelRequestError } from "./model-errors.js";
 
 /**
  * A short, safe reason for a failed Gemini request, shown to the user instead of the raw error.

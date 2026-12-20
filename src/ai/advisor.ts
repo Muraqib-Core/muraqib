@@ -11,7 +11,8 @@ import type { AuditResult, AuditIssue } from "../core/types.js";
 import { payloadContainsSecret, redactDependencySpecs, redactSecretsInText } from "./safe-metadata.js";
 import { firstNonEmpty } from "../utils/defaults.js";
 import { createGeminiClient, noticeBeforeAiSend, warnAdvisoryFailure, warnIfGenAIMissing } from "./gemini-client.js";
-import { ModelRequestError, withModelFallback } from "./model-config.js";
+import { withModelFallback } from "./model-config.js";
+import { ModelRequestError } from "./model-errors.js";
 import { MissingOptionalDependencyError } from "../utils/optional-dependency.js";
 import { warn } from "../shared/logger.js";
 
