@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import yaml from "yaml";
 import ignore, { type Ignore } from "ignore";
 import type { ScannerEngine, ScanContext, ScanResult } from "../../core/contracts/scanner-engine.js";
-import { isWithinRoot } from "../../../shared/paths.js";
+import { isWithinRoot, relativePosix } from "../../../shared/paths.js";
 import { createScanIssue, type ScanIssueInput } from "../../core/findings/finding.js";
 import { defaultDocker, instructions, safeName, toComposeDocument } from "./docker-shared.js";
 import type { ComposeDocument, DockerCommand, ScanState } from "./docker-shared.js";
@@ -329,7 +329,7 @@ export class DockerScanner implements ScannerEngine {
         const sources = copySources(instruction.text);
         if (!sources) { incomplete = skipped(diagnostics, `COPY form unsupported for service ${service}.`); continue; }
         if (sources.some(s => sourceMatches(s, candidate))) {
-          findings.push({ id: "IM-05", title: "Sensitive file copied into build stage", message: `Service ${service} copies unignored sensitive file "${candidate}" into a build stage.`, severity: "high", category: "security", source: this.name, confidence: "inferred", file: path.relative(root, dockerfile.real), line: instruction.line, remediation: `Exclude ${candidate} with the selected .dockerignore or narrow the COPY source.` });
+          findings.push({ id: "IM-05", title: "Sensitive file copied into build stage", message: `Service ${service} copies unignored sensitive file "${candidate}" into a build stage.`, severity: "high", category: "security", source: this.name, confidence: "inferred", file: relativePosix(root, dockerfile.real), line: instruction.line, remediation: `Exclude ${candidate} with the selected .dockerignore or narrow the COPY source.` });
         }
       }
     }

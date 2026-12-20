@@ -3,6 +3,7 @@ import path from "path";
 import { BaseGuard } from "../base-guard.js";
 import type { AuditResult, AuditIssue, AuditContext } from "../types.js";
 import { SKIPPED_DIR_NAMES } from "../../shared/constants.js";
+import { relativePosix } from "../../shared/paths.js";
 
 const MAX_IMAGE_SIZE_BYTES = 500 * 1024;
 
@@ -55,7 +56,7 @@ const scanDirectoryForImages = (
         if (stat.size > MAX_IMAGE_SIZE_BYTES) {
           const sizeKB = Math.round(stat.size / 1024);
           violations.push({
-            filePath: path.relative(process.cwd(), fullPath),
+            filePath: relativePosix(process.cwd(), fullPath),
             sizeKB,
             recommendation: `Convert this image to '.webp' or compress it. WebP files are usually smaller than PNG or JPEG for the same image.`,
           });
