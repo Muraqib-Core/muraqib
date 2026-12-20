@@ -91,6 +91,14 @@ muraqib hook uninstall            # remove Muraqib's blocks (--pre-push: only th
 - **Your existing hooks are safe.** Install never replaces a hook file: it adds one block between `# >>> muraqib <hook> >>>` and `# <<< muraqib <hook> <<<` markers (after the shebang, so a trailing `exec` cannot skip it), and uninstall removes exactly that block, restoring the file byte for byte. `core.hooksPath` is honoured, and with Husky the block goes into the editable `.husky/<hook>` file rather than the generated `.husky/_` stubs. A hook written in a non-shell language is left alone with a message.
 - **A broken hook never traps you.** Only findings block. A missing Muraqib binary, an unreadable index or a crash prints a warning and lets the git operation continue.
 
+### `ai doctor`: check the Gemini setup
+
+```bash
+muraqib ai doctor
+```
+
+One `PASS` / `FAIL` / `SKIP` line each for: API key (`GEMINI_API_KEY`, or `GOOGLE_API_KEY`; the value is never printed), `@google/genai`, network, the models your key can use (`generateContent`), and one tiny test call. Exit `0` all passed, `1` a check failed, `2` usage error (for example `muraqib ai` without `doctor`). Details and the model discovery it relies on: [ai.md](ai.md#which-model-is-used-and-muraqib-ai-doctor).
+
 ### `resolve`
 
 ```bash
@@ -133,3 +141,5 @@ The exit code is the same as in non-interactive runs (`1` on critical/error, `13
 | `1` | Blocking findings (critical/error; warnings too with `--fail-on-warning`) |
 | `3` | A scanner failed, so the result is not reliable |
 | `130` | Interactive prompt cancelled by the user |
+
+`muraqib ai doctor` has its own codes: `0` all checks passed, `1` a check failed, `2` usage error.

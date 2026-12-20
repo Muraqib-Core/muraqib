@@ -77,6 +77,8 @@ All three AI features are opt-in and need `@google/genai` and a key. `--ai-advis
 
 > ⚠️ Anything added to a finding's `message`, `title` or `recommendation` in the security category, or to the dependency map, leaves the machine with `--ai-advisory`. Keep those fields free of file contents and values, and extend `tests/unit/ai/advisor.spec.ts` when the payload changes.
 
+- **Model names are guesses; discovery is untested against the real service.** When the built-in Gemini names all answer 404, Muraqib reads your key's model list and picks the best `generateContent` model (prefers `flash`, `-latest`), and caches it for 24 hours. This is covered by mocks and a local fake server only: no run with a real key has been made, so the ranking has not been seen against Google's real list. A model you name in `MURAQIB_AI_MODEL` is never replaced. `muraqib ai doctor` shows what your key can use; the opt-in `ai-smoke` workflow needs a `GEMINI_API_KEY` repository secret to run it nightly. See [[ai]].
+
 ## Platforms
 
 - **Linux is the tested platform for the CLI.** CI runs the full suite on Linux with Node 20.12 and 22 (`.github/workflows/ci.yml`).
