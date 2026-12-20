@@ -15,6 +15,8 @@ import { maskLiteralsAndComments } from "../utils/code-mask.js";
 import { SKIPPED_DIR_NAMES } from "../shared/constants.js";
 import { toPosix } from "../shared/paths.js";
 import { isCommonJsFile, isEsModuleFile } from "../utils/module-kind.js";
+import { isCommonJsTypeScriptFile } from "./helpers/ts-module-kind.js";
+import type { TsModuleCache } from "./helpers/ts-module-kind.js";
 import { BaseGuard } from "./base-guard.js";
 import { extractImportSpecifiers, findCycles, resolveImportTarget } from "./helpers/import-graph.js";
 import { COMPAT_TYPESCRIPT_PACKAGE, VERIFIED_TYPESCRIPT_VERSIONS, dropTypeOnlyCycles } from "./helpers/type-only-cycles.js";
@@ -114,9 +116,15 @@ function isRequireAllowed(posixPath: string): boolean {
   return posixPath.split("/").slice(0, -1).some((segment) => REQUIRE_ALLOWED_SEGMENTS.has(segment));
 }
 
-/** Whether `require()` is fine in a file: a scripts, config or tests folder, `src/index`, or a CommonJS file. */
-function isRequireExpected(file: { path: string; posix: string }, root: string, typeCache: Map<string, boolean>): boolean {
-  return isRequireAllowed(file.posix) || isCommonJsFile(file.path, root, typeCache);
+/** Per-audit caches of "is this folder's package ESM" and "what `module` does this folder's tsconfig set". */
+interface ModuleKindCaches {
+  packageType: Map<string, boolean>;
+  tsModule: TsModuleCache;
+}
+
+/** Whether `require()` is fine in a file: a scripts, config or tests folder, `src/index`, a CommonJS file, or a TypeScript file compiled to CommonJS. */
+function isRequireExpected(file: { path: string; posix: string }, root: string, caches: ModuleKindCaches): boolean {
+  return isRequireAllowed(file.posix) || isCommonJsFile(file.path, root, caches.packageType) || isCommonJsTypeScriptFile(file.path, root, caches.packageType, caches.tsModule);
 }
 
 /** A top-level `const`, `let` or `var` that declares `__dirname` itself, as ES modules do from `import.meta.url`. */
@@ -142,18 +150,26 @@ function isDirnameMisuse(
 }
 
 /**
+ * `fs` bound to Node's file system module: `import fs from "fs"`, `import * as fs from "node:fs"`, `require("fs")`.
+ * Accepts `from "node:fs"` and `require('fs')`; rejects `from "@effect/platform"` and `from "fs-extra"`.
+ */
+const NODE_FS_IMPORT = /(?:\bfrom\s*|\brequire\s*\(\s*)["'](?:node:)?fs["']/;
+
+/**
  * Whether a match of a deprecated-API pattern is how the file's module system is meant to be used, so it is not reported:
  * `require()` in CommonJS and scripts, `__dirname` in CommonJS or where the file declares it itself.
  */
 function isExpectedUsage(
   id: string,
-  file: { path: string; posix: string },
+  file: { path: string; posix: string; content: string },
   maskedContent: string,
   root: string,
-  typeCache: Map<string, boolean>
+  caches: ModuleKindCaches
 ): boolean {
-  if (id === "require") return isRequireExpected(file, root, typeCache);
-  if (id === "dirname") return !isDirnameMisuse(file, maskedContent, root, typeCache);
+  // `fs.exists(` is deprecated only on Node's `fs`; `fs` can also be Effect's FileSystem service or another library.
+  if (id === "fs.exists") return !NODE_FS_IMPORT.test(file.content);
+  if (id === "require") return isRequireExpected(file, root, caches);
+  if (id === "dirname") return !isDirnameMisuse(file, maskedContent, root, caches.packageType);
   return false;
 }
 
@@ -190,7 +206,7 @@ function performDependencyAuditInternal(targetPath: string): DependencyAuditResu
   }
 
   const graph: Map<string, Set<string>> = new Map();
-  const moduleTypeCache = new Map<string, boolean>();
+  const moduleKindCaches: ModuleKindCaches = { packageType: new Map<string, boolean>(), tsModule: new Map<string, string | undefined>() };
 
   for (const file of analysed) {
     const edges = new Set<string>();
@@ -210,7 +226,7 @@ function performDependencyAuditInternal(targetPath: string): DependencyAuditResu
       const matchesCode = dp.pattern.test(maskedContent);
       const matchesModule = dp.modules?.some((moduleName) => specifiers.includes(moduleName)) ?? false;
       if (!matchesCode && !matchesModule) continue;
-      if (isExpectedUsage(dp.id, file, maskedContent, targetPath, moduleTypeCache)) continue;
+      if (isExpectedUsage(dp.id, file, maskedContent, targetPath, moduleKindCaches)) continue;
 
       const message = `Deprecated API usage in ${file.posix}: ${dp.pattern} -> ${dp.suggestion}`;
       deprecatedImports.push(message);

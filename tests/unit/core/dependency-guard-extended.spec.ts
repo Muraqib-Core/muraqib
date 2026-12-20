@@ -302,11 +302,11 @@ describe("dependency-guard (import graph, lock files, patterns)", () => {
 
   describe("file skipping and deprecated patterns", () => {
     test("skips whole segments only, not substrings", () => {
-      write("src/build-tools/x.ts", `fs.exists("a");\n`);
-      write("src/distribution.ts", `fs.exists("b");\n`);
-      write("src/build/y.ts", `fs.exists("c");\n`);
-      write("src/generated/z.ts", `fs.exists("d");\n`);
-      write("out/o.ts", `fs.exists("e");\n`);
+      write("src/build-tools/x.ts", `import fs from "node:fs";\nfs.exists("a");\n`);
+      write("src/distribution.ts", `import fs from "node:fs";\nfs.exists("b");\n`);
+      write("src/build/y.ts", `import fs from "node:fs";\nfs.exists("c");\n`);
+      write("src/generated/z.ts", `import fs from "node:fs";\nfs.exists("d");\n`);
+      write("out/o.ts", `import fs from "node:fs";\nfs.exists("e");\n`);
       const reported = performDependencyAudit(dir).deprecatedImports.join("\n");
       expect(reported).toContain("src/build-tools/x.ts");
       expect(reported).toContain("src/distribution.ts");
@@ -329,6 +329,33 @@ describe("dependency-guard (import graph, lock files, patterns)", () => {
       const reported = performDependencyAudit(dir).deprecatedImports;
       expect(reported.filter((r) => r.includes("src/n.ts"))).toHaveLength(1);
       expect(reported.filter((r) => r.includes("src/f.ts"))).toHaveLength(1);
+    });
+
+    test("fs.exists is reported on Node's fs and not on another object named fs", () => {
+      write("src/node-fs.ts", `import * as fs from "fs";\nfs.exists("a", () => {});\n`);
+      write("src/node-prefixed.ts", `const fs = require("node:fs");\nfs.exists("a", () => {});\n`);
+      write("src/effect-fs.ts", `import { FileSystem } from "@effect/platform";\nexport const f = (fs: FileSystem.FileSystem) => fs.exists("a");\n`);
+      const reported = performDependencyAudit(dir).deprecatedImports.join("\n");
+      expect(reported).toContain("src/node-fs.ts");
+      expect(reported).toContain("src/node-prefixed.ts");
+      expect(reported).not.toContain("src/effect-fs.ts");
+    });
+
+    test("require() in a TypeScript project compiled to CommonJS is not reported, in an ESM one it is", () => {
+      write("cjs/package.json", `{ "name": "cjs" }`);
+      write("cjs/tsconfig.json", `{ "compilerOptions": { "module": "commonjs" } }`);
+      write("cjs/src/app.ts", `export const x = require("./y");\n`);
+      write("esm/package.json", `{ "name": "esm", "type": "module" }`);
+      write("esm/tsconfig.json", `{ "compilerOptions": { "module": "commonjs" } }`);
+      write("esm/src/app.ts", `export const x = require("./y");\n`);
+      write("plain/tsconfig.json", `{ "compilerOptions": { "target": "es2022" } }`);
+      write("plain/src/app.ts", `export const x = require("./y");\n`);
+      write("cts/src/app.cts", `export const x = require("./y");\n`);
+      const reported = performDependencyAudit(dir).deprecatedImports.join("\n");
+      expect(reported).not.toContain("cjs/src/app.ts");
+      expect(reported).not.toContain("cts/src/app.cts");
+      expect(reported).toContain("esm/src/app.ts");
+      expect(reported).toContain("plain/src/app.ts");
     });
 
     test("flags querystring only when imported or used", () => {

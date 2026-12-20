@@ -55,6 +55,7 @@ describe("dependency guard", () => {
       write(
         "src/old.ts",
         [
+          `import fs from "node:fs";`,
           `const u = url.parse("x");`,
           `const b = new Buffer(4);`,
           `fs.exists("a");`,
