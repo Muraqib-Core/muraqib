@@ -1,3 +1,4 @@
+import { describeLayers } from "./fix/capabilities.js";
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { installAsciiOutput } from "../shared/ascii.js";
@@ -127,7 +128,8 @@ async function runPlanCli(args: readonly string[]): Promise<number> {
     docker: parsed.docker,
   });
   const finalPlan = parsed.explain && plan.ok ? await explainPlan(plan, { lang: parsed.lang, top: parsed.explainTop }) : plan;
-  process.stdout.write(parsed.json ? formatPlanJson(finalPlan) : formatPlanText(finalPlan, { all: parsed.all }));
+  const shown = parsed.json && finalPlan.ok ? { ...finalPlan, verification: describeLayers(parsed.project) } : finalPlan;
+  process.stdout.write(parsed.json ? formatPlanJson(shown) : formatPlanText(finalPlan, { all: parsed.all }));
   return plan.ok ? 0 : 3;
 }
 

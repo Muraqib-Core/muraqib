@@ -125,6 +125,6 @@ describe("examples/demo-app fixed by muraqib-agent run --yes", () => {
     expect((Date.now() - started) / 1000).toBeLessThan(MAX_SECONDS);
     expect(code).toBe(0);
     expect(io.stdout).toContain("Issues: 14 -> 10  (critical 1 -> 0, error 3 -> 2, warning 7 -> 5, info 3 -> 3)");
-    expect(io.stdout).toContain("Fixes applied: 3 of 4 verified");
+    expect(io.stdout).toContain("Fixes applied: 3 of 4 accepted");
   });
 });

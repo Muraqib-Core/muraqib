@@ -114,9 +114,10 @@ function tail(text: string): string {
  * @param command - Shell command line
  * @param cwd - Folder to run in
  * @param timeoutMs - Kill after this many milliseconds
+ * @param extraEnv - Variables added to the (sanitised) environment, for example `CI=1` so a test runner does not watch
  * @returns Success flag, failure detail and the raw output tail
  */
-export function runCommand(command: string, cwd: string, timeoutMs: number): Promise<CommandRun> {
+export function runCommand(command: string, cwd: string, timeoutMs: number, extraEnv?: NodeJS.ProcessEnv): Promise<CommandRun> {
   return new Promise((resolve) => {
     let captured = "";
     let settled = false;
@@ -127,7 +128,7 @@ export function runCommand(command: string, cwd: string, timeoutMs: number): Pro
       clearTimeout(timer);
       resolve({ ...run, tsErrors: errors.finish(), errorLines: errors.lines, output: tail(captured) });
     };
-    const child = spawn(command, { cwd, shell: true, env: commandEnv(), detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+    const child = spawn(command, { cwd, shell: true, env: { ...commandEnv(), ...extraEnv }, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     const timer = setTimeout(() => {
       if (child.pid !== undefined) killProcessTree(child.pid);
       child.stdout?.destroy();

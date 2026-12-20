@@ -62,13 +62,14 @@ describe("formatPrDescription", () => {
     expect(out.body).toContain("2 accepted, 1 rejected");
     expect(out.body).toContain("5 before, 2 after");
     expect(out.body).toContain("secret fixes are not applied in propose mode");
-    expect(out.body).toContain("Not covered by this tool");
+    expect(out.body).toContain("NOT checked");
+    expect(out.body).toContain("The build is never run by this tool");
   });
 
   test("never claims fixes when none passed verification", () => {
     const out = formatPrDescription(plan([step(1, "floating-promise")]), result([{ fix: fix("floating-promise", "t"), status: "rejected", note: "still reported" }]));
-    expect(out.title).toBe("fix: no verified fixes (nothing to merge)");
-    expect(out.body).toContain("No fix passed verification");
+    expect(out.title).toBe("fix: no accepted fixes (nothing to merge)");
+    expect(out.body).toContain("No fix passed the checks");
   });
 
   test("no issues and singular/plural wording", () => {

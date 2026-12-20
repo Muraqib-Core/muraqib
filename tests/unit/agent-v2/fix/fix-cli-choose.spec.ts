@@ -65,7 +65,7 @@ describe("fix --choose", () => {
     const id = (await issueIds(root)).get("src/a.ts");
     expect(id).toBeDefined();
     expect(await runAgentCli(fixArgs(root, patch, `${id ?? ""}=${key}`))).toBe(0);
-    expect(out.join("")).toContain("[verified]");
+    expect(out.join("")).toContain("[accepted]");
     const text = readFileSync(patch, "utf-8");
     for (const piece of expected) expect(text).toContain(piece);
     expect(text).not.toContain(forbidden);

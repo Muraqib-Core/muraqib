@@ -1,5 +1,6 @@
 import type { FixOutcome, FixSessionResult } from "./session.js";
 import { aiLines } from "../ai-fix/cli.js";
+import { acceptanceWord, checksLine, notCheckedSummary, testGateLine } from "./layers.js";
 import { attribution, suppressedSentence, suppressionTotals } from "./suppress.js";
 
 function plural(n: number, one: string, many: string): string {
@@ -68,8 +69,12 @@ export function formatFixSummary(result: FixSessionResult): string[] {
 
 /** The report lines of one fix: its status and title, the note, the audit keys it failed on, warnings and what the verify commands said. */
 function outcomeLines(o: FixOutcome): string[] {
-  const lines = [`[${o.status}] ${o.fix.title}`];
+  const kept = o.status === "applied" || o.status === "verified";
+  // "verified" only when every layer ran and passed; a fix kept by fewer layers is "accepted" and the checks line says which.
+  const label = o.status === "verified" ? acceptanceWord(o.checks) : o.status;
+  const lines = [`[${label}] ${o.fix.title}`];
   if (o.note !== undefined) lines.push(`   ${o.note}`);
+  if (kept && o.checks !== undefined) lines.push(`   ${checksLine(o.checks)}`);
   if (o.verification !== undefined && !o.verification.accepted) {
     for (const key of [...o.verification.stillPresent, ...o.verification.introduced]) lines.push(`   - ${key.split("|").slice(0, 3).join(" | ")}`);
   }
@@ -79,6 +84,17 @@ function outcomeLines(o: FixOutcome): string[] {
     for (const warning of o.commandCheck.warnings) lines.push(`   WARNING: ${warning}`);
   }
   if (o.commandOutput !== undefined && o.commandOutput !== "") for (const line of o.commandOutput.split("\n")) lines.push(`   | ${line}`);
+  return lines;
+}
+
+/** The test layer of a session: its line (what ran, the cost, or why it did not), and what a failure means for the patch or the branch. */
+function testGateLines(result: FixSessionResult): string[] {
+  const gate = result.testGate;
+  if (gate === undefined) return [];
+  const lines = ["", `  ${testGateLine(gate)}`];
+  if (gate.state !== "failed") return lines;
+  for (const line of (gate.output ?? "").split("\n").filter((l) => l !== "")) lines.push(`   | ${line}`);
+  lines.push(result.mode === "propose" ? "  No patch is written: the tests failed with the kept fixes, so none of them is offered." : "  WARNING: the fixes are already on the branch (uncommitted). Review them or undo with: git restore . && git clean -fd");
   return lines;
 }
 
@@ -98,6 +114,10 @@ export function formatFixReport(result: FixSessionResult, patchPath?: string): s
   lines.push("", ...formatFixSummary(result));
   lines.push(...omittedNote(result));
   lines.push(...aiLines(result.ai));
+  const keptChecks = result.outcomes.filter((o) => o.status === "applied" || o.status === "verified").map((o) => o.checks);
+  const notChecked = notCheckedSummary(keptChecks);
+  if (notChecked.length > 0) lines.push("", ...notChecked.map((line) => `  ${line}`));
+  lines.push(...testGateLines(result));
   if (patchPath !== undefined) lines.push("", `Patch written to ${patchPath} (apply with: git apply ${patchPath})`);
   return `${lines.join("\n")}\n`;
 }

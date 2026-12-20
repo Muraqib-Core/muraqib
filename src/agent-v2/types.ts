@@ -75,6 +75,11 @@ export interface AgentPlan {
   steps: PlanStep[];
   /** Present only when explanations were requested. */
   explainer?: ExplainerInfo;
+  /**
+   * Set by `muraqib-agent plan --json` (additive, `schemaVersion` stays "1.0"): which verification layers `fix` would be able
+   * to use on this project, so a reader knows what a kept fix will have been checked by.
+   */
+  verification?: Record<"audit" | "tsc" | "lint" | "tests", { available: boolean; via?: string; reason?: string }>;
 }
 
 /**

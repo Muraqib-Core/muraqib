@@ -10,6 +10,10 @@ sources:
   - code: src/agent-v2/fix/fixers/engines-node.ts
   - code: src/agent-v2/fix/engines-range.ts
   - code: src/agent-v2/fix/lint-gate.ts
+  - code: src/agent-v2/fix/layers.ts
+  - code: src/agent-v2/fix/check-steps.ts
+  - code: src/agent-v2/fix/test-gate.ts
+  - code: src/agent-v2/fix/capabilities.ts
   - code: src/agent-v2/fix/fixers/floating-promise.ts
   - code: src/core/env-docs-guard.ts
   - code: src/agent-v2/ai-fix/propose.ts
@@ -39,12 +43,38 @@ muraqib-agent plan --osv --docker        # also list dependency advisories and D
 ### `muraqib-agent run`: the one-command loop
 
 1. **Audit and plan** (`--module`, `--all`, `--osv`, `--docker` as in `plan`): counts by severity, fixable against manual, hidden info items.
-2. **Verify** every fix on a temporary copy with the same gate as `fix` (and `--verify-cmd`): the verified fixes are listed one per line with a note when they change run-time behaviour (a secret read from `process.env`, a `.catch` that logs, an added `await`), and the rejected ones with the reason. A decision that needs a choice is asked in a terminal, or answered with `--choose` (a call outside an async function offers `async`, `catch` and `void`). **Lint gate:** when `package.json` has a `lint` script, `npm run lint` also runs on the copy before and after every fix, AI patches included. A fix is rejected when lint gets worse (more reported problems, or a passing lint that now fails); a lint that cannot be counted on both sides is not held against the fix and the report says so. `--no-lint-gate` turns it off.
-3. **One question:** `Apply N verified fix(es) on a new branch? [y/N]`. `--yes` skips it. With no terminal and no `--yes` it changes nothing and exits 2. `--dry-run` stops after step 2.
+2. **Verify** every fix on a temporary copy with the same layers as `fix` (see [Verification layers](#verification-layers)): the accepted fixes are listed one per line with what was and was not checked, and a note when they change run-time behaviour (a secret read from `process.env`, a `.catch` that logs, an added `await`), and the rejected ones with the reason. A decision that needs a choice is asked in a terminal, or answered with `--choose` (a call outside an async function offers `async`, `catch` and `void`).
+3. **One question:** `Apply N accepted fix(es) on a new branch? [y/N]`. `--yes` skips it. With no terminal and no `--yes` it changes nothing and exits 2. `--dry-run` stops after step 2.
 4. **Apply** with the same safety checks as `fix --apply` (git repository, clean working tree, a new branch `agent/fix-<time>`, never your current branch). It never commits, pushes or runs `git rm`.
 5. **Re-audit the real project** and print before/after by severity, the fixes applied, any NEW issue (loudly, with the way back) and what is left for you with reasons (a tracked `.env`, secrets to rotate).
 
-A Markdown report is written to a new file in the OS temp folder (path printed) or to `--report <file>`: summary, applied and rejected fixes, what is left, a before/after table, and the commands to review, keep and undo. `--pr-description` also prints the PR text. Exit codes: 0 completed (also when manual items remain or nothing was fixable), 1 error (audit failed, not a git repository, dirty tree, a verified fix failed when applied, a new issue appeared), 2 usage error (bad option, missing folder, or no terminal and no `--yes`). `plan`, `fix` and `muraqib audit` are unchanged. Like `muraqib`, `muraqib-agent` replaces emoji and box-drawing characters with ASCII when `MURAQIB_ASCII=1`, or on Windows when its output is piped or redirected (`src/agent-v2/cli.ts`; the variable is described in [[cli]]).
+A Markdown report is written to a new file in the OS temp folder (path printed) or to `--report <file>`: summary, applied and rejected fixes, what is left, a before/after table, and the commands to review, keep and undo. `--pr-description` also prints the PR text. Exit codes: 0 completed (also when manual items remain or nothing was fixable), 1 error (audit failed, not a git repository, dirty tree, an accepted fix failed when applied, a new issue appeared), 2 usage error (bad option, missing folder, or no terminal and no `--yes`). `plan`, `fix` and `muraqib audit` are unchanged. Like `muraqib`, `muraqib-agent` replaces emoji and box-drawing characters with ASCII when `MURAQIB_ASCII=1`, or on Windows when its output is piped or redirected (`src/agent-v2/cli.ts`; the variable is described in [[cli]]).
+
+### Verification layers
+
+A fix is checked by up to four layers, each on a temporary copy, before and after the fix. The report says per fix which ran, and the word **verified** is used only when all four ran and passed; a fix kept by fewer layers is **accepted** and carries a `not checked:` line for each layer that did not run:
+
+```
+[accepted] Add .catch() to the fetch() chain in src/server.ts:5
+   checked: audit ok, tsc ok, lint ok, tests skipped (no test script in package.json)
+
+  not checked: tests (no test script in package.json) [1 of 1 fix]
+```
+
+Each fix's `checked:` line names every layer with its reason; the `not checked:` lines are printed once per layer and reason with how many fixes they concern, so a report of thirty fixes does not repeat them thirty times.
+
+| Layer | What runs | Skipped when | Switch off |
+|---|---|---|---|
+| `audit` | the Muraqib audit: the issue is gone, no new issue appears | never | no |
+| `tsc` | `tsc --noEmit` before and after **every** fix; a fix that adds errors is rejected (errors already there are not held against it) | no `tsconfig.json`, TypeScript not in `node_modules`, or the compiler cannot be measured | `--no-tsc-gate` |
+| `lint` | `npm run lint` when `package.json` has a `lint` script. Without one, the local ESLint or Biome (`eslint.config.*`, `.eslintrc*`, `eslintConfig`, `biome.json` **and** the binary in `node_modules/.bin`, run with `npx --no-install`) on only the files the fix changes. A fix that makes lint worse is rejected | no script and no linter, a config without its binary, a fix that changes no file the linter reads, or a lint whose problems cannot be counted on both sides | `--no-lint-gate` |
+| `tests` | `npm test` once on the untouched project and once on the final tree after the batch of kept fixes (2 runs, `CI=1`, each limited by `--verify-timeout`, default 300 s); with `--verify-cmd` those commands are the test layer and run per fix | no `test` script (or npm's placeholder), the tests already fail before the fixes, no fix was kept | `--no-test-gate` |
+
+Failing tests reject the **whole batch** in propose mode (the fixes were not tested one by one, so none can be blamed): they become `rejected`, the patch is withheld and the counts go back to the ones before any fix. In apply mode the files are already written, so they stay `applied`, the report says `WARNING`, and `fix --apply` exits 1. `run` tests the batch once in its dry-run step and carries that result to the apply step instead of testing again. The cost is printed before the run starts (`Test gate: "npm test" runs ... 2 runs, at most 300s each`) and the report ends with `tests: npm test passed before and after the kept fixes (2 runs, 14.3s, limit 300s each)` or `tests: not run (<reason>)`.
+
+`pr-description` runs the same layers (with `--no-lint-gate`, `--no-tsc-gate`, `--no-test-gate` to leave one out) and its Testing section lists each layer as `checked, ok for N of M accepted fixes` or `NOT checked (<reason>)`; it no longer claims anything about layers that did not run.
+
+`muraqib-agent plan --json` gains an optional `verification` object (`audit`, `tsc`, `lint`, `tests`, each `{ available, via?, reason? }`) saying what `fix` could check on this project. It is additive: the plan's `schemaVersion` stays `"1.0"`, readers that ignore unknown keys are unaffected, and the text output of `plan` is unchanged. In the programming API, `FixOutcome.checks` (`{ audit, tsc, lint, tests }`, each `{ status: "ok" | "failed" | "skipped", reason? }`) and `FixSessionResult.testGate` (`{ state, command?, reason?, output?, runs, durationMs, timeoutMs?, batchRejected? }`) are new optional fields.
 
 `--osv` and `--docker` work on `plan`, `fix` and `pr-description`. They are off by default and switch on the v1 scan layer for the plan only; its issues are always `manual` and keep the scan layer's own advice. The re-audit that verifies a fix never uses them, so verification stays offline.
 
@@ -93,5 +123,7 @@ Off by default. It acts on one case: turning on `noImplicitAny` (changing `false
 > ⚠️ `--ai-fix` is the only code path that sends source lines to a model. Any change to `ai-fix/payload.ts` must keep the redaction, the secret gate and the size caps in `ai-fix/config.ts`, and the notice in `src/ai/gemini-client.ts` must name whatever is added (`tests/unit/agent-v2/ai-fix`).
 
 > ⚠️ The guardrails are a filter, not a proof. A patch that passes them can still be wrong in a way the tests do not see: the report marks AI-written lines with a warning, read them before you commit.
+
+> ⚠️ A layer that did not run is reported as skipped with its reason, never as passed: do not add a code path that leaves `FixOutcome.checks` unset on a kept fix, and do not call a fix "verified" unless `fullyVerified(checks)` (`src/agent-v2/fix/layers.ts`) says so.
 
 > ⚠️ The lint gate runs `npm run lint` on a copy of the tree, so a lint that reads files outside the project or needs a build step may fail before and after for reasons unrelated to the fix. That case is reported as "could not be compared", never as a rejection: do not turn it into one without a way to tell a broken lint from a worse one.

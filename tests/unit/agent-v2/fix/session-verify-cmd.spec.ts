@@ -46,7 +46,7 @@ describe("runFixSession with verifyCommands", () => {
     expect(result.patch).toContain("+  await f();");
     expect(formatFixReport(result)).toContain(`verify commands passed: ${ALWAYS_OK}`);
     const plan = await createPlan({ projectRoot: root });
-    expect(formatPrDescription(plan, result).body).toContain(`Verify commands run on the fixed copy and passed: \`${ALWAYS_OK}\``);
+    expect(formatPrDescription(plan, result).body).toContain(`Commands run on the fixed copy and passed: \`${ALWAYS_OK}\``);
   });
 
   test("a baseline that already fails is a warning, not a rejection", async () => {

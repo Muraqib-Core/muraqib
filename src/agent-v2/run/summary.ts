@@ -1,6 +1,7 @@
 import type { AgentIssue, AgentSeverity } from "../../agent/types.js";
 import { ENVIRONMENT_DEPENDENT_MODULES, stableKey } from "../fix/verify.js";
 import type { FixOutcome, FixSessionResult } from "../fix/session.js";
+import { checksLine } from "../fix/layers.js";
 import type { Fixer } from "../fix/types.js";
 import type { AgentPlan, PlanStep } from "../types.js";
 
@@ -55,7 +56,7 @@ export function behaviorNote(outcome: FixOutcome): string | undefined {
 export function fixLines(outcome: FixOutcome): string[] {
   const files = [...new Set(outcome.fix.edits.map((e) => e.file))].join(", ");
   const note = behaviorNote(outcome);
-  return [`  - ${outcome.fix.title} [${files}]`, ...(note === undefined ? [] : [`      note: ${note}`])];
+  return [`  - ${outcome.fix.title} [${files}]`, ...(outcome.checks === undefined ? [] : [`      ${checksLine(outcome.checks)}`]), ...(note === undefined ? [] : [`      note: ${note}`])];
 }
 
 /**

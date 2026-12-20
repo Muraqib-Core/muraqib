@@ -135,7 +135,7 @@ describe("the one confirmation", () => {
     const io = fakeIo({ interactive: true, answers: ["y"] });
     expect(await runRunCli(["--project", root], io)).toBe(0);
     expect(io.asked).toHaveLength(1);
-    expect(io.asked[0]).toMatch(/^Apply \d+ verified fix\(es\) on a new branch\? \[y\/N\] $/);
+    expect(io.asked[0]).toMatch(/^Apply \d+ accepted fix\(es\) on a new branch\? \[y\/N\] $/);
     expect(readFileSync(join(root, "src/todos.ts"), "utf-8")).toContain("await save(t)");
   });
 
@@ -172,9 +172,9 @@ describe("--dry-run", () => {
     expect(git(root, "status", "--porcelain")).toBe("");
     expect(branches(root)).toHaveLength(1);
     expect(io.stdout).toContain("Dry run: nothing was written to your project.");
-    expect(io.stdout).toContain("Verified fixes:");
+    expect(io.stdout).toContain("Accepted fixes:");
     expect(io.stdout).not.toContain("Step 4");
-    expect(readFileSync(report, "utf-8")).toContain("Verified fixes (not applied)");
+    expect(readFileSync(report, "utf-8")).toContain("Accepted fixes (not applied)");
   });
 
   test("works on a folder without git and on a dirty tree", async () => {
