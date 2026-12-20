@@ -11,7 +11,7 @@ const TSCONFIG = "tsconfig.json";
 /** Flags this fixer may flip, one per rule of the audit. Add a flag here only if the audit reports it when it is `false`. */
 const FLIPPABLE: ReadonlySet<string> = new Set(["noImplicitAny"]);
 /** Entry file of the compiler inside a project's `node_modules`, run with `node` so no `.cmd` shim (Windows) is needed. */
-const TSC_ENTRY = "node_modules/typescript/bin/tsc";
+export const TSC_ENTRY = "node_modules/typescript/bin/tsc";
 
 /** The type-check run before and after a flip: the project's own compiler, no emit, one diagnostic per line. */
 export const TSC_COMMAND = `node ${TSC_ENTRY} --noEmit --pretty false`;
