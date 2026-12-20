@@ -20,7 +20,7 @@ async function scan(root: string): Promise<AuditIssue[]> {
 const where = (issues: readonly AuditIssue[]): string[] => issues.map((i) => `${i.location?.file}:${i.location?.line}:${i.code}:${i.severity}`);
 
 // Built from pieces so this file never contains a literal that looks like a credential.
-const awsKey = (): string => ["AKIA", "IOSFODNN7", "EXAMPLE"].join("");
+const awsKey = (): string => ["AKIA", "Q3Z7XK2M9", "PLR4TVB"].join("");
 const pem = (): string => ["-----BEGIN RSA PRIVATE ", "KEY-----\nMIIEowIBAAKCAQEA1234567890abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLM\n-----END RSA PRIVATE ", "KEY-----"].join("");
 const jwt = (): string => ["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", "dBjftJeZ4CVPmB92K27uhbUJU1p1r_wW1gFWFOEjXk"].join(".");
 
