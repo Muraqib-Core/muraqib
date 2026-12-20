@@ -34,6 +34,13 @@ const ENV_EXAMPLE = ".env.example";
 export const PLATFORM_VARIABLES: ReadonlySet<string> = new Set([
   // Runtime and tooling
   "NODE_ENV", "CI",
+  // Set by test runners for every worker (Vitest, Jest)
+  "VITEST", "VITEST_WORKER_ID", "VITEST_POOL_ID", "JEST_WORKER_ID",
+  // Set by the Next.js runtime (`nodejs` or `edge`); not by the project
+  "NEXT_RUNTIME",
+  // Set by hosting platforms for every build and invocation (Vercel, Netlify, Cloudflare Pages, AWS Lambda)
+  "VERCEL", "VERCEL_ENV", "VERCEL_URL", "VERCEL_REGION", "VERCEL_GIT_COMMIT_SHA", "VERCEL_GIT_COMMIT_REF",
+  "NETLIFY", "CF_PAGES", "AWS_LAMBDA_FUNCTION_NAME", "AWS_EXECUTION_ENV", "LAMBDA_TASK_ROOT",
   // Terminal and shell
   "TERM", "NO_COLOR", "FORCE_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "COLORTERM", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "PATH", "PWD",
   // Locale, time zone and editor

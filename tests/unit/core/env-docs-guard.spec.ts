@@ -165,4 +165,14 @@ describe("EnvDocsGuard platform variables and non-production paths", () => {
     writeProjectFile(root, "src/a.ts", "export const a = process.env.MODE;\nconst { PROD } = process.env;\n");
     expect([...collectUsages(root).keys()].sort()).toEqual(["MODE", "PROD"]);
   });
+
+  test("variables set by Next.js, Vercel and test runners are not reported, NEXT_PUBLIC_ ones the project defines are", async () => {
+    const root = project();
+    writeProjectFile(root, ".env.example", "OTHER=1\n");
+    writeProjectFile(root, "src/a.ts", reads(["NEXT_RUNTIME", "VERCEL_ENV", "VERCEL_URL", "VITEST", "JEST_WORKER_ID", "NEXT_PUBLIC_API_URL", "VERCEL_TOKEN"]));
+    const names = (await detect(root)).map((issue) => issue.message);
+    expect(names).toHaveLength(2);
+    expect(names.some((message) => message.includes("NEXT_PUBLIC_API_URL"))).toBe(true);
+    expect(names.some((message) => message.includes("VERCEL_TOKEN"))).toBe(true);
+  });
 });
