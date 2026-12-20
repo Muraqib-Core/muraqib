@@ -46,6 +46,7 @@ verified_at: f8df45f
 | `npm run lint` | `eslint .` |
 | `npm run lint:fix` | `eslint . --fix` |
 | `npm run muraqib` | `tsx src/cli/index.ts audit -i` |
+| `npm run precision` | `node validation/precision.mjs --check` |
 | `npm run prepublishOnly` | `npm run build && npm test` |
 | `npm run scan` | `tsx src/cli/index.ts audit --osv` |
 | `npm run self-audit` | `node bin/muraqib.js audit --project . --no-interactive` |
