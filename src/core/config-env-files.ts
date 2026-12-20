@@ -5,7 +5,8 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { readDirEntries } from "../shared/fs-safe.js";
 import { trackedEnvFiles, isGitIgnored } from "./helpers/git-protection.js";
-import { isExposedEnvValue } from "./secret-detector.js";
+import { isExposedEnvValue, matchesSecretPattern } from "./secret-detector.js";
+import { isNonProductionPath } from "../utils/non-production-path.js";
 import { getSensitiveMuraqibEnvKeys } from "./env-options.js";
 import { ENV_FILE_PATTERN, ENV_TEMPLATE_PATTERN, parseEnvEntries } from "./helpers/env-parser.js";
 import type { EnvEntry } from "./helpers/env-parser.js";
@@ -23,6 +24,16 @@ function readEnvEntries(filePath: string): EnvEntry[] {
 /** Names of entries whose values look like real secrets (values are never reported). */
 function exposedKeys(entries: readonly EnvEntry[], sensitiveKeys: ReadonlySet<string>): string[] {
   return entries.filter((e) => isExposedEnvValue(e.key, e.value, sensitiveKeys)).map((e) => e.key);
+}
+
+/**
+ * Whether the file is a tracked `.env` of an example, fixture, test or documentation folder (`examples/app/.env`): its
+ * values are illustrations nobody rotates, so the finding is reported but does not block. A value in a real credential
+ * format (`ghp_...`, `AKIA...`) keeps the full severity wherever the file lives.
+ */
+function isIllustrationFile(file: string, entries: readonly EnvEntry[], secrets: readonly string[]): boolean {
+  if (!isNonProductionPath(file)) return false;
+  return !entries.some((entry) => secrets.includes(entry.key) && matchesSecretPattern(entry.value.trim()));
 }
 
 /** Lists non-template env files directly inside `root`. */
@@ -49,11 +60,12 @@ export function checkEnvFiles(root: string, issues: ConfigIssue[], reports: stri
     // An unreadable or empty env file exposes nothing, so it is not worth a finding.
     if (entries.length === 0) continue;
     const secrets = exposedKeys(entries, sensitiveKeys);
+    const illustration = isIllustrationFile(file, entries, secrets);
     if (secrets.length > 0) {
       issues.push({
         type: "exposed_secret",
         file,
-        severity: "critical",
+        severity: illustration ? "medium" : "critical",
         message: `Environment file ${file} is tracked by version control and contains secret-looking values for: ${secrets.join(", ")}`,
         suggestion: `Rotate these secrets, untrack the file ("git rm --cached ${file}"), add it to .gitignore and purge it from history`,
       });
@@ -62,7 +74,7 @@ export function checkEnvFiles(root: string, issues: ConfigIssue[], reports: stri
       issues.push({
         type: "tracked_env_file",
         file,
-        severity: "high",
+        severity: illustration ? "medium" : "high",
         message: `Environment file ${file} is tracked by version control and defines ${entries.length} variable(s)`,
         suggestion: `Untrack it ("git rm --cached ${file}"), add it to .gitignore and commit a .env.example template instead`,
       });

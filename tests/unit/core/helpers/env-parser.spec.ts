@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseEnvEntries } from "../../../../src/core/helpers/env-parser.js";
+import { ENV_TEMPLATE_PATTERN, parseEnvEntries } from "../../../../src/core/helpers/env-parser.js";
 
 describe("parseEnvEntries", () => {
   it("parses simple KEY=value pairs, export prefixes and CRLF line endings", () => {
@@ -49,5 +49,15 @@ describe("parseEnvEntries", () => {
       { key: "A", value: "open" },
       { key: "B", value: "2" },
     ]);
+  });
+});
+
+describe("ENV_TEMPLATE_PATTERN", () => {
+  it.each([".env.example", ".env.sample", ".env.template", ".env.dist", ".env.defaults", ".env.example-e2e", ".env.sample_ci", ".env.example-staging.local"])("%s is a template", (name) => {
+    expect(ENV_TEMPLATE_PATTERN.test(name)).toBe(true);
+  });
+
+  it.each([".env", ".env.local", ".env.production", ".env.examples", ".env.exampled", ".env.test"])("%s is not a template", (name) => {
+    expect(ENV_TEMPLATE_PATTERN.test(name)).toBe(false);
   });
 });
