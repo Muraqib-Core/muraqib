@@ -45,7 +45,7 @@ const ANSI = /\u001b\[[0-9;]*m/g;
 
 /** Runs `muraqib audit <args>` from TypeScript source with the demo folder as the working directory. */
 function runAudit(args: readonly string[]): CliRun {
-  const result = spawnSync(process.execPath, [TSX, CLI, "audit", ...args], { cwd: DEMO, encoding: "utf-8" });
+  const result = spawnSync(process.execPath, [TSX, CLI, "audit", ...args], { cwd: DEMO, encoding: "utf-8", env: { ...process.env, MURAQIB_ASCII: "0" } });
   return { status: result.status ?? -1, stdout: result.stdout.replace(ANSI, "") };
 }
 

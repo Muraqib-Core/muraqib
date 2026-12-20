@@ -266,7 +266,7 @@ describe("Compose build contexts", () => {
     await write(".env", "SECRET=1\n");
     await write("docker/app.Dockerfile", "FROM alpine:3\nCOPY .env /app/.env\nUSER app\n");
     const result = await scanBuild("\n      context: .\n      dockerfile: docker/app.Dockerfile");
-    expect(result.findings.find((f) => f.code === "IM-05")?.location?.file).toBe(path.join("docker", "app.Dockerfile"));
+    expect(result.findings.find((f) => f.code === "IM-05")?.location?.file).toBe("docker/app.Dockerfile");
   });
 
   it("skips unsupported, missing and escaping contexts with a diagnostic", async () => {
