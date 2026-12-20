@@ -13,6 +13,7 @@ import { COMMAND_MAX_BUFFER } from "./resolution-plan.js";
 import { DependencyGraph } from "./dependency-graph.js";
 import type { PackageManifest } from "./dependency-graph.js";
 import { runVerification } from "./resolution-verifier.js";
+import { stripBom } from "../../../shared/json-text.js";
 
 /**
  * Resolution applier class.
@@ -128,7 +129,7 @@ export class ResolutionApplier {
 
     let pkg: PackageManifest;
     try {
-      pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+      pkg = JSON.parse(stripBom(fs.readFileSync(pkgPath, "utf8")));
     } catch {
       return { valid: false, reason: "Unable to parse package.json" };
     }

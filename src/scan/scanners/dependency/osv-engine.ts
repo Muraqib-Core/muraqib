@@ -5,6 +5,7 @@ import { createScanIssue, type DependencyType, type ScanIssueInput } from "../..
 import { queryOsv, type OsvVulnerability, type OsvVulnerabilityEvent } from "./osv-client.js";
 import { nonEmpty } from "../../../utils/defaults.js";
 import { compareVersions } from "../../../utils/version-compare.js";
+import { stripBom } from "../../../shared/json-text.js";
 
 interface PackageToScan {
   name: string;
@@ -83,7 +84,7 @@ export class OsvScanner implements ScannerEngine {
     };
 
     try {
-      packageJson = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+      packageJson = JSON.parse(stripBom(fs.readFileSync(pkgPath, "utf8")));
     } catch {
       return {
         scanner: this.name,

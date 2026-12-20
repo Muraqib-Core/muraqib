@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { stripBom } from "./json-text.js";
 
 /**
  * Lists a directory with entry types; an unreadable or missing directory counts as empty so one
@@ -23,7 +24,7 @@ export function readDirEntries(dir: string): fs.Dirent[] {
  */
 export function readJsonFile(file: string): unknown {
   try {
-    return JSON.parse(fs.readFileSync(file, "utf-8"));
+    return JSON.parse(stripBom(fs.readFileSync(file, "utf-8")));
   } catch {
     return undefined;
   }

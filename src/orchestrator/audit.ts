@@ -23,6 +23,7 @@ import { EnvGuard } from "../core/env-guard.js";
 import { runMuraqibUpgradeOrchestrator } from "../core/upgrade-orchestrator.js";
 import { toMessage } from "../shared/utils.js";
 import * as logger from "../shared/logger.js";
+import { stripBom } from "../shared/json-text.js";
 
 /**
  * Options for comprehensive project audit
@@ -315,7 +316,7 @@ export async function runUpgradePackages(targetPath: string): Promise<void> {
   if (!fs.existsSync(pkgPath)) {
     throw new Error("No package.json found at target path");
   }
-  const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf-8"));
+  const pkg = JSON.parse(stripBom(fs.readFileSync(pkgPath, "utf-8")));
   const allDeps = {
     ...pkg.dependencies,
     ...pkg.devDependencies,

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { stripBom } from "../../shared/json-text.js";
 
 /** npm's placeholder `test` script, which fails on purpose and proves nothing. */
 const DEFAULT_STUB = /no test specified/i;
@@ -17,7 +18,7 @@ export function testCommandsFor(projectRoot: string, verifyCommands: readonly st
   const manifest = join(projectRoot, "package.json");
   if (!existsSync(manifest)) return undefined;
   try {
-    const parsed = JSON.parse(readFileSync(manifest, "utf-8")) as { scripts?: { test?: unknown } };
+    const parsed = JSON.parse(stripBom(readFileSync(manifest, "utf-8"))) as { scripts?: { test?: unknown } };
     const script = parsed.scripts?.test;
     return typeof script === "string" && script.trim() !== "" && !DEFAULT_STUB.test(script) ? ["npm test"] : undefined;
   } catch {
