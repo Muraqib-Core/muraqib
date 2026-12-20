@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { collectUsages, EnvDocsGuard, readDocumentedKeys } from "../../../src/core/env-docs-guard.js";
+import { collectUsages, EnvDocsGuard, readDocumentedKeys, readNestedDocumentedKeys } from "../../../src/core/env-docs-guard.js";
 import type { AuditIssue } from "../../../src/core/types.js";
 import { makeTmpProject, removeProject, writeProjectFile } from "../agent-v2/support.js";
 
@@ -105,6 +105,39 @@ describe("EnvDocsGuard extras", () => {
 
   test("readDocumentedKeys is undefined without .env.example", () => {
     expect(readDocumentedKeys(project())).toBeUndefined();
+  });
+
+  test("a monorepo with an .env.example in each app has no missing root template", async () => {
+    const root = project();
+    writeProjectFile(root, "apps/web/.env.example", "WEB_URL=\n");
+    writeProjectFile(root, "apps/api/.env.example", "API_PORT=\n");
+    writeProjectFile(root, "apps/web/src/a.ts", "export const a = process.env.WEB_URL;\n");
+    writeProjectFile(root, "apps/api/src/b.ts", "export const b = process.env.API_PORT;\nexport const c = process.env.API_ONLY_IN_CODE;\n");
+    const result = await new EnvDocsGuard(root).execute();
+    expect(result.issues.map((issue) => `${issue.code}:${issue.message.split(" ")[0]}`)).toEqual(["ENV_UNDOCUMENTED:API_ONLY_IN_CODE"]);
+  });
+
+  test("nested templates are searched in app folders only, not in node_modules", async () => {
+    const root = project();
+    writeProjectFile(root, "node_modules/pkg/.env.example", "A_VAR=\n");
+    writeProjectFile(root, "src/a.ts", "export const a = process.env.A_VAR;\n");
+    const result = await new EnvDocsGuard(root).execute();
+    expect(result.issues[0]).toMatchObject({ code: "ENV_EXAMPLE_MISSING" });
+    expect(readNestedDocumentedKeys(root)).toBeUndefined();
+  });
+
+  test("a root template and a nested one both document", async () => {
+    const root = project();
+    writeProjectFile(root, ".env.example", "ROOT_VAR=\n");
+    writeProjectFile(root, "apps/web/.env.example", "WEB_VAR=\n");
+    writeProjectFile(root, "src/a.ts", "export const a = process.env.ROOT_VAR + process.env.WEB_VAR;\n");
+    expect((await new EnvDocsGuard(root).execute()).issues).toEqual([]);
+  });
+
+  test("INIT_CWD, set by npm for scripts, is not a variable to document", async () => {
+    const root = project();
+    writeProjectFile(root, "src/a.ts", "export const a = process.env.INIT_CWD;\n");
+    expect([...collectUsages(root).keys()]).toEqual([]);
   });
 
   test("missing .env.example is a warning located at the template", async () => {

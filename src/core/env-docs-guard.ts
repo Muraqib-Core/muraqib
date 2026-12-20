@@ -8,6 +8,8 @@
  * - `ENV_UNDOCUMENTED` (warning): one issue per variable that `.env.example` does not mention
  *   (`KEY=` or `# KEY=` counts as documented), located at its first read.
  *
+ * A monorepo that keeps an `.env.example` in each app is documented by those files too (`apps/web/.env.example`).
+ *
  * Variables the platform provides (`CI`, `NODE_ENV`, CI provider detection variables, `TERM`, `HOME`, `PATH`,
  * `XDG_*`, `npm_config_*`, ... see {@link PLATFORM_VARIABLES}) are never reported. Reads in non-production
  * paths (tests, benchmarks, fixtures, examples, docs), on a line containing `muraqib-ignore-env`, in files
@@ -17,6 +19,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { readDirEntries } from "../shared/fs-safe.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
 import { blankJsxText, mayContainJsx } from "../utils/jsx-text.js";
 import { isNonProductionPath } from "../utils/non-production-path.js";
@@ -34,6 +37,8 @@ const ENV_EXAMPLE = ".env.example";
 export const PLATFORM_VARIABLES: ReadonlySet<string> = new Set([
   // Runtime and tooling
   "NODE_ENV", "CI",
+  // Exported by npm, pnpm and yarn to the scripts they run (the folder where the command was started)
+  "INIT_CWD",
   // Set by test runners for every worker (Vitest, Jest)
   "VITEST", "VITEST_WORKER_ID", "VITEST_POOL_ID", "JEST_WORKER_ID",
   // Set by the Next.js runtime (`nodejs` or `edge`); not by the project
@@ -105,6 +110,27 @@ export function readDocumentedKeys(projectRoot: string): Set<string> | undefined
     if (match?.[1] !== undefined) keys.add(match[1]);
   }
   return keys;
+}
+
+/** Folders never searched for an app's own `.env.example`: dependencies, VCS data and build output. */
+const EXAMPLE_SEARCH_SKIP: ReadonlySet<string> = new Set(["node_modules", ".git", "dist", "build", "out", "coverage", ".next", ".turbo", ".cache", "vendor"]);
+/** How many folders below the project root are searched for an app's own `.env.example`. */
+const EXAMPLE_SEARCH_DEPTH = 4;
+
+/** Names documented by `.env.example` files in sub-folders (`apps/web/.env.example`), or `undefined` when there is none. */
+export function readNestedDocumentedKeys(projectRoot: string): Set<string> | undefined {
+  let found: Set<string> | undefined;
+  const visit = (relative: string, depth: number): void => {
+    for (const entry of readDirEntries(join(projectRoot, relative))) {
+      if (entry.isDirectory() && depth < EXAMPLE_SEARCH_DEPTH && !EXAMPLE_SEARCH_SKIP.has(entry.name)) visit(join(relative, entry.name), depth + 1);
+      if (entry.isFile() && entry.name === ENV_EXAMPLE && relative !== "") {
+        found ??= new Set<string>();
+        for (const key of readDocumentedKeys(join(projectRoot, relative)) ?? []) found.add(key);
+      }
+    }
+  };
+  visit("", 0);
+  return found;
 }
 
 /** True for a Vite built-in read from `import.meta.env`. */
@@ -191,7 +217,10 @@ export class EnvDocsGuard extends BaseGuard {
   async execute(): Promise<AuditResult> {
     const usages = collectUsages(this.projectRoot);
     if (usages.size === 0) return this.ok("No environment variables read in source");
-    const documented = readDocumentedKeys(this.projectRoot);
+    // A monorepo documents each app's variables in the app's own `.env.example`: those count as documentation too.
+    const nested = readNestedDocumentedKeys(this.projectRoot);
+    const rootKeys = readDocumentedKeys(this.projectRoot);
+    const documented = rootKeys === undefined && nested === undefined ? undefined : new Set([...(rootKeys ?? []), ...(nested ?? [])]);
     const names = [...usages.keys()].sort();
 
     if (documented === undefined) {
