@@ -6,7 +6,9 @@ import type { AgentIssue } from "../agent/types.js";
 import { applyBlocker, createFixBranch, insideProject } from "./fix/apply.js";
 import { largeProjectNotice } from "./fix-cli.js";
 import { DEFAULT_FIXERS } from "./fix/registry.js";
+import { testGateLine } from "./fix/layers.js";
 import { runFixSession, type FixSessionOptions, type FixSessionResult } from "./fix/session.js";
+import { DEFAULT_TEST_TIMEOUT_MS, testGateNotice, testGatePlan } from "./fix/test-gate.js";
 import type { AiFixHook, FixDecision } from "./fix/types.js";
 import { unknownModuleMessage } from "./modules.js";
 import { createPlan } from "./planner.js";
@@ -26,20 +28,26 @@ new git branch, audit the real project again and write a report. Nothing is comm
 
 Options:
   --project <path>         Project root (default: current directory)
-  --dry-run                Stop after the verified list: nothing is written to the project
-  --yes, -y                Do not ask; apply the verified fixes (needed in CI, where there is no terminal)
+  --dry-run                Stop after the list of accepted fixes: nothing is written to the project
+  --yes, -y                Do not ask; apply the accepted fixes (needed in CI, where there is no terminal)
   --report <file>          Write the Markdown report here (default: a new file in the OS temp folder,
                            so the working tree stays clean; the path is printed)
   --pr-description         Print the PR text (title and body) at the end
   --module <name>          Audit and fix only this module, or a part of its name such as "secret" (repeatable)
   --all                    List every step in the plan summary, info-level ones too
   --choose <id>=<option>   Answer a decision (repeatable); without it, a terminal asks and --yes leaves it for you
-  --max-fixes <n>          Stop after n verified fixes
+  --max-fixes <n>          Stop after n accepted fixes
   --verify-cmd <command>   Also run this shell command on the fixed copy and on the applied project (repeatable);
                            a fix is rejected if it passes before the fix and fails after it
-  --verify-timeout <s>     Time limit per verify command in seconds (default 120)
-  --no-lint-gate           Do not run the project's "npm run lint" before and after each fix. By default, when
-                           package.json has a lint script, a fix that makes lint worse is rejected
+  --verify-timeout <s>     Time limit per verify command in seconds (default 120; the test gate: 300)
+  --no-lint-gate           Do not run lint before and after each fix. By default a fix that makes lint worse is
+                           rejected: the project's "npm run lint" when it has a lint script, else the local ESLint/Biome
+                           (when a config and the binary exist) on only the changed files
+  --no-tsc-gate            Do not run "tsc --noEmit" before and after each fix. By default, with a tsconfig.json and
+                           the project's own TypeScript, a fix that adds compiler errors is rejected
+  --no-test-gate           Do not run the project's tests. By default "npm test" runs once on the untouched project and
+                           once after the batch of kept fixes (2 runs, each limited by --verify-timeout, default 300s);
+                           failing tests reject the batch in propose mode
   --offer-ignore-secret    Offer to hide findings the plan calls a likely false positive with a trailing
                            "muraqib-ignore-secret" comment. They are only hidden, never fixed, and are counted apart.
                            Each one needs its own [y/N] answer at a terminal: --yes does NOT answer it
@@ -56,7 +64,7 @@ Applying needs a git repository with a clean working tree; it works on a new bra
 touches your current branch. The changes are left uncommitted for you to review. To undo: git restore . && git clean -fd && git switch <previous branch>.
 
 Exit codes: 0 completed (also when manual items remain, or nothing was fixable), 1 error (audit failed, not a git
-repository, dirty tree, a verified fix was not applied, a new issue appeared), 2 usage error (bad option, missing
+repository, dirty tree, an accepted fix was not applied, a new issue appeared), 2 usage error (bad option, missing
 folder, or no terminal and no --yes).
 `;
 
@@ -76,6 +84,8 @@ interface RunArgs {
   docker: boolean;
   offerIgnoreSecret: boolean;
   skipLint: boolean;
+  skipTsc: boolean;
+  skipTests: boolean;
   aiFix: boolean;
   /** Built once for the whole run (so the code is sent at most once); set by `execute`. */
   aiHook?: AiFixHook;
@@ -125,13 +135,15 @@ function applySwitch(parsed: RunArgs, arg: string | undefined): boolean {
   else if (arg === "--docker") parsed.docker = true;
   else if (arg === "--offer-ignore-secret") parsed.offerIgnoreSecret = true;
   else if (arg === "--no-lint-gate") parsed.skipLint = true;
+  else if (arg === "--no-tsc-gate") parsed.skipTsc = true;
+  else if (arg === "--no-test-gate") parsed.skipTests = true;
   else if (arg === "--ai-fix") parsed.aiFix = true;
   else return false;
   return true;
 }
 
 function parseRunArgs(args: readonly string[]): RunArgs | string {
-  const parsed: RunArgs = { project: process.cwd(), dryRun: false, yes: false, prDescription: false, modules: [], all: false, choices: new Map(), verifyCommands: [], osv: false, docker: false, offerIgnoreSecret: false, skipLint: false, aiFix: false };
+  const parsed: RunArgs = { project: process.cwd(), dryRun: false, yes: false, prDescription: false, modules: [], all: false, choices: new Map(), verifyCommands: [], osv: false, docker: false, offerIgnoreSecret: false, skipLint: false, skipTsc: false, skipTests: false, aiFix: false };
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     const next = (): string | undefined => {
@@ -193,6 +205,9 @@ function sessionOptions(parsed: RunArgs, mode: FixSessionOptions["mode"], choice
     verifyCommands: parsed.verifyCommands,
     verifyTimeoutMs: parsed.verifyTimeoutMs,
     skipLint: parsed.skipLint,
+    skipTypeCheck: parsed.skipTsc,
+    // The apply run repeats the batch the dry run already tested, so it does not run the tests a second time.
+    skipTests: parsed.skipTests || mode === "apply",
     scan: { osv: parsed.osv, docker: parsed.docker },
     ...(mode === "apply" ? { approve: async (): Promise<boolean> => true } : {}),
     ...(parsed.aiHook === undefined ? {} : { aiFix: parsed.aiHook }),
@@ -246,10 +261,11 @@ function printSuppressible(result: FixSessionResult, io: RunIo): void {
 function printVerification(result: FixSessionResult, io: RunIo, parsed: RunArgs): void {
   const verified = verifiedOf(result);
   const rejected = result.outcomes.filter((o) => o.status === "rejected");
-  io.out(`Verified fixes: ${verified.length}\n`);
+  io.out(`Accepted fixes: ${verified.length}\n`);
   for (const o of verified) io.out(`${fixLines(o).join("\n")}\n`);
   if (rejected.length > 0) io.out(`Rejected fixes: ${rejected.length}\n`);
   for (const o of rejected) io.out(`  - ${o.fix.title}: ${o.note ?? "rejected by the verification"}\n`);
+  if (result.testGate !== undefined) io.out(`${testGateLine(result.testGate)}\n`);
   printSuppressible(result, io);
   for (const line of aiLines(result.ai)) io.out(`${line}\n`);
   if (aiFailed(result.ai)) parsed.aiFailure = result.ai?.failure;
@@ -383,6 +399,7 @@ async function executeSteps(parsed: RunArgs, io: RunIo): Promise<number> {
   }
   const notice = largeProjectNotice(parsed.project);
   if (notice !== undefined) io.err(notice);
+  io.err(testGateNotice(testGatePlan(parsed.project, parsed.verifyCommands, parsed.skipTests), parsed.verifyTimeoutMs ?? DEFAULT_TEST_TIMEOUT_MS));
 
   io.out("Step 1: audit and plan\n");
   const before = await auditNow(parsed);
@@ -451,7 +468,7 @@ async function confirmAndApply(parsed: RunArgs, io: RunIo, base: RunReportData, 
   io.out(parsed.yes ? "\nStep 3: confirmation skipped (--yes)\n" : "\nStep 3: confirm\n");
   const offered = (dry.suppressions ?? []).filter((o) => o.status === "verified").length;
   const then = offered > 0 && !parsed.yes ? ` You will then be asked about each of ${offered} suppression(s), which hide a finding and do not fix it.` : "";
-  const approved = parsed.yes || /^y(es)?$/i.test((await io.ask(`Apply ${count} verified fix(es) on a new branch?${then} [y/N] `)).trim());
+  const approved = parsed.yes || /^y(es)?$/i.test((await io.ask(`Apply ${count} accepted fix(es) on a new branch?${then} [y/N] `)).trim());
   if (!approved) {
     io.out("Nothing was changed.\n");
     printLeft(before.plan, io);
@@ -465,12 +482,23 @@ async function confirmAndApply(parsed: RunArgs, io: RunIo, base: RunReportData, 
   }
   io.out(`\nStep 4: apply on new branch ${branch.branch} (changes are not committed)\n`);
   const applied = await runFixSession(sessionOptions(parsed, "apply", choices, io));
+  inheritTests(base.dry, applied);
   const done = applied.outcomes.filter((o) => o.status === "applied");
   for (const o of done) io.out(`  - ${o.fix.title}\n`);
   const failed = applied.outcomes.filter((x) => x.status === "rejected");
   for (const o of failed) io.out(`  - NOT applied: ${o.fix.title}: ${o.note ?? "rejected by the verification"}\n`);
   for (const o of (applied.suppressions ?? []).filter((x) => x.status === "applied")) io.out(`  - SUPPRESSED, not fixed: ${o.fix.title}\n`);
   return reaudit(parsed, io, { ...base, outcome: "applied", applied, branch: branch.branch, previous: branch.previous }, report, before, { applied: done.length, failed: failed.length, verified: count });
+}
+
+/** The apply run did not test again: it carries over what the dry run's test layer said about the same fixes. */
+function inheritTests(dry: FixSessionResult | undefined, applied: FixSessionResult): void {
+  if (dry?.testGate === undefined) return;
+  applied.testGate = { ...dry.testGate, reason: `${dry.testGate.reason ?? "tested"}${dry.testGate.state === "skipped" ? "" : " (in the dry run, on the same fixes)"}`.trim() };
+  for (const o of applied.outcomes) {
+    const before = dry.outcomes.find((x) => x.fix.id === o.fix.id)?.checks?.tests;
+    if (o.checks !== undefined && before !== undefined) o.checks.tests = before;
+  }
 }
 
 /** Step 5: audit the real, changed project and compare with the audit before. */
@@ -489,7 +517,7 @@ async function reaudit(parsed: RunArgs, io: RunIo, data: RunReportData, report: 
   io.out(`  Issues: ${before.plan.summary.total} -> ${after.plan.summary.total}  (${rows})${split === undefined ? "" : `  [${split}]`}\n`);
   if (parsed.offerIgnoreSecret) io.out(`  Hidden: ${suppressedSentence(hidden)}\n`);
   const unneeded = counts.verified - counts.applied - counts.failed;
-  io.out(`  Fixes applied: ${counts.applied} of ${counts.verified} verified${unneeded > 0 ? ` (${unneeded} no longer needed: an applied fix already covered it)` : ""}\n`);
+  io.out(`  Fixes applied: ${counts.applied} of ${counts.verified} accepted${unneeded > 0 ? ` (${unneeded} no longer needed: an applied fix already covered it)` : ""}\n`);
   let code = 0;
   if (introduced.length > 0) {
     code = 1;
@@ -499,7 +527,7 @@ async function reaudit(parsed: RunArgs, io: RunIo, data: RunReportData, report: 
   }
   if (counts.failed > 0) {
     code = 1;
-    io.out(`\n!! ${counts.failed} verified fix(es) failed when applied to the real project (see above); the project holds only the ones that passed.\n`);
+    io.out(`\n!! ${counts.failed} accepted fix(es) failed when applied to the real project (see above); the project holds only the ones that passed.\n`);
   }
   printLeft(after.plan, io);
   printRemember(data.applied as FixSessionResult, io);

@@ -1,6 +1,7 @@
 import type { AgentIssue, AgentSeverity } from "../../agent/types.js";
 import { redactText } from "../explain/redact.js";
 import type { FixOutcome, FixSessionResult } from "../fix/session.js";
+import { checksLines, testGateLine } from "../fix/layers.js";
 import type { AgentPlan } from "../types.js";
 import { attribution, suppressedSentence, suppressionTotals } from "../fix/suppress.js";
 import { SEVERITIES, behaviorNote, leftForYou, secretAdvice, severityCounts } from "./summary.js";
@@ -35,7 +36,13 @@ function table(before: Record<AgentSeverity, number>, after: Record<AgentSeverit
 function fixItem(outcome: FixOutcome): string[] {
   const files = [...new Set(outcome.fix.edits.map((e) => e.file))].map(fence).join(", ");
   const note = behaviorNote(outcome);
-  return [`- ${outcome.fix.title} (${files})`, ...(note === undefined ? [] : [`  - Behavior: ${note}`]), ...outcome.fix.warnings.map((w) => `  - Warning: ${w}`)];
+  return [`- ${outcome.fix.title} (${files})`, ...checksLines(outcome.checks).map((line) => `  - ${line}`), ...(note === undefined ? [] : [`  - Behavior: ${note}`]), ...outcome.fix.warnings.map((w) => `  - Warning: ${w}`)];
+}
+
+/** The test layer's line for the summary (what ran and what it cost, or why it did not run). */
+function testSummary(data: RunReportData): string[] {
+  const gate = (data.applied ?? data.dry)?.testGate;
+  return gate === undefined ? [] : [`- ${testGateLine(gate)}`];
 }
 
 /** ` (5 fewer: 3 from fixes, 2 hidden by suppression, not fixed)` when findings were suppressed, else nothing. */
@@ -58,7 +65,7 @@ function section(title: string, body: readonly string[]): string[] {
 
 function appliedSection(data: RunReportData): string[] {
   const done = (data.applied ?? data.dry)?.outcomes.filter((o) => o.status === "applied" || o.status === "verified") ?? [];
-  const heading = data.outcome === "applied" ? "Applied fixes" : "Verified fixes (not applied)";
+  const heading = data.outcome === "applied" ? "Applied fixes" : "Accepted fixes (not applied)";
   return section(heading, done.length === 0 ? ["None."] : done.flatMap(fixItem));
 }
 
@@ -109,7 +116,8 @@ export function buildRunReport(data: RunReportData): string {
   const summary = [
     `- Project: ${fence(data.projectRoot)}`,
     `- Result: ${data.outcome}${data.branch === undefined ? "" : ` on branch ${fence(data.branch)}`}`,
-    `- Verified fixes: ${verified}; applied: ${applied}`,
+    `- Accepted fixes: ${verified}; applied: ${applied}`,
+    ...testSummary(data),
     `- Issues: ${data.planBefore.summary.total} -> ${data.planAfter === undefined ? "not re-audited" : data.planAfter.summary.total}${splitNote(data)}`,
     ...(data.applied?.suppressions === undefined && data.dry?.suppressions === undefined ? [] : [`- Hidden: ${suppressedSentence(suppressionTotals(data.applied?.suppressions).suppressed)}`]),
     ...(data.note === undefined ? [] : [`- Note: ${data.note}`]),
