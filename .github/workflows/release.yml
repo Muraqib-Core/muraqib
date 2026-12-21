@@ -88,3 +88,12 @@ jobs:
           generate_release_notes: true
           draft: false
           prerelease: false
+
+      # The Marketplace action is used as `Muraqib-Core/muraqib@v1`: move the floating major tag to this release.
+      # Only stable tags (no `-rc` suffix) move it, and only after everything above passed.
+      - name: Move the major version tag
+        if: ${{ !contains(github.ref_name, '-') }}
+        run: |
+          major="${GITHUB_REF_NAME%%.*}"
+          git tag -f "$major" "$GITHUB_SHA"
+          git push --force origin "refs/tags/$major"

@@ -2,7 +2,7 @@
  * Muraqib CLI - Command Line Interface
  * Main entry point for running audits from the command line
  */
-import { FAIL_ON_FLAG, assertKnownArguments, expandInlineValues, ignoredPathWarning, parseArgs, resolveProjectRoot } from "./args.js";
+import { FAIL_ON_FLAG, assertBaselineSupported, assertKnownArguments, expandInlineValues, ignoredPathWarning, parseArgs, resolveProjectRoot } from "./args.js";
 import { runCommand, runScanLayer } from "./commands.js";
 import { installAsciiOutput } from "../shared/ascii.js";
 import { isMainModule } from "../shared/paths.js";
@@ -74,6 +74,7 @@ export async function runCli(typedArgs: string[]): Promise<number> {
 
     const options = parseArgs(args);
     const command = options.command ?? "audit";
+    assertBaselineSupported(command, options);
     // stderr, so a JSON or SARIF report on stdout stays parseable
     for (const ignored of options.ignoredPaths ?? []) console.error(`⚠ ${ignoredPathWarning(ignored)}`);
 

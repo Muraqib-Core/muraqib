@@ -132,6 +132,15 @@ function handleVersion(options: ExtendedCliOptions, value: string | undefined): 
 /** The `--fail-on` flag name; shared so the entry point can refuse it next to workflow-runner flags. */
 export const FAIL_ON_FLAG = "--fail-on";
 
+/** The `--baseline <file>` flag name; shared so the entry point can refuse it for commands that do not support it. */
+export const BASELINE_FLAG = "--baseline";
+
+/** The `--update-baseline` flag name. */
+export const UPDATE_BASELINE_FLAG = "--update-baseline";
+
+/** The `--prune` flag name. */
+export const PRUNE_FLAG = "--prune";
+
 const FLAG_HANDLERS: ReadonlyMap<string, FlagHandler> = new Map<string, FlagHandler>([
   ["--json", switchFlag((o) => { o.format = "json"; })],
   ["--report", switchFlag((o) => { o.format = "md"; })],
@@ -143,6 +152,9 @@ const FLAG_HANDLERS: ReadonlyMap<string, FlagHandler> = new Map<string, FlagHand
   ["-v", switchFlag((o) => { o.verbose = true; })],
   ["--fail-on-warning", switchFlag((o) => { o.failOnWarning = true; })],
   [FAIL_ON_FLAG, valueFlag(setFailOn)],
+  [BASELINE_FLAG, valueFlag((o, value) => { o.baseline = value; })],
+  [UPDATE_BASELINE_FLAG, switchFlag((o) => { o.updateBaseline = true; })],
+  [PRUNE_FLAG, switchFlag((o) => { o.pruneBaseline = true; })],
   ["--osv", switchFlag((o) => { o.osv = true; })],
   ["--docker", switchFlag((o) => { o.docker = true; })],
   ["--ai-advisory", switchFlag((o) => { o.aiAdvisory = true; })],
@@ -192,10 +204,30 @@ function setMaxLines(options: ExtendedCliOptions, value: string | undefined): vo
   options.maxLines = n;
 }
 
+/**
+ * Refuses `--baseline` / `--update-baseline` for a command other than `audit`, which would otherwise ignore them
+ * and let a CI step pass without the gate it asked for.
+ *
+ * @param command - The parsed command
+ * @param options - The parsed options
+ * @throws UsageError naming the flags
+ */
+export function assertBaselineSupported(command: NonNullable<ExtendedCliOptions["command"]>, options: ExtendedCliOptions): void {
+  if (command !== "audit" && (options.baseline !== undefined || options.updateBaseline === true || options.pruneBaseline === true)) {
+    throw new UsageError(usageMessage(`${BASELINE_FLAG}, ${UPDATE_BASELINE_FLAG} and ${PRUNE_FLAG} only apply to 'muraqib audit'.`));
+  }
+}
+
 /** Rejects flag combinations that contradict each other; the flags are checked after the whole line is read. */
 function assertCompatibleFlags(options: ExtendedCliOptions): void {
   if (options.all === true && options.maxLines !== undefined) {
     throw new Error("--all lists everything and cannot be combined with --max-lines.");
+  }
+  if (options.pruneBaseline === true && options.updateBaseline === true) {
+    throw new UsageError(usageMessage(`${PRUNE_FLAG} only removes findings that no longer occur; ${UPDATE_BASELINE_FLAG} records every current finding. Use one of them.`));
+  }
+  if (options.pruneBaseline === true && options.baseline === undefined) {
+    throw new UsageError(usageMessage(`${PRUNE_FLAG} needs ${BASELINE_FLAG} <file>: it shrinks that file.`));
   }
 }
 

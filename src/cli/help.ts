@@ -56,6 +56,9 @@ OPTIONS:
       --skip-modules <list>  Modules to leave out, e.g. secret-guard,env-docs-guard (comma-separated)
       --fail-on <level>      Exit 1 on findings at or above critical|error|warning|info (default: error)
       --fail-on-warning      Same as --fail-on warning
+      --baseline <file>      Hide the findings this file already accepts; only new findings fail the run
+      --update-baseline      Record the current findings as the baseline (default file: .muraqib-baseline.json)
+      --prune                With --baseline: remove the accepted findings that no longer occur from the file (adds nothing)
       --osv                  Enable OSV vulnerability scanning
       -e, --env <build|prod> Blocking policy mode for the scan layer (implies the scan layer)
       --engine <name>        Env validation engine: custom, zod, valibot, arktype (implies the scan layer)
@@ -88,6 +91,10 @@ EXAMPLES:
 
   # Run specific modules
   muraqib audit --modules memory-guard,security-guard
+
+  # Adopt Muraqib on an existing project: accept today's findings, fail only on new ones
+  muraqib audit --update-baseline
+  muraqib audit --baseline .muraqib-baseline.json
 
   # Add OSV vulnerability scanning to the audit
   muraqib audit --osv

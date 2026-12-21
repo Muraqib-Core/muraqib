@@ -119,6 +119,7 @@ npx -p @muraqib/core muraqib audit --no-interactive
 | إخفاء ملفات أو مسارات | اكتبها في `.muraqibignore` بجذر المشروع (بصيغة gitignore). يطبع التقرير عدد ما أخفاه. |
 | إسكات سطر واحد | أضف `muraqib-ignore-secret` أو `muraqib-ignore-env` أو `muraqib-ignore-security` أو `muraqib-ignore-react` أو `muraqib-ignore-dead` على ذلك السطر (أو الذي قبله حيث تذكر صفحة الحارس ذلك). |
 | استبعاد وحدات | `--skip-modules secret-guard,env-docs-guard`. و`--modules a,b` يشغّل المذكور فقط. |
+| اعتماد الأداة على مشروع قائم | شغّل `muraqib audit --update-baseline` مرة واحدة وأضف `.muraqib-baseline.json` إلى git، ثم `muraqib audit --baseline .muraqib-baseline.json` في CI: لا تُفشل التشغيل إلا النتائج الجديدة. ويحذف `--prune` من الملف ما أصلحته. انظر [cli.md](cli.md). |
 | تحديد ما يُفشل التشغيل | `--fail-on <critical\|error\|warning\|info>` (الافتراضي `error`). استخدم `--fail-on warning` للمشاريع النظيفة، و`--fail-on critical` للمشاريع القديمة ثم شدّد تدريجيًا. و`--fail-on-warning` مرادف لـ `--fail-on warning`. انظر [ci.md](ci.md). |
 | بلا أسئلة ولا مؤشر تحميل (CI) | `--no-interactive`. |
 | اختيار المجلد | `-p, --project <path>`. المسار الموضعي (`audit <path>`) يُتجاهل مع تنبيه. |

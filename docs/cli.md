@@ -7,7 +7,8 @@ sources:
   - code: src/cli/args.ts
   - code: src/core/audit-exit-code.ts
   - code: src/cli/text-report.ts
-verified_at: 07a0fa5
+  - code: src/orchestrator/baseline.ts
+verified_at: f3edaa2
 ---
 
 # CLI usage
@@ -51,12 +52,34 @@ muraqib audit --report -o "$GITHUB_STEP_SUMMARY"  # Markdown security scorecard
 | `--skip-modules <list>` | Comma-separated module names to leave out (same matching as `--modules`) |
 | `--fail-on <level>` | Lowest severity that exits `1`: `critical`, `error` (default), `warning` or `info`. Accepts `--fail-on x` and `--fail-on=x`. Any other value exits `2` and lists the valid ones. See [[ci]] for which level to pick |
 | `--fail-on-warning` | Synonym of `--fail-on warning`. With both flags the stricter (lower) level applies |
+| `--baseline <file>` | Hide the findings the baseline file already accepts, so only new findings count (see [Baseline](#baseline-adopt-muraqib-on-an-existing-project)). A relative path is resolved against the project root. A missing or invalid file is an error (exit `1`) |
+| `--update-baseline` | Record the current findings as the baseline and exit `0`. Writes `.muraqib-baseline.json` in the project root, or the file named by `--baseline` |
+| `--prune` | With `--baseline <file>`: remove from the file the accepted findings that no longer occur. Adds nothing, and new findings still fail the run. Cannot be combined with `--update-baseline` (exit `2`) |
 | `-i`, `--interactive` | Guided mode: choose what to audit, review colour-coded results, then fixes / AI hand-off / HTML report (terminal only) |
 | `--no-interactive` | Disable the spinner and prompts in a terminal |
 | `--all` | Text report without limits: every rule, every location and every finding in full (message and recommendation), and every module line. Cannot be combined with `--max-lines`. `--json`, `--format html/csv/md` are never shortened |
 | `--max-lines <n>` | Text report: line budget before the footer (default `60`, whole number of at least `10`). A smaller or invalid value is an error (exit `1`) |
 | `-q`, `--quiet` | Text report: only critical and error findings (grouped by rule), then one summary line. Works with `--all` and `--max-lines`; exit codes are unchanged |
 | `-v, --verbose` | Verbose logging |
+
+#### Baseline: adopt Muraqib on an existing project
+
+A project with years of findings cannot fix them all before it turns on a CI gate. A baseline is a snapshot of today's findings: later runs hide what the snapshot accepts and fail only on what is new.
+
+```bash
+muraqib audit --update-baseline                        # once: record today's findings, exit 0
+muraqib audit --baseline .muraqib-baseline.json        # every CI run: fail only on new findings
+```
+
+Commit the baseline file. It is a sorted JSON list, so a change shows up in review line by line.
+
+- **What identifies a finding:** the module, the rule code, the project-relative file (`/` separators, so a file written on Windows matches on Linux) and the message. The **line number is not used**, and neither is a `line 42` or `file.ts:42:7` inside the message, so adding code above a known finding does not make it new.
+- **Counts:** identical findings in one file share an entry with a `count`. Adding a second identical finding next to a known one reports the new one.
+- **The scan layer is covered too** (`--osv`, `--docker`, `--ai-advisory`). Its findings are identified the same way (an OSV finding includes its advisory ids in the message, so a new advisory on a package, or a version change, is a new finding). After the accepted findings are hidden, the scan layer's blocking policy is applied again to what is left (`build` blocks on critical and high, `prod` also on medium), so a run whose only blocking findings were accepted exits `0`. A baseline written before you turned the scan layer on has no scan entries: run `--update-baseline` once with the same flags you use in CI.
+- **What it never hides:** a scanner failure (exit `3`). `.muraqibignore` is applied first.
+- **Reading the result:** with a baseline the text report always prints `N finding(s) hidden by the baseline` and, when something was fixed, how many baselined findings no longer occur. The JSON report carries `baselined: { issues, resolved, updated }` (plus `pruned` with `--prune`). In SARIF every remaining result has `baselineState: "new"` and the run has `properties.baseline: { hidden, resolved }`.
+- **Shrinking it:** the baseline never changes by itself. After fixing findings, run `muraqib audit --baseline <file> --prune`: it removes what is gone and adds nothing, so the diff of the file only deletes lines. `--update-baseline` instead records every current finding, new ones included, so review its diff.
+- Only `muraqib audit` supports it; the other commands refuse the flags (exit `2`).
 
 #### Reading the text report
 
