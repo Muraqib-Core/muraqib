@@ -94,6 +94,7 @@ export function formatSarif(report: AuditReport): string {
       ruleId: issue.code,
       ruleIndex: ruleIndex.get(issue.code),
       ...(skipped ? { kind: "notApplicable", level: "none" } : { level: LEVELS[issue.severity] }),
+      ...(report.baselined === undefined || report.baselined.updated ? {} : { baselineState: "new" }),
       message: { text: issue.message },
       locations: sarifLocations(root, issue.location),
     };
@@ -106,6 +107,7 @@ export function formatSarif(report: AuditReport): string {
       {
         tool: { driver: { name: "Muraqib", version: readPackageVersion(), informationUri: "https://github.com/Muraqib-Core/muraqib", rules: [...rules.values()] } },
         invocations: [{ executionSuccessful: !failed }],
+        ...(report.baselined === undefined ? {} : { properties: { baseline: { hidden: report.baselined.issues, resolved: report.baselined.resolved } } }),
         originalUriBaseIds: { [ROOT_BASE_ID]: { uri: `${pathToFileURL(root).href.replace(/\/$/, "")}/` } },
         results,
       },

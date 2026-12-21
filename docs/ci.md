@@ -2,7 +2,7 @@
 title: CI/CD and workflow integration
 type: operation
 created: 2026-11-04
-updated: 2026-12-16
+updated: 2026-12-21
 sources:
   - code: .github/workflows/ci.yml
 verified_at: f8df45f
@@ -22,13 +22,55 @@ verified_at: f8df45f
 |-------|---------|--------------|
 | **Write** | `muraqib agent -p . --osv` | Your assistant gets a deterministic JSON report: issues sorted by severity, stable ids, no timestamps. |
 | **Commit** | `muraqib hook install` | The pre-commit hook scans only the lines you stage and blocks credentials that are almost certainly real. |
-| **Review** | `muraqib audit --report -o "$GITHUB_STEP_SUMMARY"` | A Markdown scorecard lands in the CI job summary; add `--fail-on-warning` to gate on warnings. |
+| **Review** | `muraqib audit --report -o "$GITHUB_STEP_SUMMARY"` | A Markdown scorecard lands in the CI job summary; add `--fail-on warning` to gate on warnings. |
 | **Ship** | `muraqib audit --no-interactive` | Exit code `0` means nothing blocks the build; `1` means blocking findings; `2` means a usage error (an unknown option or command, for example a typo); `3` means a scanner failed. |
 
 ```yaml
 # .github/workflows/audit.yml (excerpt)
 - name: Muraqib audit
   run: npx -p @muraqib/core muraqib audit --no-interactive --report -o "$GITHUB_STEP_SUMMARY"
+```
+
+## 🧩 GitHub Action
+
+The repository root holds an `action.yml`, so a workflow can run the audit without writing the install and flags by hand:
+
+```yaml
+permissions:
+  contents: read
+
+steps:
+  - uses: actions/checkout@v7
+  - uses: Muraqib-Core/muraqib@v1
+    with:
+      fail-on: warning
+```
+
+| Input | Default | Effect |
+|---|---|---|
+| `path` | `.` | Project root (`--project`) |
+| `fail-on` | `error` | `critical`, `error`, `warning` or `info` (`--fail-on`) |
+| `environment` | empty | `build` or `prod` (`--env`) |
+| `osv` / `docker` | `false` | Add the scan layer (`--osv` / `--docker`) |
+| `report` | `true` | Write the Markdown scorecard to the job summary |
+| `version` | the action's own | Version of `@muraqib/core` to run, for example `1.5.0` |
+| `node-version` | `22` | Node.js to set up (20.12.0 or newer) |
+
+The `exit-code` output carries the CLI exit code (`0` passed, `1` blocking findings, `2` usage error, `3` a scanner failed); the step fails with the same code. Pin `@v1` for fixes, a full tag such as `@v1.5.0` or a commit SHA for a fixed copy. Inputs are validated before anything runs and are never placed in the shell script, and the package is installed with install scripts turned off.
+
+### Choosing what fails the build
+
+`--fail-on <critical|error|warning|info>` sets the lowest severity that exits `1` (default `error`, the long-standing behavior). `--fail-on-warning` is a synonym of `--fail-on warning`; with both, the stricter applies. A scanner failure (exit `3`) wins over any level.
+
+| Project | Gate | Why |
+|---|---|---|
+| Clean, or new | `--fail-on warning` | Nothing is hidden, so new warnings are caught at once. |
+| Legacy, with a backlog | `--fail-on critical` | Blocks only the worst findings today; move to `error`, then `warning`, as the backlog shrinks. |
+| Any | not `--fail-on info` | It is accepted, but one informational item breaks the build, so it is not a useful gate. |
+
+```yaml
+- name: Muraqib audit
+  run: npx -p @muraqib/core muraqib audit --no-interactive --fail-on warning
 ```
 
 Prefer the editor? The [VS Code extension](../extension/README.md) runs the same engine, fills the **Problems** panel and
@@ -56,7 +98,7 @@ Workflows (generated from `.github/workflows/`):
 | agent-v2 on Windows | `.github/workflows/agent-v2-windows.yml` | pull_request | `windows` |
 | AI smoke | `.github/workflows/ai-smoke.yml` | workflow_dispatch, schedule | `doctor` |
 | Audit | `.github/workflows/audit.yml` | push, pull_request, workflow_dispatch | `audit` |
-| CI/CD Pipeline | `.github/workflows/ci.yml` | push, pull_request | `lint-and-build`, `test-and-coverage`, `self-audit`, `extension`, `install-smoke`, `cross-platform`, `quality-gate`, `package-contents`, `docs-check`, `security-scan` |
+| CI/CD Pipeline | `.github/workflows/ci.yml` | push, pull_request | `lint-and-build`, `test-and-coverage`, `self-audit`, `extension`, `install-smoke`, `cross-platform`, `action-smoke`, `quality-gate`, `package-contents`, `docs-check`, `security-scan` |
 | CodeQL | `.github/workflows/codeql.yml` | push, pull_request, schedule | `analyze` |
 | Commit Identity | `.github/workflows/commit-identity.yml` | pull_request | `check-commit-identity` |
 | Docs | `.github/workflows/docs.yml` | push, schedule, workflow_dispatch | `refresh` |
@@ -74,7 +116,8 @@ Workflows (generated from `.github/workflows/`):
 - **VS Code extension** (`extension`)
 - **Install Smoke (npm pack)** (`install-smoke`)
 - **${{ matrix.os }} / Node ${{ matrix.node-version }}** (`cross-platform`) (matrix: os windows-latest, macos-latest; node-version 22.x, 20.12.0; exclude [object Object], [object Object])
-- **Quality Gate** (`quality-gate`) - needs: `lint-and-build`, `test-and-coverage`, `cross-platform`, `self-audit`, `package-contents`, `security-scan`, `docs-check`, `extension`, `install-smoke`
+- **GitHub Action (action.yml)** (`action-smoke`)
+- **Quality Gate** (`quality-gate`) - needs: `lint-and-build`, `test-and-coverage`, `cross-platform`, `self-audit`, `package-contents`, `security-scan`, `docs-check`, `extension`, `install-smoke`, `action-smoke`
 - **Package Contents** (`package-contents`)
 - **Generated Docs** (`docs-check`)
 - **Security Scan** (`security-scan`)
