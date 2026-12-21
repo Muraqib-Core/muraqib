@@ -6,7 +6,7 @@
 import type { BaseGuard } from "./base-guard.js";
 import { GuardFactory } from "./guard-factory.js";
 import type { AuditResult, AuditIssue, AuditContext, UnifiedAuditResult } from "./types.js";
-import type { GuardConfig } from "./guard-factory.js";
+import type { GuardConfig, GuardProvider } from "./guard-factory.js";
 import * as logger from "../shared/logger.js";
 
 export interface OrchestratorConfig extends GuardConfig {
@@ -17,6 +17,12 @@ export interface OrchestratorConfig extends GuardConfig {
   moduleFilter?: string[] | undefined;
   /** Case-insensitive substrings of guard module names; guards that match any of them are not run. */
   skipModules?: string[] | undefined;
+  /**
+   * Guards of your own, run next to the built-in ones. Each is a {@link BaseGuard} instance or a function that builds one
+   * from the audit context. A provider that throws makes the whole audit fail with that error (`success: false`); a guard
+   * that throws while running only fails its own module.
+   */
+  customGuards?: readonly GuardProvider[] | undefined;
 }
 
 const SEVERITY_LEVELS: Record<string, number> = {
@@ -43,6 +49,7 @@ export class AuditOrchestrator {
       ...config,
     };
     this.factory = GuardFactory.create(context);
+    for (const provider of this.config.customGuards ?? []) this.factory.registerGuard(provider);
   }
 
   /**
