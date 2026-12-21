@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Baseline mode: `--baseline <file>` and `--update-baseline`** for `muraqib audit`. `--update-baseline` records the current guard findings in `.muraqib-baseline.json` (or the file named by `--baseline`) and exits `0`; `--baseline <file>` hides the findings that file accepts, so only new findings fail the run. A finding is identified by module, rule code, project-relative file and message, never by its line number, so moving code does not make a known finding new; identical findings share an entry with a count. The scan layer and scanner failures (exit `3`) are not affected. The report shows how many findings the baseline hid and how many no longer occur (`baselined` in JSON). A missing or invalid baseline file is an error, and the flags exit `2` on commands other than `audit`. See `docs/cli.md`.
+
 ## [1.6.0] - 2026-12-21
 
 ### Added
