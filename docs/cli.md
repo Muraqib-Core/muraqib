@@ -7,7 +7,8 @@ sources:
   - code: src/cli/args.ts
   - code: src/core/audit-exit-code.ts
   - code: src/cli/text-report.ts
-verified_at: 07a0fa5
+  - code: src/orchestrator/baseline.ts
+verified_at: f3edaa2
 ---
 
 # CLI usage
