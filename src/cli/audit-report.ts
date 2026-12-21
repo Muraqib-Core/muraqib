@@ -3,8 +3,15 @@
  */
 import type { CliOptions, AuditReport } from "./types.js";
 import { auditExitCode, resolveFailOn } from "../core/audit-exit-code.js";
+import { DEFAULT_BASELINE_FILE, type BaselineOptions } from "../orchestrator/baseline.js";
 import { collectAuditResults } from "../orchestrator/collect-results.js";
 import type { ValidationEngineName } from "../scan/guard/core/engine-detector.js";
+
+/** The baseline settings of the options; `--update-baseline` alone uses the default file name. */
+export function baselineOption(options: Pick<CliOptions, "baseline" | "updateBaseline">): BaselineOptions | undefined {
+  if (options.baseline === undefined && options.updateBaseline !== true) return undefined;
+  return { path: options.baseline ?? DEFAULT_BASELINE_FILE, update: options.updateBaseline === true };
+}
 
 /**
  * Create audit report.
@@ -23,7 +30,7 @@ export async function createAuditReport(
   }
 ): Promise<AuditReport> {
   const root = options.projectRoot;
-  const { results: scanned, aiAdvisory: aiText, ignored, skipped, notAnalysed } = await collectAuditResults({
+  const { results: scanned, aiAdvisory: aiText, ignored, baselined, skipped, notAnalysed } = await collectAuditResults({
     projectRoot: root,
     modules: options.modules,
     skipModules: options.skipModules,
@@ -33,6 +40,7 @@ export async function createAuditReport(
     dockerNative: options.dockerNative,
     mode: options.env,
     engine: options.engine,
+    baseline: baselineOption(options),
   });
 
   const issues = scanned.flatMap((r) => r.issues);
@@ -55,6 +63,7 @@ export async function createAuditReport(
     },
     modules,
     ...(ignored.issues > 0 ? { ignored } : {}),
+    ...(baselined === undefined ? {} : { baselined }),
     ...(skipped === undefined ? {} : { skipped }),
     ...(notAnalysed === undefined ? {} : { notAnalysed }),
   };

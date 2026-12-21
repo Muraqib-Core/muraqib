@@ -12,6 +12,7 @@ import { shouldUseInteractive } from "./interactive-policy.js";
 import type { ExtendedCliOptions } from "./args.js";
 import { createAuditReport } from "./audit-report.js";
 import { DEFAULT_FAIL_ON, FAIL_ON_LEVELS, meetsFailOn, resolveFailOn } from "../core/audit-exit-code.js";
+import { DEFAULT_BASELINE_FILE, resolveBaselinePath } from "../orchestrator/baseline.js";
 import type { FailOnLevel } from "../core/audit-exit-code.js";
 
 export type InteractiveUi = typeof import("./interactive.js");
@@ -174,6 +175,11 @@ async function runAuditCommand(options: ExtendedCliOptions, load: InteractiveUiL
 
   await deliverReport(ui, options, report, formatReport(report, auditOptions.format, { all: options.all, maxLines: options.maxLines, quiet: options.quiet }));
 
+  if (options.updateBaseline === true) {
+    // stderr, so a JSON or SARIF report on stdout stays parseable
+    const file = resolveBaselinePath(options.projectRoot ?? process.cwd(), options.baseline ?? DEFAULT_BASELINE_FILE);
+    console.error(`✅ Baseline written: ${file}`);
+  }
   if (ui) ui.showOutro(report);
   if (options.verbose) {
     console.log("✅ Audit completed successfully");

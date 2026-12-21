@@ -1,4 +1,5 @@
 import type { FailOnLevel } from "../core/audit-exit-code.js";
+import type { BaselinedSummary } from "../orchestrator/baseline.js";
 import type { NotAnalysedSummary } from "../orchestrator/not-analysed.js";
 import type { SkippedSummary } from "../utils/skipped-files.js";
 
@@ -20,6 +21,10 @@ export interface CliOptions {
   failOnWarning: boolean;
   /** `--fail-on`: lowest severity that makes the run exit 1 (default `error`). */
   failOn?: FailOnLevel | undefined;
+  /** `--baseline <file>`: hide the findings this file already accepts. Relative paths are resolved against the project root. */
+  baseline?: string | undefined;
+  /** `--update-baseline`: write the current findings to the baseline file (`.muraqib-baseline.json` unless `--baseline` names one). */
+  updateBaseline?: boolean | undefined;
 }
 
 export interface AuditReport {
@@ -35,6 +40,8 @@ export interface AuditReport {
   modules: Record<string, unknown>;
   /** Present only when `.muraqibignore` hid something from this report. */
   ignored?: { issues: number; files: number };
+  /** Present only when `--baseline` hid findings, or its file holds findings that no longer occur, or it was written. */
+  baselined?: BaselinedSummary;
   /** Present only when some source files could not be analysed: how many, and why. */
   skipped?: SkippedSummary;
   /** Present only when a module did not analyse some project source files (a `.js` file for `async-guard`). Information, never an issue. */

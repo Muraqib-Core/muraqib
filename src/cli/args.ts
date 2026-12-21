@@ -132,6 +132,12 @@ function handleVersion(options: ExtendedCliOptions, value: string | undefined): 
 /** The `--fail-on` flag name; shared so the entry point can refuse it next to workflow-runner flags. */
 export const FAIL_ON_FLAG = "--fail-on";
 
+/** The `--baseline <file>` flag name; shared so the entry point can refuse it for commands that do not support it. */
+export const BASELINE_FLAG = "--baseline";
+
+/** The `--update-baseline` flag name. */
+export const UPDATE_BASELINE_FLAG = "--update-baseline";
+
 const FLAG_HANDLERS: ReadonlyMap<string, FlagHandler> = new Map<string, FlagHandler>([
   ["--json", switchFlag((o) => { o.format = "json"; })],
   ["--report", switchFlag((o) => { o.format = "md"; })],
@@ -143,6 +149,8 @@ const FLAG_HANDLERS: ReadonlyMap<string, FlagHandler> = new Map<string, FlagHand
   ["-v", switchFlag((o) => { o.verbose = true; })],
   ["--fail-on-warning", switchFlag((o) => { o.failOnWarning = true; })],
   [FAIL_ON_FLAG, valueFlag(setFailOn)],
+  [BASELINE_FLAG, valueFlag((o, value) => { o.baseline = value; })],
+  [UPDATE_BASELINE_FLAG, switchFlag((o) => { o.updateBaseline = true; })],
   ["--osv", switchFlag((o) => { o.osv = true; })],
   ["--docker", switchFlag((o) => { o.docker = true; })],
   ["--ai-advisory", switchFlag((o) => { o.aiAdvisory = true; })],
@@ -190,6 +198,20 @@ function setMaxLines(options: ExtendedCliOptions, value: string | undefined): vo
     throw new Error(`Invalid --max-lines '${value ?? ""}'. Expected a whole number of at least ${MIN_MAX_LINES}.`);
   }
   options.maxLines = n;
+}
+
+/**
+ * Refuses `--baseline` / `--update-baseline` for a command other than `audit`, which would otherwise ignore them
+ * and let a CI step pass without the gate it asked for.
+ *
+ * @param command - The parsed command
+ * @param options - The parsed options
+ * @throws UsageError naming the flags
+ */
+export function assertBaselineSupported(command: NonNullable<ExtendedCliOptions["command"]>, options: ExtendedCliOptions): void {
+  if (command !== "audit" && (options.baseline !== undefined || options.updateBaseline === true)) {
+    throw new UsageError(usageMessage(`${BASELINE_FLAG} and ${UPDATE_BASELINE_FLAG} only apply to 'muraqib audit'.`));
+  }
 }
 
 /** Rejects flag combinations that contradict each other; the flags are checked after the whole line is read. */
