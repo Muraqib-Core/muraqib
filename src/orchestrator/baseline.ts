@@ -13,6 +13,15 @@ const FINGERPRINT_LENGTH = 16;
 /** Indentation of the baseline file, so it diffs line by line. */
 const JSON_INDENT = 2;
 
+/** Finding levels that block a scan-layer run: `build` blocks on critical and high, `prod` also on medium. */
+const BLOCKING_LEVELS: Readonly<Record<"build" | "prod", ReadonlySet<string>>> = {
+  build: new Set(["critical", "high"]),
+  prod: new Set(["critical", "high", "medium"]),
+};
+
+/** Exit code of a scan-layer run whose scanner failed; it is never changed by a baseline. */
+const SCANNER_FAILED_EXIT = 3;
+
 /** Version of the baseline file format. */
 export const BASELINE_VERSION = 1;
 
@@ -42,8 +51,10 @@ export interface BaselinedSummary {
   issues: number;
   /** Accepted findings that no longer occur (fixed, or their file was removed). */
   resolved: number;
-  /** True when this run wrote the baseline file. */
+  /** True when this run wrote the baseline file from the current findings. */
   updated: boolean;
+  /** Only with `--prune`: accepted findings dropped from the file because they no longer occur. */
+  pruned?: number;
 }
 
 /** Where the baseline lives and whether this run writes it. */
@@ -52,6 +63,8 @@ export interface BaselineOptions {
   path: string;
   /** Write the current findings to the file instead of reading it. */
   update: boolean;
+  /** Drop the accepted findings that no longer occur from the file; never adds a finding. */
+  prune?: boolean;
 }
 
 /**
@@ -106,11 +119,6 @@ export function fingerprintIssue(projectRoot: string, module: string, issue: Aud
     .slice(0, FINGERPRINT_LENGTH);
 }
 
-/** Results whose findings the baseline covers: guard results; the scan layer keeps its own blocking policy. */
-function isBaselinable(result: AuditResult): boolean {
-  return result.scan === undefined;
-}
-
 /** The entry of a single finding, with a count of one. */
 function toEntry(projectRoot: string, module: string, issue: AuditIssue): BaselineEntry {
   return {
@@ -132,7 +140,6 @@ function toEntry(projectRoot: string, module: string, issue: AuditIssue): Baseli
  */
 export function buildBaseline(projectRoot: string, results: readonly AuditResult[]): BaselineFile {
   const entries = results
-    .filter(isBaselinable)
     .flatMap((result) => result.issues.map((issue) => toEntry(projectRoot, result.module, issue)))
     .reduce((merged, entry) => {
       const known = merged.get(entry.fingerprint);
@@ -197,24 +204,39 @@ export function writeBaseline(path: string, baseline: BaselineFile): void {
 }
 
 /**
- * Hides the guard findings the baseline already accepts. For each fingerprint the first `count` findings (in
- * the order the guard reported them) are hidden, so a finding added next to a known one is still reported.
- * A result that lost findings gets the status its remaining findings imply. Scan-layer results are untouched.
+ * Result with some findings removed. A guard result gets the status its remaining findings imply. A scan-layer
+ * result gets its blocking policy applied again to what is left (`build` blocks on critical and high, `prod` also on
+ * medium), so a run whose only blocking findings were accepted no longer exits `1`; a scanner failure (exit `3`)
+ * stays.
+ */
+function withIssues(result: AuditResult, issues: AuditIssue[]): AuditResult {
+  if (result.scan === undefined) return { ...result, issues, status: statusForIssues(issues) };
+  const blocking = BLOCKING_LEVELS[result.scan.mode === "prod" ? "prod" : "build"];
+  const hasBlockingIssues = issues.some((issue) => issue.level !== undefined && blocking.has(issue.level));
+  const exitCode = result.scan.exitCode === SCANNER_FAILED_EXIT ? SCANNER_FAILED_EXIT : hasBlockingIssues ? 1 : 0;
+  const status = result.status === "error" ? "error" : hasBlockingIssues ? "issues" : statusForIssues(issues);
+  return { ...result, issues, status, scan: { ...result.scan, hasBlockingIssues, exitCode } };
+}
+
+/**
+ * Hides the findings the baseline already accepts. For each fingerprint the first `count` findings (in the order
+ * the module reported them) are hidden, so a finding added next to a known one is still reported. Guard and
+ * scan-layer results are both covered (see {@link withIssues} for what a result gets after losing findings).
  *
  * @param projectRoot - Project root
  * @param results - Results of every module
  * @param baseline - The accepted findings
- * @returns The filtered results and how many findings were hidden or no longer occur
+ * @returns The filtered results, how many findings were hidden or no longer occur, and the baseline without the
+ *   accepted findings that no longer occur (what `--prune` writes)
  */
 export function applyBaseline(
   projectRoot: string,
   results: readonly AuditResult[],
   baseline: BaselineFile
-): { results: AuditResult[]; summary: Omit<BaselinedSummary, "updated"> } {
+): { results: AuditResult[]; summary: Omit<BaselinedSummary, "updated" | "pruned">; pruned: BaselineFile } {
   const remaining = new Map(baseline.entries.map((entry) => [entry.fingerprint, entry.count]));
   let hidden = 0;
   const filtered = results.map((result) => {
-    if (!isBaselinable(result)) return result;
     const issues = result.issues.filter((issue) => {
       const fingerprint = fingerprintIssue(projectRoot, result.module, issue);
       const left = remaining.get(fingerprint) ?? 0;
@@ -223,9 +245,11 @@ export function applyBaseline(
       hidden += 1;
       return false;
     });
-    if (issues.length === result.issues.length) return result;
-    return { ...result, issues, status: statusForIssues(issues) };
+    return issues.length === result.issues.length ? result : withIssues(result, issues);
   });
   const resolved = [...remaining.values()].reduce((sum, left) => sum + left, 0);
-  return { results: filtered, summary: { issues: hidden, resolved } };
+  const kept = baseline.entries
+    .map((entry) => ({ ...entry, count: entry.count - (remaining.get(entry.fingerprint) ?? 0) }))
+    .filter((entry) => entry.count > 0);
+  return { results: filtered, summary: { issues: hidden, resolved }, pruned: { version: BASELINE_VERSION, entries: kept } };
 }

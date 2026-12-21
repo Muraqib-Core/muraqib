@@ -14,7 +14,7 @@ vi.mock("../../../src/core/audit-context.js", () => ({ buildAuditContext: vi.fn(
 
 import { expandInlineValues, parseArgs } from "../../../src/cli/args.js";
 import { runCli } from "../../../src/cli/index.js";
-import { EXIT_USAGE } from "../../../src/shared/usage-error.js";
+import { EXIT_USAGE, UsageError } from "../../../src/shared/usage-error.js";
 
 interface FakeIssue {
   code: string;
@@ -57,8 +57,15 @@ describe("parseArgs --baseline / --update-baseline", () => {
     expect(parse("--baseline=b.json").baseline).toBe("b.json");
   });
 
-  test("--update-baseline is a switch", () => {
+  test("--update-baseline and --prune are switches", () => {
     expect(parse("--update-baseline").updateBaseline).toBe(true);
+    expect(parse("--baseline", "b.json", "--prune").pruneBaseline).toBe(true);
+  });
+
+  test("--prune needs --baseline and cannot be combined with --update-baseline", () => {
+    expect(() => parse("--prune")).toThrow(UsageError);
+    expect(() => parse("--prune")).toThrow("needs --baseline");
+    expect(() => parse("--baseline", "b.json", "--prune", "--update-baseline")).toThrow("Use one of them");
   });
 });
 
@@ -145,6 +152,63 @@ describe("runCli baseline", () => {
   test("a scanner crash (exit 3) is not hidden by the baseline", async () => {
     execute.mockResolvedValue(unified([known], { exitCode: 3 }));
     expect(await run("--update-baseline")).toBe(3);
+  });
+
+  test("the report shows the baseline was used even when it hid nothing", async () => {
+    execute.mockResolvedValue(unified([known]));
+    await run("--update-baseline");
+    execute.mockResolvedValue(unified([fresh]));
+    expect(await run("--baseline", ".muraqib-baseline.json")).toBe(1);
+    const report = JSON.parse(stdout.at(-1) ?? "{}") as { baselined?: unknown };
+    expect(report.baselined).toEqual({ issues: 0, resolved: 1, updated: false });
+  });
+
+  test("--prune removes findings that no longer occur, adds nothing, and still fails on a new finding", async () => {
+    execute.mockResolvedValue(unified([known, { ...fresh, code: "GONE" }]));
+    await run("--update-baseline");
+    execute.mockResolvedValue(unified([known, fresh]));
+    expect(await run("--baseline", ".muraqib-baseline.json", "--prune")).toBe(1);
+    const saved = JSON.parse(fs.readFileSync(baselineFile(), "utf8")) as { entries: { code: string }[] };
+    expect(saved.entries.map((entry) => entry.code)).toEqual(["OLD"]);
+    const report = JSON.parse(stdout.at(-1) ?? "{}") as { baselined?: { pruned?: number } };
+    expect(report.baselined?.pruned).toBe(1);
+    expect(stderr.join("\n")).toContain("Baseline pruned: 1 finding(s)");
+  });
+
+  test("--prune does not rewrite the file when nothing is gone", async () => {
+    execute.mockResolvedValue(unified([known]));
+    await run("--update-baseline");
+    const before = fs.statSync(baselineFile()).mtimeMs;
+    fs.utimesSync(baselineFile(), new Date(0), new Date(0));
+    expect(await run("--baseline", ".muraqib-baseline.json", "--prune")).toBe(0);
+    expect(fs.statSync(baselineFile()).mtimeMs).toBeLessThan(before);
+    expect(stderr.join("\n")).not.toContain("Baseline pruned");
+  });
+
+  test("scan-layer findings are accepted too, so a baselined blocking finding no longer exits 1", async () => {
+    const blocking = unified([known], { mode: "build", exitCode: 1, hasBlockingIssues: true }) as { results: { issues: Record<string, unknown>[] }[] };
+    blocking.results[0]?.issues.forEach((i) => { i["level"] = "high"; });
+    execute.mockResolvedValue(blocking);
+    expect(await run()).toBe(1);
+    expect(await run("--update-baseline")).toBe(0);
+    expect(await run("--baseline", ".muraqib-baseline.json")).toBe(0);
+  });
+
+  test("SARIF marks the findings left after a baseline as new", async () => {
+    execute.mockResolvedValue(unified([known]));
+    await run("--update-baseline");
+    execute.mockResolvedValue(unified([known, fresh]));
+    await runCli(["-p", dir, "--no-interactive", "--format", "sarif", "--baseline", ".muraqib-baseline.json"]);
+    const sarif = JSON.parse(stdout.at(-1) ?? "{}") as { runs: { results: { baselineState?: string; ruleId: string }[]; properties?: unknown }[] };
+    expect(sarif.runs[0]?.results.map((r) => [r.ruleId, r.baselineState])).toEqual([["NEW", "new"]]);
+    expect(sarif.runs[0]?.properties).toEqual({ baseline: { hidden: 1, resolved: 0 } });
+  });
+
+  test("SARIF without a baseline has no baselineState", async () => {
+    execute.mockResolvedValue(unified([known]));
+    await runCli(["-p", dir, "--no-interactive", "--format", "sarif"]);
+    const sarif = JSON.parse(stdout.at(-1) ?? "{}") as { runs: { results: Record<string, unknown>[] }[] };
+    expect(sarif.runs[0]?.results[0]).not.toHaveProperty("baselineState");
   });
 
   test("the flags are refused for commands that do not support them", async () => {

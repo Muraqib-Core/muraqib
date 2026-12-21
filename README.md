@@ -166,7 +166,7 @@ Codes `0`, `1` and `3` are computed in `src/core/audit-exit-code.ts`; `2` is the
 | Hide files or paths | List them in `.muraqibignore` at the project root (gitignore syntax). The report prints how many issues it hid. |
 | Silence one line | Add `muraqib-ignore-secret`, `muraqib-ignore-env`, `muraqib-ignore-security`, `muraqib-ignore-react` or `muraqib-ignore-dead` on that line (or the line above it, where the guard page says so). |
 | Leave modules out | `--skip-modules secret-guard,env-docs-guard`. `--modules a,b` runs only those. |
-| Adopt it on an existing project | `muraqib audit --update-baseline` once, commit `.muraqib-baseline.json`, then `muraqib audit --baseline .muraqib-baseline.json` in CI: only new findings fail the run. See [docs/cli.md](docs/cli.md). |
+| Adopt it on an existing project | `muraqib audit --update-baseline` once, commit `.muraqib-baseline.json`, then `muraqib audit --baseline .muraqib-baseline.json` in CI: only new findings fail the run. `--prune` removes what you have fixed from the file. See [docs/cli.md](docs/cli.md). |
 | Choose what fails the run | `--fail-on <critical\|error\|warning\|info>` (default `error`). `--fail-on warning` for a clean project; `--fail-on critical` for a legacy one, then tighten step by step. `--fail-on-warning` is a synonym of `--fail-on warning`. See [docs/ci.md](docs/ci.md). |
 | No prompts or spinner (CI) | `--no-interactive`. |
 | Choose the folder | `-p, --project <path>`. |
