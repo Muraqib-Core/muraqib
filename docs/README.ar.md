@@ -105,8 +105,8 @@ npx -p @muraqib/core muraqib audit --no-interactive
 | الرمز | المعنى |
 |---:|---|
 | `0` | لا نتائج مانعة. التحذيرات والمعلومات لا تُفشل التشغيل. |
-| `1` | نتيجة واحدة على الأقل بخطورة `critical` أو `error`. ومع `--fail-on-warning` يُفشل أي تحذير أيضًا. الحارس الذي ينهار يُبلَّغ عنه كـ `GUARD_ERROR` (خطورة خطأ) فيُنتج `1` كذلك. |
-| `2` | خطأ استخدام: خيار أو أمر غير معروف (مثل `--fail-on-warnning` بخطأ إملائي). لا يُفحص شيء. |
+| `1` | نتيجة واحدة على الأقل بخطورة تساوي `--fail-on` أو تفوقها (الافتراضي `error`: أي `critical` أو `error`). ومع `--fail-on warning` أو `--fail-on-warning` يُفشل أي تحذير أيضًا. الحارس الذي ينهار يُبلَّغ عنه كـ `GUARD_ERROR` (خطورة خطأ) فيُنتج `1` كذلك. |
+| `2` | خطأ استخدام: خيار أو أمر غير معروف (مثل `--fail-on-warnning` بخطأ إملائي) أو قيمة غير صالحة لـ `--fail-on`. لا يُفحص شيء. |
 | `3` | فشل أحد الماسحات فالنتيجة غير موثوقة. له الأسبقية على `1`. |
 | `130` | ألغى المستخدم الوضع التفاعلي (`-i`). |
 
@@ -119,7 +119,7 @@ npx -p @muraqib/core muraqib audit --no-interactive
 | إخفاء ملفات أو مسارات | اكتبها في `.muraqibignore` بجذر المشروع (بصيغة gitignore). يطبع التقرير عدد ما أخفاه. |
 | إسكات سطر واحد | أضف `muraqib-ignore-secret` أو `muraqib-ignore-env` أو `muraqib-ignore-security` أو `muraqib-ignore-react` أو `muraqib-ignore-dead` على ذلك السطر (أو الذي قبله حيث تذكر صفحة الحارس ذلك). |
 | استبعاد وحدات | `--skip-modules secret-guard,env-docs-guard`. و`--modules a,b` يشغّل المذكور فقط. |
-| الفشل عند التحذيرات | `--fail-on-warning`. |
+| تحديد ما يُفشل التشغيل | `--fail-on <critical\|error\|warning\|info>` (الافتراضي `error`). استخدم `--fail-on warning` للمشاريع النظيفة، و`--fail-on critical` للمشاريع القديمة ثم شدّد تدريجيًا. و`--fail-on-warning` مرادف لـ `--fail-on warning`. انظر [ci.md](ci.md). |
 | بلا أسئلة ولا مؤشر تحميل (CI) | `--no-interactive`. |
 | اختيار المجلد | `-p, --project <path>`. المسار الموضعي (`audit <path>`) يُتجاهل مع تنبيه. |
 

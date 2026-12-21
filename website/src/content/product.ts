@@ -205,7 +205,7 @@ export interface ExitCode {
  */
 export const EXIT_CODES: readonly ExitCode[] = [
   { code: "0", meaning: "No blocking findings. Warnings and info do not fail the run." },
-  { code: "1", meaning: "At least one critical or error finding (or any warning with --fail-on-warning)." },
+  { code: "1", meaning: "At least one finding at or above --fail-on (default error: critical or error)." },
   { code: "3", meaning: "A scanner failed, so the result is not reliable. Takes precedence over 1." },
   { code: "130", meaning: "Interactive mode (-i) cancelled." },
 ];

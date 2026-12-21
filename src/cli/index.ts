@@ -2,12 +2,12 @@
  * Muraqib CLI - Command Line Interface
  * Main entry point for running audits from the command line
  */
-import { assertKnownArguments, expandInlineValues, ignoredPathWarning, parseArgs, resolveProjectRoot } from "./args.js";
+import { FAIL_ON_FLAG, assertKnownArguments, expandInlineValues, ignoredPathWarning, parseArgs, resolveProjectRoot } from "./args.js";
 import { runCommand, runScanLayer } from "./commands.js";
 import { installAsciiOutput } from "../shared/ascii.js";
 import { isMainModule } from "../shared/paths.js";
 import { CLI_FLAGS } from "../shared/constants.js";
-import { EXIT_USAGE, UsageError } from "../shared/usage-error.js";
+import { EXIT_USAGE, UsageError, usageMessage } from "../shared/usage-error.js";
 import type { InteractiveUi } from "./commands.js";
 
 export { formatReport } from "./formatters.js";
@@ -63,6 +63,10 @@ export async function runCli(typedArgs: string[]): Promise<number> {
 
     // Workflow-style audit (13 modules, --skip-*, --url, --upgrade ...) is served by the workflow runner
     if (usesWorkflowFlags(args) && !args.some((a) => SCAN_COMMANDS.has(a))) {
+      // The workflow runner judges whole modules (pass/fail) and has no severity levels, so a gate set with --fail-on would silently not apply
+      if (args.includes(FAIL_ON_FLAG)) {
+        throw new UsageError(usageMessage("--fail-on does not apply to the workflow runner (--skip-<module>, --url, --path, --upgrade, --safe, --presets, --schedule, --silent); run `muraqib audit` without those flags to use it."));
+      }
       const { run: runWorkflowCli } = await import("./audit-cli.js");
       await runWorkflowCli();
       return typeof process.exitCode === "number" ? process.exitCode : 0;

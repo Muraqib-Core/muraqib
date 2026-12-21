@@ -1,4 +1,4 @@
-import { auditExitCode } from "../core/audit-exit-code.js";
+import { auditExitCode, resolveFailOn } from "../core/audit-exit-code.js";
 import { createHash } from "node:crypto";
 import { collectAuditResults } from "../orchestrator/collect-results.js";
 import type { AuditIssue, AuditResult } from "../core/types.js";
@@ -54,7 +54,7 @@ function compareIssues(a: AgentIssue, b: AgentIssue): number {
 export function buildAgentReport(
   projectRoot: string,
   results: AuditResult[],
-  options: Pick<AgentAuditOptions, "failOnWarning" | "maxIssues"> = {},
+  options: Pick<AgentAuditOptions, "failOnWarning" | "failOn" | "maxIssues"> = {},
   aiAdvisory: string | null = null,
   ignored?: { issues: number; files: number },
   skipped?: SkippedSummary,
@@ -65,7 +65,7 @@ export function buildAgentReport(
   for (const issue of all) summary[issue.severity] += 1;
 
   const limit = options.maxIssues !== undefined && options.maxIssues >= 0 ? options.maxIssues : all.length;
-  const exitCode = auditExitCode(results, options.failOnWarning);
+  const exitCode = auditExitCode(results, resolveFailOn(options.failOn, options.failOnWarning));
 
   const report: AgentReport = {
     schemaVersion: AGENT_REPORT_SCHEMA_VERSION,

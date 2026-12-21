@@ -2,7 +2,7 @@
 title: CI/CD and workflow integration
 type: operation
 created: 2026-11-04
-updated: 2026-12-16
+updated: 2026-12-21
 sources:
   - code: .github/workflows/ci.yml
 verified_at: f8df45f
@@ -22,13 +22,28 @@ verified_at: f8df45f
 |-------|---------|--------------|
 | **Write** | `muraqib agent -p . --osv` | Your assistant gets a deterministic JSON report: issues sorted by severity, stable ids, no timestamps. |
 | **Commit** | `muraqib hook install` | The pre-commit hook scans only the lines you stage and blocks credentials that are almost certainly real. |
-| **Review** | `muraqib audit --report -o "$GITHUB_STEP_SUMMARY"` | A Markdown scorecard lands in the CI job summary; add `--fail-on-warning` to gate on warnings. |
+| **Review** | `muraqib audit --report -o "$GITHUB_STEP_SUMMARY"` | A Markdown scorecard lands in the CI job summary; add `--fail-on warning` to gate on warnings. |
 | **Ship** | `muraqib audit --no-interactive` | Exit code `0` means nothing blocks the build; `1` means blocking findings; `2` means a usage error (an unknown option or command, for example a typo); `3` means a scanner failed. |
 
 ```yaml
 # .github/workflows/audit.yml (excerpt)
 - name: Muraqib audit
   run: npx -p @muraqib/core muraqib audit --no-interactive --report -o "$GITHUB_STEP_SUMMARY"
+```
+
+### Choosing what fails the build
+
+`--fail-on <critical|error|warning|info>` sets the lowest severity that exits `1` (default `error`, the long-standing behavior). `--fail-on-warning` is a synonym of `--fail-on warning`; with both, the stricter applies. A scanner failure (exit `3`) wins over any level.
+
+| Project | Gate | Why |
+|---|---|---|
+| Clean, or new | `--fail-on warning` | Nothing is hidden, so new warnings are caught at once. |
+| Legacy, with a backlog | `--fail-on critical` | Blocks only the worst findings today; move to `error`, then `warning`, as the backlog shrinks. |
+| Any | not `--fail-on info` | It is accepted, but one informational item breaks the build, so it is not a useful gate. |
+
+```yaml
+- name: Muraqib audit
+  run: npx -p @muraqib/core muraqib audit --no-interactive --fail-on warning
 ```
 
 Prefer the editor? The [VS Code extension](../extension/README.md) runs the same engine, fills the **Problems** panel and

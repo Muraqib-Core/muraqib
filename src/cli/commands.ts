@@ -11,6 +11,8 @@ import { AGENT_TOOL_DEFINITIONS } from "../agent/tool-definitions.js";
 import { shouldUseInteractive } from "./interactive-policy.js";
 import type { ExtendedCliOptions } from "./args.js";
 import { createAuditReport } from "./audit-report.js";
+import { DEFAULT_FAIL_ON, FAIL_ON_LEVELS, meetsFailOn, resolveFailOn } from "../core/audit-exit-code.js";
+import type { FailOnLevel } from "../core/audit-exit-code.js";
 
 export type InteractiveUi = typeof import("./interactive.js");
 
@@ -36,6 +38,7 @@ async function runAgentCommand(options: ExtendedCliOptions): Promise<number> {
     docker: options.docker,
     aiAdvisory: options.aiAdvisory,
     failOnWarning: options.failOnWarning,
+    failOn: options.failOn,
     maxIssues: options.maxIssues,
   });
   const json = JSON.stringify(report, null, 2);
@@ -99,12 +102,11 @@ async function offerFollowUps(ui: InteractiveUi, report: AuditReport): Promise<v
 }
 
 /** Exit code of a finished audit: the report's own code, else derived from the summary. */
-function exitCodeFor(report: AuditReport, failOnWarning: boolean | undefined): number {
+function exitCodeFor(report: AuditReport, failOn: FailOnLevel, failOnWarning: boolean | undefined): number {
   if (report.exitCode !== undefined) return report.exitCode;
+  const level = resolveFailOn(failOn, failOnWarning);
   const { summary } = report;
-  if (summary.critical > 0 || summary.error > 0) return 1;
-  if (failOnWarning && summary.warning > 0) return 1;
-  return 0;
+  return FAIL_ON_LEVELS.some((severity) => summary[severity] > 0 && meetsFailOn(severity, level)) ? 1 : 0;
 }
 
 /** Loads the guided UI when this run should be interactive; explains why when `--interactive` was refused. */
@@ -177,7 +179,7 @@ async function runAuditCommand(options: ExtendedCliOptions, load: InteractiveUiL
     console.log("✅ Audit completed successfully");
   }
 
-  return exitCodeFor(report, auditOptions.failOnWarning);
+  return exitCodeFor(report, auditOptions.failOn ?? DEFAULT_FAIL_ON, auditOptions.failOnWarning);
 }
 
 /** Runs a parsed command whose project root has already been resolved. */

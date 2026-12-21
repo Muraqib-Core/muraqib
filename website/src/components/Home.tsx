@@ -22,7 +22,7 @@ const FEATURES: readonly Feature[] = [
     title: "Built for CI",
     text: (
       <>
-        Critical and error findings exit 1. Warnings pass unless you add <Flag>--fail-on-warning</Flag>.
+        Critical and error findings exit 1. Warnings pass unless you add <Flag>--fail-on warning</Flag>; choose the level with <Flag>--fail-on</Flag>.
       </>
     ),
   },

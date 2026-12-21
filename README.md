@@ -152,8 +152,8 @@ Opt-in or URL-based: `bundle-budget-guard` (14 KB first-round-trip budget), `sec
 | Code | Meaning |
 |---:|---|
 | `0` | No blocking findings. Warnings and info items do not fail the run. |
-| `1` | At least one `critical` or `error` finding. With `--fail-on-warning`, any `warning` too. A guard that crashes is reported as a `GUARD_ERROR` (severity error), so it also exits `1`. |
-| `2` | Usage error: an unknown option or command (for example a mistyped `--fail-on-warnning`). Nothing is audited. |
+| `1` | At least one finding at or above `--fail-on` (default `error`: `critical` or `error`). `--fail-on warning` or `--fail-on-warning` adds warnings. A guard that crashes is reported as a `GUARD_ERROR` (severity error), so it also exits `1`. |
+| `2` | Usage error: an unknown option or command (for example a mistyped `--fail-on-warnning`), or an invalid `--fail-on` value. Nothing is audited. |
 | `3` | A scanner failed, so the result is not reliable. Takes precedence over `1`. |
 | `130` | Interactive mode (`-i`) cancelled by the user. |
 
@@ -166,7 +166,7 @@ Codes `0`, `1` and `3` are computed in `src/core/audit-exit-code.ts`; `2` is the
 | Hide files or paths | List them in `.muraqibignore` at the project root (gitignore syntax). The report prints how many issues it hid. |
 | Silence one line | Add `muraqib-ignore-secret`, `muraqib-ignore-env`, `muraqib-ignore-security`, `muraqib-ignore-react` or `muraqib-ignore-dead` on that line (or the line above it, where the guard page says so). |
 | Leave modules out | `--skip-modules secret-guard,env-docs-guard`. `--modules a,b` runs only those. |
-| Fail on warnings | `--fail-on-warning`. |
+| Choose what fails the run | `--fail-on <critical\|error\|warning\|info>` (default `error`). `--fail-on warning` for a clean project; `--fail-on critical` for a legacy one, then tighten step by step. `--fail-on-warning` is a synonym of `--fail-on warning`. See [docs/ci.md](docs/ci.md). |
 | No prompts or spinner (CI) | `--no-interactive`. |
 | Choose the folder | `-p, --project <path>`. |
 

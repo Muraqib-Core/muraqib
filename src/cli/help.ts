@@ -54,7 +54,8 @@ OPTIONS:
   -v, --verbose              Enable verbose logging
   -m, --modules <list>       Specific modules to run (comma-separated)
       --skip-modules <list>  Modules to leave out, e.g. secret-guard,env-docs-guard (comma-separated)
-      --fail-on-warning      Exit with code 1 if warnings found
+      --fail-on <level>      Exit 1 on findings at or above critical|error|warning|info (default: error)
+      --fail-on-warning      Same as --fail-on warning
       --osv                  Enable OSV vulnerability scanning
       -e, --env <build|prod> Blocking policy mode for the scan layer (implies the scan layer)
       --engine <name>        Env validation engine: custom, zod, valibot, arktype (implies the scan layer)
