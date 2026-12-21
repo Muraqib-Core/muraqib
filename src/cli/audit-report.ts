@@ -8,9 +8,9 @@ import { collectAuditResults } from "../orchestrator/collect-results.js";
 import type { ValidationEngineName } from "../scan/guard/core/engine-detector.js";
 
 /** The baseline settings of the options; `--update-baseline` alone uses the default file name. */
-export function baselineOption(options: Pick<CliOptions, "baseline" | "updateBaseline">): BaselineOptions | undefined {
+export function baselineOption(options: Pick<CliOptions, "baseline" | "updateBaseline" | "pruneBaseline">): BaselineOptions | undefined {
   if (options.baseline === undefined && options.updateBaseline !== true) return undefined;
-  return { path: options.baseline ?? DEFAULT_BASELINE_FILE, update: options.updateBaseline === true };
+  return { path: options.baseline ?? DEFAULT_BASELINE_FILE, update: options.updateBaseline === true, prune: options.pruneBaseline === true };
 }
 
 /**

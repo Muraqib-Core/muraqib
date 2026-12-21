@@ -25,6 +25,8 @@ export interface CliOptions {
   baseline?: string | undefined;
   /** `--update-baseline`: write the current findings to the baseline file (`.muraqib-baseline.json` unless `--baseline` names one). */
   updateBaseline?: boolean | undefined;
+  /** `--prune`: with `--baseline`, drop the accepted findings that no longer occur from the file; never adds a finding. */
+  pruneBaseline?: boolean | undefined;
 }
 
 export interface AuditReport {
@@ -40,7 +42,7 @@ export interface AuditReport {
   modules: Record<string, unknown>;
   /** Present only when `.muraqibignore` hid something from this report. */
   ignored?: { issues: number; files: number };
-  /** Present only when `--baseline` hid findings, or its file holds findings that no longer occur, or it was written. */
+  /** Present whenever a baseline option was used: what it hid, what no longer occurs, and whether the file was written or pruned. */
   baselined?: BaselinedSummary;
   /** Present only when some source files could not be analysed: how many, and why. */
   skipped?: SkippedSummary;

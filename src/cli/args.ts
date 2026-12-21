@@ -138,6 +138,9 @@ export const BASELINE_FLAG = "--baseline";
 /** The `--update-baseline` flag name. */
 export const UPDATE_BASELINE_FLAG = "--update-baseline";
 
+/** The `--prune` flag name. */
+export const PRUNE_FLAG = "--prune";
+
 const FLAG_HANDLERS: ReadonlyMap<string, FlagHandler> = new Map<string, FlagHandler>([
   ["--json", switchFlag((o) => { o.format = "json"; })],
   ["--report", switchFlag((o) => { o.format = "md"; })],
@@ -151,6 +154,7 @@ const FLAG_HANDLERS: ReadonlyMap<string, FlagHandler> = new Map<string, FlagHand
   [FAIL_ON_FLAG, valueFlag(setFailOn)],
   [BASELINE_FLAG, valueFlag((o, value) => { o.baseline = value; })],
   [UPDATE_BASELINE_FLAG, switchFlag((o) => { o.updateBaseline = true; })],
+  [PRUNE_FLAG, switchFlag((o) => { o.pruneBaseline = true; })],
   ["--osv", switchFlag((o) => { o.osv = true; })],
   ["--docker", switchFlag((o) => { o.docker = true; })],
   ["--ai-advisory", switchFlag((o) => { o.aiAdvisory = true; })],
@@ -209,8 +213,8 @@ function setMaxLines(options: ExtendedCliOptions, value: string | undefined): vo
  * @throws UsageError naming the flags
  */
 export function assertBaselineSupported(command: NonNullable<ExtendedCliOptions["command"]>, options: ExtendedCliOptions): void {
-  if (command !== "audit" && (options.baseline !== undefined || options.updateBaseline === true)) {
-    throw new UsageError(usageMessage(`${BASELINE_FLAG} and ${UPDATE_BASELINE_FLAG} only apply to 'muraqib audit'.`));
+  if (command !== "audit" && (options.baseline !== undefined || options.updateBaseline === true || options.pruneBaseline === true)) {
+    throw new UsageError(usageMessage(`${BASELINE_FLAG}, ${UPDATE_BASELINE_FLAG} and ${PRUNE_FLAG} only apply to 'muraqib audit'.`));
   }
 }
 
@@ -218,6 +222,12 @@ export function assertBaselineSupported(command: NonNullable<ExtendedCliOptions[
 function assertCompatibleFlags(options: ExtendedCliOptions): void {
   if (options.all === true && options.maxLines !== undefined) {
     throw new Error("--all lists everything and cannot be combined with --max-lines.");
+  }
+  if (options.pruneBaseline === true && options.updateBaseline === true) {
+    throw new UsageError(usageMessage(`${PRUNE_FLAG} only removes findings that no longer occur; ${UPDATE_BASELINE_FLAG} records every current finding. Use one of them.`));
+  }
+  if (options.pruneBaseline === true && options.baseline === undefined) {
+    throw new UsageError(usageMessage(`${PRUNE_FLAG} needs ${BASELINE_FLAG} <file>: it shrinks that file.`));
   }
 }
 

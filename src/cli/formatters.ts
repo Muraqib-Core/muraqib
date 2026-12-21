@@ -51,7 +51,8 @@ function moduleLines(modules: Readonly<Record<string, unknown>>, all: boolean): 
 /** The summary line for `--baseline`: what it hid, what is gone from the baseline, or that it was written. */
 function baselineLine(baselined: BaselinedSummary): string {
   if (baselined.updated) return `Baseline updated: ${baselined.issues} finding(s) recorded`;
-  const gone = baselined.resolved > 0 ? `; ${baselined.resolved} baselined finding(s) no longer occur (run --update-baseline to drop them)` : "";
+  if (baselined.pruned !== undefined) return `${baselined.issues} finding(s) hidden by the baseline; ${baselined.pruned} that no longer occur removed from the file`;
+  const gone = baselined.resolved > 0 ? `; ${baselined.resolved} baselined finding(s) no longer occur (--baseline <file> --prune drops them)` : "";
   return `${baselined.issues} finding(s) hidden by the baseline${gone}`;
 }
 
