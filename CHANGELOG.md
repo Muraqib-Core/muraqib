@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-21
+
 ### Added
 
 - **Official GitHub Action** (`action.yml` at the repository root, composite): `uses: Muraqib-Core/muraqib@v1`. Inputs `path`, `fail-on`, `environment`, `osv`, `docker`, `report` (scorecard in the job summary), `version` and `node-version`; output `exit-code` (`0`/`1`/`2`/`3`, passed through unchanged). Inputs reach the script only through `env`, are validated before anything runs, and the package version defaults to the one that ships with the action; install scripts are disabled. The `ci.yml` job `action-smoke` runs the action on this repository (and checks that it fails on a project with blocking findings), and the release workflow moves the floating `v1` tag after a stable release. See `docs/ci.md`.
