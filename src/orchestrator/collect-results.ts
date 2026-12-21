@@ -101,9 +101,10 @@ export async function collectAuditResults(options: CollectOptions): Promise<Coll
 }
 
 /**
- * Applies `--baseline` / `--update-baseline`. Updating writes the file from the current findings and then hides
- * all of them, so the run that records a baseline passes; otherwise the file is read and the accepted findings
- * are hidden. Without a baseline option the results are returned unchanged.
+ * Applies `--baseline`, `--update-baseline` and `--prune`. Updating writes the file from the current findings and
+ * then hides all of them, so the run that records a baseline passes; pruning rewrites the file without the accepted
+ * findings that no longer occur and never adds one; otherwise the file is only read. Without a baseline option the
+ * results are returned unchanged. With one, the summary is always present, so a report shows the baseline was used.
  */
 function applyBaselineOption(
   root: string,
@@ -114,7 +115,8 @@ function applyBaselineOption(
   const path = resolveBaselinePath(root, option.path);
   if (option.update) writeBaseline(path, buildBaseline(root, results));
   const applied = applyBaseline(root, results, readBaseline(path));
-  const summary = { ...applied.summary, updated: option.update };
-  const changed = summary.issues > 0 || summary.resolved > 0 || summary.updated;
-  return { results: applied.results, summary: changed ? summary : undefined };
+  const dropped = applied.summary.resolved;
+  if (option.prune === true && dropped > 0) writeBaseline(path, applied.pruned);
+  const summary: BaselinedSummary = { ...applied.summary, updated: option.update, ...(option.prune === true ? { pruned: dropped } : {}) };
+  return { results: applied.results, summary };
 }

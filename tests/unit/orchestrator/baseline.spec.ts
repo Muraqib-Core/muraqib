@@ -35,6 +35,12 @@ const result = (issues: AuditIssue[], module = "secret-guard", extra: Partial<Au
   ...extra,
 });
 
+const scanIssue = (level: string, overrides: Partial<AuditIssue> = {}): AuditIssue =>
+  ({ code: "OSV_VULN", severity: "error", level, title: "t", message: "lodash is vulnerable", tags: [], location: { file: "package.json" }, ...overrides }) as AuditIssue;
+
+const scanResult = (issues: AuditIssue[], mode: "build" | "prod" = "build", exitCode = 1): AuditResult =>
+  result(issues, "scan", { status: "issues", scan: { mode, exitCode, hasBlockingIssues: exitCode === 1, scannerCoverage: [] } as never });
+
 describe("fingerprintIssue", () => {
   test("does not depend on the line number", () => {
     const a = fingerprintIssue(ROOT, "secret-guard", issue({ location: { file: "src/db.ts", line: 42 } }));
@@ -87,9 +93,10 @@ describe("buildBaseline", () => {
     expect(baseline.entries.map((entry) => entry.file)).toEqual(["a.ts", "z.ts"]);
   });
 
-  test("leaves out scan-layer results", () => {
-    const baseline = buildBaseline(ROOT, [result([issue()], "scan", { scan: { mode: "build", exitCode: 0, hasBlockingIssues: false, scannerCoverage: [] } as never })]);
-    expect(baseline.entries).toEqual([]);
+  test("records scan-layer findings too", () => {
+    const baseline = buildBaseline(ROOT, [scanResult([scanIssue("high")])]);
+    expect(baseline.entries).toHaveLength(1);
+    expect(baseline.entries[0]?.module).toBe("scan");
   });
 });
 
@@ -124,13 +131,10 @@ describe("applyBaseline", () => {
     expect(applied.summary).toEqual({ issues: 1, resolved: 1 });
   });
 
-  test("leaves scan-layer results and untouched results as they were", () => {
+  test("a result with nothing to hide is returned as it was", () => {
     const baseline = buildBaseline(ROOT, [result([issue()])]);
-    const scan = result([issue()], "scan", { scan: { mode: "build", exitCode: 0, hasBlockingIssues: false, scannerCoverage: [] } as never });
     const other = result([issue({ code: "OTHER" })], "other-guard");
-    const applied = applyBaseline(ROOT, [scan, other], baseline);
-    expect(applied.results[0]).toBe(scan);
-    expect(applied.results[1]).toBe(other);
+    expect(applyBaseline(ROOT, [other], baseline).results[0]).toBe(other);
   });
 
   test("a result keeps the status its remaining findings imply", () => {
@@ -138,6 +142,57 @@ describe("applyBaseline", () => {
     const warning = issue({ code: "W", severity: "warning", location: { file: "w.ts" } });
     const applied = applyBaseline(ROOT, [result([issue({ severity: "error" }), warning])], baseline);
     expect(applied.results[0]?.status).toBe("warning");
+  });
+});
+
+describe("applyBaseline on the scan layer", () => {
+  test("accepting the only blocking finding lifts the blocking flag and the exit code", () => {
+    const run = scanResult([scanIssue("high")]);
+    const applied = applyBaseline(ROOT, [run], buildBaseline(ROOT, [run]));
+    expect(applied.results[0]?.issues).toEqual([]);
+    expect(applied.results[0]?.scan).toMatchObject({ hasBlockingIssues: false, exitCode: 0 });
+    expect(applied.results[0]?.status).toBe("ok");
+  });
+
+  test("a new blocking finding keeps the run blocking", () => {
+    const old = scanResult([scanIssue("high")]);
+    const now = scanResult([scanIssue("high"), scanIssue("critical", { code: "OSV_NEW", message: "other is vulnerable" })]);
+    const applied = applyBaseline(ROOT, [now], buildBaseline(ROOT, [old]));
+    expect(applied.results[0]?.issues).toHaveLength(1);
+    expect(applied.results[0]?.scan).toMatchObject({ hasBlockingIssues: true, exitCode: 1 });
+  });
+
+  test("in build mode a remaining medium finding does not block, in prod mode it does", () => {
+    const old = scanResult([scanIssue("high")]);
+    const medium = scanIssue("medium", { code: "OSV_MED", message: "medium problem" });
+    const build = applyBaseline(ROOT, [scanResult([scanIssue("high"), medium], "build")], buildBaseline(ROOT, [old]));
+    expect(build.results[0]?.scan).toMatchObject({ hasBlockingIssues: false, exitCode: 0 });
+    const prod = applyBaseline(ROOT, [scanResult([scanIssue("high"), medium], "prod")], buildBaseline(ROOT, [old]));
+    expect(prod.results[0]?.scan).toMatchObject({ hasBlockingIssues: true, exitCode: 1 });
+  });
+
+  test("a scanner failure (exit 3) and its error status are never lifted", () => {
+    const run = { ...scanResult([scanIssue("high")], "build", 3), status: "error" as const };
+    const applied = applyBaseline(ROOT, [run], buildBaseline(ROOT, [run]));
+    expect(applied.results[0]?.scan).toMatchObject({ exitCode: 3 });
+    expect(applied.results[0]?.status).toBe("error");
+  });
+});
+
+describe("applyBaseline prune", () => {
+  test("keeps only what still occurs, with the counts that still occur", () => {
+    const gone = issue({ code: "GONE", location: { file: "src/old.ts" } });
+    const baseline = buildBaseline(ROOT, [result([issue(), issue(), gone])]);
+    const applied = applyBaseline(ROOT, [result([issue()])], baseline);
+    const kept = applied.pruned.entries;
+    expect(kept).toHaveLength(1);
+    expect(kept[0]).toMatchObject({ code: "HARDCODED_SECRET", count: 1 });
+  });
+
+  test("never adds a new finding", () => {
+    const baseline = buildBaseline(ROOT, [result([issue()])]);
+    const applied = applyBaseline(ROOT, [result([issue(), issue({ code: "NEW", location: { file: "n.ts" } })])], baseline);
+    expect(applied.pruned).toEqual(baseline);
   });
 });
 
