@@ -7,7 +7,7 @@ sources:
   - code: src/core/base-guard.ts
   - code: src/core/guard-factory.ts
   - code: src/core/orchestrator.ts
-verified_at: c826087
+verified_at: b665e43
 ---
 
 # Guards extend BaseGuard and are assembled by GuardFactory

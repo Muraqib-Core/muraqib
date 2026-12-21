@@ -5,7 +5,7 @@ created: 2026-11-04
 updated: 2026-11-04
 sources:
   - code: scripts/generate-docs.mjs
-verified_at: f8df45f
+verified_at: b665e43
 ---
 
 # Reference (generated)

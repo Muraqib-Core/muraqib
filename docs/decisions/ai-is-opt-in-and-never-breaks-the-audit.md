@@ -7,7 +7,7 @@ sources:
   - code: src/scan/core/runner/audit-runner.ts
   - code: src/ai/advisor.ts
   - code: src/ai/gemini-client.ts
-verified_at: c826087
+verified_at: b665e43
 ---
 
 # AI features are opt-in and never break the audit

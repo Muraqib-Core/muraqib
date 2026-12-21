@@ -7,7 +7,7 @@ sources:
   - code: src/ai/advisor.ts
   - code: src/ai/safe-metadata.ts
   - code: src/ai/gemini-client.ts
-verified_at: c826087
+verified_at: b665e43
 ---
 
 # Redact, then gate, before anything is sent to Gemini

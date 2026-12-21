@@ -5,7 +5,7 @@ created: 2026-11-04
 updated: 2026-12-20
 sources:
   - code: src/core/base-guard.ts
-verified_at: 5f03f70
+verified_at: b665e43
 ---
 
 # Guards and checks
