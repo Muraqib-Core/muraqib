@@ -11,8 +11,8 @@ import { scanProjectFiles } from "../utils/file-scanner.js";
 import { enclosingFunction, insideJsxAttribute, insideTypeDeclaration, isDeclarationSignature } from "../utils/enclosing-function.js";
 import type { EnclosingFunction } from "../utils/enclosing-function.js";
 import { mayContainJsx } from "../utils/jsx-text.js";
-import { chainIsConsumed, continuesThenChain, isMicrotaskDeferral, receiverCannotReject } from "../utils/promise-chain-context.js";
-import { isJavaScriptFamily, topLevelAwaitAllowed } from "../utils/module-kind.js";
+import { chainIsConsumed, continuesThenChain, isMicrotaskDeferral, isTestRunnerCommandChain, receiverCannotReject } from "../utils/promise-chain-context.js";
+import { topLevelAwaitAllowed } from "../utils/module-kind.js";
 import { extensionOf, extensionsToScan, ruleAppliesTo } from "../utils/rule-extensions.js";
 import { BaseGuard } from "./base-guard.js";
 import type { AuditResult, AuditContext, GuardFinding } from "./types.js";
@@ -267,23 +267,19 @@ function severityFor(rule: AsyncRule, file: string): AsyncFinding["severity"] {
 }
 
 /**
- * Extensions the async rules are enabled on: `.ts` plus `.tsx`, `.mts`, `.cts` and `.jsx`. An extension is added only
- * after a manual review of the findings on real projects showed that the rules skip what cannot be fixed there
- * (a historical review, not reproducible by a single command).
- * `.js`, `.mjs` and `.cjs` are not on the list yet (see below).
+ * Extensions the TypeScript-family rules are enabled on: `.ts` plus `.tsx`, `.mts`, `.cts` and `.jsx`.
  */
-const ASYNC_EXTENSIONS: readonly string[] = ["ts", "tsx", "mts", "cts", "jsx"];
+const ASYNC_TS_EXTENSIONS: readonly string[] = ["ts", "tsx", "mts", "cts", "jsx"];
 
 /**
- * Plain JavaScript (`.js`, `.mjs`, `.cjs`) is off for every async rule. `ASYNC_THEN_WITHOUT_CATCH` was tried on it in a
- * manual review of public projects (a historical review, not reproducible by a single command): too many findings were
- * doubtful or wrong. The wrong ones were
- * Cypress and Protractor commands (`cy.window().then(...)`), which are not promises, an intentional `void`, an object
- * property value and promises that cannot reject. To switch it on, list `js`, `mjs` and `cjs` in the `extensions` of that
- * rule: the prefilter, the top-level-await check and the not-analysed notice already handle those files.
+ * Extensions of every async rule except `ASYNC_CALLBACK_HELL`: {@link ASYNC_TS_EXTENSIONS} plus plain JavaScript (`.js`,
+ * `.mjs`, `.cjs`), where an `error` rule is reported as a warning (see `severityFor`). Plain JavaScript was switched on
+ * after a run on axios, express, fastify, mocha, request, chalk and the Cypress kitchen-sink app: four findings, one of
+ * them wrong (`ASYNC_CALLBACK_HELL` on a ternary in axios), so that rule stays off for JavaScript; the other three
+ * (`.then()` without `.catch()` in jQuery and mocha code) are real. Cypress commands, an intentional `void`, an object
+ * property value and promises that cannot reject (the doubtful cases of an earlier review) are pinned by tests.
  */
-/** A promise chain: only files that contain a `.then(` can have a finding of `ASYNC_THEN_WITHOUT_CATCH`. */
-const THEN_CALL = /\.then\s*\(/;
+const ASYNC_EXTENSIONS: readonly string[] = [...ASYNC_TS_EXTENSIONS, "js", "mjs", "cjs"];
 
 const ASYNC_RULES: readonly AsyncRule[] = [
   {
@@ -353,7 +349,8 @@ const ASYNC_RULES: readonly AsyncRule[] = [
   },
   {
     code: "ASYNC_CALLBACK_HELL",
-    extensions: ASYNC_EXTENSIONS,
+    // A line-shape heuristic: on plain JavaScript (callbacks are idiomatic there) it flagged a ternary in axios.
+    extensions: ASYNC_TS_EXTENSIONS,
     severity: "warning",
     bucket: "callbackHell",
     // Three or more closing parentheses and a `callback` / `cb` handed on (`run(callback, ...)`) or called with
@@ -400,7 +397,7 @@ const ASYNC_RULES: readonly AsyncRule[] = [
     check: ({ trimmed, nextWindow, content, offset, line, relativePath, lineNum }) => {
       if (!trimmed.includes(".then(") || nextWindow.includes(".catch(")) return undefined;
       const thenIndex = offset + line.indexOf(".then(");
-      if (continuesThenChain(content, thenIndex) || isMicrotaskDeferral(content, thenIndex) || receiverCannotReject(content, thenIndex)) return undefined;
+      if (continuesThenChain(content, thenIndex) || isMicrotaskDeferral(content, thenIndex) || isTestRunnerCommandChain(content, thenIndex) || receiverCannotReject(content, thenIndex)) return undefined;
       return chainHandlesRejection(content, thenIndex) || chainIsConsumed(content, thenIndex)
         ? undefined
         : `Promise chain without .catch(): ${relativePath}:${lineNum}`;
@@ -434,8 +431,6 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
     const { relativePath } = scannedFile;
     // Skip scanning the guard and related guards themselves to avoid self-matching callback patterns
     if (SELF_SKIP.test(relativePath.replace(/\\/g, "/"))) continue;
-    // Only `ASYNC_THEN_WITHOUT_CATCH` runs on plain JavaScript, and it needs a `.then(`: no need to mask the rest.
-    if (isJavaScriptFamily(relativePath) && !THEN_CALL.test(scannedFile.content)) continue;
     // Strings, template text and comments are data, not executed code (e.g. a browser script
     // embedded in a template literal); mask them so only real statements are inspected.
     const content = index.maskedSource(relativePath);

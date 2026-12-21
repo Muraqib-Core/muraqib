@@ -24,18 +24,18 @@ const apply = (root: string): ReturnType<typeof runFixSession> => runFixSession(
 
 const CHAIN = "const db = require('./db');\ndb.connect().then(() => {\n  start();\n});\n";
 
-describe("a .then chain nobody handles in plain JavaScript (the rule is off there for now)", () => {
-  test.each(["js", "mjs", "cjs"])("in .%s is not in the plan, and fix --apply leaves the file untouched", async (ext) => {
+describe("a .then chain nobody handles in plain JavaScript (reported, but left to the author)", () => {
+  test.each(["js", "mjs", "cjs"])("in .%s is a manual step in the plan, and fix --apply leaves the file untouched", async (ext) => {
     const root = project({ [`src/server.${ext}`]: CHAIN });
-    expect(await thenSteps(root)).toHaveLength(0);
+    expect((await thenSteps(root)).map((s) => [s.file, s.autoFixable])).toEqual([[`src/server.${ext}`, false]]);
     const before = hashTree(root);
     await apply(root);
     expect(hashTree(root)).toBe(before);
   });
 
-  test("a TypeScript file next to it is still fixed", async () => {
+  test("a TypeScript file next to it is still fixed, and the JavaScript one stays manual", async () => {
     const root = project({ "src/server.js": CHAIN, "src/other.ts": "declare function load(): Promise<number>;\nexport function f(): void {\n  load().then((x) => console.log(x));\n}\n" });
     const steps = await thenSteps(root);
-    expect(steps.map((s) => [s.file, s.autoFixable])).toEqual([["src/other.ts", true]]);
+    expect(steps.map((s) => [s.file, s.autoFixable]).sort()).toEqual([["src/other.ts", true], ["src/server.js", false]]);
   });
 });
