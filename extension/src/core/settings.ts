@@ -1,4 +1,4 @@
-import type { AgentAuditOptions } from "./types.js";
+import type { AgentAuditOptions, AgentSeverity } from "./types.js";
 import { isSafeUrl } from "./escape.js";
 
 /** Read access to the `muraqib.*` configuration section; the adapter wraps `WorkspaceConfiguration`. */
@@ -10,6 +10,11 @@ const DEFAULT_MAX_ISSUES = 500;
 
 function bool(value: unknown): boolean {
   return value === true;
+}
+
+/** A `muraqib.failOn` value; anything that is not a severity level falls back to the engine default. */
+function failOnLevel(value: unknown): AgentSeverity | undefined {
+  return value === "critical" || value === "error" || value === "warning" || value === "info" ? value : undefined;
 }
 
 /**
@@ -35,6 +40,7 @@ export function toAuditOptions(settings: SettingsReader, projectRoot: string): A
     osv: bool(settings.get("osv")),
     docker: bool(settings.get("docker")),
     failOnWarning: bool(settings.get("failOnWarning")),
+    failOn: failOnLevel(settings.get("failOn")),
     // 0 means "no limit" in the setting, but the engine reads 0 as "return nothing".
     maxIssues: maxIssues === 0 ? undefined : maxIssues,
   };

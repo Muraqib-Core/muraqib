@@ -234,7 +234,7 @@ export const DOC_PAGES: readonly DocPage[] = [
           <>
             <p>
               Every finding has one of four severities. Critical and error findings fail the run; warnings and info items
-              do not, unless you pass <Code>--fail-on-warning</Code>.
+              do not, unless you pass <Code>--fail-on warning</Code> (or <Code>--fail-on-warning</Code>).
             </p>
             <SeverityTable />
           </>

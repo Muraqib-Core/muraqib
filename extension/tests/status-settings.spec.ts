@@ -80,6 +80,12 @@ describe("toAuditOptions", () => {
     });
   });
 
+  it("reads failOn only when it is a severity level", () => {
+    expect(toAuditOptions(reader({ failOn: "critical" }), "/p").failOn).toBe("critical");
+    expect(toAuditOptions(reader({ failOn: "fatal" }), "/p").failOn).toBeUndefined();
+    expect(toAuditOptions(reader({}), "/p").failOn).toBeUndefined();
+  });
+
   it("filters non-string and blank modules and treats maxIssues 0 as unlimited", () => {
     const options = toAuditOptions(reader({ modules: ["", "  ", 5, "docker"], maxIssues: 0 }), "/p");
     expect(options.modules).toEqual(["docker"]);

@@ -1,0 +1,124 @@
+name: "Muraqib Audit"
+description: "Audit a project for security, environment and performance problems in (AI-generated) code, with a gate on severity."
+author: "Muraqib-Core"
+
+branding:
+  icon: "shield"
+  color: "blue"
+
+# Callers should grant the least privilege this action needs:
+#   permissions:
+#     contents: read
+inputs:
+  path:
+    description: "Project root to audit, relative to the workspace."
+    required: false
+    default: "."
+  fail-on:
+    description: "Lowest severity that fails the step: critical, error, warning or info."
+    required: false
+    default: "error"
+  environment:
+    description: "Environment mode: build or prod. Empty keeps the CLI default."
+    required: false
+    default: ""
+  osv:
+    description: "Check dependencies against OSV for known vulnerabilities (true or false)."
+    required: false
+    default: "false"
+  docker:
+    description: "Discover and check Docker configuration (true or false)."
+    required: false
+    default: "false"
+  report:
+    description: "Write the Markdown security scorecard to the job summary (true or false)."
+    required: false
+    default: "true"
+  version:
+    description: "Version of @muraqib/core to run, for example 1.5.0. Empty uses the version that matches this action."
+    required: false
+    default: ""
+  node-version:
+    description: "Node.js version to set up. Muraqib needs 20.12.0 or newer."
+    required: false
+    default: "22"
+
+outputs:
+  exit-code:
+    description: "Exit code of muraqib audit: 0 passed, 1 blocking findings, 2 usage error, 3 a scanner failed."
+    value: ${{ steps.audit.outputs.exit-code }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    - name: Run Muraqib audit
+      id: audit
+      shell: bash
+      # Inputs reach the script only through env, never through ${{ }} inside the script,
+      # so a crafted value cannot become shell code.
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_ENVIRONMENT: ${{ inputs.environment }}
+        INPUT_OSV: ${{ inputs.osv }}
+        INPUT_DOCKER: ${{ inputs.docker }}
+        INPUT_REPORT: ${{ inputs.report }}
+        INPUT_VERSION: ${{ inputs.version }}
+        ACTION_PATH: ${{ github.action_path }}
+        # The package has no install scripts; refuse any that a dependency might add.
+        npm_config_ignore_scripts: "true"
+        npm_config_fund: "false"
+        npm_config_update_notifier: "false"
+      run: |
+        set -euo pipefail
+
+        fail() { echo "::error title=Muraqib::$1"; echo "exit-code=2" >> "$GITHUB_OUTPUT"; exit 2; }
+
+        is_bool() { [ "$1" = "true" ] || [ "$1" = "false" ]; }
+        is_bool "$INPUT_OSV" || fail "Input 'osv' must be true or false."
+        is_bool "$INPUT_DOCKER" || fail "Input 'docker' must be true or false."
+        is_bool "$INPUT_REPORT" || fail "Input 'report' must be true or false."
+        case "$INPUT_FAIL_ON" in critical|error|warning|info) ;; *) fail "Input 'fail-on' must be critical, error, warning or info." ;; esac
+        case "$INPUT_ENVIRONMENT" in ""|build|prod) ;; *) fail "Input 'environment' must be build, prod or empty." ;; esac
+
+        # Version: explicit input, else the package.json that ships next to this action.
+        version="$INPUT_VERSION"
+        if [ -z "$version" ]; then
+          version="$(node -p "require(process.argv[1]).version" "$ACTION_PATH/package.json")"
+        fi
+        # Only a plain version, or a local .tgz (used by this repository's own tests), is accepted.
+        if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+          spec="@muraqib/core@$version"
+        elif [[ "$version" == *.tgz && -f "$version" ]]; then
+          spec="$version"
+        else
+          fail "Input 'version' must look like 1.2.3."
+        fi
+
+        args=(audit --no-interactive "--project=$INPUT_PATH" "--fail-on=$INPUT_FAIL_ON")
+        [ -z "$INPUT_ENVIRONMENT" ] || args+=("--env=$INPUT_ENVIRONMENT")
+        [ "$INPUT_OSV" = "false" ] || args+=(--osv)
+        [ "$INPUT_DOCKER" = "false" ] || args+=(--docker)
+
+        report_file=""
+        if [ "$INPUT_REPORT" = "true" ]; then
+          report_file="${RUNNER_TEMP:-/tmp}/muraqib-report.md"
+          rm -f "$report_file"
+          args+=(--report "--output=$report_file")
+        fi
+
+        code=0
+        npx --yes -p "$spec" muraqib "${args[@]}" || code=$?
+
+        if [ -n "$report_file" ] && [ -f "$report_file" ]; then
+          cat "$report_file"
+          cat "$report_file" >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        exit "$code"

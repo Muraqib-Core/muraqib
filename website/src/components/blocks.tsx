@@ -145,7 +145,7 @@ interface SeverityRow {
 const SEVERITY_ROWS: readonly SeverityRow[] = [
   { level: "critical", effect: "Fails the run. Caps the score at 59 while one exists in production code.", points: "−25" },
   { level: "error", effect: "Fails the run. Counted as High in the scorecard.", points: "−10" },
-  { level: "warning", effect: "Reported. Fails only with --fail-on-warning. Counted as Medium.", points: "−4" },
+  { level: "warning", effect: "Reported. Fails only with --fail-on warning (or --fail-on-warning). Counted as Medium.", points: "−4" },
   { level: "info", effect: "Listed, never scored.", points: "0" },
 ];
 

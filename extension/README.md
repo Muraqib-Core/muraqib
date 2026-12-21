@@ -30,7 +30,8 @@ A failing verdict, or an audit that could not run reliably, is shown in the repo
 | `muraqib.osv` | `false` | Include dependency vulnerability scanning (contacts the OSV service). |
 | `muraqib.docker` | `false` | Include Docker discovery and Dockerfile analysis. |
 | `muraqib.securityUrl` | `""` | `http(s)` URL of a running service to check its HTTP security headers. Empty skips the check. |
-| `muraqib.failOnWarning` | `false` | Treat warnings as a failing verdict. |
+| `muraqib.failOnWarning` | `false` | Treat warnings as a failing verdict (same as `muraqib.failOn: "warning"`). |
+| `muraqib.failOn` | `"error"` | Lowest severity that gives a failing verdict: `critical`, `error`, `warning` or `info`. With `failOnWarning` the stricter applies. `info` is not recommended. |
 | `muraqib.maxIssues` | `500` | Cap on returned issues; `0` means no limit. |
 
 ## Privacy and safety
