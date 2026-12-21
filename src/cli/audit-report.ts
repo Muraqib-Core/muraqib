@@ -2,7 +2,7 @@
  * Programmatic audit report creation used by the CLI and the public API.
  */
 import type { CliOptions, AuditReport } from "./types.js";
-import { auditExitCode } from "../core/audit-exit-code.js";
+import { auditExitCode, resolveFailOn } from "../core/audit-exit-code.js";
 import { collectAuditResults } from "../orchestrator/collect-results.js";
 import type { ValidationEngineName } from "../scan/guard/core/engine-detector.js";
 
@@ -45,7 +45,7 @@ export async function createAuditReport(
   return {
     timestamp: Date.now(),
     projectRoot: root,
-    exitCode: auditExitCode(scanned, options.failOnWarning),
+    exitCode: auditExitCode(scanned, resolveFailOn(options.failOn, options.failOnWarning)),
     summary: {
       total: issues.length,
       critical: count("critical"),

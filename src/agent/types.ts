@@ -1,3 +1,4 @@
+import type { FailOnLevel } from "../core/audit-exit-code.js";
 import type { ScanAuditMetadata } from "../core/types.js";
 import type { NotAnalysedSummary } from "../orchestrator/not-analysed.js";
 import type { SkippedSummary } from "../utils/skipped-files.js";
@@ -37,7 +38,7 @@ export interface AgentReport {
   schemaVersion: typeof AGENT_REPORT_SCHEMA_VERSION;
   /** False only when the audit itself could not run; findings do not make `ok` false. */
   ok: boolean;
-  /** "fail" when any critical/error issue exists (or any warning with `failOnWarning`). */
+  /** "fail" when any critical/error issue exists (or any issue at or above `failOn`; `failOnWarning` is `failOn: "warning"`). */
   verdict: "pass" | "fail";
   exitCode?: 0 | 1 | 3;
   projectRoot: string;
@@ -68,7 +69,10 @@ export interface AgentAuditOptions {
   osv?: boolean | undefined;
   docker?: boolean | undefined;
   aiAdvisory?: boolean | undefined;
+  /** Legacy switch; same as `failOn: "warning"`. */
   failOnWarning?: boolean | undefined;
+  /** Lowest severity that gives a failing verdict (default `error`). The stricter of this and `failOnWarning` applies. */
+  failOn?: FailOnLevel | undefined;
   /** Cap the issue list to keep an agent's context small. */
   maxIssues?: number | undefined;
 }

@@ -2,6 +2,7 @@
  * Tool definitions in the JSON-Schema shape shared by MCP, Anthropic tool use and OpenAI function
  * calling (`name` / `description` / `inputSchema`), plus a dispatcher for agent runtimes.
  */
+import { FAIL_ON_LEVELS, isFailOnLevel } from "../core/audit-exit-code.js";
 import { runAuditForAgent } from "./run-audit-for-agent.js";
 import { getSystemContext } from "./system-context.js";
 import { AGENT_REPORT_SCHEMA_VERSION, type AgentAuditOptions } from "./types.js";
@@ -22,7 +23,8 @@ const AUDIT_INPUT_SCHEMA = {
     osv: { type: "boolean", description: "Include OSV dependency vulnerability scanning." },
     docker: { type: "boolean", description: "Include Docker discovery and Dockerfile analysis." },
     aiAdvisory: { type: "boolean", description: "Attach an AI remediation advisory (needs an API key)." },
-    failOnWarning: { type: "boolean", description: "Treat warnings as a failing verdict." },
+    failOnWarning: { type: "boolean", description: "Treat warnings as a failing verdict (same as failOn \"warning\")." },
+    failOn: { type: "string", enum: FAIL_ON_LEVELS, description: "Lowest severity that gives a failing verdict: critical, error (default), warning or info. The stricter of failOn and failOnWarning applies." },
     maxIssues: { type: "integer", minimum: 0, description: "Cap the returned issue list to keep context small." },
   },
 } as const;
@@ -54,6 +56,7 @@ function parseAuditInput(input: unknown): AgentAuditOptions {
   for (const flag of ["osv", "docker", "aiAdvisory", "failOnWarning"] as const) {
     if (typeof src[flag] === "boolean") out[flag] = src[flag];
   }
+  if (isFailOnLevel(src.failOn)) out.failOn = src.failOn;
   if (typeof src.maxIssues === "number" && Number.isInteger(src.maxIssues)) out.maxIssues = src.maxIssues;
   return out;
 }

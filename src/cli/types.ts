@@ -1,3 +1,4 @@
+import type { FailOnLevel } from "../core/audit-exit-code.js";
 import type { NotAnalysedSummary } from "../orchestrator/not-analysed.js";
 import type { SkippedSummary } from "../utils/skipped-files.js";
 
@@ -15,7 +16,10 @@ export interface CliOptions {
   modules?: string[];
   /** Modules to leave out (`--skip-modules`), matched like `modules`. */
   skipModules?: string[];
+  /** Legacy `--fail-on-warning`; same as `failOn: "warning"`. */
   failOnWarning: boolean;
+  /** `--fail-on`: lowest severity that makes the run exit 1 (default `error`). */
+  failOn?: FailOnLevel | undefined;
 }
 
 export interface AuditReport {

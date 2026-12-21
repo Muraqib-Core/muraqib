@@ -70,6 +70,12 @@
           "default": false,
           "description": "Treat warnings as a failing verdict."
         },
+        "muraqib.failOn": {
+          "type": "string",
+          "enum": ["critical", "error", "warning", "info"],
+          "default": "error",
+          "markdownDescription": "Lowest severity that gives a failing verdict. `error` (default) fails on critical and error findings; `warning` also fails on warnings; `critical` fails only on critical ones. Combined with `muraqib.failOnWarning`, the stricter applies. `info` fails on any finding and is not recommended."
+        },
         "muraqib.maxIssues": {
           "type": "integer",
           "default": 500,

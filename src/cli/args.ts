@@ -8,6 +8,7 @@ import type { CliOptions, OutputFormat } from "./types.js";
 import type { ValidationEngineName } from "../scan/guard/core/engine-detector.js";
 import { CLI_FLAGS } from "../shared/constants.js";
 import { UsageError, usageMessage } from "../shared/usage-error.js";
+import { FAIL_ON_LEVELS, isFailOnLevel } from "../core/audit-exit-code.js";
 import { nonEmpty } from "../utils/defaults.js";
 import { printHelp } from "./help.js";
 import { MIN_MAX_LINES } from "./text-report.js";
@@ -138,6 +139,7 @@ const FLAG_HANDLERS: ReadonlyMap<string, FlagHandler> = new Map<string, FlagHand
   ["--verbose", switchFlag((o) => { o.verbose = true; })],
   ["-v", switchFlag((o) => { o.verbose = true; })],
   ["--fail-on-warning", switchFlag((o) => { o.failOnWarning = true; })],
+  ["--fail-on", valueFlag(setFailOn)],
   ["--osv", switchFlag((o) => { o.osv = true; })],
   ["--docker", switchFlag((o) => { o.docker = true; })],
   ["--ai-advisory", switchFlag((o) => { o.aiAdvisory = true; })],
@@ -192,6 +194,18 @@ function assertCompatibleFlags(options: ExtendedCliOptions): void {
   if (options.all === true && options.maxLines !== undefined) {
     throw new Error("--all lists everything and cannot be combined with --max-lines.");
   }
+}
+
+/** `--fail-on` needs one of the severity levels; anything else is a usage error (exit 2) listing the valid ones. */
+function setFailOn(options: ExtendedCliOptions, value: string | undefined): void {
+  if (!isFailOnLevel(value)) {
+    const typed = value ?? "";
+    throw new UsageError(usageMessage(
+      `Invalid --fail-on '${typed}'. Expected one of: ${FAIL_ON_LEVELS.join(", ")}.`,
+      closestName(typed, FAIL_ON_LEVELS),
+    ));
+  }
+  options.failOn = value;
 }
 
 function setEnvMode(options: ExtendedCliOptions, value: string | undefined): void {

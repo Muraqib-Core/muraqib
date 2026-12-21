@@ -37,7 +37,7 @@ export function getSystemContext(): SystemContext {
       warning: "Likely problem or best-practice violation",
       info: "Advisory only",
     },
-    verdictRule: 'verdict is "fail" when any critical or error issue exists (or any warning with failOnWarning).',
+    verdictRule: 'verdict is "fail" when any critical or error issue exists (or any issue at or above failOn; failOnWarning is failOn "warning").',
     commands: [
       { command: "muraqib agent [--project <dir>] [--osv] [--docker] [--max-issues <n>]", purpose: "Run an audit and print an AgentReport as JSON" },
       { command: "muraqib context", purpose: "Print this system context as JSON" },

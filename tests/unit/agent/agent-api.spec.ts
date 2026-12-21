@@ -68,6 +68,14 @@ describe("buildAgentReport", () => {
     expect(buildAgentReport("/p", []).verdict).toBe("pass");
   });
 
+  test("failOn sets the lowest failing severity; the stricter of failOn and failOnWarning applies", () => {
+    const warn = [result("m", [issue({})])];
+    expect(buildAgentReport("/p", warn, { failOn: "warning" }).verdict).toBe("fail");
+    expect(buildAgentReport("/p", warn, { failOn: "critical" }).verdict).toBe("pass");
+    expect(buildAgentReport("/p", warn, { failOn: "critical", failOnWarning: true }).verdict).toBe("fail");
+    expect(buildAgentReport("/p", warn, { failOn: "error" }).exitCode).toBe(0);
+  });
+
   test("maxIssues truncates and reports the remainder", () => {
     const report = buildAgentReport("/p", results, { maxIssues: 1 });
     expect(report.issues).toHaveLength(1);
@@ -126,5 +134,13 @@ describe("system context and tools", () => {
     expect(await executeAgentTool("muraqib_context", {})).toEqual(getSystemContext());
     expect(await executeAgentTool("nope", {})).toEqual({ ok: false, error: "Unknown tool: nope" });
     await executeAgentTool("muraqib_audit", { maxIssues: 3 });
+  });
+
+  test("executeAgentTool passes a valid failOn through and drops an invalid one", async () => {
+    collect.mockResolvedValue({ results: [], aiAdvisory: null });
+    const schema = AGENT_TOOL_DEFINITIONS[0]?.inputSchema as { properties: { failOn: { enum: readonly string[] } } };
+    expect(schema.properties.failOn.enum).toEqual(["critical", "error", "warning", "info"]);
+    expect(await executeAgentTool("muraqib_audit", { failOn: "critical" })).toMatchObject({ verdict: "pass" });
+    expect(await executeAgentTool("muraqib_audit", { failOn: "fatal" })).toMatchObject({ verdict: "pass" });
   });
 });
