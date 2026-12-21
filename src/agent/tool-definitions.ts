@@ -61,11 +61,21 @@ function parseAuditInput(input: unknown): AgentAuditOptions {
   return out;
 }
 
+/** The error for a `failOn` that is not a severity level, so a typo cannot silently fall back to the default gate (the CLI exits 2 for the same input). */
+function invalidFailOn(input: unknown): string | undefined {
+  const failOn = isRecord(input) ? input.failOn : undefined;
+  if (failOn === undefined || isFailOnLevel(failOn)) return undefined;
+  return `Invalid failOn ${JSON.stringify(failOn)}. Expected one of: ${FAIL_ON_LEVELS.join(", ")}.`;
+}
+
 /** Execute a tool call by name. Unknown tools return an error object instead of throwing. */
 export async function executeAgentTool(name: string, input: unknown): Promise<unknown> {
   switch (name) {
-    case "muraqib_audit":
+    case "muraqib_audit": {
+      const invalid = invalidFailOn(input);
+      if (invalid !== undefined) return { ok: false, error: invalid };
       return runAuditForAgent(parseAuditInput(input));
+    }
     case "muraqib_context":
       return getSystemContext();
     default:

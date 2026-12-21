@@ -129,6 +129,9 @@ function handleVersion(options: ExtendedCliOptions, value: string | undefined): 
   return 0;
 }
 
+/** The `--fail-on` flag name; shared so the entry point can refuse it next to workflow-runner flags. */
+export const FAIL_ON_FLAG = "--fail-on";
+
 const FLAG_HANDLERS: ReadonlyMap<string, FlagHandler> = new Map<string, FlagHandler>([
   ["--json", switchFlag((o) => { o.format = "json"; })],
   ["--report", switchFlag((o) => { o.format = "md"; })],
@@ -139,7 +142,7 @@ const FLAG_HANDLERS: ReadonlyMap<string, FlagHandler> = new Map<string, FlagHand
   ["--verbose", switchFlag((o) => { o.verbose = true; })],
   ["-v", switchFlag((o) => { o.verbose = true; })],
   ["--fail-on-warning", switchFlag((o) => { o.failOnWarning = true; })],
-  ["--fail-on", valueFlag(setFailOn)],
+  [FAIL_ON_FLAG, valueFlag(setFailOn)],
   ["--osv", switchFlag((o) => { o.osv = true; })],
   ["--docker", switchFlag((o) => { o.docker = true; })],
   ["--ai-advisory", switchFlag((o) => { o.aiAdvisory = true; })],

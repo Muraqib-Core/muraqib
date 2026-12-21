@@ -183,7 +183,8 @@ function configurationTab(): TabContent {
           ["`--ai-advisory`", "Add an optional AI advisory (needs `GEMINI_API_KEY`)"],
           ["`-e, --env <mode>`", "Blocking policy for the scan layer: `build` (default) or `prod`"],
           ["`--engine <name>`", "Env-validation engine: `custom`, `zod`, `valibot` or `arktype`"],
-          ["`--fail-on-warning`", "Treat warnings as failures"],
+          ["`--fail-on <level>`", "Lowest severity that exits `1`: `critical`, `error` (default), `warning` or `info`"],
+          ["`--fail-on-warning`", "Same as `--fail-on warning`; with both, the stricter level applies"],
           ["`-i, --interactive` / `--no-interactive`", "Choose optional scans from a menu, or force prompts off"],
         ],
       },
@@ -209,7 +210,7 @@ function configurationTab(): TabContent {
         headers: ["Code", "Meaning"],
         rows: [
           ["`0`", "No blocking findings"],
-          ["`1`", "Blocking findings (critical or high; warnings too with `--fail-on-warning`)"],
+          ["`1`", "Blocking findings: any finding at or above `--fail-on` (default `error`)"],
           ["`3`", "A scanner failed, so the result is not reliable"],
           ["`130`", "Interactive prompt cancelled by the user"],
         ],

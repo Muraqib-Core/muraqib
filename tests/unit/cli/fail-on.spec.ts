@@ -159,6 +159,12 @@ describe("runCli --fail-on", () => {
     expect(await run("--fail-on", "critical")).toBe(1);
   });
 
+  test("--fail-on with a workflow-runner flag exits 2 instead of being ignored", async () => {
+    expect(await runCli(["--skip-env", "--fail-on", "critical"])).toBe(EXIT_USAGE);
+    expect(await runCli(["--silent", "--fail-on=warning"])).toBe(EXIT_USAGE);
+    expect(stderr.join("\n")).toContain("--fail-on does not apply to the workflow runner");
+  });
+
   test("the agent command honours --fail-on", async () => {
     execute.mockResolvedValue(unified(moduleResult(["warning"])));
     expect(await runCli(["agent", "-p", dir, "--fail-on", "warning"])).toBe(1);
