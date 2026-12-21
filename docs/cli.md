@@ -2,9 +2,10 @@
 title: CLI usage
 type: reference
 created: 2026-11-04
-updated: 2026-12-20
+updated: 2026-12-21
 sources:
   - code: src/cli/args.ts
+  - code: src/core/audit-exit-code.ts
   - code: src/cli/text-report.ts
 verified_at: 07a0fa5
 ---
@@ -32,7 +33,8 @@ muraqib audit --format json                # json | text | html | csv | md | sar
 muraqib audit --format html -o report.html # write the report to a file
 muraqib audit -p ./my-app                  # audit another project root
 muraqib audit -m memory-guard,security-guard  # only matching modules
-muraqib audit --fail-on-warning            # exit 1 on warnings too
+muraqib audit --fail-on warning            # exit 1 on warnings too (same as --fail-on-warning)
+muraqib audit --fail-on=critical           # exit 1 only on critical findings
 muraqib audit --report -o "$GITHUB_STEP_SUMMARY"  # Markdown security scorecard
 ```
 
@@ -47,7 +49,8 @@ muraqib audit --report -o "$GITHUB_STEP_SUMMARY"  # Markdown security scorecard
 | `-o, --output <path>` | Write the report to a file instead of stdout |
 | `-m, --modules <list>` | Comma-separated module name filter |
 | `--skip-modules <list>` | Comma-separated module names to leave out (same matching as `--modules`) |
-| `--fail-on-warning` | Treat warnings as failures |
+| `--fail-on <level>` | Lowest severity that exits `1`: `critical`, `error` (default), `warning` or `info`. Accepts `--fail-on x` and `--fail-on=x`. Any other value exits `2` and lists the valid ones. See [[ci]] for which level to pick |
+| `--fail-on-warning` | Synonym of `--fail-on warning`. With both flags the stricter (lower) level applies |
 | `-i`, `--interactive` | Guided mode: choose what to audit, review colour-coded results, then fixes / AI hand-off / HTML report (terminal only) |
 | `--no-interactive` | Disable the spinner and prompts in a terminal |
 | `--all` | Text report without limits: every rule, every location and every finding in full (message and recommendation), and every module line. Cannot be combined with `--max-lines`. `--json`, `--format html/csv/md` are never shortened |
@@ -160,9 +163,9 @@ The exit code is the same as in non-interactive runs (`1` on critical/error, `13
 | Code | Meaning |
 |------|---------|
 | `0` | No blocking findings |
-| `1` | Blocking findings (critical/error; warnings too with `--fail-on-warning`) |
-| `2` | Usage error: an unknown option or command (`Unknown argument: --x` / `Unknown command: x` on stderr, no audit runs). `muraqib-agent` uses `2` the same way |
-| `3` | A scanner failed, so the result is not reliable |
+| `1` | Blocking findings: any finding at or above `--fail-on` (default `error`, so critical and error), or a scan flag that blocks |
+| `2` | Usage error: an unknown option or command (`Unknown argument: --x` / `Unknown command: x` on stderr, no audit runs) or an invalid `--fail-on` value (`Invalid --fail-on 'x'. Expected one of: critical, error, warning, info.`). `muraqib-agent` uses `2` the same way |
+| `3` | A scanner failed, so the result is not reliable. Takes precedence over `1`, whatever `--fail-on` says |
 | `130` | Interactive prompt cancelled by the user |
 
 An option or command `muraqib` does not know is an error, not something to skip: `muraqib audit --fail-on-warnning` exits `2` with `Did you mean --fail-on-warning?`, so a typo in CI cannot leave the gate off. Options that take a value accept `--flag value` and `--flag=value`. `-h`/`--help` and `--version` are not affected, and an empty argument is ignored. Behavior change: a script that used to pass a wrong option and succeed now fails with `2`.

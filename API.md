@@ -355,7 +355,8 @@ muraqib --verbose
 -v, --verbose              Enable verbose logging
 -m, --modules <list>       Specific modules to run
     --skip-modules <list>  Modules to leave out (comma-separated)
-    --fail-on-warning      Exit with code 1 if warnings found
+    --fail-on <level>      Exit 1 on findings at or above critical|error|warning|info (default: error)
+    --fail-on-warning      Same as --fail-on warning
 -h, --help                 Show help message
     --version              Show version
 ```
@@ -433,7 +434,7 @@ async function runFullAudit(projectRoot: string) {
 #!/bin/bash
 # .github/workflows/audit.yml
 - name: Run Muraqib Audit
-  run: muraqib --format json --fail-on-warning --output audit.json
+  run: muraqib --format json --fail-on warning --output audit.json
 
 - name: Upload Report
   uses: actions/upload-artifact@v3
@@ -509,7 +510,7 @@ for (const issue of result.issues) {
 
 2. **Cache results** in CI/CD to avoid redundant runs
 3. **Set reasonable limits** for bundle size and image optimization
-4. **Use `--fail-on-warning`** in CI to enforce standards
+4. **Pick a `--fail-on` level** in CI: `warning` for clean projects, `critical` for legacy ones, tightened step by step (avoid `info`)
 
 ---
 

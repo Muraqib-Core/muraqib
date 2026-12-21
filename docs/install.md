@@ -2,7 +2,7 @@
 title: Installation
 type: operation
 created: 2026-11-04
-updated: 2026-12-16
+updated: 2026-12-21
 sources:
   - code: package.json
 verified_at: 5f03f70
@@ -34,7 +34,7 @@ npx -p @muraqib/core muraqib audit
 
 > `npx @muraqib/core audit` does not work: npx looks for a command named `core` and the package has none.
 
-In CI, pass `--no-interactive` and use `--fail-on-warning` when warnings should block the build.
+In CI, pass `--no-interactive` and use `--fail-on warning` when warnings should block the build (see [[ci]] for choosing a level).
 ### Optional peer dependencies
 
 The default install is lightweight. These packages are optional peer dependencies; install only what you use:
