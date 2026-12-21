@@ -6,6 +6,7 @@ import { AuditOrchestrator } from "../core/orchestrator.js";
 import { buildAuditContext } from "../core/audit-context.js";
 import { SQL_INJECTION_MODULE } from "../core/sql-injection-guard.js";
 import { applyMuraqibIgnore, type IgnoredSummary } from "./apply-ignore.js";
+import { applyBaseline, buildBaseline, readBaseline, resolveBaselinePath, writeBaseline, type BaselineOptions, type BaselinedSummary } from "./baseline.js";
 import { runScanAudit } from "../scan/bridge.js";
 import { findNotAnalysed, type NotAnalysedSummary } from "./not-analysed.js";
 import { collectSkippedFiles, type SkippedSummary } from "../utils/skipped-files.js";
@@ -27,6 +28,8 @@ export interface CollectOptions {
   mode?: "build" | "prod" | undefined;
   /** Preferred env-validation engine for the scan layer. */
   engine?: ValidationEngineName | undefined;
+  /** Hide the findings a baseline file accepts, or (with `update`) write that file from this run. */
+  baseline?: BaselineOptions | undefined;
 }
 
 export interface CollectedResults {
@@ -35,6 +38,8 @@ export interface CollectedResults {
   aiAdvisory: string | null;
   /** Issues hidden because their file is listed in `.muraqibignore`. */
   ignored: IgnoredSummary;
+  /** What the baseline did; `undefined` when no baseline was used or it changed nothing. */
+  baselined: BaselinedSummary | undefined;
   /** Source files the guards could not analyse (too large, a very long line, unreadable, not UTF-8); `undefined` when none. */
   skipped: SkippedSummary | undefined;
   /** Per module, the project source files it did not analyse (`.js` for `async-guard`, ...); `undefined` when none. Not an issue. */
@@ -90,6 +95,26 @@ export async function collectAuditResults(options: CollectOptions): Promise<Coll
     aiAdvisory = outcome.report.aiAdvisory;
   }
   const filtered = applyMuraqibIgnore(root, results);
-  const notAnalysed = findNotAnalysed(root, filtered.results.map((r) => r.module));
-  return { results: filtered.results, aiAdvisory, ignored: filtered.ignored, skipped: skippedFiles, notAnalysed };
+  const baselined = applyBaselineOption(root, filtered.results, options.baseline);
+  const notAnalysed = findNotAnalysed(root, baselined.results.map((r) => r.module));
+  return { results: baselined.results, aiAdvisory, ignored: filtered.ignored, baselined: baselined.summary, skipped: skippedFiles, notAnalysed };
+}
+
+/**
+ * Applies `--baseline` / `--update-baseline`. Updating writes the file from the current findings and then hides
+ * all of them, so the run that records a baseline passes; otherwise the file is read and the accepted findings
+ * are hidden. Without a baseline option the results are returned unchanged.
+ */
+function applyBaselineOption(
+  root: string,
+  results: AuditResult[],
+  option: BaselineOptions | undefined
+): { results: AuditResult[]; summary: BaselinedSummary | undefined } {
+  if (option === undefined) return { results, summary: undefined };
+  const path = resolveBaselinePath(root, option.path);
+  if (option.update) writeBaseline(path, buildBaseline(root, results));
+  const applied = applyBaseline(root, results, readBaseline(path));
+  const summary = { ...applied.summary, updated: option.update };
+  const changed = summary.issues > 0 || summary.resolved > 0 || summary.updated;
+  return { results: applied.results, summary: changed ? summary : undefined };
 }

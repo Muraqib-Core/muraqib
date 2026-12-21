@@ -9,6 +9,7 @@ import { formatNotAnalysedLines } from "../orchestrator/not-analysed.js";
 import { formatSkippedLine } from "../utils/skipped-files.js";
 import { countModuleStates, moduleRunStatus, severityKeyLines } from "./module-status.js";
 import { DEFAULT_FIX_FIRST, DEFAULT_MAX_LINES, collectFindings, renderFindings, renderQuiet } from "./text-report.js";
+import type { BaselinedSummary } from "../orchestrator/baseline.js";
 import type { AuditReport, OutputFormat } from "./types.js";
 
 /**
@@ -47,6 +48,13 @@ function moduleLines(modules: Readonly<Record<string, unknown>>, all: boolean): 
   return lines.length === 0 ? [] : ["🔍 Modules", "──────────────────────────────", ...lines, ""];
 }
 
+/** The summary line for `--baseline`: what it hid, what is gone from the baseline, or that it was written. */
+function baselineLine(baselined: BaselinedSummary): string {
+  if (baselined.updated) return `Baseline updated: ${baselined.issues} finding(s) recorded`;
+  const gone = baselined.resolved > 0 ? `; ${baselined.resolved} baselined finding(s) no longer occur (run --update-baseline to drop them)` : "";
+  return `${baselined.issues} finding(s) hidden by the baseline${gone}`;
+}
+
 /** The summary block: totals, what was hidden or skipped, how many modules ran. */
 function summaryLines(report: AuditReport, merged: number): string[] {
   const lines = [
@@ -58,6 +66,7 @@ function summaryLines(report: AuditReport, merged: number): string[] {
     `  🟡 Warning:    ${report.summary.warning}`,
     `  🔵 Info:       ${report.summary.info}`,
   ];
+  if (report.baselined !== undefined) lines.push(`  ${baselineLine(report.baselined)}`);
   if (report.ignored !== undefined && report.ignored.issues > 0) {
     lines.push(`  ${report.ignored.issues} issue(s) hidden by .muraqibignore`);
   }
