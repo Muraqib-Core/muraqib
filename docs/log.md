@@ -59,3 +59,7 @@ Append-only. Newest entries at the bottom.
 ## [2026-12-21] update | `--fail-on <level>`
 
 - Prose changed: [[cli]] (flag, exit codes), [[ci]] (new "Choosing what fails the build"), [[limitations]] (exit codes), [[install]]. New CLI flag `--fail-on critical|error|warning|info`; `--fail-on-warning` kept as a synonym, the stricter wins; exit 3 still takes precedence. Hooks unchanged on purpose: they block on their own security rules.
+
+## [2026-12-21] update | decisions and custom guards
+
+- New pages in `decisions/`: [[guards-extend-baseguard]], [[ai-is-opt-in-and-never-breaks-the-audit]], [[redact-then-gate-before-sending]]. Prose changed: [[guards]] (running your own guard through `AuditOrchestrator`), [[index]]. New option `OrchestratorConfig.customGuards` and `GuardFactory.registerGuard`. The missing-key warning for `--ai-advisory` was checked: it already exists in `AuditRunner`, so nothing was added.

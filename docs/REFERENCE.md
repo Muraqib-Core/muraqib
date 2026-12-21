@@ -119,7 +119,7 @@ Run `muraqib --help` for the description of each flag.
 - **Generated Docs** (`docs-check`)
 - **Security Scan** (`security-scan`)
 
-## Public API (`src/index.ts`, 227 exports)
+## Public API (`src/index.ts`, 228 exports)
 
 ### Class (26)
 
@@ -356,7 +356,7 @@ Run `muraqib --help` for the description of each flag.
 |--------|-------------|--------|
 | `scan` | - | `src/scan/index.ts` |
 
-### Type (17)
+### Type (18)
 
 | Export | Description | Source |
 |--------|-------------|--------|
@@ -365,6 +365,7 @@ Run `muraqib --help` for the description of each flag.
 | `Block` | - | `src/webview/content/types.ts` |
 | `CustomSchema` | - | `src/guard/engines/custom-engine.ts` |
 | `ErrorMessage` | - | `src/env/types.ts` |
+| `GuardProvider` | A guard supplied by code outside this package. Either a ready instance, or a function that receives the run's {@link AuditContext} and returns the guard (use the function form so the guard shares the orchestrator's context). | `src/core/guard-factory.ts` |
 | `GuardSchema` | - | `src/core/types.ts` |
 | `InferSchema` | - | `src/env/types.ts` |
 | `IntersectExtension` | - | `src/env/types.ts` |
