@@ -12,6 +12,7 @@ import { shouldUseInteractive } from "./interactive-policy.js";
 import type { ExtendedCliOptions } from "./args.js";
 import { createAuditReport } from "./audit-report.js";
 import { DEFAULT_FAIL_ON, FAIL_ON_LEVELS, meetsFailOn, resolveFailOn } from "../core/audit-exit-code.js";
+import { DEFAULT_BASELINE_FILE, resolveBaselinePath } from "../orchestrator/baseline.js";
 import type { FailOnLevel } from "../core/audit-exit-code.js";
 
 export type InteractiveUi = typeof import("./interactive.js");
@@ -147,6 +148,14 @@ async function deliverReport(
   }
 }
 
+/** Tells on stderr (so a JSON or SARIF report on stdout stays parseable) when the baseline file was written or pruned. */
+function announceBaselineWrite(options: ExtendedCliOptions, report: AuditReport): void {
+  const file = resolveBaselinePath(options.projectRoot ?? process.cwd(), options.baseline ?? DEFAULT_BASELINE_FILE);
+  if (options.updateBaseline === true) console.error(`✅ Baseline written: ${file}`);
+  const pruned = report.baselined?.pruned ?? 0;
+  if (options.pruneBaseline === true && pruned > 0) console.error(`✅ Baseline pruned: ${pruned} finding(s) removed from ${file}`);
+}
+
 /** Runs the default audit command: optional guided prompts, the audit itself and report output. */
 async function runAuditCommand(options: ExtendedCliOptions, load: InteractiveUiLoader): Promise<number> {
   const ui = await loadInteractiveUi(options, load);
@@ -174,6 +183,7 @@ async function runAuditCommand(options: ExtendedCliOptions, load: InteractiveUiL
 
   await deliverReport(ui, options, report, formatReport(report, auditOptions.format, { all: options.all, maxLines: options.maxLines, quiet: options.quiet }));
 
+  announceBaselineWrite(options, report);
   if (ui) ui.showOutro(report);
   if (options.verbose) {
     console.log("✅ Audit completed successfully");

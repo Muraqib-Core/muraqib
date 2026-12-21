@@ -8,6 +8,33 @@ export interface ChangelogRelease {
 /** Newest first. Keep the top entry in sync with `package.json` (a unit test enforces it). */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: "1.6.0",
+    date: "2026-12-21",
+    groups: [
+      {
+        title: "Added",
+        items: [
+          "Official GitHub Action: `uses: Muraqib-Core/muraqib@v1` with `fail-on`, `path`, `environment`, `osv`, `docker` and `report` (scorecard in the job summary); the `exit-code` output passes the CLI exit code through",
+          "`--fail-on <critical|error|warning|info>` sets the lowest severity that exits `1` (default `error`); `--fail-on-warning` stays as a synonym",
+          "Opt-in SQL injection analysis (`--modules sql-injection-guard`) and `--format sarif` (SARIF 2.1.0)",
+          "`muraqib-agent fix` and `run` check every fix with `tsc`, a linter and the tests, and say \"verified\" only when every layer ran",
+          "`muraqib ai doctor` checks the AI setup, and Gemini model discovery replaces a fixed model list when a name answers 404",
+          "Text report: `--max-lines <n>` and `-q`/`--quiet`; documented example keys and placeholders are no longer reported as secrets",
+          "CI runs the full suite and a smoke audit on Windows and macOS",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "Behavior change: `muraqib` rejects an unknown option or command with exit `2`, so a typo in CI cannot leave a gate off; `--flag=value` works for every option that takes a value",
+          "Behavior change: the default text report is a ranked slice (\"Fix first\", grouped by rule, 60 lines); `--all` lists everything",
+          "Behavior change: colour is written only to a terminal; `NO_COLOR` always wins",
+          "`typescript` is now a runtime dependency, used only by the SQL injection analysis",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.5.0",
     date: "2026-12-19",
     groups: [
