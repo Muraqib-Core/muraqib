@@ -9,6 +9,8 @@ import { collectAuditResults } from "../../../src/orchestrator/collect-results.j
 import { findNotAnalysed, formatNotAnalysedLines } from "../../../src/orchestrator/not-analysed.js";
 
 const MODULES = ["async-guard", "dead-code-guard"];
+/** `async-guard` reads plain JavaScript; only its callback-pyramid heuristic is not applied to it. */
+const ASYNC_ON_JS = { files: 0, extensions: {}, rulesNotApplied: { ASYNC_CALLBACK_HELL: { files: 2, extensions: { js: 1, mjs: 1 } } } };
 const TWELVE = 12;
 const TIME_BUDGET_MS = 500;
 const MANY_FILES = 2000;
@@ -31,13 +33,13 @@ describe("not-analysed notice", () => {
   });
 
   describe("findNotAnalysed", () => {
-    it("a JavaScript-only project: both modules left the .js, .mjs and .cjs files unread", () => {
+    it("a JavaScript-only project: dead-code-guard left the files unread and async-guard skips only its callback heuristic", () => {
       write("src/a.js");
       write("src/b.js");
       write("src/c.mjs");
       write("src/d.cjs");
       expect(findNotAnalysed(root, MODULES)).toEqual({
-        "async-guard": { files: 4, extensions: { cjs: 1, js: 2, mjs: 1 } },
+        "async-guard": { files: 0, extensions: {}, rulesNotApplied: { ASYNC_CALLBACK_HELL: { files: 4, extensions: { cjs: 1, js: 2, mjs: 1 } } } },
         "dead-code-guard": { files: 4, extensions: { cjs: 1, js: 2, mjs: 1 } },
       });
     });
@@ -56,7 +58,7 @@ describe("not-analysed notice", () => {
       write("src/b.js");
       write("src/c.jsx");
       expect(findNotAnalysed(root, MODULES)).toEqual({
-        "async-guard": { files: 1, extensions: { js: 1 } },
+        "async-guard": { files: 0, extensions: {}, rulesNotApplied: { ASYNC_CALLBACK_HELL: { files: 1, extensions: { js: 1 } } } },
         "dead-code-guard": { files: 1, extensions: { js: 1 } },
       });
     });
@@ -66,9 +68,9 @@ describe("not-analysed notice", () => {
       write("legacy/b.js");
       write("legacy/c.js");
       write(".muraqibignore", "legacy/\n");
-      expect(findNotAnalysed(root, ["async-guard"])).toEqual({ "async-guard": { files: 1, extensions: { js: 1 } } });
+      expect(findNotAnalysed(root, ["dead-code-guard"])).toEqual({ "dead-code-guard": { files: 1, extensions: { js: 1 } } });
       write(".muraqibignore", "src/\nlegacy/\n");
-      expect(findNotAnalysed(root, ["async-guard"])).toBeUndefined();
+      expect(findNotAnalysed(root, ["dead-code-guard"])).toBeUndefined();
     });
 
     it("leaves out test files, build output, dependencies, .d.ts, .min.js and public assets", () => {
@@ -89,7 +91,7 @@ describe("not-analysed notice", () => {
       write("src/a.ts");
       write("src/a.js");
       write("src/b.mjs");
-      expect(findNotAnalysed(root, ["async-guard"])).toEqual({ "async-guard": { files: 1, extensions: { mjs: 1 } } });
+      expect(findNotAnalysed(root, ["dead-code-guard"])).toEqual({ "dead-code-guard": { files: 1, extensions: { mjs: 1 } } });
     });
 
     it("reports only the modules that ran and never the ones that read every extension", () => {
@@ -106,7 +108,7 @@ describe("not-analysed notice", () => {
       const started = performance.now();
       const found = findNotAnalysed(root, MODULES);
       expect(performance.now() - started).toBeLessThan(TIME_BUDGET_MS);
-      expect(found?.["async-guard"]?.files).toBe(MANY_FILES);
+      expect(found?.["dead-code-guard"]?.files).toBe(MANY_FILES);
     });
   });
 
@@ -157,7 +159,7 @@ describe("not-analysed notice", () => {
     it("collectAuditResults returns it and leaves results, exit code and counts alone", async () => {
       const collected = await collectAuditResults({ projectRoot: root, modules: MODULES });
       expect(collected.notAnalysed).toEqual({
-        "async-guard": { files: 2, extensions: { js: 1, mjs: 1 } },
+        "async-guard": ASYNC_ON_JS,
         "dead-code-guard": { files: 2, extensions: { js: 1, mjs: 1 } },
       });
       expect(collected.results.every((result) => result.issues.length === 0 && result.status === "ok")).toBe(true);
@@ -166,7 +168,7 @@ describe("not-analysed notice", () => {
     it("the text report says `not analysed` in the summary and keeps the module status", async () => {
       const report = await createAuditReport({ projectRoot: root, format: "text", verbose: false, modules: MODULES, failOnWarning: false });
       const text = formatText(report);
-      expect(text).toContain("  1 .js, 1 .mjs file(s) not analysed by async-guard, dead-code-guard");
+      expect(text).toContain("  1 .js, 1 .mjs file(s) not analysed by dead-code-guard");
       expect(text).toContain("Total Issues:  0");
       expect(report.exitCode).toBe(0);
       expect(report.summary).toEqual({ total: 0, critical: 0, error: 0, warning: 0, info: 0 });
@@ -175,7 +177,7 @@ describe("not-analysed notice", () => {
     it("the JSON report carries `notAnalysed` additively", async () => {
       const report = await createAuditReport({ projectRoot: root, format: "json", verbose: false, modules: MODULES, failOnWarning: false });
       expect((JSON.parse(formatJson(report)) as { notAnalysed: unknown }).notAnalysed).toEqual({
-        "async-guard": { files: 2, extensions: { js: 1, mjs: 1 } },
+        "async-guard": ASYNC_ON_JS,
         "dead-code-guard": { files: 2, extensions: { js: 1, mjs: 1 } },
       });
     });
@@ -184,7 +186,7 @@ describe("not-analysed notice", () => {
       const report = await runAuditForAgent({ projectRoot: root, modules: MODULES });
       expect(report.schemaVersion).toBe("1.3");
       expect(report.notAnalysed).toEqual({
-        "async-guard": { files: 2, extensions: { js: 1, mjs: 1 } },
+        "async-guard": ASYNC_ON_JS,
         "dead-code-guard": { files: 2, extensions: { js: 1, mjs: 1 } },
       });
       expect(report).toMatchObject({ ok: true, verdict: "pass", exitCode: 0, truncated: 0, summary: { total: 0 } });
@@ -195,7 +197,7 @@ describe("not-analysed notice", () => {
       const report = await createAuditReport({ projectRoot: root, format: "json", verbose: false, modules: MODULES, failOnWarning: false });
       expect(report.skipped?.reasons.tooLarge).toBe(1);
       expect(report.notAnalysed).toBeDefined();
-      expect(formatText(report)).toMatch(/1 file\(s\) skipped[\s\S]*file\(s\) not analysed by async-guard, dead-code-guard/);
+      expect(formatText(report)).toMatch(/1 file\(s\) skipped[\s\S]*file\(s\) not analysed by dead-code-guard/);
     });
 
     it("keeps `ignored` and `notAnalysed` apart: a hidden issue is not an unread file", async () => {
@@ -204,7 +206,7 @@ describe("not-analysed notice", () => {
       const report = await createAuditReport({ projectRoot: root, format: "json", verbose: false, modules: MODULES, failOnWarning: false });
       expect(report.ignored?.files).toBe(1);
       expect(report.summary.error).toBe(0);
-      expect(report.notAnalysed?.["async-guard"]?.files).toBe(2);
+      expect(report.notAnalysed?.["dead-code-guard"]?.files).toBe(2);
     });
 
     it("no field and no line when every file was analysed", async () => {
