@@ -19,7 +19,7 @@ import { HARMLESS_CONVERSIONS, NOTHING, refine, unwrap, type ConditionContext } 
 import { FlowState, Scope } from "./flow-state.js";
 import { doubledQuote, stripsToHarmless } from "./safe-regex.js";
 import {
-  chainOf, DEFAULT_LIMITS, EMPTY_SUMMARY, fingerprint, intersectProofs, markerTaint, mergeSummaries, substitute, type AnalysisLimits, type CallStep, type FunctionSummary, type ParameterProof, type SummarySink,
+  chainOf, clampValue, DEFAULT_LIMITS, EMPTY_SUMMARY, fingerprint, intersectProofs, markerTaint, mergeSummaries, substitute, type AnalysisLimits, type CallStep, type FunctionSummary, type ParameterProof, type SummarySink,
 } from "./summaries.js";
 import type { SqlInjectionAnalysis, SqlInjectionFinding } from "./types.js";
 import { anyTaint, concat, join, joinAll, literal, member, startsLikeSql, storedIn, textTaint, UNKNOWN, type Proof, type Refinement, type Taint, type Value } from "./values.js";
@@ -87,6 +87,8 @@ interface Callable {
   readonly scope: Scope;
   /** Name shown in a call chain: `find`, `UserRepository.find`. */
   readonly name: string;
+  /** Whether it is written inside another function, so it can read request input from there. */
+  readonly isNested?: boolean;
 }
 
 /** A class of the file, with the scope it was written in. */
@@ -292,7 +294,7 @@ class FileAnalysis implements ConditionContext {
     const declarations = list.filter((statement) => this.ts.isFunctionDeclaration(statement));
     for (const declaration of declarations) {
       const { name } = declaration;
-      if (name !== undefined) this.functions.set(this.declare(name.text, UNKNOWN), { node: declaration, scope: this.scope, name: name.text });
+      if (name !== undefined) this.functions.set(this.declare(name.text, UNKNOWN), { node: declaration, scope: this.scope, name: name.text, isNested: this.insideFunction });
     }
     for (const statement of list) {
       if (!this.state.dead && !this.ts.isFunctionDeclaration(statement)) this.statement(statement);
@@ -360,7 +362,7 @@ class FileAnalysis implements ConditionContext {
     const node = unwrap(this.ts, initializer);
     const fn = this.asFunction(node);
     if (fn !== undefined) {
-      this.functions.set(id, { node: fn, scope: this.scope, name });
+      this.functions.set(id, { node: fn, scope: this.scope, name, isNested: this.insideFunction });
     } else if (this.ts.isClassExpression(node)) {
       this.classes.set(id, this.classEntry(node));
     } else if (this.ts.isObjectLiteralExpression(node)) {
@@ -1056,6 +1058,8 @@ class FileAnalysis implements ConditionContext {
    * be summarised, so the call is treated like any unknown one.
    */
   private callSummarised(node: ts.CallExpression, fn: Callable, args: readonly Value[]): Value | undefined {
+    // Without request input in the arguments, a function that cannot read the request itself changes nothing.
+    if (fn.isNested !== true && args.every((arg) => anyTaint(arg) === undefined)) return undefined;
     const summary = this.summaryOf(fn);
     if (summary === undefined) return undefined;
     const step: CallStep = { name: fn.name, line: this.lineOf(node) };
@@ -1082,14 +1086,17 @@ class FileAnalysis implements ConditionContext {
     const owner = this.ts.isPropertyAccessExpression(callee) ? unwrap(this.ts, callee.expression) : undefined;
     const receiver = owner !== undefined && this.ts.isIdentifier(owner) ? this.read(owner) : undefined;
     const fn = this.resolveFunction(callee, receiver);
-    const summary = fn === undefined ? undefined : this.summaryOf(fn);
-    if (fn === undefined || summary === undefined) return undefined;
-    const step: CallStep = { name: fn.name, line: this.lineOf(node) };
+    if (fn === undefined) return undefined;
     // Only paths are read here, which has no effect on the state.
     const argument = (param: number): Taint | undefined => {
       const given = node.arguments[param];
       return given === undefined || this.pathOf(given) === undefined ? undefined : anyTaint(this.evaluate(given));
     };
+    // A proof about an argument that is not request input changes nothing.
+    if (!node.arguments.some((_given, param) => argument(param) !== undefined)) return undefined;
+    const summary = this.summaryOf(fn);
+    if (summary === undefined) return undefined;
+    const step: CallStep = { name: fn.name, line: this.lineOf(node) };
     return { whenTrue: this.argumentProofs(summary.whenTrue, node, argument, step), whenFalse: this.argumentProofs(summary.whenFalse, node, argument, step) };
   }
 
@@ -1138,6 +1145,7 @@ class FileAnalysis implements ConditionContext {
       return undefined;
     }
     const own = this.frames.length;
+    const started = this.steps;
     const frame: SummaryFrame = { node, approx: EMPTY_SUMMARY, low: own, isHead: false, startSteps: this.steps };
     this.frames.push(frame);
     let summary: FunctionSummary | undefined;
@@ -1148,6 +1156,9 @@ class FileAnalysis implements ConditionContext {
       this.incomplete = true;
     } finally {
       this.frames.pop();
+      // The budget of a summary counts its own work: the steps spent on this one are not charged to its caller.
+      const caller = this.frames.at(-1);
+      if (caller !== undefined) caller.startSteps += this.steps - started;
     }
     if (summary === undefined) {
       this.summaries.set(node, null);
@@ -1206,7 +1217,7 @@ class FileAnalysis implements ConditionContext {
       const collector: ExitCollector = { exits: [], paths: [] };
       const returned = this.callFunction(fn.node, args, false, collector);
       const root = param === undefined ? undefined : collector.paths[param];
-      return { ...EMPTY_SUMMARY, sinks: run.sinks, returns: [returned], ...(param === undefined || root === undefined ? {} : exitProofs(param, root, collector.exits)) };
+      return { ...EMPTY_SUMMARY, sinks: run.sinks, returns: [clampValue(returned)], ...(param === undefined || root === undefined ? {} : exitProofs(param, root, collector.exits)) };
     } finally {
       this.state = saved.state;
       this.scope = saved.scope;

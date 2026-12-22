@@ -8,7 +8,7 @@
  * false, and what it returns.
  */
 import type { SinkUse } from "./catalog.js";
-import { join, type Taint, type Value } from "./values.js";
+import { anyTaint, join, startsLikeSql, type Taint, type Value } from "./values.js";
 
 /** One call on the way from the request to the SQL call: the function's name and the line of the call. */
 export interface CallStep {
@@ -70,7 +70,21 @@ export interface AnalysisLimits {
 }
 
 /** The limits used by the guard. Hand-written files stay far below them. */
-export const DEFAULT_LIMITS: AnalysisLimits = { maxSteps: 400_000, maxSummarySteps: 100_000, maxDepth: 8, maxRounds: 3, maxParameters: 8 };
+export const DEFAULT_LIMITS: AnalysisLimits = { maxSteps: 400_000, maxSummarySteps: 100_000, maxDepth: 20, maxRounds: 3, maxParameters: 8 };
+
+/**
+ * A returned value with one level of arrays and objects: what is inside keeps its taint and how its text starts,
+ * but not its own elements or properties. A recursive function that wraps its own result
+ * (`{ elements: replace(value.elements) }`) then reaches a fixed point within the rounds allowed.
+ */
+export function clampValue(value: Value, isInner = false): Value {
+  if (isInner) {
+    const { lead, exact, composed, quote, safeIn, kind } = value;
+    return { taint: anyTaint(value), lead, exact, composed, quote, safeIn, kind };
+  }
+  const props = value.props === undefined ? undefined : new Map([...value.props].map(([name, inner]) => [name, clampValue(inner, true)] as const));
+  return { ...value, elements: value.elements === undefined ? undefined : clampValue(value.elements, true), props, refinement: undefined };
+}
 
 /** The taint that stands for parameter `param` while a summary is computed. It never reaches a finding. */
 export function markerTaint(param: number): Taint {
@@ -129,11 +143,15 @@ export function mergeSummaries(parts: readonly FunctionSummary[]): FunctionSumma
   };
 }
 
-/** A short text of what matters in a value, to tell whether a summary changed between two rounds. */
+/**
+ * A short text of what matters for SQL in a value, to tell whether a summary changed between two rounds. The text
+ * itself is left out (a recursive function can make it longer every round); whether it starts like SQL and the quote
+ * left open are kept.
+ */
 function valueShape(value: Value | undefined, depth = 0): string {
-  if (value === undefined || depth > 2) return "";
+  if (value === undefined || depth > 1) return "";
   const taint = value.taint === undefined ? "" : value.taint.param === undefined ? "T" : `P${value.taint.param}`;
-  return `${taint}|${value.lead ?? ""}|${value.composed === true ? 1 : 0}|${value.safeIn ?? ""}|${value.kind ?? ""}|[${valueShape(value.elements, depth + 1)}]{${[...(value.props ?? [])].map(([name, inner]) => `${name}:${valueShape(inner, depth + 1)}`).join(",")}}`;
+  return `${taint}|${startsLikeSql(value.lead) ? "S" : ""}|${value.quote ?? ""}|${value.composed === true ? 1 : 0}|${value.safeIn ?? ""}|${value.kind ?? ""}|[${valueShape(value.elements, depth + 1)}]{${[...(value.props ?? [])].map(([name, inner]) => `${name}:${valueShape(inner, depth + 1)}`).join(",")}}`;
 }
 
 /** A text that is equal for two summaries that say the same thing. */

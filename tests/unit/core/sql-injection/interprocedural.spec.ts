@@ -260,11 +260,27 @@ describe("SQL injection across functions: recursion and cost", () => {
     expect(analyzeSqlInjection(ts, code, "a.ts", { maxRounds: 1 }).complete).toBe(false);
   });
 
+  it("settles a recursive function that wraps its own result in an object", () => {
+    const code = lines(
+      "function copy(v) { return { text: `'${v.text}'`, elements: v.next === undefined ? undefined : copy(v.next), props: [v.extra] }; }",
+      "app.get('/x', (req) => db.query('SELECT * FROM t WHERE n = ' + copy(req.body).text));",
+    );
+    expect(analyzeSqlInjection(ts, code, "a.ts")).toMatchObject({ complete: true, findings: [{ line: 2 }] });
+  });
+
+  it("charges a summary for its own work, not for the functions it calls", () => {
+    const helpers = Array.from({ length: 20 }, (_unused, index) => `function h${index}(x) {\n${Array.from({ length: 150 }, (_u, line) => `  let v${line} = x + ${line};`).join("\n")}\n  return x;\n}`);
+    const calls = Array.from({ length: 20 }, (_unused, index) => `h${index}(x)`).join(" + ");
+    const code = lines(...helpers, `function all(x) { return db.query(\`SELECT '\${${calls}}'\`); }`, "app.get('/x', (req) => all(req.query.n));");
+    const sqlLine = code.split("\n").length - 1;
+    expect(analyzeSqlInjection(ts, code, "a.ts", { maxSummarySteps: 3_000 })).toMatchObject({ complete: true, findings: [{ line: sqlLine }] });
+  });
+
   it("gives up a chain deeper than the limit and says so", () => {
-    const chain = Array.from({ length: 12 }, (_unused, index) => `function f${index}(x) { return f${index + 1}(x); }`);
-    const code = lines(...chain, "function f12(x) { return db.query(`SELECT '${x}'`); }", "app.get('/x', (req) => f0(req.query.n));");
+    const chain = Array.from({ length: 24 }, (_unused, index) => `function f${index}(x) { return f${index + 1}(x); }`);
+    const code = lines(...chain, "function f24(x) { return db.query(`SELECT '${x}'`); }", "app.get('/x', (req) => f0(req.query.n));");
     expect(analyzeSqlInjection(ts, code, "a.ts").complete).toBe(false);
-    expect(analyzeSqlInjection(ts, code, "a.ts", { maxDepth: 20 })).toMatchObject({ complete: true, findings: [{ line: 13 }] });
+    expect(analyzeSqlInjection(ts, code, "a.ts", { maxDepth: 30 })).toMatchObject({ complete: true, findings: [{ line: 25 }] });
   });
 
   it("gives up a function that costs more than its budget, marks the file, and treats the call as unknown", () => {
