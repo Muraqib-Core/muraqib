@@ -77,3 +77,6 @@ Append-only. Newest entries at the bottom.
 ## [2026-12-22] update | async-guard false positives and one-line statements
 
 - Prose changed: [[limitations]] (`request`/`query` need evidence, `ASYNC_CALLBACK_HELL` exceptions, fixer skips shared lines), [[guards]]. `verified_at` not moved.
+## [2026-12-22] update | config audit
+
+- New page [[config-audit]], `index.md`. `.eslintignore` is no longer requested by `config-guard`.
