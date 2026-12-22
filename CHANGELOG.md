@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-22
+
+### Upgrade notes
+
+- **Plain JavaScript can show new warnings.** `async-guard` now reads `.js`, `.mjs` and `.cjs`. They are warnings, so they change the exit code only with `--fail-on warning` (or `--fail-on info`).
+- **An unsupported Node.js now exits `2`** with a message, before anything else loads.
+
 ### Added
 
 - **`muraqib` and `muraqib-agent` check the running Node.js against the installed package's own `engines.node`.** On a version outside it (for example Node 18), the command prints the required range and the running version and exits `2`, instead of failing with a syntax or module error from the compiled code. The check is `bin/node-guard.js`, plain JavaScript that reads the package's `package.json` before anything else loads; a range it cannot read (`^`, `~`, `x`, hyphen) or a missing file never blocks. See `docs/cli.md`.
