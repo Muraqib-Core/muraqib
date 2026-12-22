@@ -14,19 +14,19 @@ sources:
   - code: .github/workflows/agent-v2-windows.yml
   - code: tests/unit/scan/resolution-applier-signals.spec.ts
   - code: src/agent-v2/ai-fix/cli.ts
-verified_at: d06247b
+verified_at: 3542907
 ---
 
 # Windows and other platforms
 
-> Part of the [Muraqib documentation](../README.md). Short answer: **Windows is expected to work and CI now runs the full suite on it, but no run on a real Windows machine has been observed green yet.** Every Windows rule below was checked on Linux by passing `path.win32` or a fake `platform` to a pure function. That shows the logic, not that a Windows console behaves the same.
+> Part of the [Muraqib documentation](../README.md). Short answer: **Windows is expected to work and CI now runs the full suite on it, and it was observed green on `windows-latest` (2026-12-22, PR 186 and the `main` run after it). No one has run it on a physical Windows machine or an interactive console yet.** Every Windows rule below was checked on Linux by passing `path.win32` or a fake `platform` to a pure function. That shows the logic, not that a Windows console behaves the same.
 
 ## Status
 
 | Platform | Status |
 |---|---|
 | Linux | Tested in CI (Node 20.12 and 22): type-check, build, lint, full suite with coverage. |
-| Windows | `cross-platform` job in `.github/workflows/ci.yml` (`windows-latest`, Node 22: type-check, build, full `npm test`, audit smoke piped to a file, `resolve --help`). **Added, not yet observed green.** Node 20.12.0 is left out there: npm does not install rolldown's Windows binding on it, so vitest cannot start (see `agent-v2-windows.yml`). Lint is not run on Windows. |
+| Windows | `cross-platform` job in `.github/workflows/ci.yml` (`windows-latest`, Node 22: type-check, build, full `npm test`, audit smoke piped to a file, `resolve --help`). **Observed green** on 2026-12-22 (type-check, build, full suite, audit smoke, `resolve --help`); that is a hosted CI runner, not an interactive console. Node 20.12.0 is left out there: npm does not install rolldown's Windows binding on it, so vitest cannot start (see `agent-v2-windows.yml`). Lint is not run on Windows. |
 | macOS | Same job on `macos-latest` (Node 22 only: on Node 20.12.0 npm does not install the rolldown binding there either, which the first real run showed). **Green on `main` in CI** (type-check, build, full suite, audit smoke); not run on a physical Mac, and the minimum Node 20.12.0 is not exercised on macOS. |
 
 ## Hazards found and what was done
@@ -54,7 +54,7 @@ verified_at: d06247b
 
 ## Remaining unknowns
 
-- The `cross-platform` job has never run; the first run may show failures in tests that assume POSIX behaviour.
+- The `cross-platform` job passed on a hosted runner only; interactive console behaviour (Ctrl+C, code pages, colours) is still unobserved.
 - Lint on Windows and macOS has not been checked.
 - Node 20.12.0 on Windows is not covered (npm optional-dependency bug).
 - `muraqib resolve` was fixed through a fake `platform`; it was never run against a real `npm.cmd`.
