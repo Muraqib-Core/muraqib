@@ -2,7 +2,7 @@
 title: Guards and checks
 type: reference
 created: 2026-11-04
-updated: 2026-12-20
+updated: 2026-12-22
 sources:
   - code: src/core/base-guard.ts
 verified_at: b665e43
@@ -161,6 +161,8 @@ Each async and dead-code rule has its own extension list (`src/utils/rule-extens
 | `ASYNC_THEN_WITHOUT_CATCH`, `ASYNC_MISSING_AWAIT`, `ASYNC_FLOATING_PROMISE`, `ASYNC_UNHANDLED_PROMISE`, `ASYNC_CALLBACK_HELL` | yes | yes | yes | yes |
 | `EMPTY_FUNCTION`, `UNREACHABLE_CODE`, `UNUSED_EXPORT` | yes | yes | yes | yes |
 | `DEPRECATED_API` | yes | no | no | no |
+
+`ASYNC_FLOATING_PROMISE` reports a bare `fetch` or `axios` call by name. A bare `request` or `query` is reported only when the code shows that it returns a promise (see [[limitations]]). A dropped call is found also when it shares its line with other code (`function f(): void { save(); }`).
 
 Known limits: a name that appears only in JSX text still counts as a consumer of an export; framework entry files (Next `app/`, `pages/`, middleware, `*.stories.*`) are skipped for `UNUSED_EXPORT`.
 

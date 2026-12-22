@@ -300,3 +300,16 @@ describe("runFixSession with DEFAULT_FIXERS", () => {
     expect((await floatingSteps(root)).length).toBe(2);
   });
 });
+
+describe("FloatingPromiseFixer and a call that shares its line with other code", () => {
+  test.each([
+    "async function save(): Promise<void> {}\nexport function bad(): void { save(); }\n",
+    "async function save(): Promise<void> {}\nexport async function bad(): Promise<void> {\n  log(); save();\n}\n",
+    "async function save(): Promise<void> {}\nexport async function bad(): Promise<void> {\n  save(); log();\n}\n",
+  ])("leaves it to the author instead of editing the first statement of the line: %j", (source) => {
+    const root = project(source);
+    const line = source.split("\n").findIndex((text) => /save\(\);/.test(text)) + 1;
+    const [result] = new FloatingPromiseFixer().propose([manualStep({ code: "ASYNC_MISSING_AWAIT", line })], { projectRoot: root, choices: new Map() });
+    expect(result).toMatchObject({ kind: "skip", reason: expect.stringContaining("shares its line") });
+  });
+});
