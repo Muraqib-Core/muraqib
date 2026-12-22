@@ -168,3 +168,30 @@ const ATTRIBUTE_BEFORE_BRACE = /(?:^|[\s"'}\])])[A-Za-z_][\w:-]*=$/;
 export function insideJsxAttribute(masked: string, offset: number): boolean {
   return openBracesAt(masked, offset).some((brace) => ATTRIBUTE_BEFORE_BRACE.test(masked.slice(Math.max(0, brace - 80), brace)));
 }
+
+/** The end of a header whose brace opens a block of statements without being a function: `if (x)`, `else`, `try`. */
+const BLOCK_HEADER_END = /(?:\)|=>|(?:^|[^\w$.])(?:else|try|finally|do))$/;
+
+/**
+ * Whether a statement can start at `offset`: at module level, or directly inside the braces of a block or a function
+ * body. Not inside `(...)` or `[...]` (`for (;;)`, arguments), nor inside an object, type, class body or JSX container.
+ *
+ * @param masked - Source with strings, comments and JSX text masked
+ * @param offset - Character offset of the statement
+ * @returns `true` when a statement can stand there
+ */
+export function isStatementPosition(masked: string, offset: number): boolean {
+  let closed = 0;
+  for (let i = offset - 1; i >= 0; i--) {
+    const ch = masked.charAt(i);
+    if (ch === ")" || ch === "]" || ch === "}") closed++;
+    else if (ch === "(" || ch === "[" || ch === "{") {
+      if (closed > 0) closed--;
+      else {
+        if (ch !== "{") return false;
+        return functionBodyKind(masked, i) !== undefined || BLOCK_HEADER_END.test(masked.slice(Math.max(0, i - HEADER_CHARS), i).trimEnd());
+      }
+    }
+  }
+  return true;
+}

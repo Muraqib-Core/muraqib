@@ -3,12 +3,12 @@
  * تعتمد على الـ file-scanner المشترك لضمان معمارية نظيفة وخالية من التكرار.
  */
 import { AsyncExportIndex } from "../utils/async-export-index.js";
-import { bareCallAt, findClosingParen } from "../utils/bare-call.js";
+import { bareCallAt, endsStatement, findClosingParen } from "../utils/bare-call.js";
 import { collectBindings } from "../utils/declared-bindings.js";
 import type { FileBindings } from "../utils/declared-bindings.js";
 import type { BareCall } from "../utils/bare-call.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
-import { enclosingFunction, insideJsxAttribute, insideTypeDeclaration, isDeclarationSignature } from "../utils/enclosing-function.js";
+import { enclosingFunction, insideJsxAttribute, insideTypeDeclaration, isDeclarationSignature, isStatementPosition } from "../utils/enclosing-function.js";
 import type { EnclosingFunction } from "../utils/enclosing-function.js";
 import { mayContainJsx } from "../utils/jsx-text.js";
 import { chainIsConsumed, continuesThenChain, isMicrotaskDeferral, isTestRunnerCommandChain, receiverCannotReject } from "../utils/promise-chain-context.js";
@@ -475,6 +475,33 @@ export const ASYNC_RULE_EXTENSIONS_BY_CODE: Readonly<Record<string, readonly str
 /** Every extension at least one async rule is enabled on: the files `async-guard` reads. */
 export const ASYNC_RULE_EXTENSIONS: readonly string[] = extensionsToScan(ASYNC_RULES.map((rule) => rule.extensions));
 
+/** Rules about a dropped call. They look at every statement of a line; the other rules read the line as a whole. */
+const STATEMENT_RULES: readonly AsyncRule[] = ASYNC_RULES.filter((rule) => rule.code === "ASYNC_MISSING_AWAIT" || rule.code === "ASYNC_FLOATING_PROMISE");
+
+/** A statement that does not start its line: the text after a `{`, `;` or `}` of the same line. */
+interface InlineStatement {
+  offset: number;
+  text: string;
+}
+
+/**
+ * The calls that are whole statements but share their line with other code before them
+ * (`function f(): void { save(); fetch(url); }`).
+ */
+function inlineCallStatements(content: string, line: string, lineOffset: number): InlineStatement[] {
+  const statements: InlineStatement[] = [];
+  for (const boundary of line.matchAll(/[{};][ \t]*(?=[A-Za-z_$])/g)) {
+    const column = boundary.index + boundary[0].length;
+    const offset = lineOffset + column;
+    const head = /^[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*\s*(?:<[^<>()]*>)?\s*\(/.exec(line.slice(column));
+    if (head === null) continue;
+    const close = findClosingParen(content, offset + head[0].length - 1);
+    if (close === -1 || !endsStatement(content, close) || !isStatementPosition(content, offset)) continue;
+    statements.push({ offset, text: content.slice(offset, close + 1) });
+  }
+  return statements;
+}
+
 function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
   const findings: AsyncFinding[] = [];
   const buckets: Record<FindingBucket, string[]> = {
@@ -515,40 +542,51 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
       if (trimmed.length > 0) previous = trimmed;
       if (trimmed.length === 0) continue;
 
-      let bare: { value: BareCall | undefined } | undefined;
-      let enclosingCache: EnclosingFunction | undefined;
-      let jsxAttributeCache: boolean | undefined;
-      const ctx: LineContext = {
-        relativePath,
-        lineNum: i + 1,
-        offset,
-        line,
-        trimmed,
-        isContinuation,
-        previousLine,
-        nextWindow: lines.slice(i, Math.min(i + 5, lines.length)).join(" "),
-        following: () => lines.slice(i + 1).find((candidate) => candidate.trim().length > 0)?.trim() ?? "",
-        content,
-        callables,
-        bindings: () => (bindingsCache ??= collectBindings(content)),
-        imported,
-        bareCall: () => {
-          if (isContinuation) return undefined;
-          bare ??= { value: bareCallAt(content, offset) };
-          return bare.value;
-        },
-        enclosing: () => (enclosingCache ??= enclosingFunction(content, offset)),
-        inJsxAttribute: () => (jsxAttributeCache ??= insideJsxAttribute(content, offset)),
-        topLevelAwait: () => (topLevelAwaitCache ??= topLevelAwaitAllowed(scannedFile.path, targetPath, moduleTypeCache)),
+      const contextAt = (at: number, text: string, statement: string, continued: boolean): LineContext => {
+        let bare: { value: BareCall | undefined } | undefined;
+        let enclosingCache: EnclosingFunction | undefined;
+        let jsxAttributeCache: boolean | undefined;
+        return {
+          relativePath,
+          lineNum: i + 1,
+          offset: at,
+          line: text,
+          trimmed: statement,
+          isContinuation: continued,
+          previousLine,
+          nextWindow: lines.slice(i, Math.min(i + 5, lines.length)).join(" "),
+          following: () => lines.slice(i + 1).find((candidate) => candidate.trim().length > 0)?.trim() ?? "",
+          content,
+          callables,
+          bindings: () => (bindingsCache ??= collectBindings(content)),
+          imported,
+          bareCall: () => {
+            if (continued) return undefined;
+            bare ??= { value: bareCallAt(content, at) };
+            return bare.value;
+          },
+          enclosing: () => (enclosingCache ??= enclosingFunction(content, at)),
+          inJsxAttribute: () => (jsxAttributeCache ??= insideJsxAttribute(content, at)),
+          topLevelAwait: () => (topLevelAwaitCache ??= topLevelAwaitAllowed(scannedFile.path, targetPath, moduleTypeCache)),
+        };
       };
 
-      for (const rule of ASYNC_RULES) {
-        if (!ruleAppliesTo(rule.extensions, relativePath)) continue;
-        const message = rule.check(ctx);
-        if (message === undefined) continue;
-        if (rule.bucket !== undefined) buckets[rule.bucket].push(`${relativePath}:${ctx.lineNum}`);
-        const recommendation = callbackAdvice(rule.code, ctx);
-        findings.push({ code: rule.code, severity: severityFor(rule, relativePath), message, file: relativePath, line: ctx.lineNum, ...(recommendation === undefined ? {} : { recommendation }) });
+      const reported = new Set<string>();
+      const apply = (rules: readonly AsyncRule[], ctx: LineContext): void => {
+        for (const rule of rules) {
+          if (!ruleAppliesTo(rule.extensions, relativePath)) continue;
+          const message = rule.check(ctx);
+          if (message === undefined || reported.has(message)) continue;
+          reported.add(message);
+          if (rule.bucket !== undefined) buckets[rule.bucket].push(`${relativePath}:${ctx.lineNum}`);
+          const recommendation = callbackAdvice(rule.code, ctx);
+          findings.push({ code: rule.code, severity: severityFor(rule, relativePath), message, file: relativePath, line: ctx.lineNum, ...(recommendation === undefined ? {} : { recommendation }) });
+        }
+      };
+
+      apply(ASYNC_RULES, contextAt(offset, line, trimmed, isContinuation));
+      for (const statement of inlineCallStatements(content, line, offset)) {
+        apply(STATEMENT_RULES, contextAt(statement.offset, statement.text, statement.text, false));
       }
     }
   }

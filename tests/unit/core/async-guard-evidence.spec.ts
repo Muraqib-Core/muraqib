@@ -54,6 +54,43 @@ describe("ASYNC_FLOATING_PROMISE: `request` and `query` need evidence that they 
   });
 });
 
+describe("a statement that shares its line with other code", () => {
+  const save = "export async function save(): Promise<void> {}\n";
+
+  it("reports both calls of a one-line body", () => {
+    expect(one(`${save}export function bad(): void { save(); fetch('https://x.y'); }\n`)).toEqual(["ASYNC_FLOATING_PROMISE", "ASYNC_MISSING_AWAIT"]);
+  });
+
+  it.each([
+    "export function bad(): void { save() }",
+    "export const bad = () => { log(); save(); };",
+    "export function bad(a: boolean): void { if (a) { log(); } save(); }",
+    "export function bad(): void {\n  log(); save();\n}",
+    "export function bad(): void {\n  save(); log();\n}",
+  ])("reports the dropped call in %s", (source) => {
+    expect(one(`${save}${source}\n`)).toEqual(["ASYNC_MISSING_AWAIT"]);
+  });
+
+  it.each([
+    "export async function ok(): Promise<void> { await save(); return save(); }",
+    "export const ok = () => save();",
+    "export function ok(): void { void save(); save().catch(log); const p = save(); }",
+    "export function ok(): void { for (i = 0; save(); i++) {} }",
+    "export function ok(): void { run(a, save()); }",
+    "interface Store { save(): Promise<void>; fetch(): Promise<void>; }",
+    "type Store = { id: number; fetch(a: string): Promise<void> };",
+    "class Store { fetch(a: string) { return a; } }",
+    "const o = { id: 1, fetch() { return 1; } };",
+  ])("is silent for %s", (source) => {
+    expect(one(`${save}${source}\n`)).toEqual([]);
+  });
+
+  it("is silent for calls in JSX containers", () => {
+    const source = "async function load() {}\nexport const C = () => (\n  <div>\n    {a}{load()}\n    <p onClick={load}>{fetch('/a')}</p>\n  </div>\n);\n";
+    expect(codes({ "a.tsx": source })).toEqual([]);
+  });
+});
+
 describe("ASYNC_CALLBACK_HELL needs a continuation on the line", () => {
   it.each([
     "return createInnerProxy(callback, [...path, key], memo[key] ?? (memo[key] = emptyObject()));",
