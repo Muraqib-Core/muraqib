@@ -16,9 +16,12 @@ export interface ConditionContext {
   pathOf(node: ts.Expression): string | undefined;
   /** What is proven about the parameter of a one-expression callback when it returns true, and when it returns false. */
   callbackProof(node: ts.Expression): { whenTrue: boolean; whenFalse: boolean };
+  /** What a call to a function of the file proves about its arguments, or `undefined` when the call goes elsewhere. */
+  callRefinement?(node: ts.CallExpression): Refinement | undefined;
 }
 
-const NOTHING: Refinement = { whenTrue: [], whenFalse: [] };
+/** A condition that proves nothing. */
+export const NOTHING: Refinement = { whenTrue: [], whenFalse: [] };
 const provesWhen = (result: boolean, path: string | undefined, value = UNKNOWN): Refinement => {
   if (path === undefined) return NOTHING;
   return result ? { whenTrue: [{ path, value }], whenFalse: [] } : { whenTrue: [], whenFalse: [{ path, value }] };
@@ -174,6 +177,8 @@ export function refine(context: ConditionContext, condition: ts.Expression): Ref
   if (api.isBinaryExpression(node)) return refineBinary(context, node);
   if (api.isIdentifier(node)) return context.evaluate(node).refinement ?? NOTHING;
   if (!api.isCallExpression(node)) return NOTHING;
+  const summarised = context.callRefinement?.(node);
+  if (summarised !== undefined) return summarised;
   const callee = unwrap(api, node.expression);
   if (api.isIdentifier(callee)) return SCALAR_FUNCTIONS.has(callee.text) || VALIDATOR_FUNCTIONS.has(callee.text) ? refineFunctionCall(context, callee.text, node.arguments) : NOTHING;
   return api.isPropertyAccessExpression(callee) ? refineMethodCall(context, callee.expression, callee.name.text, node.arguments) : NOTHING;

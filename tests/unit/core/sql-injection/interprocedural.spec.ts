@@ -77,6 +77,57 @@ describe("SQL injection across functions: sink summaries", () => {
   });
 });
 
+describe("SQL injection across functions: sanitizer summaries", () => {
+  const COLUMNS = "const COLUMNS = ['id', 'name'];";
+  /** A handler that checks `sort` with `check` and then puts it into an `ORDER BY`. */
+  const handler = (check: string, use = "sort"): string => `app.get('/x', (req) => { const sort = req.query.sort; ${check}; return db.query(\`SELECT * FROM t ORDER BY \${${use}}\`); });`;
+
+  it.each([
+    ["an allow-list that throws", "function assertColumn(c) { if (!COLUMNS.includes(c)) throw new Error('bad column'); }", "assertColumn(sort)"],
+    ["an allow-list that returns early from an arrow function", "const assertColumn = (c) => { if (!COLUMNS.includes(c)) { throw new TypeError(c); } };", "assertColumn(sort)"],
+    ["a Set and a class method", "class V { static assertColumn(c) { if (!new Set(COLUMNS).has(c)) throw new Error(); } }", "V.assertColumn(sort)"],
+    ["an anchored pattern", "function assertName(c) { if (!/^[a-z_]+$/i.test(c)) throw new Error(); }", "assertName(sort)"],
+    ["a check on a property of the argument", "function assertSort(q) { if (!COLUMNS.includes(q.sort)) throw new Error(); }", "assertSort(req.query)", "req.query.sort"],
+    ["a boolean predicate in an early return", "function isColumn(c) { return COLUMNS.includes(c); }", "if (!isColumn(sort)) return"],
+    ["a predicate with several returns", "function isColumn(c) { if (typeof c !== 'string') return false; if (!COLUMNS.includes(c)) return false; return true; }", "if (!isColumn(sort)) return"],
+    ["an arrow predicate in a condition", "const isColumn = (c) => COLUMNS.includes(c);", "if (isColumn(sort)) { return db.query(`SELECT * FROM t ORDER BY ${sort}`); } else return"],
+    ["a check that calls another check", "function isColumn(c) { return COLUMNS.includes(c); }\nfunction assertColumn(c) { if (!isColumn(c)) throw new Error(); }", "assertColumn(sort)"],
+  ])("removes the finding after %s", (_name, declaration, check, use = "sort") => {
+    expect(analyze(lines(COLUMNS, declaration, handler(check, use)))).toEqual([]);
+  });
+
+  it.each([
+    ["a block list", "function assertSafe(c) { if (c.includes(';')) throw new Error(); }", "assertSafe(sort)"],
+    ["a length check", "function assertShort(c) { if (c.length > 20) throw new Error(); }", "assertShort(sort)"],
+    ["a pattern without anchors", "function assertName(c) { if (!/[a-z]+/.test(c)) throw new Error(); }", "assertName(sort)"],
+    ["a check that does not stop on failure", "function check(c) { if (!COLUMNS.includes(c)) console.warn('bad column'); }", "check(sort)"],
+    ["a check that holds on only one path", "function check(c, strict) { if (strict && !COLUMNS.includes(c)) throw new Error(); }", "check(sort, req.query.strict)"],
+    ["a check of a reassigned parameter", "function check(c) { c = c.trim(); if (!COLUMNS.includes(c)) throw new Error(); }", "check(sort)"],
+    ["a check of another variable", "function assertColumn(c) { if (!COLUMNS.includes(c)) throw new Error(); }", "const other = 'id'; assertColumn(other)"],
+    ["a check of a copy", "function assertColumn(c) { if (!COLUMNS.includes(c)) throw new Error(); }", "assertColumn(sort.trim())"],
+    ["a predicate whose result is ignored", "function isColumn(c) { return COLUMNS.includes(c); }", "isColumn(sort)"],
+    ["a predicate used the wrong way round", "function isColumn(c) { return COLUMNS.includes(c); }", "if (isColumn(sort)) return"],
+    ["a predicate that proves nothing", "function isShort(c) { return c.length < 20; }", "if (!isShort(sort)) return"],
+    ["no check at all", "", "void 0"],
+  ])("still reports after %s", (_name, declaration, check) => {
+    expect(analyze(lines(COLUMNS, declaration, handler(check)))).toHaveLength(1);
+  });
+
+  it("keeps the documented false positive away: assertColumn(col) before ORDER BY", () => {
+    expect(analyze(lines(
+      "const ALLOWED = new Set(['created_at', 'name']);",
+      "function assertColumn(col: string): void {",
+      "  if (!ALLOWED.has(col)) throw new BadRequestException(`unknown column ${col}`);",
+      "}",
+      "router.get('/users', async (req, res) => {",
+      "  const { sort } = req.query;",
+      "  assertColumn(sort);",
+      "  res.json(await pool.query(`SELECT * FROM users ORDER BY ${sort}`));",
+      "});",
+    ))).toEqual([]);
+  });
+});
+
 describe("SQL injection across functions: forms of functions", () => {
   it.each([
     ["an arrow function in a const", "const find = (n) => db.query(`SELECT * FROM t WHERE n = '${n}'`);", "find(req.query.n)", "find:2"],

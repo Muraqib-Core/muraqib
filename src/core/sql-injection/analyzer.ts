@@ -15,12 +15,14 @@ import {
   BINDING_TAG, BUILDER_RESULTS, CONTEXT_DECORATORS, DATABASE_CLASSES, DATABASE_FACTORIES, ESCAPE_FUNCTION, HANDLE_METHODS, INPUT_DECORATORS, PASSING_METHODS, parameterRole, REQUEST_DECORATORS, requestMember,
   ROUTE_METHODS, ROUTE_RECEIVER, SAFE_PIPES, SCALAR_FUNCTIONS, SCALAR_METHODS, sinkUse, STATEMENT_FUNCTIONS, STATEMENT_PROPERTIES, TEXT_FUNCTIONS,
 } from "./catalog.js";
-import { HARMLESS_CONVERSIONS, refine, unwrap, type ConditionContext } from "./conditions.js";
+import { HARMLESS_CONVERSIONS, NOTHING, refine, unwrap, type ConditionContext } from "./conditions.js";
 import { FlowState, Scope } from "./flow-state.js";
 import { doubledQuote, stripsToHarmless } from "./safe-regex.js";
-import { DEFAULT_LIMITS, EMPTY_SUMMARY, fingerprint, markerTaint, mergeSummaries, type AnalysisLimits, type CallStep, type FunctionSummary, type SummarySink } from "./summaries.js";
+import {
+  DEFAULT_LIMITS, EMPTY_SUMMARY, fingerprint, intersectProofs, markerTaint, mergeSummaries, substitute, type AnalysisLimits, type CallStep, type FunctionSummary, type ParameterProof, type SummarySink,
+} from "./summaries.js";
 import type { SqlInjectionAnalysis, SqlInjectionFinding } from "./types.js";
-import { anyTaint, concat, join, joinAll, literal, member, startsLikeSql, storedIn, textTaint, UNKNOWN, type Proof, type Taint, type Value } from "./values.js";
+import { anyTaint, concat, join, joinAll, literal, member, startsLikeSql, storedIn, textTaint, UNKNOWN, type Proof, type Refinement, type Taint, type Value } from "./values.js";
 
 type FunctionNode = ts.FunctionLikeDeclaration;
 
@@ -109,6 +111,20 @@ interface SummaryRun {
   readonly sinks: SummarySink[];
 }
 
+/** A way out of a function whose summary is computed: the state there, and what its return value proves. */
+interface Exit {
+  readonly state: FlowState;
+  readonly refinement: Refinement;
+  /** `true` or `false` when the function returns that literal there (`undefined` falling off the end counts as false). */
+  readonly literal: boolean | undefined;
+}
+
+/** What a summary run collects about the function it runs: its exits, and the path of each plain parameter. */
+interface ExitCollector {
+  readonly exits: Exit[];
+  paths: Array<string | undefined>;
+}
+
 /** Classes followed up an `extends` chain before giving up. */
 const MAX_BASE_CLASSES = 5;
 
@@ -142,6 +158,8 @@ class FileAnalysis implements ConditionContext {
   private readonly tentative = new Map<FunctionNode, { summary: FunctionSummary; low: number }>();
   private readonly frames: SummaryFrame[] = [];
   private activeRun: SummaryRun | undefined;
+  /** The exits of the function whose summary is computed, while its own body (not a nested function) runs. */
+  private exits: Exit[] | undefined;
 
   constructor(
     readonly ts: typeof import("typescript"),
@@ -297,6 +315,7 @@ class FileAnalysis implements ConditionContext {
     else if (api.isExpressionStatement(node)) this.evaluate(node.expression);
     else if (api.isReturnStatement(node)) {
       if (node.expression !== undefined) this.returns.push(this.evaluate(node.expression));
+      this.exits?.push(this.exitAt(node.expression));
       this.state.dead = true;
     } else if (api.isThrowStatement(node)) {
       this.evaluate(node.expression);
@@ -482,27 +501,52 @@ class FileAnalysis implements ConditionContext {
     else this.deferred.push(analyse);
   }
 
-  /** Runs a function body with the given arguments and returns what it can return. */
-  private callFunction(node: FunctionNode, args: readonly Value[], isRoute = false): Value {
+  /**
+   * Runs a function body with the given arguments and returns what it can return. With a collector, also records
+   * the function's exits and the paths of its parameters, for its summary.
+   */
+  private callFunction(node: FunctionNode, args: readonly Value[], isRoute = false, collector?: ExitCollector): Value {
     if (node.body === undefined) return UNKNOWN;
-    const saved = { scope: this.scope, returns: this.returns, jumps: this.jumps, inside: this.insideFunction };
+    const { body } = node;
+    const saved = { scope: this.scope, returns: this.returns, jumps: this.jumps, inside: this.insideFunction, exits: this.exits };
     this.scope = new Scope(saved.scope);
     this.returns = [];
     this.jumps = [];
     this.insideFunction = true;
+    this.exits = collector?.exits;
     node.parameters.forEach((parameter, index) => {
       // A value that is known wins over what the parameter's name suggests (`list.map((c) => ...)`).
       const given = args[index] ?? this.parameterValue(parameter, isRoute && index === 0 ? node.parameters.length : 0) ?? UNKNOWN;
       this.bind(parameter.name, parameter.initializer === undefined ? given : join(given, this.evaluate(parameter.initializer)));
     });
-    if (this.ts.isBlock(node.body)) this.block(node.body.statements);
-    else this.returns.push(this.evaluate(node.body));
+    if (collector !== undefined) {
+      // A parameter the body assigns no longer stands for the caller's variable, so nothing proven about it holds there.
+      collector.paths = node.parameters.map(({ name }) => (this.ts.isIdentifier(name) && !assigns(this.ts, body, name.text) ? `#${this.scope.resolve(name.text) ?? 0}` : undefined));
+    }
+    if (this.ts.isBlock(body)) {
+      this.block(body.statements);
+      if (!this.state.dead) this.exits?.push(this.exitAt(undefined));
+    } else {
+      this.returns.push(this.evaluate(body));
+      this.exits?.push(this.exitAt(body));
+    }
     const result = joinAll(this.returns);
     this.scope = saved.scope;
     this.returns = saved.returns;
     this.jumps = saved.jumps;
     this.insideFunction = saved.inside;
+    this.exits = saved.exits;
     return result;
+  }
+
+  /** The exit at a `return` of the summarised function, or at the end of its body when `returned` is `undefined`. */
+  private exitAt(returned: ts.Expression | undefined): Exit {
+    const node = returned === undefined ? undefined : unwrap(this.ts, returned);
+    let literal: boolean | undefined;
+    if (node === undefined) literal = false;
+    else if (node.kind === this.ts.SyntaxKind.TrueKeyword) literal = true;
+    else if (node.kind === this.ts.SyntaxKind.FalseKeyword) literal = false;
+    return { state: this.state.copy(), refinement: node === undefined ? NOTHING : refine(this, node), literal };
   }
 
   /** Runs a callback that the surrounding call may or may not invoke. */
@@ -1016,7 +1060,35 @@ class FileAnalysis implements ConditionContext {
     if (summary === undefined) return undefined;
     const step: CallStep = { name: fn.name, line: this.lineOf(node) };
     for (const sink of summary.sinks) this.passToSink(sink, args[sink.param], step);
+    this.state.apply(this.argumentProofs(summary.sanitizes, node, (param) => anyTaint(args[param] ?? UNKNOWN), step));
     return this.functionResult(fn.name.split(".").at(-1) ?? "", args);
+  }
+
+  /** What a function proved about its parameters, as proofs about the caller's arguments that are plain paths. */
+  private argumentProofs(proofs: readonly ParameterProof[], node: ts.CallExpression, argument: (param: number) => Taint | undefined, step: CallStep): Proof[] {
+    if (node.arguments.some((arg) => this.ts.isSpreadElement(arg))) return [];
+    return proofs.flatMap(({ param, suffix, value }) => {
+      const given = node.arguments[param];
+      const path = given === undefined ? undefined : this.pathOf(given);
+      return path === undefined ? [] : [{ path: `${path}${suffix}`, value: substitute(value, argument, step) }];
+    });
+  }
+
+  /** `if (!isColumn(col)) return;`: what a function of the file proves about its arguments when it returns true or false. */
+  callRefinement(node: ts.CallExpression): Refinement | undefined {
+    const callee = unwrap(this.ts, node.expression);
+    const owner = this.ts.isPropertyAccessExpression(callee) ? unwrap(this.ts, callee.expression) : undefined;
+    const receiver = owner !== undefined && this.ts.isIdentifier(owner) ? this.read(owner) : undefined;
+    const fn = this.resolveFunction(callee, receiver);
+    const summary = fn === undefined ? undefined : this.summaryOf(fn);
+    if (fn === undefined || summary === undefined) return undefined;
+    const step: CallStep = { name: fn.name, line: this.lineOf(node) };
+    // Only paths are read here, which has no effect on the state.
+    const argument = (param: number): Taint | undefined => {
+      const given = node.arguments[param];
+      return given === undefined || this.pathOf(given) === undefined ? undefined : anyTaint(this.evaluate(given));
+    };
+    return { whenTrue: this.argumentProofs(summary.whenTrue, node, argument, step), whenFalse: this.argumentProofs(summary.whenFalse, node, argument, step) };
   }
 
   /** The argument of a call reaches a SQL call inside the function: report it, or record it in the current summary. */
@@ -1120,7 +1192,7 @@ class FileAnalysis implements ConditionContext {
 
   /** One run of a function body for its summary. Everything the run changes is put back afterwards. */
   private summaryRun(fn: Callable, param: number | undefined): FunctionSummary {
-    const saved = { state: this.state, scope: this.scope, returns: this.returns, jumps: this.jumps, inside: this.insideFunction, run: this.activeRun };
+    const saved = { state: this.state, scope: this.scope, returns: this.returns, jumps: this.jumps, inside: this.insideFunction, run: this.activeRun, exits: this.exits };
     try {
       this.scope = fn.scope;
       this.state = this.state.copy();
@@ -1129,8 +1201,10 @@ class FileAnalysis implements ConditionContext {
       this.activeRun = run;
       // The other parameters keep the role their name or decorator gives them (a database handle), but not request input.
       const args = fn.node.parameters.map((parameter, index): Value => (index === param ? { taint: markerTaint(index) } : { ...(this.parameterValue(parameter, 0) ?? UNKNOWN), taint: undefined }));
-      this.callFunction(fn.node, args);
-      return { ...EMPTY_SUMMARY, sinks: run.sinks };
+      const collector: ExitCollector = { exits: [], paths: [] };
+      this.callFunction(fn.node, args, false, collector);
+      const root = param === undefined ? undefined : collector.paths[param];
+      return { ...EMPTY_SUMMARY, sinks: run.sinks, ...(param === undefined || root === undefined ? {} : exitProofs(param, root, collector.exits)) };
     } finally {
       this.state = saved.state;
       this.scope = saved.scope;
@@ -1138,8 +1212,46 @@ class FileAnalysis implements ConditionContext {
       this.jumps = saved.jumps;
       this.insideFunction = saved.inside;
       this.activeRun = saved.run;
+      this.exits = saved.exits;
     }
   }
+}
+
+/**
+ * What holds about parameter `param` (whose path is `root`) when the function returns normally, when it returns a true
+ * value and when it returns a false one: the paths proven safe on every such exit.
+ */
+function exitProofs(param: number, root: string, exits: readonly Exit[]): Pick<FunctionSummary, "sanitizes" | "whenTrue" | "whenFalse"> {
+  const at = (exit: Exit, returned: readonly Proof[]): ParameterProof[] => {
+    const proven = exit.state.provenWithin(root);
+    for (const { path, value } of returned) {
+      if (path === root || path.startsWith(`${root}.`)) proven.set(path.slice(root.length), value);
+    }
+    return [...proven].map(([suffix, value]) => ({ param, suffix, value }));
+  };
+  return {
+    sanitizes: intersectProofs(exits.map((exit) => at(exit, []))),
+    whenTrue: intersectProofs(exits.filter((exit) => exit.literal !== false).map((exit) => at(exit, exit.refinement.whenTrue))),
+    whenFalse: intersectProofs(exits.filter((exit) => exit.literal !== true).map((exit) => at(exit, exit.refinement.whenFalse))),
+  };
+}
+
+/** Whether a function body assigns a variable of this name (`name = ...`, `name += ...`, `name++`, `[name] = ...`). */
+function assigns(api: typeof ts, body: ts.Node, name: string): boolean {
+  const isTarget = (target: ts.Expression): boolean => {
+    const node = unwrap(api, target);
+    if (api.isIdentifier(node)) return node.text === name;
+    if (api.isArrayLiteralExpression(node)) return node.elements.some((element) => isTarget(api.isSpreadElement(element) ? element.expression : element));
+    if (!api.isObjectLiteralExpression(node)) return false;
+    return node.properties.some((property) => (api.isShorthandPropertyAssignment(property) ? property.name.text === name : api.isPropertyAssignment(property) && isTarget(property.initializer)));
+  };
+  const visit = (node: ts.Node): boolean => {
+    if (api.isBinaryExpression(node) && node.operatorToken.kind >= api.SyntaxKind.FirstAssignment && node.operatorToken.kind <= api.SyntaxKind.LastAssignment && isTarget(node.left)) return true;
+    const isStep = (api.isPrefixUnaryExpression(node) || api.isPostfixUnaryExpression(node)) && (node.operator === api.SyntaxKind.PlusPlusToken || node.operator === api.SyntaxKind.MinusMinusToken);
+    if (isStep && isTarget(node.operand)) return true;
+    return api.forEachChild(node, visit) ?? false;
+  };
+  return visit(body);
 }
 
 /**
