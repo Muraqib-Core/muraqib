@@ -137,8 +137,14 @@ export type AsyncFinding = GuardFinding; // muraqib-ignore-dead: structured find
 /** Previous line ends mid-expression, so the next line is not a statement of its own. */
 const CONTINUATION_END = /(?:[=(,?:|&+\-<>![]|\b(?:return|await|void|yield|else|typeof))$/;
 
-/** Statement that is a bare promise-returning call: `fetch(`, `axios(`, `axios.get(`, `window.fetch(`, `query(`. */
-const FLOATING_START = /^(?:(?:window|globalThis|self)\.)?(?:fetch|request|query)\s*\(|^axios(?:\.[A-Za-z_$][\w$]*)?\s*\(/;
+/** Statement that is a bare call to something that always returns a promise: `fetch(`, `window.fetch(`, `axios(`, `axios.get(`. */
+const FLOATING_START = /^(?:(?:window|globalThis|self)\.)?fetch\s*\(|^axios(?:\.[A-Za-z_$][\w$]*)?\s*\(/;
+
+/**
+ * A statement calling `request` or `query`. The names alone say nothing (`request` of `node:http` and of the `request`
+ * package take a callback, a router's `query` is synchronous), so {@link returnsPromise} must find evidence.
+ */
+const EVIDENCE_NEEDED_START = /^(request|query)\s*\(/;
 
 /** The name of a bare call at the start of a statement. Accepts "request(a)" and "fetch (x)"; rejects "window.fetch(x)" and "axios.get(x)". */
 const BARE_CALLEE = /^([A-Za-z_$][\w$]*)\s*\(/;
@@ -198,6 +204,33 @@ function soleAsyncBinding(source: string, bindings: FileBindings, name: string):
     (source.match(new RegExp(`\\basync\\s+function\\s*\\*?\\s*${escaped}(?![\\w$])`, "g"))?.length ?? 0) +
     (source.match(new RegExp(`\\b(?:const|let|var)\\s+${escaped}\\s*(?::[^=]+)?=\\s*async\\b`, "g"))?.length ?? 0);
   return (bindings.declared.get(name) ?? 0) === asyncDeclarations && !bindings.imported.has(name);
+}
+
+/** What may follow a call for its result not to be the value that is awaited or chained: `request(app).get(...)`. */
+const MEMBER_ACCESS = /^\s*(?:\??\.|\[|\()/;
+const PROMISE_METHOD = /^\s*\.\s*(?:then|catch|finally)\s*\(/;
+
+/** Whether the file itself treats the result of `name(...)` as a promise: `await name(x)` or `name(x).then(...)`. */
+function usedAsPromise(source: string, name: "request" | "query"): boolean {
+  for (const match of source.matchAll(new RegExp(`(?<![\\w$.])(await\\s+)?${name}\\s*\\(`, "g"))) {
+    const close = findClosingParen(source, match.index + match[0].length - 1);
+    if (close === -1) continue;
+    const rest = source.slice(close + 1, close + 200);
+    if (PROMISE_METHOD.test(rest) || (match[1] !== undefined && !MEMBER_ACCESS.test(rest))) return true;
+  }
+  return false;
+}
+
+/**
+ * Evidence that the `request(...)` / `query(...)` of this file returns a promise: the only binding of the name is an
+ * `async` declaration of this file, or an import of an `async` function of another project file; or the name is not
+ * declared here (imported or global) and the file itself awaits or chains its result.
+ */
+function returnsPromise(name: "request" | "query", ctx: Pick<LineContext, "content" | "bindings" | "callables" | "imported">): boolean {
+  const { content, bindings, callables, imported } = ctx;
+  if (callables.async.functions.has(name)) return soleAsyncBinding(content, bindings(), name);
+  if (bindings().declared.has(name) || (bindings().imported.get(name) ?? 0) > 1) return false;
+  return imported.has(name) || usedAsPromise(content, name);
 }
 
 /** Everything a rule may inspect about the line under examination. */
@@ -396,14 +429,20 @@ const ASYNC_RULES: readonly AsyncRule[] = [
     extensions: ASYNC_EXTENSIONS,
     severity: "error",
     bucket: "floatingPromises",
-    check: ({ trimmed, isContinuation, following, relativePath, lineNum, content, offset, line, bindings }) => {
-      if (!FLOATING_START.test(trimmed) || isContinuation || DECLARATION_END.test(trimmed) || trimmed.includes(".catch(")) {
+    check: (ctx) => {
+      const { trimmed, isContinuation, following, relativePath, lineNum, content, offset, line, bindings } = ctx;
+      const needsEvidence = EVIDENCE_NEEDED_START.exec(trimmed)?.[1] as "request" | "query" | undefined;
+      if ((needsEvidence === undefined && !FLOATING_START.test(trimmed)) || isContinuation || DECLARATION_END.test(trimmed) || trimmed.includes(".catch(")) {
         return undefined;
       }
-      // `request(...)` where the file declares its own `request` (a function, a constant, a parameter) is that function, not
-      // the global `fetch` family; it is judged as a call to a declared function (ASYNC_MISSING_AWAIT), not by its name.
-      const called = BARE_CALLEE.exec(trimmed)?.[1];
-      if (called !== undefined && bindings().declared.has(called) && !soleAsyncBinding(content, bindings(), called)) return undefined;
+      if (needsEvidence !== undefined) {
+        if (!returnsPromise(needsEvidence, ctx)) return undefined;
+      } else {
+        // `fetch(...)` where the file declares its own `fetch` (a function, a constant, a parameter) is that function, not
+        // the global one; it is judged as a call to a declared function (ASYNC_MISSING_AWAIT), not by its name.
+        const called = BARE_CALLEE.exec(trimmed)?.[1];
+        if (called !== undefined && bindings().declared.has(called) && !soleAsyncBinding(content, bindings(), called)) return undefined;
+      }
       // `fetch(request: {...}): Promise<X>;` in an interface, a `declare` block or an object type declares a member.
       const statementStart = offset + (line.length - line.trimStart().length);
       if (insideTypeDeclaration(content, statementStart) || isDeclarationSignature(content, statementStart)) return undefined;
@@ -525,8 +564,8 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
 /**
  * Detects floating promises, missing `await`, and callback-hell patterns in `.ts`, `.tsx`, `.mts`, `.cts` and `.jsx` files.
  *
- * Severity levels used: warning, error. `error` is for a bare `fetch`/`axios`/`request`/`query` call and an
- * unhandled `new Promise`; `warning` is for a dropped call to an async function (same file, `this.method()`,
+ * Severity levels used: warning, error. `error` is for a bare `fetch`/`axios` call, a bare `request`/`query` call
+ * that the code shows to return a promise, and an unhandled `new Promise`; `warning` is for a dropped call to an async function (same file, `this.method()`,
  * or a relative import) with or without arguments, a dropped `Promise.all/allSettled/race/any`, a `.then()`
  * chain nobody receives without a `.catch()`, and callback nesting. Whether a call returns a promise is
  * decided by declarations the guard can read, never by the name of an object's method.

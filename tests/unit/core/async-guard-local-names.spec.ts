@@ -29,10 +29,9 @@ describe("ASYNC_FLOATING_PROMISE: a name the file declares itself is not the glo
     expect(codes("c.ts", "function g(fetch: (u: string) => void) {\n  fetch('a');\n}\n")).not.toContain("ASYNC_FLOATING_PROMISE");
   });
 
-  it("is still reported for the global fetch, request and query, and for an async local one", () => {
+  it("is still reported for the global fetch and for an async local request", () => {
     expect(codes("d.ts", "function f() {\n  fetch('/a');\n}\n")).toContain("ASYNC_FLOATING_PROMISE");
-    expect(codes("e.ts", "function f() {\n  request('/a');\n}\n")).toContain("ASYNC_FLOATING_PROMISE");
-    expect(codes("f.ts", "function f() {\n  query('select 1');\n}\n")).toContain("ASYNC_FLOATING_PROMISE");
+    fs.rmSync(path.join(dir, "src", "d.ts"));
     expect(codes("g.ts", "async function request(u: string) {\n  return u;\n}\nfunction f() {\n  request('/a');\n}\n")).toContain("ASYNC_FLOATING_PROMISE");
   });
 });
