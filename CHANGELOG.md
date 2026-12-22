@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`muraqib-agent fix` no longer breaks a file when it moves a secret.** A literal that is a type (`type` or `interface`), an enum member, asserted `as const` or a JSX attribute value was replaced with `process.env.NAME`, which does not compile; without the `tsc` check the fix was accepted. It is now left manual with the reason.
 - **`security-patterns-guard` reports insecure code it used to miss**: request input given to a `let` after its declaration or through an expression over several lines; `exec` under a renamed import; a shell run with `spawn("sh", ["-c", ...])` or `execFile`; SQL that starts with a comment or `(`, holds braces inside `${}`, or uses a capitalised name that holds request input; `rejectUnauthorized: false` after a ternary in a sibling property; a quoted `"secret"` key and a weak `process.env.*_SECRET` fallback. These are warnings, so a project can show new ones.
 - **`react-guard` reports an async effect on a hook with a type argument** (`useEffect<void>(async ...)`).
 - **`request(...)` and `query(...)` are no longer reported as floating promises by name alone.** A bare call is an error only with evidence that it returns a promise (an `async` declaration in the file or a relative import, or an `await`/`.then` on the same name). A promise-returning SDK function with neither is now missed. `fetch` and `axios` are still reported.

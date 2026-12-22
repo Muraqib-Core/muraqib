@@ -127,3 +127,5 @@ Off by default. It acts on one case: turning on `noImplicitAny` (changing `false
 > ⚠️ A layer that did not run is reported as skipped with its reason, never as passed: do not add a code path that leaves `FixOutcome.checks` unset on a kept fix, and do not call a fix "verified" unless `fullyVerified(checks)` (`src/agent-v2/fix/layers.ts`) says so.
 
 > ⚠️ The lint gate runs `npm run lint` on a copy of the tree, so a lint that reads files outside the project or needs a build step may fail before and after for reasons unrelated to the fix. That case is reported as "could not be compared", never as a rejection: do not turn it into one without a way to tell a broken lint from a worse one.
+
+> ⚠️ A fixer that replaces text found line by line must check where it sits in the syntax tree: `type K = "..."` became `process.env.NAME`, which parses, so only `tsc` could reject it and a project without it got broken code (`src/agent-v2/fix/fixers/literal-position.ts`).
