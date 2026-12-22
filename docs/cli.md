@@ -187,7 +187,7 @@ The exit code is the same as in non-interactive runs (`1` on critical/error, `13
 |------|---------|
 | `0` | No blocking findings |
 | `1` | Blocking findings: any finding at or above `--fail-on` (default `error`, so critical and error), or a scan flag that blocks |
-| `2` | Usage error: an unknown option or command (`Unknown argument: --x` / `Unknown command: x` on stderr, no audit runs) or an invalid `--fail-on` value (`Invalid --fail-on 'x'. Expected one of: critical, error, warning, info.`). `muraqib-agent` uses `2` the same way |
+| `2` | Usage error: an unknown option or command (`Unknown argument: --x` / `Unknown command: x` on stderr, no audit runs) or an invalid `--fail-on` value (`Invalid --fail-on 'x'. Expected one of: critical, error, warning, info.`). `muraqib-agent` uses `2` the same way. Also `2`: the running Node.js is outside the installed package's own `engines.node` (`bin/node-guard.js` reads it from the package's `package.json` and prints the range and the running version before anything else loads) |
 | `3` | A scanner failed, so the result is not reliable. Takes precedence over `1`, whatever `--fail-on` says |
 | `130` | Interactive prompt cancelled by the user |
 

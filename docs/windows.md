@@ -25,7 +25,7 @@ verified_at: abd9493
 |---|---|
 | Linux | Tested in CI (Node 20.12 and 22): type-check, build, lint, full suite with coverage. |
 | Windows | `cross-platform` job in `.github/workflows/ci.yml` (`windows-latest`, Node 22: type-check, build, full `npm test`, audit smoke piped to a file, `resolve --help`). **Added, not yet observed green.** Node 20.12.0 is left out there: npm does not install rolldown's Windows binding on it, so vitest cannot start (see `agent-v2-windows.yml`). Lint is not run on Windows. |
-| macOS | Same job on `macos-latest` (Node 22 only: on Node 20.12.0 npm does not install the rolldown binding there either, which the first real run showed). Node 22 not yet observed green. |
+| macOS | Same job on `macos-latest` (Node 22 only: on Node 20.12.0 npm does not install the rolldown binding there either, which the first real run showed). **Green on `main` in CI** (type-check, build, full suite, audit smoke); not run on a physical Mac, and the minimum Node 20.12.0 is not exercised on macOS. |
 
 ## Hazards found and what was done
 
