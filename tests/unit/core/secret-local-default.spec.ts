@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { findSecrets, isExposedEnvValue, isExposedPackageValue } from "../../../src/core/secret-detector.js";
+import { isLocalDefaultCredentialUrl } from "../../../src/core/secret-values.js";
 import { SecretGuard } from "../../../src/core/secret-guard.js";
 
 const NONE: ReadonlySet<string> = new Set<string>();
@@ -65,5 +66,14 @@ describe("fill-in database URLs", () => {
 describe("file database URL", () => {
   test("ignores a SQLite file path, which carries no credential", () => {
     expect(findSecrets("content += 'DATABASE_URL=\"file:./db.sqlite\"';", OPTIONS)).toHaveLength(0);
+  });
+});
+
+describe("hostile interpolated port", () => {
+  test("stays fast on many unclosed port interpolations", () => {
+    const value = `postgres://localhost${":${{".repeat(40_000)}`;
+    const started = performance.now();
+    isLocalDefaultCredentialUrl(value);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 });

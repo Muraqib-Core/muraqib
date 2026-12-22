@@ -144,7 +144,7 @@ export function tryParseUrl(value: string): URL | undefined {
 }
 
 /** A `${port}` interpolation makes a template URL unparsable; the port does not matter here. */
-const INTERPOLATED_PORT = /:\$\{[^}]*\}(?=[/?#]|$)/;
+const INTERPOLATED_PORT = /:\$\{[^{}]*\}(?=[/?#]|$)/;
 
 function hasSecretQueryParam(url: URL): boolean {
   for (const [name, value] of url.searchParams) {
