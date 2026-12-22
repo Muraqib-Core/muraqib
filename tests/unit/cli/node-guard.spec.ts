@@ -2,8 +2,15 @@ import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, test } from "vitest";
-import { satisfiesRange, unsupportedNodeMessage } from "../../../bin/node-guard.js";
+
+/** `bin/node-guard.js` is plain JavaScript outside the compiled sources, so it is loaded by URL and typed here. */
+interface NodeGuard {
+  satisfiesRange(version: string, range: string): boolean;
+  unsupportedNodeMessage(version: string, packageJson: URL | string): string | undefined;
+}
+const { satisfiesRange, unsupportedNodeMessage } = (await import(pathToFileURL(resolve("bin", "node-guard.js")).href)) as NodeGuard;
 
 const temps: string[] = [];
 
