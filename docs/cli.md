@@ -131,11 +131,13 @@ muraqib hook install --pre-push   # also run the security audit before every pus
 muraqib hook uninstall            # remove Muraqib's blocks (--pre-push: only the pre-push one)
 ```
 
+The hooks run whatever Muraqib git can find: the project's `node_modules/.bin/muraqib`, else a global `muraqib` on `PATH`. **Install it first** (`npm i -D @muraqib/core`): running `hook install` through `npx` alone writes the hooks but leaves nothing for them to run, and `install` warns you that secrets are not checked.
+
 - **Only staged content is scanned.** The pre-commit hook reads `git diff --cached` and inspects just the lines the commit adds, so the working tree and secrets committed long ago never get in the way. It runs in well under a second and exits `1` (blocking the commit) only for credentials that are almost certainly real: live Stripe/GitHub/AWS/Slack/`sk-` tokens, private keys, real values in a staged `.env`, and so on. Weaker or public-by-design matches (publishable keys, JWTs, `password = "..."`) are printed as warnings and never block. Secrets are masked in the output.
 - **False positive?** Add `muraqib-ignore-secret` to the line, bypass once with `git commit --no-verify`, or set `MURAQIB_SKIP_HOOKS=1`.
 - **Pre-push** (opt-in) runs the security audit: leaked or tracked secrets in env files (config-guard) plus the scan layer (OSV vulnerabilities, Docker, env validation). Critical/error security findings block the push; other config hygiene and warnings are only counted. If a scanner cannot finish (for example offline) and nothing else blocks, it warns and lets the push through.
 - **Your existing hooks are safe.** Install never replaces a hook file: it adds one block between `# >>> muraqib <hook> >>>` and `# <<< muraqib <hook> <<<` markers (after the shebang, so a trailing `exec` cannot skip it), and uninstall removes exactly that block, restoring the file byte for byte. `core.hooksPath` is honoured, and with Husky the block goes into the editable `.husky/<hook>` file rather than the generated `.husky/_` stubs. A hook written in a non-shell language is left alone with a message.
-- **A broken hook never traps you.** Only findings block. A missing Muraqib binary, an unreadable index or a crash prints a warning and lets the git operation continue.
+- **A broken hook never traps you.** Only findings block. A missing Muraqib binary, an unreadable index or a crash prints a warning and lets the git operation continue. A missing binary's warning says what was not checked and how to fix it; hooks installed by an older version get that message when you run `hook install` again.
 
 ### `ai doctor`: check the Gemini setup
 
@@ -187,7 +189,7 @@ The exit code is the same as in non-interactive runs (`1` on critical/error, `13
 |------|---------|
 | `0` | No blocking findings |
 | `1` | Blocking findings: any finding at or above `--fail-on` (default `error`, so critical and error), or a scan flag that blocks |
-| `2` | Usage error: an unknown option or command (`Unknown argument: --x` / `Unknown command: x` on stderr, no audit runs) or an invalid `--fail-on` value (`Invalid --fail-on 'x'. Expected one of: critical, error, warning, info.`). `muraqib-agent` uses `2` the same way |
+| `2` | Usage error: an unknown option or command (`Unknown argument: --x` / `Unknown command: x` on stderr, no audit runs) or an invalid `--fail-on` value (`Invalid --fail-on 'x'. Expected one of: critical, error, warning, info.`). `muraqib-agent` uses `2` the same way. Also `2`: the running Node.js is outside the installed package's own `engines.node` (`bin/node-guard.js` reads it from the package's `package.json` and prints the range and the running version before anything else loads) |
 | `3` | A scanner failed, so the result is not reliable. Takes precedence over `1`, whatever `--fail-on` says |
 | `130` | Interactive prompt cancelled by the user |
 

@@ -69,3 +69,14 @@ Append-only. Newest entries at the bottom.
 - Prose fixed: [[README.ar]] (platform bullet, `muraqib ai doctor`), [[agent-v2]] (floating-promise choices, env-docs-guard, `--ai-fix` live model list), [[ci]] (`cross-platform` and `action-smoke` jobs), [[development]] (`npm run precision`), [[testing]] (`runManager`, realpath trap), [[cli-routing]] (`ai` route, `--fail-on` and baseline checks, `runCommand`), [[git-hooks]] (citations), [[ci-commit-identity]] and [[validation]] (commits missing from history marked unverified).
 - Moved `verified_at` only: [[install]], [[ai]], [[cli]], [[webview]], [[sql-injection]].
 - [[windows]] gained five unverified-on-Windows items (Ctrl+C in resolve, real Gemini, `--ai-fix --dry-run`, piped output, Docker).
+
+## [2026-12-22] update | causes of past publish failures
+
+- Prose changed: [[development]] (new "Past publish failures": `EOTP` and `E404` per failed release run, read from the job logs). `verified_at` not moved.
+
+## [2026-12-22] update | async-guard false positives and one-line statements
+
+- Prose changed: [[limitations]] (`request`/`query` need evidence, `ASYNC_CALLBACK_HELL` exceptions, fixer skips shared lines), [[guards]]. `verified_at` not moved.
+## [2026-12-22] update | config audit
+
+- New page [[config-audit]], `index.md`. `.eslintignore` is no longer requested by `config-guard`.

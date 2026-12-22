@@ -27,6 +27,7 @@ _None yet._
 - [[cli-routing]] -- CLI entry, routing and module map
 - [[git-hooks]] -- where `muraqib hook install` writes hooks
 - [[ci-commit-identity]] -- PR check that rejects Claude identity or attribution
+- [[config-audit]] -- which config files are requested and which are only noted
 
 ## decisions
 

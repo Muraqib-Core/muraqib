@@ -84,6 +84,46 @@ describe("muraqib hook install / uninstall", () => {
   });
 });
 
+describe("muraqib hook install when the hook cannot find muraqib", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  /** PATH as a plain shell would have it: git stays, any muraqib this machine has does not. */
+  const pathWithout = (): string[] =>
+    (process.env["PATH"] ?? "").split(path.delimiter).filter((dir) => !["muraqib", "muraqib.exe"].some((name) => fs.existsSync(path.join(dir, name))));
+  const warned = (): string => errors.join("\n");
+
+  test("says that nothing will be checked and how to fix it (as after `npx -p @muraqib/core muraqib hook install`)", async () => {
+    const repo = initRepo();
+    const npxBin = path.join(path.dirname(repo), `${path.basename(repo)}-cache`, "_npx", "abc", "node_modules", ".bin");
+    write(npxBin, "muraqib", "#!/bin/sh\n");
+    fs.chmodSync(path.join(npxBin, "muraqib"), 0o755);
+    vi.stubEnv("PATH", [npxBin, ...pathWithout()].join(path.delimiter));
+    expect(await runHookCli(["install"], repo)).toBe(0);
+    expect(printed()).toContain("pre-commit: created");
+    expect(warned()).toContain("secrets are NOT checked");
+    expect(warned()).toContain("npm i -D @muraqib/core");
+  });
+
+  test("stays quiet with a project-local binary", async () => {
+    const repo = initRepo();
+    write(repo, "node_modules/.bin/muraqib", "#!/bin/sh\n");
+    fs.chmodSync(path.join(repo, "node_modules/.bin/muraqib"), 0o755);
+    vi.stubEnv("PATH", pathWithout().join(path.delimiter));
+    await runHookCli(["install"], repo);
+    expect(warned()).toBe("");
+  });
+
+  test("stays quiet with a global install", async () => {
+    const repo = initRepo();
+    const bin = fs.mkdtempSync(path.join(path.dirname(repo), "global-bin-"));
+    write(bin, "muraqib", "#!/bin/sh\n");
+    fs.chmodSync(path.join(bin, "muraqib"), 0o755);
+    vi.stubEnv("PATH", [bin, ...pathWithout()].join(path.delimiter));
+    await runHookCli(["install"], repo);
+    expect(warned()).toBe("");
+  });
+});
+
 describe("muraqib hook run", () => {
   test("rejects unknown hook names", async () => {
     expect(await runHookCli(["run", "post-merge"], initRepo())).toBe(1);

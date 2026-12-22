@@ -9,6 +9,7 @@ import os from "os";
 import path from "path";
 import { runGit } from "../core/helpers/git-protection.js";
 import { toPosix } from "../shared/paths.js";
+import { canHookRunMuraqib } from "./availability.js";
 import { DEFAULT_BIN, HOOK_NAMES, isShellHook, removeHookBlock, upsertHookBlock } from "./hook-script.js";
 import type { HookName } from "./hook-script.js";
 
@@ -116,13 +117,15 @@ function installOne(location: HooksLocation, hook: HookName, bin: string): HookO
  *
  * @param cwd - Directory inside the repository
  * @param options - `prePush: true` adds the opt-in pre-push audit; pre-commit is always installed
- * @returns Where hooks live and what happened to each file
+ * @returns Where hooks live, what happened to each file, and `runnable`: whether the hooks will find Muraqib when git
+ *   runs them (when false they let everything through unchecked)
  * @throws When `cwd` is not in a git repository or an existing block is malformed
  */
-export function installHooks(cwd: string, options: InstallOptions = {}): { location: HooksLocation; outcomes: HookOutcome[] } {
+export function installHooks(cwd: string, options: InstallOptions = {}): { location: HooksLocation; outcomes: HookOutcome[]; runnable: boolean } {
   const location = resolveHooksLocation(cwd);
   const bin = localBin(location.gitRoot, path.resolve(cwd));
-  return { location, outcomes: selectedHooks(options).map((hook) => installOne(location, hook, bin)) };
+  const outcomes = selectedHooks(options).map((hook) => installOne(location, hook, bin));
+  return { location, outcomes, runnable: canHookRunMuraqib(location.gitRoot, bin) };
 }
 
 function uninstallOne(dir: string, hook: HookName): HookOutcome {

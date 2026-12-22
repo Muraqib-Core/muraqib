@@ -2,9 +2,10 @@
 title: Installation
 type: operation
 created: 2026-11-04
-updated: 2026-12-21
+updated: 2026-12-22
 sources:
   - code: package.json
+  - code: src/guard/engines/arktype-engine.ts
 verified_at: 185e41e
 ---
 
@@ -14,7 +15,7 @@ verified_at: 185e41e
 
 ## 🖥️ Requirements and supported platforms
 
-Node >= 20.12 and npm >= 9; Git is required for the hooks and the git-tracked-file checks. CI tests Linux (Node 20.12 and 22). Windows and macOS are expected to work and a CI job runs the full suite on both, but it has not yet been observed green on a real Windows machine ([[windows]]). Supported project types and the platform limits are listed in [[limitations]].
+Node >= 20.12 and npm >= 9; Git is required for the hooks and the git-tracked-file checks. CI tests Linux (Node 20.12 and 22). Windows and macOS: a CI job runs the full suite on both (Node 22) and is green on `main`, but neither has been observed on a real machine and Node 20.12 is not exercised there ([[windows]]). The CLI checks the running Node.js against the package's own `engines.node` at start and exits `2` with a message when it is too old. Supported project types and the platform limits are listed in [[limitations]].
 
 ## 📦 Usage from npm
 
@@ -52,6 +53,8 @@ Generated from `package.json` (`peerDependencies`):
 Used for: `valibot` → `--engine valibot` / `ValibotEngine`; `arktype` → `--engine arktype` / `ArktypeEngine`; `@google/genai` → AI advisor (`--ai-advisory`, Gemini).
 
 `zod` is installed with `@muraqib/core` because the built-in environment presets use it internally. If an optional package is missing, Muraqib fails with an actionable message such as `install valibot to use engine 'valibot'`; the AI advisor degrades gracefully (a one-time warning, audit continues). HTTP probes use the built-in `fetch`, so there is no HTTP client dependency.
+
+> ⚠️ Never import an optional peer at module load time (`import type` is fine). `src/index.ts` re-exports the engines, so one static import breaks `import "@muraqib/core"` and every audit in the VS Code extension, whose bundle does not ship these packages. The CLI does not go through that entry point, so it keeps working and hides the fault.
 
 ### TypeScript for type-only cycle filtering
 
