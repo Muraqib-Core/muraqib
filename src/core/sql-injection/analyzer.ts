@@ -7,7 +7,7 @@
  *
  * A function declared in the file and called by name (a function, an arrow function in a `const`, a method of a class
  * or of an object literal) is followed through its summary ({@link FunctionSummary}): the SQL calls each parameter
- * reaches. Recursive functions are summarised to a fixed point. Any other function is not followed: its result counts
+ * reaches, the parameters it checks, and what it returns. Recursive functions are summarised to a fixed point. Any other function is not followed: its result counts
  * as request input when an argument is (`Taint.through` names the function).
  */
 import type ts from "typescript";
@@ -19,7 +19,7 @@ import { HARMLESS_CONVERSIONS, NOTHING, refine, unwrap, type ConditionContext } 
 import { FlowState, Scope } from "./flow-state.js";
 import { doubledQuote, stripsToHarmless } from "./safe-regex.js";
 import {
-  DEFAULT_LIMITS, EMPTY_SUMMARY, fingerprint, intersectProofs, markerTaint, mergeSummaries, substitute, type AnalysisLimits, type CallStep, type FunctionSummary, type ParameterProof, type SummarySink,
+  chainOf, DEFAULT_LIMITS, EMPTY_SUMMARY, fingerprint, intersectProofs, markerTaint, mergeSummaries, substitute, type AnalysisLimits, type CallStep, type FunctionSummary, type ParameterProof, type SummarySink,
 } from "./summaries.js";
 import type { SqlInjectionAnalysis, SqlInjectionFinding } from "./types.js";
 import { anyTaint, concat, join, joinAll, literal, member, startsLikeSql, storedIn, textTaint, UNKNOWN, type Proof, type Refinement, type Taint, type Value } from "./values.js";
@@ -951,7 +951,7 @@ class FileAnalysis implements ConditionContext {
     if (!wrapped && through !== undefined) return false;
     // One entry per call and parameter, so that a recursive group reaches a fixed point.
     if (this.activeRun.sinks.some((known) => known.key === sink.key && known.wrapped === wrapped)) return true;
-    this.activeRun.sinks.push({ ...sink, param: taint.param, wrapped, chain: [...(taint.calls ?? []), ...sink.chain], through });
+    this.activeRun.sinks.push({ ...sink, param: taint.param, wrapped, chain: chainOf(taint.calls ?? [], sink.chain), through });
     return true;
   }
 
@@ -1060,8 +1060,10 @@ class FileAnalysis implements ConditionContext {
     if (summary === undefined) return undefined;
     const step: CallStep = { name: fn.name, line: this.lineOf(node) };
     for (const sink of summary.sinks) this.passToSink(sink, args[sink.param], step);
-    this.state.apply(this.argumentProofs(summary.sanitizes, node, (param) => anyTaint(args[param] ?? UNKNOWN), step));
-    return this.functionResult(fn.name.split(".").at(-1) ?? "", args);
+    const argument = (param: number): Taint | undefined => anyTaint(args[param] ?? UNKNOWN);
+    this.state.apply(this.argumentProofs(summary.sanitizes, node, argument, step));
+    // What it returns, with each parameter's marker replaced by the caller's argument.
+    return joinAll(summary.returns.map((value) => substitute(value, argument, step)));
   }
 
   /** What a function proved about its parameters, as proofs about the caller's arguments that are plain paths. */
@@ -1095,14 +1097,14 @@ class FileAnalysis implements ConditionContext {
   private passToSink(sink: SummarySink, argument: Value | undefined, step: CallStep): void {
     const taint = argument === undefined ? undefined : anyTaint(argument);
     if (argument === undefined || taint === undefined) return;
-    const chained = { ...taint, calls: [...(taint.calls ?? []), step] };
+    const chained = { ...taint, calls: chainOf(taint.calls ?? [], [step]) };
     if (taint.param !== undefined) {
       this.recordSink(sink, { ...argument, taint: chained });
       return;
     }
     const through = taint.through ?? sink.through;
     if (!sink.wrapped && !reachesSql(sink.use, { ...argument, taint: { ...taint, through } })) return;
-    this.report(sink, sink.sink, sink.use, { ...taint, through }, [...chained.calls, ...sink.chain]);
+    this.report(sink, sink.sink, sink.use, { ...taint, through }, chainOf(chained.calls, sink.chain));
   }
 
   // ---- Summaries ----
@@ -1202,9 +1204,9 @@ class FileAnalysis implements ConditionContext {
       // The other parameters keep the role their name or decorator gives them (a database handle), but not request input.
       const args = fn.node.parameters.map((parameter, index): Value => (index === param ? { taint: markerTaint(index) } : { ...(this.parameterValue(parameter, 0) ?? UNKNOWN), taint: undefined }));
       const collector: ExitCollector = { exits: [], paths: [] };
-      this.callFunction(fn.node, args, false, collector);
+      const returned = this.callFunction(fn.node, args, false, collector);
       const root = param === undefined ? undefined : collector.paths[param];
-      return { ...EMPTY_SUMMARY, sinks: run.sinks, ...(param === undefined || root === undefined ? {} : exitProofs(param, root, collector.exits)) };
+      return { ...EMPTY_SUMMARY, sinks: run.sinks, returns: [returned], ...(param === undefined || root === undefined ? {} : exitProofs(param, root, collector.exits)) };
     } finally {
       this.state = saved.state;
       this.scope = saved.scope;

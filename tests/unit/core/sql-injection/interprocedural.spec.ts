@@ -128,6 +128,44 @@ describe("SQL injection across functions: sanitizer summaries", () => {
   });
 });
 
+describe("SQL injection across functions: return taint", () => {
+  const COLUMNS = "const COLUMNS = ['id', 'name'];";
+
+  it.each([
+    ["a wrapper that adds quotes", "function quote(x) { return `'${x}'`; }", "db.query('SELECT * FROM t WHERE n = ' + quote(req.query.n))", "quote:3"],
+    ["a builder that returns SQL text", "function build(col) { return `SELECT * FROM t ORDER BY ${col}`; }", "db.query(build(req.query.sort))", "build:3"],
+    ["a builder whose result is stored first", "function build(col) { return `SELECT * FROM t ORDER BY ${col}`; }", "{ const sql = build(req.query.sort); return db.query(sql); }", "build:3"],
+    ["a builder that returns a query object", "const build = (n) => ({ text: `SELECT * FROM t WHERE n = '${n}'`, values: [] });", "db.query(build(req.query.n))", "build:3"],
+    ["a normaliser that keeps the text", "function norm(x) { return x.trim().toLowerCase(); }", "db.query(`SELECT * FROM t WHERE n = '${norm(req.query.n)}'`)", "norm:3"],
+    ["a function that reads the request itself", "", "{ const sortBy = () => req.query.sort; return db.query(`SELECT * FROM t ORDER BY ${sortBy()}`); }", "sortBy:3"],
+    ["a recursive builder", "function build(x, n) { return n > 0 ? build(x, n - 1) : `SELECT * FROM t WHERE a = '${x}'`; }", "db.query(build(req.query.a, 2))", "build:3"],
+  ])("reports what %s returns", (_name, declaration, body, step) => {
+    const findings = analyze(lines(COLUMNS, declaration, `app.get('/x', (req) => ${body});`));
+    expect(findings).toHaveLength(1);
+    expect(chains(findings)[0]?.[0]).toBe(step);
+  });
+
+  it("names a recursive call once in the chain", () => {
+    const findings = analyze(lines("function build(x, n) {", "  return n > 0 ? build(x, n - 1) : `SELECT * FROM t WHERE a = '${x}'`;", "}", "app.get('/x', (req) => db.query(build(req.query.a, 2)));"));
+    expect(chains(findings)).toEqual([["build:4", "build:2"]]);
+  });
+
+  it.each([
+    ["a number conversion", "function toId(x) { return parseInt(x, 10); }", "db.query(`SELECT * FROM t WHERE id = ${toId(req.query.id)}`)"],
+    ["a pick from an allow-list", "function pick(c) { return COLUMNS.includes(c) ? c : 'id'; }", "db.query(`SELECT * FROM t ORDER BY ${pick(req.query.sort)}`)"],
+    ["a constant", "function column(c) { return c === 'n' ? 'name' : 'id'; }", "db.query(`SELECT * FROM t ORDER BY ${column(req.query.sort)}`)"],
+    ["a quoted name with doubled quotes", "function ident(n) { return '\"' + n.replace(/\"/g, '\"\"') + '\"'; }", "db.query(`SELECT * FROM t ORDER BY ${ident(req.query.sort)}`)"],
+    ["a builder given a constant", "function build(col) { return `SELECT * FROM t ORDER BY ${col}`; }", "db.query(build('id'))"],
+    ["a builder that binds the value", "function build(n) { return { text: 'SELECT * FROM t WHERE n = $1', values: [n] }; }", "db.query(build(req.query.n))"],
+  ])("does not report what %s returns", (_name, declaration, body) => {
+    expect(analyze(lines(COLUMNS, declaration, `app.get('/x', (req) => ${body});`))).toEqual([]);
+  });
+
+  it("still names a function that is not in the file", () => {
+    expect(analyze("app.get('/x', (req) => db.query(`SELECT * FROM t WHERE n = '${clean(req.query.n)}'`));")[0]?.through).toBe("clean");
+  });
+});
+
 describe("SQL injection across functions: forms of functions", () => {
   it.each([
     ["an arrow function in a const", "const find = (n) => db.query(`SELECT * FROM t WHERE n = '${n}'`);", "find(req.query.n)", "find:2"],

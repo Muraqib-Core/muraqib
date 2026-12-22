@@ -84,13 +84,23 @@ export function markerTaint(param: number): Taint {
 export function substitute(value: Value, argument: (param: number) => Taint | undefined, step: CallStep): Value {
   const replace = (inner: Value): Value => substitute(inner, argument, step);
   const own = value.taint;
-  let replaced = own;
+  let replaced: Taint | undefined;
   if (own?.param !== undefined) {
     const given = argument(own.param);
-    replaced = given === undefined ? undefined : { ...given, calls: [...(given.calls ?? []), step, ...(own.calls ?? [])], through: given.through ?? own.through };
+    replaced = given === undefined ? undefined : { ...given, calls: chainOf(given.calls ?? [], [step], own.calls ?? []), through: given.through ?? own.through };
+  } else if (own !== undefined) {
+    // Request input the function read itself.
+    replaced = { ...own, calls: chainOf(own.calls ?? [], [step]) };
   }
   const props = value.props === undefined ? undefined : new Map([...value.props].map(([name, inner]) => [name, replace(inner)] as const));
   return { ...value, taint: replaced, elements: value.elements === undefined ? undefined : replace(value.elements), props, refinement: undefined };
+}
+
+/** Joins parts of a call chain. A step already in it (a recursive call seen again) is not repeated. */
+export function chainOf(...parts: ReadonlyArray<readonly CallStep[]>): CallStep[] {
+  const chain: CallStep[] = [];
+  for (const step of parts.flat()) if (!chain.some((known) => known.name === step.name && known.line === step.line)) chain.push(step);
+  return chain;
 }
 
 /** The proofs that hold on every one of several exits: a path stays when each exit proves it. */
