@@ -60,8 +60,23 @@ function nextNonBlankLine(source: string, from: number): string {
 }
 
 /**
+ * Whether the statement ends with the call closed at `close`: only `;`, or the `}` of the block, follows it on the
+ * line (`save(); next()`, `save() }`), or nothing does and the next line does not continue it.
+ *
+ * @param masked - Source with strings and comments masked
+ * @param close - Index of the `)` of the call
+ * @returns `true` when the call is the end of its statement
+ */
+export function endsStatement(masked: string, close: number): boolean {
+  const end = lineEnd(masked, close + 1);
+  const rest = masked.slice(close + 1, end).trim();
+  if (rest === "") return !NEXT_LINE_CONTINUES.test(nextNonBlankLine(masked, end + 1));
+  return rest.startsWith(";") || rest.startsWith("}");
+}
+
+/**
  * The call that is the whole statement starting at the first non-blank character of the line at
- * `lineStart`: nothing but `;` may follow its closing parenthesis, and the next line must not continue it.
+ * `lineStart`: its closing parenthesis must end the statement (see {@link endsStatement}).
  * `await x()`, `return x()`, `void x()`, `a = x()`, `x().then(...)`, `x(1) || y()` and `foo(x())` are not bare.
  *
  * @param masked - Source with strings and comments masked
@@ -76,9 +91,6 @@ export function bareCallAt(masked: string, lineStart: number): BareCall | undefi
   const open = start + head[0].length - 1;
   const close = findClosingParen(masked, open, MAX_CALL_LENGTH);
   if (close === -1) return undefined;
-  const end = lineEnd(masked, close + 1);
-  const rest = masked.slice(close + 1, end).trim();
-  if (rest !== "" && rest !== ";") return undefined;
-  if (rest === "" && NEXT_LINE_CONTINUES.test(nextNonBlankLine(masked, end + 1))) return undefined;
+  if (!endsStatement(masked, close)) return undefined;
   return { callee: head[1].replace(/\s+/g, ""), open, close };
 }
