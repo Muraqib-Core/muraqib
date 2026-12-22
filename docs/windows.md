@@ -2,7 +2,7 @@
 title: Windows and other platforms
 type: reference
 created: 2026-12-20
-updated: 2026-12-20
+updated: 2026-12-22
 sources:
   - code: src/shared/paths.ts
   - code: src/shared/ascii.ts
@@ -12,7 +12,9 @@ sources:
   - code: src/agent-v2/fix/command-check.ts
   - code: .github/workflows/ci.yml
   - code: .github/workflows/agent-v2-windows.yml
-verified_at: abd9493
+  - code: tests/unit/scan/resolution-applier-signals.spec.ts
+  - code: src/agent-v2/ai-fix/cli.ts
+verified_at: d06247b
 ---
 
 # Windows and other platforms
@@ -56,3 +58,8 @@ verified_at: abd9493
 - Lint on Windows and macOS has not been checked.
 - Node 20.12.0 on Windows is not covered (npm optional-dependency bug).
 - `muraqib resolve` was fixed through a fake `platform`; it was never run against a real `npm.cmd`.
+- **Ctrl+C during `muraqib resolve`** was never observed on a real Windows console. On Linux, `tests/unit/scan/resolution-applier-signals.spec.ts` simulates `SIGINT` / `SIGTERM` with `process.emit` and checks that the files are restored. Both `describe` blocks in it (the hanging-package-manager one and the cancelled-during-verification one) are `describe.skipIf(process.platform === "win32")`, so nothing of this runs on the Windows CI job. How Windows delivers Ctrl+C to the child `npm.cmd` tree is untested.
+- **Real Gemini calls from Windows** are not verified. The `ai-fix` tests use a fake generator factory (`tests/unit/agent-v2/ai-fix/propose.spec.ts`); no test or CI job calls the real API from any platform.
+- **`--ai-fix` together with `--dry-run`** is tested on Linux only, with a fake generator (`tests/unit/agent-v2/ai-fix/cli.spec.ts`: prints the request, sends nothing, exits 0). Not run on Windows.
+- **Output without symbols through a pipe** is only partly covered. `shouldUseAscii` is tested with a fake `win32` on Linux (`tests/unit/shared/ascii.spec.ts`), and the `cross-platform` job's audit smoke redirects to a *file* and checks for ANSI codes and non-ASCII bytes. Not covered: a real pipe to another process, and a legacy console code page. That job has not been observed green.
+- **Docker and image checks** (`docker` / `trivy` discovery and execution) were never run on Windows. Tests are Linux-only (`tests/unit/scan/docker-discovery.spec.ts`); the `.exe` launcher behaviour in the notes above is expected, not observed.

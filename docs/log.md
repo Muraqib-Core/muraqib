@@ -63,3 +63,9 @@ Append-only. Newest entries at the bottom.
 ## [2026-12-21] update | decisions and custom guards
 
 - New pages in `decisions/`: [[guards-extend-baseguard]], [[ai-is-opt-in-and-never-breaks-the-audit]], [[redact-then-gate-before-sending]]. Prose changed: [[guards]] (running your own guard through `AuditOrchestrator`), `index.md`. New option `OrchestratorConfig.customGuards` and `GuardFactory.registerGuard`. The missing-key warning for `--ai-advisory` was checked: it already exists in `AuditRunner`, so nothing was added.
+
+## [2026-12-22] sync | stale pages brought up to date
+
+- Prose fixed: [[README.ar]] (platform bullet, `muraqib ai doctor`), [[agent-v2]] (floating-promise choices, env-docs-guard, `--ai-fix` live model list), [[ci]] (`cross-platform` and `action-smoke` jobs), [[development]] (`npm run precision`), [[testing]] (`runManager`, realpath trap), [[cli-routing]] (`ai` route, `--fail-on` and baseline checks, `runCommand`), [[git-hooks]] (citations), [[ci-commit-identity]] and [[validation]] (commits missing from history marked unverified).
+- Moved `verified_at` only: [[install]], [[ai]], [[cli]], [[webview]], [[sql-injection]].
+- [[windows]] gained five unverified-on-Windows items (Ctrl+C in resolve, real Gemini, `--ai-fix --dry-run`, piped output, Docker).

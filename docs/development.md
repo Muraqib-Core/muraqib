@@ -2,10 +2,10 @@
 title: Development
 type: operation
 created: 2026-11-04
-updated: 2026-12-20
+updated: 2026-12-22
 sources:
   - code: package.json
-verified_at: 5f03f70
+verified_at: 185e41e
 ---
 
 # Development
@@ -50,6 +50,9 @@ npm run type-check && npm run type-check:tests
 
 # Check that the generated docs are current (npm run docs:generate rewrites them)
 npm run docs:check
+
+# Check that no guarded rule's precision got worse (reads validation/precision-baseline.json, see [[validation]])
+npm run precision
 
 # Audit this repository with the OSV advisory scan added (needs network)
 npm run scan
