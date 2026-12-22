@@ -516,7 +516,10 @@ while (loadUser()) { }`,
       vi.mocked(fileScanner.scanProjectFiles).mockReturnValue([
         {
           relativePath: "src/http.ts",
-          content: `function sendRequest() {
+          content: `async function request(options) {
+  return options;
+}
+function sendRequest() {
   request({ url: 'http://example.com' });
 }`,
         },
@@ -535,7 +538,11 @@ while (loadUser()) { }`,
       vi.mocked(fileScanner.scanProjectFiles).mockReturnValue([
         {
           relativePath: "src/db.ts",
-          content: `function getData() {
+          content: `import { query } from 'db';
+async function load() {
+  await query('SELECT 1');
+}
+function getData() {
   query('SELECT * FROM users');
 }`,
         },

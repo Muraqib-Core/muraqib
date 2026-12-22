@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`request(...)` and `query(...)` are no longer reported as floating promises by name alone.** A bare call is an error only with evidence that it returns a promise (an `async` declaration in the file or a relative import, or an `await`/`.then` on the same name). A promise-returning SDK function with neither is now missed. `fetch` and `axios` are still reported.
+- **Dropped calls that share their line with other code are reported** (`function bad(): void { save(); fetch(url); }`). `muraqib-agent fix` skips such lines instead of editing the wrong call.
+- **Fewer `ASYNC_CALLBACK_HELL` false positives** on lines that only pass or defer a callback.
+- **A local database URL with a default password, a SQLite `file:` path, or an unfilled `YOUR_..._HERE` URL is no longer a secret.** A sample word in a tracked `.env` under an examples, fixtures, tests or docs folder is no longer an exposed secret.
+- **`.eslintignore` is no longer requested from any project.**
+
+### Changed
+
+- **`hook install` warns when the hook will not find `muraqib`**, and the skip message at commit time says that nothing was checked. The hook still does not block. Run `hook install` again to get the new message.
+
 ## [1.7.1] - 2026-12-22
 
 ### Fixed
