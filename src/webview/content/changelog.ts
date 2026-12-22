@@ -8,6 +8,16 @@ export interface ChangelogRelease {
 /** Newest first. Keep the top entry in sync with `package.json` (a unit test enforces it). */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: "1.7.1",
+    date: "2026-12-22",
+    groups: [
+      {
+        title: "Fixed",
+        items: ["The package loads without the optional `arktype` peer, so `import \"@muraqib/core\"` no longer fails when it is not installed"],
+      },
+    ],
+  },
+  {
     version: "1.7.0",
     date: "2026-12-22",
     groups: [

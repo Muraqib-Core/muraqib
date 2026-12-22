@@ -18,7 +18,7 @@ verified_at: b665e43
 | Fact | Value |
 |------|-------|
 | Package | `@muraqib/core` |
-| Version | `1.7.0` |
+| Version | `1.7.1` |
 | License | ISC |
 | Node.js | `>=20.12.0` |
 | TypeScript (dev) | `n/a` |
@@ -112,7 +112,7 @@ Run `muraqib --help` for the description of each flag.
 - **Self-Audit (muraqib audit)** (`self-audit`)
 - **VS Code extension** (`extension`)
 - **Install Smoke (npm pack)** (`install-smoke`)
-- **${{ matrix.os }} / Node ${{ matrix.node-version }}** (`cross-platform`) (matrix: os windows-latest, macos-latest; node-version 22.x, 20.12.0; exclude [object Object], [object Object])
+- **${{ matrix.os }} / Node ${{ matrix.node-version }}** (`cross-platform`) (matrix: os windows-latest, macos-15-intel; node-version 22.x, 20.12.0; exclude [object Object], [object Object])
 - **GitHub Action (action.yml)** (`action-smoke`)
 - **Quality Gate** (`quality-gate`) - needs: `lint-and-build`, `test-and-coverage`, `cross-platform`, `self-audit`, `package-contents`, `security-scan`, `docs-check`, `extension`, `install-smoke`, `action-smoke`
 - **Package Contents** (`package-contents`)
