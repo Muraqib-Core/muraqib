@@ -2,7 +2,7 @@
 title: Real-project validation
 type: operation
 created: 2026-12-16
-updated: 2026-12-20
+updated: 2026-12-22
 sources:
   - code: validation/run.sh
   - code: validation/corpus.tsv
@@ -15,7 +15,7 @@ sources:
   - code: src/utils/known-example-values.ts
   - code: src/core/helpers/type-only-cycles.ts
   - code: src/core/async-guard.ts
-verified_at: aa2517b
+verified_at: 185e41e
 ---
 
 # Real-project validation
@@ -85,7 +85,7 @@ The first run and the manual triage below found three defects. Each was fixed in
 
 ## Precision after the false-positive fixes (second round)
 
-A later round looked at the false positives that remained, fixed the ones a precise rule could fix, and measured again. Everything below is from `aa2517b` (`VALIDATION_TYPESCRIPT=$PWD/node_modules/typescript sh validation/run.sh`), on the same 8 pinned repositories and the same machine; two runs gave identical findings for all eight (`validation/compare.mjs`).
+A later round looked at the false positives that remained, fixed the ones a precise rule could fix, and measured again. Everything below is from `aa2517b` (unverified: that commit is not in the local history; the labelled counts below were re-checked against the three CSV files) (`VALIDATION_TYPESCRIPT=$PWD/node_modules/typescript sh validation/run.sh`), on the same 8 pinned repositories and the same machine; two runs gave identical findings for all eight (`validation/compare.mjs`).
 
 **What was labelled.** Every critical, error and warning finding of the run, not a sample: 76 findings before the fixes ([`validation/triage-before-fixes.csv`](../validation/triage-before-fixes.csv): the build before this round, 1 critical, 25 error, 50 warning, the same counts as the table above) and 46 after ([`validation/triage-current.csv`](../validation/triage-current.csv): 0 critical, 19 error, 27 warning). Labels and reasons were written by one labeler, an AI agent that also wrote the fixes, with the method and the three labels of [`validation/triage.csv`](../validation/triage.csv). 29 of the 76 rows reuse the label and reason of an earlier row of `triage.csv` for the same finding; the other 47 are new. The 698 info findings were not labelled.
 

@@ -5,7 +5,7 @@ created: 2026-11-04
 updated: 2026-12-21
 sources:
   - code: package.json
-verified_at: 5f03f70
+verified_at: 185e41e
 ---
 
 # Installation
