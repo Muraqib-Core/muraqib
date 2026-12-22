@@ -1,10 +1,14 @@
 /**
- * Follows request input through one function at a time until it reaches SQL text.
+ * Follows request input through the functions of one file until it reaches SQL text.
  *
  * The file is parsed with the TypeScript compiler (syntax only, no type checker) and its statements are walked in
  * order with an abstract state: branches are analysed apart and joined, loops run twice, a checked value is safe
- * only where the check holds. A nested function sees the state where it is written. Functions called by name are not
- * followed: their result counts as request input when an argument is (`Taint.through` names the function).
+ * only where the check holds. A nested function sees the state where it is written.
+ *
+ * A function declared in the file and called by name (a function, an arrow function in a `const`, a method of a class
+ * or of an object literal) is followed through its summary ({@link FunctionSummary}): the SQL calls each parameter
+ * reaches. Recursive functions are summarised to a fixed point. Any other function is not followed: its result counts
+ * as request input when an argument is (`Taint.through` names the function).
  */
 import type ts from "typescript";
 import {
@@ -14,13 +18,12 @@ import {
 import { HARMLESS_CONVERSIONS, refine, unwrap, type ConditionContext } from "./conditions.js";
 import { FlowState, Scope } from "./flow-state.js";
 import { doubledQuote, stripsToHarmless } from "./safe-regex.js";
+import { DEFAULT_LIMITS, EMPTY_SUMMARY, fingerprint, markerTaint, mergeSummaries, type AnalysisLimits, type CallStep, type FunctionSummary, type SummarySink } from "./summaries.js";
 import type { SqlInjectionAnalysis, SqlInjectionFinding } from "./types.js";
 import { anyTaint, concat, join, joinAll, literal, member, startsLikeSql, storedIn, textTaint, UNKNOWN, type Proof, type Taint, type Value } from "./values.js";
 
 type FunctionNode = ts.FunctionLikeDeclaration;
 
-/** Expressions and statements visited before a file is given up; hand-written files stay far below it. */
-const MAX_STEPS = 400_000;
 const MAX_SOURCE_TEXT = 60;
 const ELEMENT_CALLBACKS: ReadonlySet<string> = new Set(["map", "flatMap", "filter", "find", "findLast", "forEach", "some", "every"]);
 const SAME_LIST_METHODS: ReadonlySet<string> = new Set(["slice", "sort", "reverse", "toSorted", "toReversed", "flat"]);
@@ -73,6 +76,42 @@ function databaseObject(receiver: Value, method: string): Value | undefined {
 
 class StepLimitError extends Error {}
 
+/** One summary took more than its share of the file's budget. */
+class SummaryLimitError extends Error {}
+
+/** A function of the file that a call can be resolved to, with the scope it was written in. */
+interface Callable {
+  readonly node: FunctionNode;
+  readonly scope: Scope;
+  /** Name shown in a call chain: `find`, `UserRepository.find`. */
+  readonly name: string;
+}
+
+/** A class of the file, with the scope it was written in. */
+interface ClassEntry {
+  readonly node: ts.ClassLikeDeclaration;
+  readonly scope: Scope;
+}
+
+/** A summary being computed. `low` is the lowest frame whose unfinished summary it used (Tarjan's low link). */
+interface SummaryFrame {
+  readonly node: FunctionNode;
+  approx: FunctionSummary;
+  low: number;
+  /** Whether a call inside it used its own unfinished summary, so it needs another round. */
+  isHead: boolean;
+  startSteps: number;
+}
+
+/** One run of a function body for its summary: the parameter that carries the marker, and what it reached. */
+interface SummaryRun {
+  readonly param: number | undefined;
+  readonly sinks: SummarySink[];
+}
+
+/** Classes followed up an `extends` chain before giving up. */
+const MAX_BASE_CLASSES = 5;
+
 /** States waiting for the end of a loop or `switch`. */
 interface Jumps {
   breaks: FlowState[];
@@ -90,10 +129,24 @@ class FileAnalysis implements ConditionContext {
   private variableCount = 0;
   private steps = 0;
   private insideFunction = false;
+  /** Set when a limit or an unsettled recursion left part of the file unanalysed. */
+  private incomplete = false;
+  /** Functions, classes and object literals of the file, by the number of the variable that holds them. */
+  private readonly functions = new Map<number, Callable>();
+  private readonly classes = new Map<number, ClassEntry>();
+  private readonly classNodes = new Map<ts.ClassLikeDeclaration, ClassEntry>();
+  private readonly objects = new Map<number, Map<string, Callable>>();
+  /** Finished summaries; `null` when a function could not be summarised within the budget. */
+  private readonly summaries = new Map<FunctionNode, FunctionSummary | null>();
+  /** Summaries that used an unfinished summary further down the stack, kept until that one settles. */
+  private readonly tentative = new Map<FunctionNode, { summary: FunctionSummary; low: number }>();
+  private readonly frames: SummaryFrame[] = [];
+  private activeRun: SummaryRun | undefined;
 
   constructor(
     readonly ts: typeof import("typescript"),
     private readonly file: ts.SourceFile,
+    private readonly limits: AnalysisLimits,
   ) {}
 
   run(): SqlInjectionAnalysis {
@@ -106,11 +159,13 @@ class FileAnalysis implements ConditionContext {
       if (!(error instanceof StepLimitError) && !(error instanceof RangeError)) throw error;
       complete = false;
     }
-    return { findings: [...this.findings.values()].sort((a, b) => a.line - b.line || a.sink.localeCompare(b.sink)), complete };
+    return { findings: [...this.findings.values()].sort((a, b) => a.line - b.line || a.sink.localeCompare(b.sink)), complete: complete && !this.incomplete };
   }
 
   private step(): void {
-    if (++this.steps > MAX_STEPS) throw new StepLimitError();
+    if (++this.steps > this.limits.maxSteps) throw new StepLimitError();
+    const frame = this.frames.at(-1);
+    if (frame !== undefined && this.steps - frame.startSteps > this.limits.maxSummarySteps) throw new SummaryLimitError();
   }
 
   private lineOf(node: ts.Node): number {
@@ -119,10 +174,11 @@ class FileAnalysis implements ConditionContext {
 
   // ---- Variables and paths ----
 
-  private declare(name: string, value: Value): void {
+  private declare(name: string, value: Value): number {
     const id = ++this.variableCount;
     this.scope.declare(name, id);
     this.state.setVariable(id, storedIn(value, name));
+    return id;
   }
 
   pathOf(expression: ts.Expression): string | undefined {
@@ -216,7 +272,10 @@ class FileAnalysis implements ConditionContext {
 
   private statements(list: readonly ts.Statement[]): void {
     const declarations = list.filter((statement) => this.ts.isFunctionDeclaration(statement));
-    for (const { name } of declarations) if (name !== undefined) this.declare(name.text, UNKNOWN);
+    for (const declaration of declarations) {
+      const { name } = declaration;
+      if (name !== undefined) this.functions.set(this.declare(name.text, UNKNOWN), { node: declaration, scope: this.scope, name: name.text });
+    }
     for (const statement of list) {
       if (!this.state.dead && !this.ts.isFunctionDeclaration(statement)) this.statement(statement);
     }
@@ -251,7 +310,10 @@ class FileAnalysis implements ConditionContext {
     else if (api.isLabeledStatement(node)) this.statement(node.statement);
     else if (api.isIterationStatement(node, false)) this.loop(node);
     else if (api.isExportAssignment(node)) this.evaluate(node.expression);
-    else if (api.isClassDeclaration(node)) this.classBody(node);
+    else if (api.isClassDeclaration(node)) {
+      if (node.name !== undefined) this.classes.set(this.declare(node.name.text, UNKNOWN), this.classEntry(node));
+      this.classBody(node);
+    }
   }
 
   private jump(target: FlowState[] | undefined): void {
@@ -260,6 +322,7 @@ class FileAnalysis implements ConditionContext {
   }
 
   private declarations(list: ts.VariableDeclarationList): void {
+    const isConst = (list.flags & this.ts.NodeFlags.Const) !== 0;
     for (const { name, initializer } of list.declarations) {
       let value = initializer === undefined ? UNKNOWN : this.evaluate(initializer);
       if (initializer !== undefined && value.taint === undefined) {
@@ -267,6 +330,28 @@ class FileAnalysis implements ConditionContext {
         if (refinement.whenTrue.length + refinement.whenFalse.length > 0) value = { ...value, refinement };
       }
       this.bind(name, value);
+      if (isConst && initializer !== undefined && this.ts.isIdentifier(name)) this.register(name.text, initializer);
+    }
+  }
+
+  /** Remembers a `const` that holds a function, a class or an object literal with methods, so calls can be followed. */
+  private register(name: string, initializer: ts.Expression): void {
+    const id = this.scope.resolve(name);
+    if (id === undefined) return;
+    const node = unwrap(this.ts, initializer);
+    const fn = this.asFunction(node);
+    if (fn !== undefined) {
+      this.functions.set(id, { node: fn, scope: this.scope, name });
+    } else if (this.ts.isClassExpression(node)) {
+      this.classes.set(id, this.classEntry(node));
+    } else if (this.ts.isObjectLiteralExpression(node)) {
+      const methods = new Map<string, Callable>();
+      for (const property of node.properties) {
+        const key = property.name !== undefined && (this.ts.isIdentifier(property.name) || this.ts.isStringLiteralLike(property.name)) ? property.name.text : undefined;
+        const method = this.ts.isMethodDeclaration(property) ? property : this.ts.isPropertyAssignment(property) ? this.asFunction(property.initializer) : undefined;
+        if (key !== undefined && method !== undefined) methods.set(key, { node: method, scope: this.scope, name: `${name}.${key}` });
+      }
+      if (methods.size > 0) this.objects.set(id, methods);
     }
   }
 
@@ -380,6 +465,8 @@ class FileAnalysis implements ConditionContext {
 
   /** Analyses a function whose call is not seen: its effect on outer variables is ignored. */
   private analyseApart(node: FunctionNode, isRoute = false): void {
+    // While a summary is computed, nested functions are left to the analysis of the file itself.
+    if (this.activeRun !== undefined) return;
     const { scope } = this;
     const analyse = (): void => {
       const saved = { state: this.state, scope: this.scope };
@@ -453,7 +540,17 @@ class FileAnalysis implements ConditionContext {
     return { kind: routeParameters === 1 ? "context" : "request" };
   }
 
+  /** The class entry of a class node, created with the current scope the first time. */
+  private classEntry(node: ts.ClassLikeDeclaration): ClassEntry {
+    const known = this.classNodes.get(node);
+    if (known !== undefined) return known;
+    const entry = { node, scope: this.scope };
+    this.classNodes.set(node, entry);
+    return entry;
+  }
+
   private classBody(node: ts.ClassLikeDeclaration): void {
+    this.classEntry(node);
     for (const element of node.members) {
       if (this.ts.isPropertyDeclaration(element)) {
         if (element.initializer !== undefined) this.evaluate(element.initializer);
@@ -648,6 +745,8 @@ class FileAnalysis implements ConditionContext {
     if (name === "Set" || name === "Map" || name === "Array") return { elements: member(first), taint: first.taint };
     if (name === "RegExp") return first.exact === true && first.lead !== undefined ? { regex: { source: first.lead, flags: args[1]?.lead ?? "" } } : UNKNOWN;
     if (DATABASE_CLASSES.has(name)) return { kind: "database" };
+    const classId = name === "" ? undefined : this.scope.resolve(name);
+    if (classId !== undefined && this.classes.has(classId)) return { classId };
     return TEXT_FUNCTIONS.has(name) ? { taint: anyTaint(first) } : UNKNOWN;
   }
 
@@ -670,6 +769,9 @@ class FileAnalysis implements ConditionContext {
     const target = this.evaluate(callee);
     const args = node.arguments.map((argument) => this.argument(argument));
     if (target.taint !== undefined) return { taint: target.taint };
+    const resolved = this.resolveFunction(callee, undefined);
+    const followed = resolved === undefined ? undefined : this.callSummarised(node, resolved, args);
+    if (followed !== undefined) return followed;
     const name = this.ts.isIdentifier(callee) ? callee.text : "";
     if (STATEMENT_FUNCTIONS.has(name) && this.checkSink(node, name, "statement", args[0])) return UNKNOWN;
     return this.functionResult(name, args);
@@ -696,6 +798,9 @@ class FileAnalysis implements ConditionContext {
       this.bodyListener(node, args[0]);
       return receiver;
     }
+    const resolved = this.resolveFunction(callee, receiver);
+    const followed = resolved === undefined ? undefined : this.callSummarised(node, resolved, args);
+    if (followed !== undefined) return followed;
     const use = sinkUse(method, receiverPath, receiver.kind) ?? (this.isConditionText(method, args[0]) ? "builder" : undefined);
     const isReported = use !== undefined && this.checkSink(callee, method, use, args[0]);
     const handle = databaseObject(receiver, method);
@@ -781,29 +886,275 @@ class FileAnalysis implements ConditionContext {
     const statement = use === "builder" ? argument : (inner ?? argument);
     const { taint } = statement;
     if (taint === undefined) return false;
-    const isSql = startsLikeSql(statement.lead);
-    if (use === "statement" && !isSql) return false;
-    // What an unknown function returned may be a finished, parameterized query: without SQL text there is no evidence.
-    if (use !== "statement" && !isSql && taint.through !== undefined && statement.composed !== true) return false;
-    this.report(node, sink, use, taint);
+    const at = this.ts.isPropertyAccessExpression(node) ? node.name : node;
+    const position = { key: `${at.getStart(this.file)}`, line: this.lineOf(at) };
+    if (taint.param !== undefined) return this.recordSink({ ...position, param: taint.param, sink, use, wrapped: false, chain: [], through: undefined }, statement);
+    if (!reachesSql(use, statement)) return false;
+    this.report(position, sink, use, taint, taint.calls ?? []);
     return true;
   }
 
-  private report(node: ts.Node, sink: string, use: SqlInjectionFinding["use"], taint: Taint | undefined): void {
-    if (taint === undefined) return;
-    const at = this.ts.isPropertyAccessExpression(node) ? node.name : node;
-    const key = `${at.getStart(this.file)}`;
-    if (this.findings.has(key)) return;
-    this.findings.set(key, {
-      line: this.lineOf(at),
+  /**
+   * Records in the summary being computed that its marked parameter reaches a SQL call, through `statement`.
+   * Returns whether it did.
+   */
+  private recordSink(sink: SummarySink, statement: Value): boolean {
+    const { taint } = statement;
+    if (this.activeRun === undefined || taint?.param === undefined || taint.param !== this.activeRun.param) return false;
+    const wrapped = sink.wrapped || startsLikeSql(statement.lead) || (sink.use !== "statement" && statement.composed === true);
+    const through = taint.through ?? sink.through;
+    // The result of an unknown function, without SQL text around it: the same rule as in `reachesSql`.
+    if (!wrapped && through !== undefined) return false;
+    // One entry per call and parameter, so that a recursive group reaches a fixed point.
+    if (this.activeRun.sinks.some((known) => known.key === sink.key && known.wrapped === wrapped)) return true;
+    this.activeRun.sinks.push({ ...sink, param: taint.param, wrapped, chain: [...(taint.calls ?? []), ...sink.chain], through });
+    return true;
+  }
+
+  private report(position: { key: string; line: number }, sink: string, use: SqlInjectionFinding["use"], taint: Taint, chain: readonly CallStep[]): void {
+    // Request input seen while a summary is computed is reported by the analysis of the function itself.
+    if (this.activeRun !== undefined || this.findings.has(position.key)) return;
+    this.findings.set(position.key, {
+      line: position.line,
       sink,
       use,
       source: taint.source,
       sourceLine: taint.line,
       via: [...taint.via],
       ...(taint.through === undefined ? {} : { through: taint.through }),
+      ...(chain.length === 0 ? {} : { chain: [...chain] }),
     });
   }
+
+  // ---- Functions of the file ----
+
+  /** The function of the file that a call goes to, when it can be told without types. */
+  private resolveFunction(callee: ts.Expression, receiver: Value | undefined): Callable | undefined {
+    const node = unwrap(this.ts, callee);
+    if (this.ts.isIdentifier(node)) {
+      const id = this.scope.resolve(node.text);
+      return id === undefined ? undefined : this.functions.get(id);
+    }
+    if (!this.ts.isPropertyAccessExpression(node)) return undefined;
+    const method = node.name.text;
+    const owner = unwrap(this.ts, node.expression);
+    if (this.ts.isIdentifier(owner)) {
+      const id = this.scope.resolve(owner.text);
+      const objectMethod = id === undefined ? undefined : this.objects.get(id)?.get(method);
+      if (objectMethod !== undefined) return objectMethod;
+      // `Repository.find()`: a static method.
+      const staticOwner = id === undefined ? undefined : this.classes.get(id);
+      if (staticOwner !== undefined) return this.classMember(staticOwner, method);
+    }
+    const owningClass = this.receiverClass(owner, receiver);
+    return owningClass === undefined ? undefined : this.classMember(owningClass, method);
+  }
+
+  /** The class of the object a method is called on: `this`, an instance made with `new`, or a field of `this`. */
+  private receiverClass(owner: ts.Expression, receiver: Value | undefined): ClassEntry | undefined {
+    if (owner.kind === this.ts.SyntaxKind.ThisKeyword) return this.enclosingClass(owner);
+    if (receiver?.classId !== undefined) return this.classes.get(receiver.classId);
+    if (this.ts.isPropertyAccessExpression(owner) && unwrap(this.ts, owner.expression).kind === this.ts.SyntaxKind.ThisKeyword) {
+      const enclosing = this.enclosingClass(owner);
+      return enclosing === undefined ? undefined : this.fieldClass(enclosing, owner.name.text);
+    }
+    return undefined;
+  }
+
+  /** The class whose `this` a node sees: arrow functions keep it, other functions do not. */
+  private enclosingClass(node: ts.Node): ClassEntry | undefined {
+    for (let current = node.parent; current !== undefined; current = current.parent) {
+      if (this.ts.isClassLike(current)) return this.classNodes.get(current);
+      if (this.ts.isFunctionDeclaration(current) || this.ts.isFunctionExpression(current)) return undefined;
+    }
+    return undefined;
+  }
+
+  /** The class of a field: `repo = new Repo()`, `repo: Repo` or a constructor parameter `private repo: Repo`. */
+  private fieldClass(owner: ClassEntry, field: string): ClassEntry | undefined {
+    const { ts: api } = this;
+    const named = (name: ts.Node): boolean => api.isIdentifier(name) && name.text === field;
+    let typeName: string | undefined;
+    for (const member of owner.node.members) {
+      if (api.isPropertyDeclaration(member) && named(member.name)) {
+        const initializer = member.initializer === undefined ? undefined : unwrap(api, member.initializer);
+        if (initializer !== undefined && api.isNewExpression(initializer) && api.isIdentifier(initializer.expression)) typeName = initializer.expression.text;
+        else if (member.type !== undefined && api.isTypeReferenceNode(member.type)) typeName = member.type.typeName.getText(this.file);
+      } else if (api.isConstructorDeclaration(member)) {
+        const parameter = member.parameters.find((candidate) => named(candidate.name) && api.isParameterPropertyDeclaration(candidate, member));
+        if (parameter?.type !== undefined && api.isTypeReferenceNode(parameter.type)) typeName = parameter.type.typeName.getText(this.file);
+      }
+    }
+    const id = typeName === undefined ? undefined : owner.scope.resolve(typeName);
+    return id === undefined ? undefined : this.classes.get(id);
+  }
+
+  /** A method of a class, or of the classes it extends in the same file. */
+  private classMember(owner: ClassEntry, method: string): Callable | undefined {
+    const { ts: api } = this;
+    let current: ClassEntry | undefined = owner;
+    for (let depth = 0; current !== undefined && depth < MAX_BASE_CLASSES; depth++) {
+      const className = current.node.name?.text ?? "class";
+      for (const member of current.node.members) {
+        if (member.name === undefined || !api.isIdentifier(member.name) || member.name.text !== method) continue;
+        const fn = api.isMethodDeclaration(member) ? member : api.isPropertyDeclaration(member) ? this.asFunction(member.initializer) : undefined;
+        if (fn?.body !== undefined) return { node: fn, scope: current.scope, name: `${className}.${method}` };
+      }
+      const base: ts.Expression | undefined = current.node.heritageClauses?.find((clause) => clause.token === api.SyntaxKind.ExtendsKeyword)?.types[0]?.expression;
+      const baseId: number | undefined = base !== undefined && api.isIdentifier(base) ? current.scope.resolve(base.text) : undefined;
+      current = baseId === undefined ? undefined : this.classes.get(baseId);
+    }
+    return undefined;
+  }
+
+  /**
+   * A call to a function of the file, followed through its summary. Returns `undefined` when the function could not
+   * be summarised, so the call is treated like any unknown one.
+   */
+  private callSummarised(node: ts.CallExpression, fn: Callable, args: readonly Value[]): Value | undefined {
+    const summary = this.summaryOf(fn);
+    if (summary === undefined) return undefined;
+    const step: CallStep = { name: fn.name, line: this.lineOf(node) };
+    for (const sink of summary.sinks) this.passToSink(sink, args[sink.param], step);
+    return this.functionResult(fn.name.split(".").at(-1) ?? "", args);
+  }
+
+  /** The argument of a call reaches a SQL call inside the function: report it, or record it in the current summary. */
+  private passToSink(sink: SummarySink, argument: Value | undefined, step: CallStep): void {
+    const taint = argument === undefined ? undefined : anyTaint(argument);
+    if (argument === undefined || taint === undefined) return;
+    const chained = { ...taint, calls: [...(taint.calls ?? []), step] };
+    if (taint.param !== undefined) {
+      this.recordSink(sink, { ...argument, taint: chained });
+      return;
+    }
+    const through = taint.through ?? sink.through;
+    if (!sink.wrapped && !reachesSql(sink.use, { ...argument, taint: { ...taint, through } })) return;
+    this.report(sink, sink.sink, sink.use, { ...taint, through }, [...chained.calls, ...sink.chain]);
+  }
+
+  // ---- Summaries ----
+
+  /**
+   * The summary of a function of the file, computed the first time it is needed. A call back into a function whose
+   * summary is being computed uses what is known so far, and the function is run again until its summary stops
+   * changing (at most `maxRounds` times; after that the file counts as not analysed completely).
+   *
+   * @returns The summary, or `undefined` when it could not be computed within the budget
+   */
+  private summaryOf(fn: Callable): FunctionSummary | undefined {
+    const { node } = fn;
+    const done = this.summaries.get(node);
+    if (done !== undefined) return done ?? undefined;
+    const top = this.frames.at(-1);
+    const index = this.frames.findIndex((frame) => frame.node === node);
+    const unfinished = this.frames[index];
+    if (unfinished !== undefined && top !== undefined) {
+      unfinished.isHead = true;
+      top.low = Math.min(top.low, index);
+      return unfinished.approx;
+    }
+    const pending = this.tentative.get(node);
+    if (pending !== undefined) {
+      if (top !== undefined) top.low = Math.min(top.low, pending.low);
+      return pending.summary;
+    }
+    if (this.frames.length >= this.limits.maxDepth) {
+      this.incomplete = true;
+      return undefined;
+    }
+    const own = this.frames.length;
+    const frame: SummaryFrame = { node, approx: EMPTY_SUMMARY, low: own, isHead: false, startSteps: this.steps };
+    this.frames.push(frame);
+    let summary: FunctionSummary | undefined;
+    try {
+      summary = this.settle(fn, frame, own);
+    } catch (error) {
+      if (!(error instanceof SummaryLimitError)) throw error;
+      this.incomplete = true;
+    } finally {
+      this.frames.pop();
+    }
+    if (summary === undefined) {
+      this.summaries.set(node, null);
+      return undefined;
+    }
+    const parent = this.frames.at(-1);
+    if (frame.low < own) {
+      this.tentative.set(node, { summary, low: frame.low });
+      if (parent !== undefined) parent.low = Math.min(parent.low, frame.low);
+    } else {
+      this.summaries.set(node, summary);
+      // The summaries that waited for this one used its final value.
+      for (const [waiting, entry] of this.tentative) {
+        if (entry.low < own) continue;
+        this.summaries.set(waiting, entry.summary);
+        this.tentative.delete(waiting);
+      }
+    }
+    return summary;
+  }
+
+  /** Runs a function until its summary no longer changes. */
+  private settle(fn: Callable, frame: SummaryFrame, own: number): FunctionSummary {
+    for (let round = 1; ; round++) {
+      frame.isHead = false;
+      frame.startSteps = this.steps;
+      const summary = this.computeSummary(fn);
+      if (!frame.isHead || fingerprint(summary) === fingerprint(frame.approx)) return summary;
+      if (round >= this.limits.maxRounds) {
+        this.incomplete = true;
+        return summary;
+      }
+      frame.approx = summary;
+      for (const [waiting, entry] of this.tentative) if (entry.low >= own) this.tentative.delete(waiting);
+    }
+  }
+
+  /** Runs the body once per parameter, with the marker on that parameter only, and joins what the runs found. */
+  private computeSummary(fn: Callable): FunctionSummary {
+    const count = Math.min(fn.node.parameters.length, this.limits.maxParameters);
+    if (count === 0) return this.summaryRun(fn, undefined);
+    return mergeSummaries(Array.from({ length: count }, (_unused, param) => this.summaryRun(fn, param)));
+  }
+
+  /** One run of a function body for its summary. Everything the run changes is put back afterwards. */
+  private summaryRun(fn: Callable, param: number | undefined): FunctionSummary {
+    const saved = { state: this.state, scope: this.scope, returns: this.returns, jumps: this.jumps, inside: this.insideFunction, run: this.activeRun };
+    try {
+      this.scope = fn.scope;
+      this.state = this.state.copy();
+      this.state.dead = false;
+      const run: SummaryRun = { param, sinks: [] };
+      this.activeRun = run;
+      // The other parameters keep the role their name or decorator gives them (a database handle), but not request input.
+      const args = fn.node.parameters.map((parameter, index): Value => (index === param ? { taint: markerTaint(index) } : { ...(this.parameterValue(parameter, 0) ?? UNKNOWN), taint: undefined }));
+      this.callFunction(fn.node, args);
+      return { ...EMPTY_SUMMARY, sinks: run.sinks };
+    } finally {
+      this.state = saved.state;
+      this.scope = saved.scope;
+      this.returns = saved.returns;
+      this.jumps = saved.jumps;
+      this.insideFunction = saved.inside;
+      this.activeRun = saved.run;
+    }
+  }
+}
+
+/**
+ * Whether a statement whose text request input decides is SQL injection at a call of the given use.
+ *
+ * @param use - How the call uses its argument
+ * @param statement - The argument
+ */
+function reachesSql(use: SqlInjectionFinding["use"], statement: Value): boolean {
+  const { taint } = statement;
+  if (taint === undefined) return false;
+  const isSql = startsLikeSql(statement.lead);
+  if (use === "statement" && !isSql) return false;
+  // What an unknown function returned may be a finished, parameterized query: without SQL text there is no evidence.
+  return use === "statement" || isSql || taint.through === undefined || statement.composed === true;
 }
 
 /** Words without which a file cannot hold a finding, checked before it is parsed. */
@@ -822,10 +1173,11 @@ export function isWorthAnalysing(content: string): boolean {
  * @param compiler - The TypeScript compiler module
  * @param content - The file's text
  * @param fileName - The file's name; its extension selects JavaScript, TypeScript or JSX syntax
+ * @param limits - Bounds on the work done for the file; the defaults suit the guard, tests lower them
  * @returns The findings in line order, and whether the whole file was analysed
  */
-export function analyzeSqlInjection(compiler: typeof import("typescript"), content: string, fileName: string): SqlInjectionAnalysis {
+export function analyzeSqlInjection(compiler: typeof import("typescript"), content: string, fileName: string, limits: Partial<AnalysisLimits> = {}): SqlInjectionAnalysis {
   if (!isWorthAnalysing(content)) return { findings: [], complete: true };
   const source = compiler.createSourceFile(fileName, content, compiler.ScriptTarget.Latest, true);
-  return new FileAnalysis(compiler, source).run();
+  return new FileAnalysis(compiler, source, { ...DEFAULT_LIMITS, ...limits }).run();
 }

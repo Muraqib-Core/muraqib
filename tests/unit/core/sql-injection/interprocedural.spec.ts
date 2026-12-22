@@ -1,0 +1,198 @@
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+import { analyzeSqlInjection } from "../../../../src/core/sql-injection/analyzer.js";
+import type { AnalysisLimits } from "../../../../src/core/sql-injection/summaries.js";
+import type { SqlInjectionFinding } from "../../../../src/core/sql-injection/types.js";
+
+const analyze = (code: string, limits: Partial<AnalysisLimits> = {}): SqlInjectionFinding[] => analyzeSqlInjection(ts, code, "src/a.ts", limits).findings;
+const lines = (...rows: string[]): string => rows.join("\n");
+/** The call chain of each finding, as `name:line`. */
+const chains = (findings: readonly SqlInjectionFinding[]): string[][] => findings.map((finding) => (finding.chain ?? []).map((step) => `${step.name}:${step.line}`));
+
+describe("SQL injection across functions: sink summaries", () => {
+  it("reports a parameter that a function of the file puts into SQL text, at the SQL call, naming the chain", () => {
+    const findings = analyze(lines(
+      "function find(name) {",
+      "  return db.query(`SELECT * FROM t WHERE n = '${name}'`);",
+      "}",
+      "app.get('/x', (req, res) => find(req.query.name));",
+    ));
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({ line: 2, sink: "query", source: "req.query.name", sourceLine: 4 });
+    expect(chains(findings)).toEqual([["find:4"]]);
+  });
+
+  it("records every SQL call a parameter reaches, not only the first", () => {
+    const findings = analyze(lines(
+      "function both(name) {",
+      "  db.query(`SELECT * FROM a WHERE n = '${name}'`);",
+      "  db.query(`SELECT * FROM b WHERE n = '${name}'`);",
+      "}",
+      "app.get('/x', (req) => both(req.query.name));",
+    ));
+    expect(findings.map((finding) => finding.line)).toEqual([2, 3]);
+  });
+
+  it("follows a controller, a service and a repository, and names each call", () => {
+    const findings = analyze(lines(
+      "function findUser(name) {",
+      "  return db.query('SELECT * FROM users WHERE name = \\'' + name + '\\'');",
+      "}",
+      "function lookup(filter) {",
+      "  return findUser(filter.name);",
+      "}",
+      "app.get('/users', (req, res) => lookup(req.query));",
+    ));
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.line).toBe(2);
+    expect(chains(findings)).toEqual([["lookup:7", "findUser:5"]]);
+  });
+
+  it("decides on the caller's value when the function passes its parameter as the whole statement", () => {
+    const run = "function run(sql) { return db.query(sql); }";
+    expect(analyze(lines(run, "app.get('/x', (req) => run(req.body.sql));"))).toHaveLength(1);
+    expect(analyze(lines(run, "app.get('/x', (req) => run(`SELECT * FROM t WHERE id = ${req.query.id}`));"))).toHaveLength(1);
+    // The result of an unknown function may be a finished, parameterized query.
+    expect(analyze(lines(run, "app.get('/x', (req) => run(buildQuery(req.query)));"))).toEqual([]);
+  });
+
+  it.each([
+    ["the function binds the value", "function find(n) { return db.query('SELECT * FROM t WHERE n = $1', [n]); }", "find(req.query.n)"],
+    ["the caller converts it to a number", "function find(id) { return db.query(`SELECT * FROM t WHERE id = ${id}`); }", "find(Number(req.query.id))"],
+    ["the input goes to another parameter", "function find(col, value) { return db.query(`SELECT * FROM t ORDER BY ${col}`, [value]); }", "find('id', req.query.v)"],
+    ["the argument is a constant", "function find(col) { return db.query(`SELECT * FROM t ORDER BY ${col}`); }", "find('name')"],
+    ["the function only logs it", "function note(text) { logger.info(`query for ${text}`); }", "note(req.query.n)"],
+  ])("does not report when %s", (_name, declaration, call) => {
+    expect(analyze(lines(declaration, `app.get('/x', (req) => ${call});`))).toEqual([]);
+  });
+
+  it("keeps a direct finding when the function itself reads the request", () => {
+    const findings = analyze(lines(
+      "function handler(req, res) { const id = req.query.id; return run(id); }",
+      "function run(id) { return db.query(`DELETE FROM t WHERE id = ${id}`); }",
+    ));
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.line).toBe(2);
+    expect(chains(findings)).toEqual([["run:1"]]);
+  });
+});
+
+describe("SQL injection across functions: forms of functions", () => {
+  it.each([
+    ["an arrow function in a const", "const find = (n) => db.query(`SELECT * FROM t WHERE n = '${n}'`);", "find(req.query.n)", "find:2"],
+    ["a function expression in a const", "const find = function (n) { return db.query(`SELECT * FROM t WHERE n = '${n}'`); };", "find(req.query.n)", "find:2"],
+    ["an exported function", "export function find(n) { return db.query(`SELECT * FROM t WHERE n = '${n}'`); }", "find(req.query.n)", "find:2"],
+    ["an exported arrow function", "export const find = async (n) => db.query(`SELECT * FROM t WHERE n = '${n}'`);", "await find(req.query.n)", "find:2"],
+    ["a default export", "export default function find(n) { return db.query(`SELECT * FROM t WHERE n = '${n}'`); }", "find(req.query.n)", "find:2"],
+    ["a method of an object literal", "const repo = { find(n) { return db.query(`SELECT * FROM t WHERE n = '${n}'`); } };", "repo.find(req.query.n)", "repo.find:2"],
+    ["an arrow property of an object literal", "const repo = { find: (n) => db.query(`SELECT * FROM t WHERE n = '${n}'`) };", "repo.find(req.query.n)", "repo.find:2"],
+    ["a static method", "class Repo { static find(n) { return db.query(`SELECT * FROM t WHERE n = '${n}'`); } }", "Repo.find(req.query.n)", "Repo.find:2"],
+    ["a method of an instance", "class Repo { find(n) { return db.query(`SELECT * FROM t WHERE n = '${n}'`); } }", "new Repo().find(req.query.n)", "Repo.find:2"],
+    ["a method of an instance in a variable", "class Repo { find(n) { return db.query(`SELECT * FROM t WHERE n = '${n}'`); } }\nconst repo = new Repo();", "repo.find(req.query.n)", "Repo.find:3"],
+    ["an inherited method", "class Base { find(n) { return db.query(`SELECT * FROM t WHERE n = '${n}'`); } }\nclass Repo extends Base {}\nconst repo = new Repo();", "repo.find(req.query.n)", "Base.find:4"],
+  ])("follows %s", (_name, declaration, call, step) => {
+    const findings = analyze(lines(declaration, `app.get('/x', async (req) => ${call});`));
+    expect(findings).toHaveLength(1);
+    expect(chains(findings)).toEqual([[step]]);
+  });
+
+  it("follows this.method() inside a class, also from an arrow function", () => {
+    const findings = analyze(lines(
+      "class Controller {",
+      "  list(req) { return this.find(req.query.n); }",
+      "  later(req) { return [1].map(() => this.find(req.body.n)); }",
+      "  find(n) { return db.query(`SELECT * FROM t WHERE n = '${n}'`); }",
+      "}",
+    ));
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.line).toBe(4);
+  });
+
+  it("follows a NestJS service in a field or a constructor parameter of the controller", () => {
+    const service = lines(
+      "class UsersService {",
+      "  constructor(private readonly dataSource: DataSource) {}",
+      "  find(name: string) { return this.dataSource.query(`SELECT * FROM users WHERE name = '${name}'`); }",
+      "}",
+    );
+    const byConstructor = analyze(lines(
+      service,
+      "@Controller('users')",
+      "class UsersController {",
+      "  constructor(private readonly users: UsersService) {}",
+      "  @Get() list(@Query('name') name: string) { return this.users.find(name); }",
+      "}",
+    ));
+    expect(byConstructor).toHaveLength(1);
+    expect(chains(byConstructor)).toEqual([["UsersService.find:8"]]);
+    const byField = analyze(lines(service, "class C {", "  private users = new UsersService(ds);", "  @Get() list(@Query('name') name: string) { return this.users.find(name); }", "}"));
+    expect(byField).toHaveLength(1);
+  });
+
+  it("does not follow a name that another variable shadows, nor this in a plain function", () => {
+    const declaration = "function find(n) { return db.query(`SELECT * FROM t WHERE n = '${n}'`); }";
+    expect(analyze(lines(declaration, "app.get('/x', (req, find) => find(req.query.n));"))).toEqual([]);
+    expect(analyze(lines("class C {", "  find(n) { return db.query(`SELECT * FROM t WHERE n = '${n}'`); }", "  list(req) { return [1].map(function () { return this.find(req.query.n); }); }", "}"))).toEqual([]);
+  });
+});
+
+describe("SQL injection across functions: recursion and cost", () => {
+  it("summarises a recursive function", () => {
+    const findings = analyze(lines(
+      "function walk(text, depth) {",
+      "  if (depth > 0) return walk(text, depth - 1);",
+      "  return db.query(`SELECT * FROM t WHERE n = '${text}'`);",
+      "}",
+      "app.get('/x', (req) => walk(req.query.n, 3));",
+    ));
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.line).toBe(3);
+  });
+
+  it("summarises functions that call each other, where the SQL call is only reached around the cycle", () => {
+    const code = lines(
+      "function even(text, n) { return n === 0 ? db.query(`SELECT '${text}'`) : odd(text, n - 1); }",
+      "function odd(text, n) { return even(text, n - 1); }",
+      "app.get('/x', (req) => odd(req.query.n, 3));",
+    );
+    const result = analyzeSqlInjection(ts, code, "a.ts");
+    expect(result.findings).toHaveLength(1);
+    expect(result.findings[0]?.line).toBe(1);
+    expect(result.complete).toBe(true);
+  });
+
+  it("marks the file incomplete when a recursive group does not settle within the rounds allowed", () => {
+    const code = lines(
+      "function a(x, n) { return n ? b(x, n) : 0; }",
+      "function b(x, n) { return n ? a(x, n) : db.query(`SELECT '${x}'`); }",
+      "app.get('/x', (req) => a(req.query.n, 1));",
+    );
+    expect(analyzeSqlInjection(ts, code, "a.ts").complete).toBe(true);
+    expect(analyzeSqlInjection(ts, code, "a.ts", { maxRounds: 1 }).complete).toBe(false);
+  });
+
+  it("gives up a chain deeper than the limit and says so", () => {
+    const chain = Array.from({ length: 12 }, (_unused, index) => `function f${index}(x) { return f${index + 1}(x); }`);
+    const code = lines(...chain, "function f12(x) { return db.query(`SELECT '${x}'`); }", "app.get('/x', (req) => f0(req.query.n));");
+    expect(analyzeSqlInjection(ts, code, "a.ts").complete).toBe(false);
+    expect(analyzeSqlInjection(ts, code, "a.ts", { maxDepth: 20 })).toMatchObject({ complete: true, findings: [{ line: 13 }] });
+  });
+
+  it("gives up a function that costs more than its budget, marks the file, and treats the call as unknown", () => {
+    const body = Array.from({ length: 2_000 }, (_unused, index) => `  let v${index} = x + ${index};`).join("\n");
+    const code = lines(`function heavy(x) {\n${body}\n  return db.query(\`SELECT '\${x}'\`);\n}`, "app.get('/x', (req) => heavy(req.query.n));");
+    expect(analyzeSqlInjection(ts, code, "a.ts").complete).toBe(true);
+    const limited = analyzeSqlInjection(ts, code, "a.ts", { maxSummarySteps: 1_000 });
+    expect(limited.complete).toBe(false);
+    expect(limited.findings).toEqual([]);
+  });
+
+  it("finishes a file with many functions that call each other quickly", () => {
+    const count = 300;
+    const functions = Array.from({ length: count }, (_unused, index) => `function g${index}(x) { g${(index * 7 + 1) % count}(x); return g${(index * 13 + 5) % count}(x); }`);
+    const started = Date.now();
+    const result = analyzeSqlInjection(ts, lines(...functions, "app.get('/x', (req) => g0(req.query.n));", "db.query('SELECT 1');"), "a.ts");
+    expect(Date.now() - started).toBeLessThan(10_000);
+    expect(result.findings).toEqual([]);
+  });
+});
