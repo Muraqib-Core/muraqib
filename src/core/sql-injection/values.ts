@@ -13,6 +13,10 @@ export interface Taint {
   readonly via: readonly string[];
   /** Name of a function that was not followed and may have changed it. */
   readonly through?: string | undefined;
+  /** Functions of the file it went through, in order: `find()` called on line 4. */
+  readonly calls?: ReadonlyArray<{ readonly name: string; readonly line: number }> | undefined;
+  /** Set only while a function summary is computed: the parameter this marker stands for. Never part of a finding. */
+  readonly param?: number | undefined;
 }
 
 /** Roles of special objects. */
@@ -51,6 +55,8 @@ export interface Value {
   readonly kind?: ValueKind | undefined;
   /** A regular expression literal. */
   readonly regex?: { readonly source: string; readonly flags: string } | undefined;
+  /** For an instance of a class declared in the file (`new Repo()`): the number of the variable that holds the class. */
+  readonly classId?: number | undefined;
   /** What a stored condition proves (`const ok = ALLOWED.includes(x)`). */
   readonly refinement?: Refinement | undefined;
 }
@@ -164,6 +170,7 @@ export function join(a: Value, b: Value): Value {
     elements,
     props: joinProps(a.props, b.props),
     kind: a.kind ?? b.kind,
+    classId: a.classId === b.classId ? a.classId : undefined,
   };
 }
 
