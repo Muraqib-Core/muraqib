@@ -168,11 +168,16 @@ function isLocalDefaultUrl(url: URL): boolean {
  * `postgresql://postgres:password@localhost:5432/db`: it grants access to nothing outside the developer's machine.
  *
  * @param value - Whole value, possibly holding `${...}` interpolations
- * @returns True for a loopback URL without a real credential
+ * @returns True for a loopback URL without a real credential, or an unfilled `YOUR_..._HERE` one
  */
 export function isLocalDefaultCredentialUrl(value: string): boolean {
   const url = tryParseUrl(value.replace(INTERPOLATED_PORT, ""));
-  return url !== undefined && isLocalDefaultUrl(url);
+  return url !== undefined && (isLocalDefaultUrl(url) || isUnfilledUrl(url));
+}
+
+/** A host such as `YOUR_MYSQL_URL_HERE` with no password: a slot to fill in, not a connection. */
+function isUnfilledUrl(url: URL): boolean {
+  return url.password === "" && /^your_\w+_here$/i.test(url.hostname) && !hasSecretQueryParam(url);
 }
 
 /**

@@ -48,3 +48,16 @@ describe("local database URL with a default password", () => {
     expect(await scan(`DATABASE_URL="mysql://root:${RANDOM}@localhost:3306/app"`)).toEqual(["SECRET_DB_CREDENTIAL:critical"]);
   });
 });
+
+describe("fill-in database URLs", () => {
+  const scan = (url: string): number =>
+    findSecrets(`export const env = \`DATABASE_URL='${url}'\`;`, { ignorePlaceholders: true }).length;
+
+  test("ignores a URL whose host is a YOUR_..._HERE slot and has no password", () => {
+    expect(scan("mysql://YOUR_MYSQL_URL_HERE?sslaccept=strict")).toBe(0);
+  });
+
+  test("still reports one that carries a password", () => {
+    expect(scan("mysql://admin:Xk9qLm2Zr8Tw@YOUR_MYSQL_URL_HERE/db")).toBeGreaterThan(0);
+  });
+});
