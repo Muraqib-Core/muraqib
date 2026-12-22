@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **The package and the VS Code extension load without `arktype`.** `arktype` is an optional peer, but the public `ArktypeEngine` imported it at load time, so `import "@muraqib/core"` failed without it and every audit in the extension ended with `Cannot find module 'arktype'`.
+## [1.7.0] - 2026-12-22
+
+### Upgrade notes
+
+- **Plain JavaScript can show new warnings.** `async-guard` now reads `.js`, `.mjs` and `.cjs`. They are warnings, so they change the exit code only with `--fail-on warning` (or `--fail-on info`).
+- **An unsupported Node.js now exits `2`** with a message, before anything else loads.
 
 ### Added
 
