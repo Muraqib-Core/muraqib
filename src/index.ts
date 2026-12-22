@@ -43,6 +43,7 @@ export { HttpOptimizerGuard } from "./core/performance/http-optimizer-guard.js";
 export { CachePerformanceGuard } from "./core/performance/cache-performance-guard.js";
 export { EnvGuard, type EnvGuardOptions } from "./core/env-guard.js";
 export { GuardFactory } from "./core/guard-factory.js";
+export type { GuardProvider } from "./core/guard-factory.js";
 import { AuditOrchestrator } from "./core/orchestrator.js";
 import { buildAuditContext } from "./core/audit-context.js";
 import { runAuditWorkflow } from "./cli/workflow.js";

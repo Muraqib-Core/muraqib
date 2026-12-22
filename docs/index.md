@@ -30,7 +30,9 @@ _None yet._
 
 ## decisions
 
-_None yet._
+- [[guards-extend-baseguard]] -- every guard extends `BaseGuard`; the factory builds the built-ins, `customGuards` adds yours
+- [[ai-is-opt-in-and-never-breaks-the-audit]] -- AI is opt-in, never changes the result, and never skips silently
+- [[redact-then-gate-before-sending]] -- redact, then check the final payload, before anything goes to Gemini
 
 ## reference
 

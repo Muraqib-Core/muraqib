@@ -2,13 +2,13 @@
 title: Running the test suite
 type: operation
 created: 2026-11-05
-updated: 2026-12-20
+updated: 2026-12-22
 sources:
   - code: vitest.config.ts
   - code: tests/setup-git-ceiling.ts
   - code: tests/unit/symlink-support.ts
   - code: tests/unit/hooks/git-fixture.ts
-verified_at: eecc62f
+verified_at: 185e41e
 ---
 
 # Running the test suite
@@ -23,13 +23,15 @@ Many specs create throwaway repositories, or deliberately non-repositories, unde
 
 > ⚠️ Isolate git config with an empty file, not `os.devNull`. Git for Windows fails with `unable to access '\\.\nul'` when `GIT_CONFIG_GLOBAL` points at the null device (`tests/unit/hooks/git-fixture.ts`).
 
+> ⚠️ Fixture temp directories are resolved with `fs.realpathSync.native`, not `fs.realpathSync`, so Windows 8.3 short temp paths (`RUNNER~1`) match what git reports (`tests/unit/hooks/git-fixture.ts:15`).
+
 ## Symlink tests
 
 Creating symlinks on Windows needs Developer Mode or an elevated shell. `tests/unit/symlink-support.ts` probes this once, and symlink specs use `it.skipIf(!canSymlink)`, so they are skipped (not failed) where symlinks are unavailable.
 
 ## Windows differences the specs account for
 
-- `runCommand` in `src/core/upgrade-orchestrator.ts` launches `npm.cmd`, `npx.cmd` and `pnpm.cmd`; specs compare the tool name without the `.cmd` suffix.
+- The upgrade orchestrator runs package managers through `runManager` (`src/core/upgrade-orchestrator.ts:60`), which on win32 launches the `.cmd` shim (`npm.cmd`, `npx.cmd`, `yarn.cmd`, `pnpm.cmd`; `src/utils/package-manager-command.ts`); specs compare the tool name without the `.cmd` suffix (`tests/unit/core/upgrade-orchestrator.spec.ts:23`).
 - git reports forward-slash paths even on Windows, so path assertions normalise separators.
 - `scanProjectFiles` returns forward-slash relative paths on every platform (`src/utils/file-scanner.ts`).
 - The default test timeout is 20 s because process spawning is several times slower on Windows.

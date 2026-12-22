@@ -3,7 +3,6 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ASYNC_RULE_EXTENSIONS_BY_CODE, performAsyncAudit } from "../../../src/core/async-guard.js";
-import { AsyncExportIndex } from "../../../src/utils/async-export-index.js";
 
 let dir: string;
 beforeEach(() => {
@@ -25,13 +24,25 @@ const codes = (files: Record<string, string>): string[] => findings(files).map((
 
 const BARE_CHAIN = "const db = require('./db');\ndb.connect().then(() => {\n  start();\n});\n";
 
-describe("plain JavaScript is off for the promise-chain rule until a fresh sample passes", () => {
-  it.each(["js", "mjs", "cjs"])("an unhandled chain in .%s gives nothing", (ext) => {
-    expect(findings({ [`src/a.${ext}`]: BARE_CHAIN })).toEqual([]);
+describe("plain JavaScript is read by the promise-chain rule", () => {
+  it.each(["js", "mjs", "cjs"])("an unhandled chain in .%s is a warning", (ext) => {
+    expect(findings({ [`src/a.${ext}`]: BARE_CHAIN })).toEqual([{ code: "ASYNC_THEN_WITHOUT_CATCH", file: `src/a.${ext}`, severity: "warning" }]);
+  });
+
+  it.each([
+    ["a Cypress command", "cy.window().then((win) => {\n  win.x = 1;\n});\n"],
+    ["a Protractor command", "browser.get(url).then(() => {\n  ready();\n});\n"],
+    ["a chain with a rejection handler", "load().then(use, log);\n"],
+  ])("does not report %s", (_name, body) => {
+    expect(codes({ "src/a.js": body })).toEqual([]);
+  });
+
+  it("reports a chain that follows a Cypress statement", () => {
+    expect(codes({ "src/a.js": "cy.visit('/');\nload().then(use);\n" })).toEqual(["ASYNC_THEN_WITHOUT_CATCH"]);
   });
 });
 
-describe("ASYNC_THEN_WITHOUT_CATCH: the shapes the detector now reads (in .ts, where the rule runs)", () => {
+describe("ASYNC_THEN_WITHOUT_CATCH: the shapes the detector now reads ", () => {
   it("reports a chain nobody handles, as a warning", () => {
     expect(findings({ "src/a.ts": BARE_CHAIN })).toEqual([{ code: "ASYNC_THEN_WITHOUT_CATCH", file: "src/a.ts", severity: "warning" }]);
   });
@@ -72,54 +83,37 @@ describe("ASYNC_THEN_WITHOUT_CATCH: the shapes the detector now reads (in .ts, w
   });
 });
 
-describe("the other async rules stay off .js, .mjs and .cjs", () => {
-  const PATTERNS: Record<string, string> = {
-    "a dropped async call (MISSING_AWAIT)": "async function save() {\n  await write();\n}\nasync function run() {\n  save();\n}\n",
-    "a dropped Promise.all (MISSING_AWAIT)": "async function run() {\n  Promise.all([a(), b()]);\n}\n",
-    "a bare fetch (FLOATING_PROMISE)": "async function run() {\n  fetch('/x');\n}\n",
-    "a bare new Promise (UNHANDLED_PROMISE)": "function f() {\n  new Promise((resolve, reject) => {\n    run(resolve, reject);\n  });\n}\n",
-    "a callback pyramid (CALLBACK_HELL)": "function f(callback) {\n  db.query(sql, (err, result) => { if (err) callback(err); else callback(null, g(h(result)))) });\n}\n",
-    "a top-level main() in CommonJS": "async function main() {}\nmain();\n",
+describe("the other async rules on .js, .mjs and .cjs", () => {
+  const REPORTED: Record<string, [string, string]> = {
+    "a dropped Promise.all": ["async function run() {\n  Promise.all([a(), b()]);\n}\n", "ASYNC_MISSING_AWAIT"],
+    "a bare fetch": ["async function run() {\n  fetch('/x');\n}\n", "ASYNC_FLOATING_PROMISE"],
+    "a bare new Promise": ["function f() {\n  new Promise((resolve, reject) => {\n    run(resolve, reject);\n  });\n}\n", "ASYNC_UNHANDLED_PROMISE"],
   };
 
-  it.each(Object.entries(PATTERNS))("%s gives nothing", (_name, body) => {
-    for (const ext of ["js", "mjs", "cjs"]) expect(codes({ [`src/p.${ext}`]: body })).toEqual([]);
+  it.each(Object.entries(REPORTED))("%s is reported as a warning", (_name, [body, code]) => {
+    for (const ext of ["js", "mjs", "cjs"]) {
+      const file = `src/${code}.${ext}`;
+      expect(findings({ [file]: body }).filter((f) => f.file === file && f.code === code).map((f) => f.severity)).toEqual(["warning"]);
+    }
   });
 
-  it("gives them in .ts as before", () => {
-    expect(codes({ "src/p.ts": PATTERNS["a bare fetch (FLOATING_PROMISE)"] ?? "" })).toEqual(["ASYNC_FLOATING_PROMISE"]);
-  });
-});
-
-describe("the .then( prefilter for plain JavaScript", () => {
-  it("does not mask a .js file without .then(, and does mask a .ts file the same way as before", () => {
-    const content = "const re = /`/;\nasync function f() { await g(); }\n";
-    const index = new AsyncExportIndex([
-      { relativePath: "src/a.js", content },
-      { relativePath: "src/b.tsx", content: "export const x = <p>It's</p>;\n" },
-    ]);
-    expect(index.maskedSource("src/a.js")).toHaveLength(content.length);
-    // JSX text is still blanked in .tsx: the apostrophe cannot open a string.
-    expect(index.maskedSource("src/b.tsx")).not.toContain("It's");
+  it("does not report a top-level main() in CommonJS, where await is a syntax error", () => {
+    expect(codes({ "src/main.cjs": "async function main() {}\nmain();\n" })).toEqual([]);
   });
 
-  it("returns nothing for a .js file without a promise chain, and keeps looking at .ts files", () => {
-    expect(codes({ "src/a.js": "async function f() { await g(); }\nf();\n", "src/b.ts": "load().then(use);\n" })).toEqual(["ASYNC_THEN_WITHOUT_CATCH"]);
+  it("does not report a callback pyramid: that heuristic stays on TypeScript", () => {
+    const body = "function f(callback) {\n  db.query(sql, (err, result) => { if (err) callback(err); else callback(null, g(h(result)))) });\n}\n";
+    expect(codes({ "src/p.js": body })).toEqual([]);
+    expect(codes({ "src/p.ts": body })).toEqual(["ASYNC_CALLBACK_HELL"]);
   });
 });
 
 describe("the extension of each async rule, as the not-analysed notice reads it", () => {
-  it("lists plain JavaScript for no async rule", () => {
+  it("lists plain JavaScript for every async rule except the callback-pyramid heuristic", () => {
     const onJavaScript = Object.entries(ASYNC_RULE_EXTENSIONS_BY_CODE)
       .filter(([, extensions]) => extensions.includes("js") && extensions.includes("mjs") && extensions.includes("cjs"))
-      .map(([code]) => code);
-    expect(onJavaScript).toEqual([]);
-    expect(Object.keys(ASYNC_RULE_EXTENSIONS_BY_CODE).sort()).toEqual([
-      "ASYNC_CALLBACK_HELL",
-      "ASYNC_FLOATING_PROMISE",
-      "ASYNC_MISSING_AWAIT",
-      "ASYNC_THEN_WITHOUT_CATCH",
-      "ASYNC_UNHANDLED_PROMISE",
-    ]);
+      .map(([code]) => code)
+      .sort();
+    expect(onJavaScript).toEqual(["ASYNC_FLOATING_PROMISE", "ASYNC_MISSING_AWAIT", "ASYNC_THEN_WITHOUT_CATCH", "ASYNC_UNHANDLED_PROMISE"]);
   });
 });

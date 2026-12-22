@@ -56,6 +56,12 @@ export interface GuardConfig {
   cachePerformance?: boolean;
 }
 
+/**
+ * A guard supplied by code outside this package. Either a ready instance, or a function that receives the run's
+ * {@link AuditContext} and returns the guard (use the function form so the guard shares the orchestrator's context).
+ */
+export type GuardProvider = BaseGuard | ((context: AuditContext) => BaseGuard);
+
 const MEMORY_OPTION_KEYS = [
   "heapWarnMb",
   "heapCriticalMb",
@@ -83,9 +89,22 @@ function toMemoryOptions(options: MemoryAuditOptions | Record<string, unknown> |
  */
 export class GuardFactory {
   private context: AuditContext;
+  private readonly customGuards: GuardProvider[] = [];
 
   constructor(context: AuditContext) {
     this.context = context;
+  }
+
+  /**
+   * Add a guard of your own. It is created and returned by {@link createAllGuards} after the built-in guards, so
+   * it is run, filtered (`moduleFilter` / `skipModules`) and reported exactly like a built-in one.
+   *
+   * @param provider - A {@link BaseGuard} instance, or a function that builds one from the audit context
+   * @returns This factory, for chaining
+   */
+  registerGuard(provider: GuardProvider): this {
+    this.customGuards.push(provider);
+    return this;
   }
 
   /**
@@ -332,6 +351,7 @@ export class GuardFactory {
       ...(config.httpOptimizer ? [this.createHttpOptimizerGuard(config.httpOptimizer.targetPath, config.httpOptimizer.url)] : []),
       ...(config.cachePerformance ? [this.createCachePerformanceGuard()] : []),
       ...(config.envOptions ? [this.createEnvGuard(config.envOptions)] : []),
+      ...this.customGuards.map((provider) => (typeof provider === "function" ? provider(this.context) : provider)),
     ];
   }
 }

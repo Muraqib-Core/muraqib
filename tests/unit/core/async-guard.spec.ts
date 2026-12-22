@@ -766,8 +766,8 @@ db.query('SELECT', (err, result) => {
 
       guard.execute();
 
-      // `.ts` plus the extensions the rules are enabled on; `.js`, `.mjs` and `.cjs` stay out
-      expect(fileScanner.scanProjectFiles).toHaveBeenCalledWith("/project", ["ts", "tsx", "mts", "cts", "jsx"]);
+      // `.ts` plus the extensions the rules are enabled on, plain JavaScript included
+      expect(fileScanner.scanProjectFiles).toHaveBeenCalledWith("/project", ["ts", "tsx", "mts", "cts", "jsx", "js", "mjs", "cjs"]);
     });
 
     it("should include module name in result", async () => {
