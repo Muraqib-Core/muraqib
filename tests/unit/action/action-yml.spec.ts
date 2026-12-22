@@ -106,7 +106,9 @@ describe("action.yml script", () => {
       INPUT_VERSION: "",
       ...inputs,
     };
-    const result = spawnSync("bash", ["-c", script], { env, encoding: "utf8" });
+    // Same startup flags as a GitHub `shell: bash` step. Without them bash may read the user's rc files (it does when
+    // stdin is a socket), which on the Intel macOS runner put the real npx ahead of the fake one.
+    const result = spawnSync("bash", ["--noprofile", "--norc", "-c", script], { env, encoding: "utf8" });
     let args: string[];
     try {
       args = readFileSync(path.join(dir, "args"), "utf8").split("\n").filter(Boolean);
