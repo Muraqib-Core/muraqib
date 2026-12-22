@@ -61,3 +61,9 @@ describe("fill-in database URLs", () => {
     expect(scan("mysql://admin:Xk9qLm2Zr8Tw@YOUR_MYSQL_URL_HERE/db")).toBeGreaterThan(0);
   });
 });
+
+describe("file database URL", () => {
+  test("ignores a SQLite file path, which carries no credential", () => {
+    expect(findSecrets("content += 'DATABASE_URL=\"file:./db.sqlite\"';", OPTIONS)).toHaveLength(0);
+  });
+});

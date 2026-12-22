@@ -171,6 +171,8 @@ function isLocalDefaultUrl(url: URL): boolean {
  * @returns True for a loopback URL without a real credential, or an unfilled `YOUR_..._HERE` one
  */
 export function isLocalDefaultCredentialUrl(value: string): boolean {
+  // A SQLite path such as `file:./db.sqlite` has no host and no credential.
+  if (/^file:[^?#@]*$/i.test(value)) return true;
   const url = tryParseUrl(value.replace(INTERPOLATED_PORT, ""));
   return url !== undefined && (isLocalDefaultUrl(url) || isUnfilledUrl(url));
 }
