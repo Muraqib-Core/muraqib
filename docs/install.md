@@ -2,9 +2,10 @@
 title: Installation
 type: operation
 created: 2026-11-04
-updated: 2026-12-21
+updated: 2026-12-22
 sources:
   - code: package.json
+  - code: src/guard/engines/arktype-engine.ts
 verified_at: 185e41e
 ---
 
@@ -52,6 +53,8 @@ Generated from `package.json` (`peerDependencies`):
 Used for: `valibot` → `--engine valibot` / `ValibotEngine`; `arktype` → `--engine arktype` / `ArktypeEngine`; `@google/genai` → AI advisor (`--ai-advisory`, Gemini).
 
 `zod` is installed with `@muraqib/core` because the built-in environment presets use it internally. If an optional package is missing, Muraqib fails with an actionable message such as `install valibot to use engine 'valibot'`; the AI advisor degrades gracefully (a one-time warning, audit continues). HTTP probes use the built-in `fetch`, so there is no HTTP client dependency.
+
+> ⚠️ Never import an optional peer at module load time (`import type` is fine). `src/index.ts` re-exports the engines, so one static import breaks `import "@muraqib/core"` and every audit in the VS Code extension, whose bundle does not ship these packages. The CLI does not go through that entry point, so it keeps working and hides the fault.
 
 ### TypeScript for type-only cycle filtering
 
