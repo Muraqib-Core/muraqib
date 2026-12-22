@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`security-patterns-guard` reports insecure code it used to miss**: request input given to a `let` after its declaration or through an expression over several lines; `exec` under a renamed import; a shell run with `spawn("sh", ["-c", ...])` or `execFile`; SQL that starts with a comment or `(`, holds braces inside `${}`, or uses a capitalised name that holds request input; `rejectUnauthorized: false` after a ternary in a sibling property; a quoted `"secret"` key and a weak `process.env.*_SECRET` fallback. These are warnings, so a project can show new ones.
+- **`react-guard` reports an async effect on a hook with a type argument** (`useEffect<void>(async ...)`).
+
+
 ## [1.7.1] - 2026-12-22
 
 ### Fixed

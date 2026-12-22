@@ -34,7 +34,7 @@ const REACT_EXTENSIONS: string[] = ["tsx", "jsx"];
  * `React.useEffect(async x => ...)`. A name preceded by `.` (`obj.useEffect(`) or by a word character is not the
  * React hook, and `useEffect(() => { (async () => {})(); })` does not match because its first token is `(`.
  */
-const ASYNC_EFFECT = /(?<![\w$.])(?:React\s*\.\s*)?(useEffect|useLayoutEffect|useInsertionEffect)\s*\(\s*async\b\s*(?:\(|function\b|[A-Za-z_$][\w$]*\s*=>)/g;
+const ASYNC_EFFECT = /(?<![\w$.])(?:React\s*\.\s*)?(useEffect|useLayoutEffect|useInsertionEffect)\s*(?:<[^<>()=]*>\s*)?\(\s*async\b\s*(?:\(|function\b|[A-Za-z_$][\w$]*\s*=>)/g;
 
 /** A file that declares its own function or constant named like an effect hook: its calls are not React's. */
 const OWN_HOOK_DECLARATION = /\b(?:function|const|let|var|class)\s+(?:useEffect|useLayoutEffect|useInsertionEffect)\b/;
