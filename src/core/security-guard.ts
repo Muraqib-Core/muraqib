@@ -2,6 +2,9 @@ import https from "https";
 import http from "http";
 import { BaseGuard } from "./base-guard.js";
 import type { AuditResult, AuditContext, GuardFinding } from "./types.js";
+import { isLocalHostname } from "../utils/local-host.js";
+
+export { isLocalHostname };
 
 /** A structured security finding. `code` is stable and never derived from message text. */
 export type SecurityFinding = GuardFinding; // muraqib-ignore-dead: structured finding shape of SecurityAuditResult
@@ -50,24 +53,6 @@ const RECOMMENDED_CSP_DIRECTIVES = ["font-src", "img-src", "style-src", "connect
 
 /** Checks counted by the score: every header, HSTS/CSP/XFO quality and the transport. */
 const TOTAL_CHECKS = REQUIRED_HEADERS.length + RECOMMENDED_HEADERS.length + 3 + 1;
-
-/**
- * Whether a hostname (as produced by `new URL().hostname`, brackets allowed) is a loopback host:
- * `localhost`, `*.localhost`, `::1` / `[::1]` and the whole `127.0.0.0/8` block.
- *
- * @param hostname - Hostname to classify.
- * @returns True when plain HTTP to this host is acceptable (local development).
- */
-export function isLocalHostname(hostname: string): boolean {
-  let host = hostname.trim().toLowerCase();
-  if (host.startsWith("[") && host.endsWith("]")) host = host.slice(1, -1);
-  if (host.endsWith(".")) host = host.slice(0, -1);
-  if (host === "localhost" || host.endsWith(".localhost")) return true;
-  if (host === "::1" || host === "0:0:0:0:0:0:0:1") return true;
-  const octets = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-  if (octets === null) return false;
-  return octets.slice(1).every((part) => Number(part) <= 255);
-}
 
 type ProbeOutcome =
   | { kind: "response"; statusCode: number; headers: http.IncomingHttpHeaders }
