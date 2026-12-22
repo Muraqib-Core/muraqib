@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The package and the VS Code extension load without `arktype`.** `arktype` is an optional peer, but the public `ArktypeEngine` imported it at load time, so `import "@muraqib/core"` failed without it and every audit in the extension ended with `Cannot find module 'arktype'`.
+
 ### Added
 
 - **`async-guard` now reads plain JavaScript (`.js`, `.mjs`, `.cjs`).** `ASYNC_UNHANDLED_PROMISE`, `ASYNC_MISSING_AWAIT`, `ASYNC_FLOATING_PROMISE` and `ASYNC_THEN_WITHOUT_CATCH` run on them; an `error` rule is reported as a `warning` there. `ASYNC_CALLBACK_HELL` stays on TypeScript (it flagged a ternary in axios). `.then()` chains of Cypress (`cy.`) and Protractor (`browser.`) commands are not reported. Checked on axios, express, fastify, mocha, request, chalk and the Cypress kitchen-sink app: 3 findings, all real. The not-analysed notice no longer names `async-guard` for those files, only `dead-code-guard`; `async-guard` shows `ASYNC_CALLBACK_HELL` under rules not applied. `react-guard` still reads `.tsx` and `.jsx` only.
