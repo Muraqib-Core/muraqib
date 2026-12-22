@@ -72,6 +72,27 @@ const CALLBACK_CALL_START = /^(?:callback|cb)\s*\(/;
 /** The previous line ends with an arrow: accepts "((_req, callback) =>"; rejects "a(b)". */
 const ARROW_END = /=>$/;
 
+/**
+ * An arrow with no parameters and an expression body (`() => next()`) only defers an expression: it receives no
+ * result, so it is not a step of a callback chain. Accepts "() => a(b)"; rejects "() => {" and "(x) => a(x)".
+ */
+const THUNK_ARROW = /\(\s*\)\s*=>(?!\s*\{)/g;
+
+/** A function written on the line that can continue a callback chain (a thunk cannot). */
+const INLINE_CONTINUATION = /=>|\bfunction\b/;
+
+/** `callback(` or `cb(`: the callback is run here, not merely passed on. */
+const CALLBACK_IS_CALLED = /\b(?:callback|cb)\s*\(/;
+
+/**
+ * Parentheses alone are not nesting. A line with no continuation function is not a pyramid when it only defers an
+ * expression (`defer(() => transform(callback(data)))`) or only passes the callback on (`proxy(callback, empty())`).
+ */
+function onlyHandsOnOrDefers(line: string): boolean {
+  const withoutThunks = line.replace(THUNK_ARROW, "");
+  return !INLINE_CONTINUATION.test(withoutThunks) && (withoutThunks !== line || !CALLBACK_IS_CALLED.test(line));
+}
+
 /** A line that starts a JSX attribute value: `onChange={...}`, `render={...}`. */
 const JSX_PROP_START = /(?:^|\s)[A-Za-z_][\w:-]*=\{/;
 
@@ -357,11 +378,13 @@ const ASYNC_RULES: readonly AsyncRule[] = [
     // arguments (`callback(null, result)`). `callback.mock`, `callbacks` and a bare `cb()` are not a nested callback.
     // A `cb` that is the inline arrow's own parameter (`(cb) => setTimeout(cb, 0)`) is handed on, not nested, and
     // a handler passed as a JSX prop (`onChange={...}`) is React plumbing, not a callback pyramid. An arrow that only
-    // forwards to the callback (`client.on(event, (...args) => callback(type, ...args))`) is no nesting either.
+    // forwards to the callback (`client.on(event, (...args) => callback(type, ...args))`) is no nesting either,
+    // nor is a line that only passes the callback on or defers its call (see `onlyHandsOnOrDefers`).
     check: ({ trimmed, previousLine, relativePath, lineNum, inJsxAttribute }) => {
       if (CALLBACK_CALL_START.test(trimmed) && ARROW_END.test(previousLine)) return undefined;
       const callbackDepth = (trimmed.match(/\)/g) ?? []).length;
       if (callbackDepth < 3 || !CALLBACK_ARGUMENT.test(withoutForwardingCalls(trimmed)) || OWN_CALLBACK_PARAMETER.test(trimmed)) return undefined;
+      if (onlyHandsOnOrDefers(trimmed)) return undefined;
       if (mayContainJsx(relativePath) && (JSX_PROP_START.test(trimmed) || inJsxAttribute())) return undefined;
       return `Potential callback hell: ${relativePath}:${lineNum} — consider async/await`;
     },
