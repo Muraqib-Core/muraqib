@@ -2,10 +2,10 @@
 title: CI/CD and workflow integration
 type: operation
 created: 2026-11-04
-updated: 2026-12-21
+updated: 2026-12-22
 sources:
   - code: .github/workflows/ci.yml
-verified_at: f8df45f
+verified_at: 185e41e
 ---
 
 # CI/CD and workflow integration
@@ -122,6 +122,8 @@ Workflows (generated from `.github/workflows/`):
 - **Generated Docs** (`docs-check`)
 - **Security Scan** (`security-scan`)
 <!-- AUTO:ci-jobs:end -->
+
+Two jobs in `ci.yml` go beyond Linux. `cross-platform` runs type-check, build and the full suite (`vitest run --testTimeout=60000`) on `windows-latest` and `macos-latest` with Node 22.x; Node 20.12.0 is excluded there because npm does not install rolldown's native binding on those systems, so the Linux job covers 20.12.0. It also smoke-tests `audit` on `examples/demo-app` with the output piped to a file (exit `0` or `1` is accepted, a higher code fails; no ANSI escapes, and on Windows no non-ASCII characters), plus `resolve --help` and `--version`. It does not run lint. `action-smoke` runs the root `action.yml` against a freshly packed tarball: it must exit `0` on this repository and exit `1` on `examples/demo-app`. `quality-gate` waits for both. The `cross-platform` job has been defined in CI but not yet observed green on a real Windows machine (unverified; see [[windows]]).
 
 Coverage thresholds (85%) are enforced by `vitest.config.ts`; the `docs-check` job fails a PR when generated documentation is stale, and the `Docs` workflow opens a refresh PR automatically after changes land on `main`/`develop`.
 

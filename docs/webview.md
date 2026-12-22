@@ -5,7 +5,7 @@ created: 2026-11-04
 updated: 2026-11-04
 sources:
   - code: src/webview/index.ts
-verified_at: f8df45f
+verified_at: 185e41e
 ---
 
 # Documentation web view
