@@ -50,7 +50,7 @@ Append-only. Newest entries at the bottom.
 
 ## [2026-12-20] update | Windows support audit
 
-- New page: [[windows]] (hazards found and fixed, CI status, unknowns). Prose changed: [[limitations]] (platforms), [[install]], [[ci]], [[index]]. Windows is described as expected to work, with a CI job added and not yet observed green.
+- New page: [[windows]] (hazards found and fixed, CI status, unknowns). Prose changed: [[limitations]] (platforms), [[install]], [[ci]], `index.md`. Windows is described as expected to work, with a CI job added and not yet observed green.
 
 ## [2026-12-20] update | text report: Fix first, grouped by rule, line budget
 
@@ -59,3 +59,17 @@ Append-only. Newest entries at the bottom.
 ## [2026-12-21] update | `--fail-on <level>`
 
 - Prose changed: [[cli]] (flag, exit codes), [[ci]] (new "Choosing what fails the build"), [[limitations]] (exit codes), [[install]]. New CLI flag `--fail-on critical|error|warning|info`; `--fail-on-warning` kept as a synonym, the stricter wins; exit 3 still takes precedence. Hooks unchanged on purpose: they block on their own security rules.
+
+## [2026-12-21] update | decisions and custom guards
+
+- New pages in `decisions/`: [[guards-extend-baseguard]], [[ai-is-opt-in-and-never-breaks-the-audit]], [[redact-then-gate-before-sending]]. Prose changed: [[guards]] (running your own guard through `AuditOrchestrator`), `index.md`. New option `OrchestratorConfig.customGuards` and `GuardFactory.registerGuard`. The missing-key warning for `--ai-advisory` was checked: it already exists in `AuditRunner`, so nothing was added.
+
+## [2026-12-22] sync | stale pages brought up to date
+
+- Prose fixed: [[README.ar]] (platform bullet, `muraqib ai doctor`), [[agent-v2]] (floating-promise choices, env-docs-guard, `--ai-fix` live model list), [[ci]] (`cross-platform` and `action-smoke` jobs), [[development]] (`npm run precision`), [[testing]] (`runManager`, realpath trap), [[cli-routing]] (`ai` route, `--fail-on` and baseline checks, `runCommand`), [[git-hooks]] (citations), [[ci-commit-identity]] and [[validation]] (commits missing from history marked unverified).
+- Moved `verified_at` only: [[install]], [[ai]], [[cli]], [[webview]], [[sql-injection]].
+- [[windows]] gained five unverified-on-Windows items (Ctrl+C in resolve, real Gemini, `--ai-fix --dry-run`, piped output, Docker).
+
+## [2026-12-22] update | causes of past publish failures
+
+- Prose changed: [[development]] (new "Past publish failures": `EOTP` and `E404` per failed release run, read from the job logs). `verified_at` not moved.

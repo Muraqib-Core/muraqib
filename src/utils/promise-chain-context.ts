@@ -149,3 +149,17 @@ export function receiverCannotReject(masked: string, thenIndex: number): boolean
   const executor = "(?:async\\s+)?(?:\\(\\s*\\w+\\s*\\)\\s*=>|\\w+\\s*=>|function\\s*\\w*\\s*\\(\\s*\\w+\\s*\\))";
   return new RegExp(`(?<![\\w$.])${escapeRegExp(receiver)}\\s*=\\s*new\\s+Promise\\s*\\(\\s*${executor}`).test(masked);
 }
+
+/**
+ * Whether the `.then(` at `thenIndex` belongs to a Cypress or Protractor command chain (`cy.window().then(...)`,
+ * `browser.get(url).then(...)`). Those commands are enqueued, not promises, and report failures through the runner.
+ *
+ * @param masked - Source with strings and comments masked
+ * @param thenIndex - Index of the `.then(` in `masked`
+ * @returns `true` when the statement the `.then(` is in starts from `cy` or `browser`
+ */
+export function isTestRunnerCommandChain(masked: string, thenIndex: number): boolean {
+  const before = masked.slice(Math.max(0, thenIndex - 400), thenIndex);
+  const statement = before.slice(Math.max(before.lastIndexOf(";"), before.lastIndexOf("{"), before.lastIndexOf("}")) + 1);
+  return /(?<![\w$.])(?:cy|browser)\s*\./.test(statement);
+}

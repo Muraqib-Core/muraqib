@@ -8,6 +8,31 @@ export interface ChangelogRelease {
 /** Newest first. Keep the top entry in sync with `package.json` (a unit test enforces it). */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: "1.7.1",
+    date: "2026-12-22",
+    groups: [
+      {
+        title: "Fixed",
+        items: ["The package loads without the optional `arktype` peer, so `import \"@muraqib/core\"` no longer fails when it is not installed"],
+      },
+    ],
+  },
+  {
+    version: "1.7.0",
+    date: "2026-12-22",
+    groups: [
+      {
+        title: "Added",
+        items: [
+          "Baseline mode for `muraqib audit`: `--update-baseline` records the current findings, `--baseline <file>` then fails only on new ones, and `--prune` drops the ones that no longer occur",
+          "Custom guards: run your own `BaseGuard` next to the built-in ones with `customGuards` or `GuardFactory.registerGuard`",
+          "`async-guard` reads plain JavaScript (`.js`, `.mjs`, `.cjs`)",
+          "`muraqib` and `muraqib-agent` check the Node.js version and exit `2` with a clear message on one the package does not support",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.6.0",
     date: "2026-12-21",
     groups: [

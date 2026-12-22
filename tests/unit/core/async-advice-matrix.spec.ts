@@ -54,9 +54,20 @@ describe("advice for a dropped promise by file type and place", () => {
     });
   });
 
-  describe(".js (the async rules are off for plain JavaScript)", () => {
-    it.each(["useEffect body", "event handler", "async function", "top level"] as const)("%s: nothing is reported", (place) => {
-      expect(run("js", place)).toEqual([]);
+  describe(".js (a warning there)", () => {
+    it.each(["useEffect body", "event handler"] as const)("%s: the void / .catch() advice, never async", (place) => {
+      const [finding] = run("js", place);
+      expect(finding?.code).toBe("ASYNC_FLOATING_PROMISE");
+      expect(finding?.severity).toBe("warning");
+      for (const part of VOID_STYLE) expect(finding?.recommendation).toContain(part);
+    });
+
+    it("async function: the general await advice", () => {
+      expect(run("js", "async function").map((f) => [f.code, f.severity, f.recommendation])).toEqual([["ASYNC_FLOATING_PROMISE", "warning", undefined]]);
+    });
+
+    it("top level: a certain promise is reported as a warning (the general advice, which CommonJS cannot follow with a bare await)", () => {
+      expect(run("js", "top level").map((f) => [f.code, f.severity])).toEqual([["ASYNC_FLOATING_PROMISE", "warning"]]);
     });
   });
 

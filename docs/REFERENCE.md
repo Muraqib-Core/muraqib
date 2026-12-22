@@ -5,7 +5,7 @@ created: 2026-11-04
 updated: 2026-11-04
 sources:
   - code: scripts/generate-docs.mjs
-verified_at: f8df45f
+verified_at: b665e43
 ---
 
 # Reference (generated)
@@ -18,7 +18,7 @@ verified_at: f8df45f
 | Fact | Value |
 |------|-------|
 | Package | `@muraqib/core` |
-| Version | `1.6.0` |
+| Version | `1.7.1` |
 | License | ISC |
 | Node.js | `>=20.12.0` |
 | TypeScript (dev) | `n/a` |
@@ -112,14 +112,14 @@ Run `muraqib --help` for the description of each flag.
 - **Self-Audit (muraqib audit)** (`self-audit`)
 - **VS Code extension** (`extension`)
 - **Install Smoke (npm pack)** (`install-smoke`)
-- **${{ matrix.os }} / Node ${{ matrix.node-version }}** (`cross-platform`) (matrix: os windows-latest, macos-latest; node-version 22.x, 20.12.0; exclude [object Object], [object Object])
+- **${{ matrix.os }} / Node ${{ matrix.node-version }}** (`cross-platform`) (matrix: os windows-latest, macos-15-intel; node-version 22.x, 20.12.0; exclude [object Object], [object Object])
 - **GitHub Action (action.yml)** (`action-smoke`)
 - **Quality Gate** (`quality-gate`) - needs: `lint-and-build`, `test-and-coverage`, `cross-platform`, `self-audit`, `package-contents`, `security-scan`, `docs-check`, `extension`, `install-smoke`, `action-smoke`
 - **Package Contents** (`package-contents`)
 - **Generated Docs** (`docs-check`)
 - **Security Scan** (`security-scan`)
 
-## Public API (`src/index.ts`, 227 exports)
+## Public API (`src/index.ts`, 228 exports)
 
 ### Class (26)
 
@@ -356,7 +356,7 @@ Run `muraqib --help` for the description of each flag.
 |--------|-------------|--------|
 | `scan` | - | `src/scan/index.ts` |
 
-### Type (17)
+### Type (18)
 
 | Export | Description | Source |
 |--------|-------------|--------|
@@ -365,6 +365,7 @@ Run `muraqib --help` for the description of each flag.
 | `Block` | - | `src/webview/content/types.ts` |
 | `CustomSchema` | - | `src/guard/engines/custom-engine.ts` |
 | `ErrorMessage` | - | `src/env/types.ts` |
+| `GuardProvider` | A guard supplied by code outside this package. Either a ready instance, or a function that receives the run's {@link AuditContext} and returns the guard (use the function form so the guard shares the orchestrator's context). | `src/core/guard-factory.ts` |
 | `GuardSchema` | - | `src/core/types.ts` |
 | `InferSchema` | - | `src/env/types.ts` |
 | `IntersectExtension` | - | `src/env/types.ts` |

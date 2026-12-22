@@ -184,9 +184,9 @@ describe("React code that is not a defect is left alone", () => {
   });
 });
 
-describe("files that are still not read", () => {
-  it.each(["js", "mjs", "cjs"])("a floating fetch in .%s is not reported (those extensions belong to a later change)", (ext) => {
-    expect(codes({ [`src/a.${ext}`]: "export async function f() {\n  fetch('/x');\n}\n" })).toEqual([]);
+describe("plain JavaScript and files that are not read", () => {
+  it.each(["js", "mjs", "cjs"])("a floating fetch in .%s is reported", (ext) => {
+    expect(codes({ [`src/a.${ext}`]: "export async function f() {\n  fetch('/x');\n}\n" })).toEqual(["ASYNC_FLOATING_PROMISE"]);
   });
 
   it("a test file and a public/ asset are skipped in .tsx too", () => {

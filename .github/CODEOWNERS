@@ -1,0 +1,12 @@
+# Code owners are requested for review automatically on every pull request.
+# Last matching pattern wins, so put the specific paths after the default.
+
+# Default owners for everything
+*                       @Ayaalmadhon2004
+
+# Supply-chain and release surface: workflows, dependency and ownership config
+/.github/               @Ayaalmadhon2004
+/package.json           @Ayaalmadhon2004
+/package-lock.json      @Ayaalmadhon2004
+/action.yml             @Ayaalmadhon2004
+/SECURITY.md            @Ayaalmadhon2004

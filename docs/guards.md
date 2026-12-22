@@ -5,7 +5,7 @@ created: 2026-11-04
 updated: 2026-12-20
 sources:
   - code: src/core/base-guard.ts
-verified_at: 5f03f70
+verified_at: b665e43
 ---
 
 # Guards and checks
@@ -250,6 +250,29 @@ interface AuditContext {
   gitCommit?: string;      // Current git commit hash
 }
 ```
+
+## Running your own guard
+
+You do not need to change this package to add a guard. Pass it to the orchestrator; it runs after the built-in guards, is timed and error-contained like them, and is filtered by `moduleFilter` / `skipModules` on its module name.
+
+```typescript
+import { AuditOrchestrator, BaseGuard, type AuditContext, type AuditResult } from '@muraqib/core';
+
+class LicenseGuard extends BaseGuard {
+  constructor(context?: AuditContext) {
+    super('license-guard', context);
+  }
+  async execute(): Promise<AuditResult> {
+    return this.ok('licenses checked');
+  }
+}
+
+const result = await AuditOrchestrator.create(context, {
+  customGuards: [(ctx) => new LicenseGuard(ctx)], // or a ready instance
+}).execute();
+```
+
+`GuardFactory.registerGuard(...)` does the same on a factory you hold. Registrations belong to that one instance; there is no global registry. Why it is built this way: [[guards-extend-baseguard]].
 
 ## Adding a New Guard
 

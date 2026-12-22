@@ -65,11 +65,12 @@ export class ResolutionEngine {
         reason: `Resolves ${problem.advisoryCount} applicable OSV security advisories.`,
       };
 
-      // Plan A: OSV-derived candidate
+      // Candidate plan: OSV-derived fixed-version boundary
+      const directionLabel = direction === "upgrade" ? "Upgrade" : "Downgrade";
       const planA: ResolutionPlan = {
         id: `plan-${problem.package}-candidate`,
-        title: `Candidate ${direction === "upgrade" ? "Upgrade" : "Downgrade"}`,
-        planName: `Plan A — Candidate ${direction === "upgrade" ? "Upgrade" : "Downgrade"}`,
+        title: `Candidate ${directionLabel}`,
+        planName: `Candidate ${directionLabel} — ${problem.package} ${currentVer} → ${selectedCandidate}`,
         reason: `Uses an OSV fixed-version boundary reported for ${problem.advisoryCount} applicable advisories.`,
         changes: [baseChange],
         findingsResolved: [finding],
@@ -109,7 +110,7 @@ export class ResolutionEngine {
         const planB: ResolutionPlan = {
           id: `plan-${problem.package}-coordinated`,
           title: "Coordinated Upgrade",
-          planName: "Plan B — Coordinated Upgrade",
+          planName: `Coordinated Upgrade — ${coordinatedChanges.map((c) => c.packageName).join(" + ")} → ${selectedCandidate}`,
           reason: `Coordinates upgrade of ${problem.package} with related ecosystem packages (${relatedPackages.join(", ")}).`,
           changes: coordinatedChanges,
           findingsResolved: [finding],

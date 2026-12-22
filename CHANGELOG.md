@@ -7,8 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-22
+
+### Fixed
+
+- **The package and the VS Code extension load without `arktype`.** `arktype` is an optional peer, but the public `ArktypeEngine` imported it at load time, so `import "@muraqib/core"` failed without it and every audit in the extension ended with `Cannot find module 'arktype'`.
+## [1.7.0] - 2026-12-22
+
+### Upgrade notes
+
+- **Plain JavaScript can show new warnings.** `async-guard` now reads `.js`, `.mjs` and `.cjs`. They are warnings, so they change the exit code only with `--fail-on warning` (or `--fail-on info`).
+- **An unsupported Node.js now exits `2`** with a message, before anything else loads.
+
 ### Added
 
+- **`muraqib` and `muraqib-agent` check the running Node.js against the installed package's own `engines.node`.** On a version outside it (for example Node 18), the command prints the required range and the running version and exits `2`, instead of failing with a syntax or module error from the compiled code. The check is `bin/node-guard.js`, plain JavaScript that reads the package's `package.json` before anything else loads; a range it cannot read (`^`, `~`, `x`, hyphen) or a missing file never blocks. See `docs/cli.md`.
+- **`async-guard` now reads plain JavaScript (`.js`, `.mjs`, `.cjs`).** `ASYNC_UNHANDLED_PROMISE`, `ASYNC_MISSING_AWAIT`, `ASYNC_FLOATING_PROMISE` and `ASYNC_THEN_WITHOUT_CATCH` run on them; an `error` rule is reported as a `warning` there. `ASYNC_CALLBACK_HELL` stays on TypeScript (it flagged a ternary in axios). `.then()` chains of Cypress (`cy.`) and Protractor (`browser.`) commands are not reported. Checked on axios, express, fastify, mocha, request, chalk and the Cypress kitchen-sink app: 3 findings, all real. The not-analysed notice no longer names `async-guard` for those files, only `dead-code-guard`; `async-guard` shows `ASYNC_CALLBACK_HELL` under rules not applied. `react-guard` still reads `.tsx` and `.jsx` only.
+- **Custom guards: `OrchestratorConfig.customGuards` and `GuardFactory.registerGuard`.** An outside program can run its own `BaseGuard` next to the built-in guards by passing an instance, or a function that receives the run's `AuditContext`. Custom guards are appended after the built-in ones and go through the same `moduleFilter` / `skipModules`, timing and error containment; registrations belong to one factory, with no global registry. New type export `GuardProvider`. Three decision records under `docs/decisions/`. See `docs/guards.md`.
 - **Baseline mode: `--baseline <file>`, `--update-baseline` and `--prune`** for `muraqib audit`. `--update-baseline` records the current findings in `.muraqib-baseline.json` (or the file named by `--baseline`) and exits `0`; `--baseline <file>` hides the findings that file accepts, so only new findings fail the run; `--prune` (with `--baseline`) removes from the file the accepted findings that no longer occur, adds nothing, and cannot be combined with `--update-baseline` (exit `2`). A finding is identified by module, rule code, project-relative file and message, never by its line number, so moving code does not make a known finding new; identical findings share an entry with a count. The scan layer (`--osv`, `--docker`, `--ai-advisory`) is covered too: after the accepted findings are hidden its blocking policy is applied again to what is left (`build`: critical and high, `prod`: also medium), so a run whose only blocking findings were accepted exits `0`. A scanner failure (exit `3`) is never hidden. The report shows how many findings the baseline hid and how many no longer occur (`baselined` in JSON, present whenever a baseline option is used); `--format sarif` writes `baselineState: "new"` on the remaining results and `properties.baseline` on the run. A missing or invalid baseline file is an error, and the flags exit `2` on commands other than `audit`. See `docs/cli.md`.
 
 ## [1.6.0] - 2026-12-21
