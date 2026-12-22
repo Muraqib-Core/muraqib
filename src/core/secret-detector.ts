@@ -15,7 +15,9 @@ import { decodeBasicCredentials, MIN_BASIC_TOKEN_LENGTH, parseCredentialPair } f
 import { TOKEN_FORMATS } from "./secret-formats.js";
 import { isKnownExampleValue, isPlaceholderToken, KNOWN_EXAMPLE_VALUES } from "../utils/known-example-values.js";
 import type { DetectedSecret, FindSecretsOptions, SecretMatch, SecretType } from "./secret-formats.js";
-import { isExposedEnvValue, isPlaceholder, isSensitiveKey, safeDecode, shannonEntropy, tryParseUrl } from "./secret-values.js";
+import {
+  isExposedEnvValue, isLocalDefaultCredentialUrl, isPlaceholder, isSamplePassword, isSensitiveKey, safeDecode, shannonEntropy, tryParseUrl,
+} from "./secret-values.js";
 
 export type { DetectedSecret, FindSecretsOptions, SecretMatch, SecretType } from "./secret-formats.js";
 export {
@@ -54,12 +56,6 @@ interface AssignmentRule {
 }
 
 
-/** Passwords that appear in documentation and local setups rather than in production. */
-const SAMPLE_CREDENTIALS = new Set([
-  "password", "pass", "passwd", "secret", "changeme", "change-me", "123456", "12345678",
-  "postgres", "root", "admin", "test", "example", "user", "username", "mysecret", "hunter2",
-]);
-
 /** The credential part of a value: the password of a URL, otherwise the value itself. */
 function credentialOf(value: string): string {
   const url = tryParseUrl(value);
@@ -68,7 +64,7 @@ function credentialOf(value: string): string {
 
 const isSampleCredential = (value: string): boolean => {
   const credential = credentialOf(value).toLowerCase();
-  return SAMPLE_CREDENTIALS.has(credential) || /^(.)\1+$/.test(credential);
+  return isSamplePassword(credential);
 };
 
 /** A quoted assignment is blocking when its value is long, not a placeholder and not a sample. */
@@ -253,14 +249,14 @@ function toMatch(rule: TextRule, match: RegExpMatchArray, content: string, optio
 }
 
 /**
- * A documented example or an obvious placeholder is dropped when `ignorePlaceholders` is set (see `known-example-values.ts`):
+ * A documented example, an obvious placeholder or a local development URL with a default password is dropped when `ignorePlaceholders` is set (see `known-example-values.ts`):
  * a token-format match is judged as a whole, an assignment by its quoted value. A real-format key that is not a known example stays.
  */
 function isDroppedPlaceholder(rule: TextRule, match: RegExpMatchArray, options: FindSecretsOptions): boolean {
   if (!options.ignorePlaceholders) return false;
   if (rule.valueGroup === undefined) return rule.heuristic ? false : isKnownExampleValue(match[0]);
   const value = match[rule.valueGroup];
-  return value !== undefined && (isPlaceholder(value) || KNOWN_EXAMPLE_VALUES.has(value));
+  return value !== undefined && (isPlaceholder(value) || KNOWN_EXAMPLE_VALUES.has(value) || isLocalDefaultCredentialUrl(value));
 }
 
 /**
