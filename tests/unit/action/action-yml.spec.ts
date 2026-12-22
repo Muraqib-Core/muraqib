@@ -113,13 +113,13 @@ describe("action.yml script", () => {
     } catch {
       args = [];
     }
-    return { status: result.status, args, output: readFileSync(out, "utf8"), summary: readFileSync(summary, "utf8") };
+    return { status: result.status, stderr: result.stderr, args, output: readFileSync(out, "utf8"), summary: readFileSync(summary, "utf8") };
   }
 
   itPosix("runs this package's version by default and writes the scorecard to the summary", () => {
     const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")) as { version: string };
     const result = run({});
-    expect(result.status).toBe(0);
+    expect(result.status, result.stderr).toBe(0);
     expect(result.args).toContain(`@muraqib/core@${pkg.version}`);
     expect(result.args).toContain("--fail-on=error");
     expect(result.args).toContain("--report");
@@ -129,6 +129,7 @@ describe("action.yml script", () => {
 
   itPosix("maps the inputs to CLI flags", () => {
     const result = run({ INPUT_FAIL_ON: "warning", INPUT_ENVIRONMENT: "prod", INPUT_OSV: "true", INPUT_DOCKER: "true", INPUT_PATH: "app", INPUT_REPORT: "false", INPUT_VERSION: "1.2.3" });
+    expect(result.status, result.stderr).toBe(0);
     expect(result.args).toEqual(expect.arrayContaining(["@muraqib/core@1.2.3", "--fail-on=warning", "--env=prod", "--osv", "--docker", "--project=app"]));
     expect(result.args).not.toContain("--report");
     expect(result.summary).toBe("");
@@ -136,14 +137,14 @@ describe("action.yml script", () => {
 
   itPosix("fails the step with the CLI exit code and still reports it", () => {
     const result = run({}, 3);
-    expect(result.status).toBe(3);
+    expect(result.status, result.stderr).toBe(3);
     expect(result.output).toContain("exit-code=3");
     expect(result.summary).toContain("# Scorecard");
   });
 
   itPosix("keeps a hostile path as one argument and never runs it", () => {
     const result = run({ INPUT_PATH: '$(touch pwned); "x' });
-    expect(result.status).toBe(0);
+    expect(result.status, result.stderr).toBe(0);
     expect(result.args).toContain('--project=$(touch pwned); "x');
   });
 
