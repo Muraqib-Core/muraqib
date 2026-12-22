@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The package and the VS Code extension load without `arktype`.** `arktype` is an optional peer, but the public `ArktypeEngine` imported it at load time, so `import "@muraqib/core"` failed without it and every audit in the extension ended with `Cannot find module 'arktype'`.
 ## [1.7.0] - 2026-12-22
 
 ### Upgrade notes
