@@ -33,7 +33,7 @@ verified_at: 0873333
 
 ## What the checks can and cannot see
 
-- **Regex analysis, not data flow, by default.** `security-patterns-guard` is a lexical check; the opt-in `sql-injection-guard` follows values inside one function ([[sql-injection]]). A value that reaches `eval`, a shell command or SQL through a function parameter, another function or another file is not seen. The rules and what they miss are listed in [[guards]].
+- **Regex analysis, not data flow, by default.** `security-patterns-guard` is a lexical check; the opt-in `sql-injection-guard` follows values inside a function and through calls to functions of the same file, not into other files ([[sql-injection]]). Otherwise, a value that reaches `eval`, a shell command or SQL through a function parameter, another function or another file is not seen. The rules and what they miss are listed in [[guards]].
 - **Languages.** Node, TypeScript and JavaScript only. Vue, Svelte and Angular templates and other languages are not analysed. React has one rule (`REACT_ASYNC_EFFECT`, `src/core/react-guard.ts`).
 - **Plain JavaScript is partial.** `async-guard` reads `.js`, `.mjs` and `.cjs` with every rule except `ASYNC_CALLBACK_HELL` (an `error` rule is a warning there; trial on 7 public projects gave 3 findings, all real, so the sample is small). `dead-code-guard` reads `.ts`, `.tsx`, `.mts`, `.cts` and `.jsx` only, and `react-guard` reads `.tsx` and `.jsx` only: components written in `.js` are not checked. The report says what was left out (`N .js file(s) not analysed by dead-code-guard`), and the exit code does not change.
 - **Skipped files.** Files over 1 MB, with a line over 2,000 characters, unreadable or not UTF-8 are counted in the report as skipped, not analysed.
