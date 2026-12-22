@@ -6,6 +6,7 @@ updated: 2026-12-22
 sources:
   - code: src/hooks/install.ts
   - code: src/hooks/cli.ts
+  - code: src/hooks/availability.ts
   - code: tests/unit/hooks/install.spec.ts
 verified_at: 185e41e
 ---
@@ -23,6 +24,10 @@ verified_at: 185e41e
 The result is `{ gitRoot, dir, kind }` with `kind` one of `git`, `hooksPath` or `husky`. Running outside a repository throws "Not a git repository".
 
 Install edits an existing hook in place and only adds or updates Muraqib's marked block. A hook file that is not a shell script is skipped with a reason, and the command then exits 1 (`src/hooks/install.ts:102`, `src/hooks/cli.ts`). Uninstall also checks the default `.git/hooks` directory, so blocks left from before `core.hooksPath` was set are removed (`src/hooks/install.ts:150`).
+
+The hook never blocks when it cannot find Muraqib, so install checks that up front: `canHookRunMuraqib` (`src/hooks/availability.ts`) repeats the block's lookup, and `hook install` warns when it fails.
+
+> ⚠️ `npx`, `npm run`, pnpm dlx and bunx put `node_modules/.bin` folders on `PATH` that a later `git commit` does not have. `canHookRunMuraqib` must keep ignoring them, or an `npx` install looks fine while nothing is checked.
 
 > ⚠️ git prints the repository root with forward slashes even on Windows, while `dir` is built with `path.resolve`. `resolveHooksLocation` passes the root through `path.resolve` so both fields use the platform's separator; without that, Windows callers see a mixed-separator result and equality checks fail (`src/hooks/install.ts:60`).
 
