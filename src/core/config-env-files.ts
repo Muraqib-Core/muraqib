@@ -6,6 +6,7 @@ import { join } from "path";
 import { readDirEntries } from "../shared/fs-safe.js";
 import { trackedEnvFiles, isGitIgnored } from "./helpers/git-protection.js";
 import { isExposedEnvValue, matchesSecretPattern } from "./secret-detector.js";
+import { isSampleSecretValue } from "./secret-values.js";
 import { isNonProductionPath } from "../utils/non-production-path.js";
 import { getSensitiveMuraqibEnvKeys } from "./env-options.js";
 import { ENV_FILE_PATTERN, ENV_TEMPLATE_PATTERN, parseEnvEntries } from "./helpers/env-parser.js";
@@ -21,9 +22,15 @@ function readEnvEntries(filePath: string): EnvEntry[] {
   }
 }
 
-/** Names of entries whose values look like real secrets (values are never reported). */
-function exposedKeys(entries: readonly EnvEntry[], sensitiveKeys: ReadonlySet<string>): string[] {
-  return entries.filter((e) => isExposedEnvValue(e.key, e.value, sensitiveKeys)).map((e) => e.key);
+/**
+ * Names of entries whose values look like real secrets (values are never reported). In an example, fixture, test or
+ * documentation folder a sample word (`supersecret`, `password`) is a placeholder, not a secret.
+ */
+function exposedKeys(file: string, entries: readonly EnvEntry[], sensitiveKeys: ReadonlySet<string>): string[] {
+  const example = isNonProductionPath(file);
+  return entries
+    .filter((e) => isExposedEnvValue(e.key, e.value, sensitiveKeys) && !(example && isSampleSecretValue(e.value)))
+    .map((e) => e.key);
 }
 
 /**
@@ -59,7 +66,7 @@ export function checkEnvFiles(root: string, issues: ConfigIssue[], reports: stri
     const entries = readEnvEntries(join(root, file));
     // An unreadable or empty env file exposes nothing, so it is not worth a finding.
     if (entries.length === 0) continue;
-    const secrets = exposedKeys(entries, sensitiveKeys);
+    const secrets = exposedKeys(file, entries, sensitiveKeys);
     const illustration = isIllustrationFile(file, entries, secrets);
     if (secrets.length > 0) {
       issues.push({
@@ -84,7 +91,7 @@ export function checkEnvFiles(root: string, issues: ConfigIssue[], reports: stri
 
   for (const file of localEnvFiles(root)) {
     if (tracked.includes(file) || isGitIgnored(root, file)) continue;
-    const secrets = exposedKeys(readEnvEntries(join(root, file)), sensitiveKeys);
+    const secrets = exposedKeys(file, readEnvEntries(join(root, file)), sensitiveKeys);
     if (secrets.length === 0) continue;
     issues.push({
       type: "exposed_secret",
