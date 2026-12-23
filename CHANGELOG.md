@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Rules for NoSQL injection, SSRF, open redirect, XSS and MD5/SHA-1 password hashes in `security-patterns-guard`.
+- **`security-patterns-guard` reports passwords handled as plain text (`SEC_PLAINTEXT_PASSWORD`) and unsafe `express-session` cookie settings (`SEC_SESSION_COOKIE`)**, both as a `warning`. The request rules also cover: a `$where` built from a function parameter, a whole `req.body` / `req.query` as a MongoDB filter, a server request to a URL built by appending to request input, template auto-escaping turned off (`SEC_XSS`), and MD5 / SHA-1 of a password through a separate `.update()`, `md5()` or `sha1()`.
 
 ### Fixed
 

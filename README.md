@@ -138,7 +138,7 @@ A plain `muraqib audit` runs 12 modules. The rest need a URL, a flag or an envir
 | `compatibility-guard` | Node engine ranges, end-of-life runtimes, peer dependencies, deprecated packages | error, warning |
 | `config-guard` | Config and env files: missing or invalid values, unsafe settings, missing `package.json` fields | critical, error, warning, info |
 | `env-docs-guard` | Variables read in source but missing from `.env.example` | warning |
-| `security-patterns-guard` | `eval`, shell, SQL and `$where` built from request input (error); disabled TLS, weak signing secrets, SSRF, open redirect, XSS, operator injection, MD5/SHA-1 passwords (warning) | error, warning |
+| `security-patterns-guard` | `eval`, shell, SQL and `$where` built from request input (error); disabled TLS, weak signing secrets, SSRF, open redirect, XSS, operator injection, MD5/SHA-1 or plain-text passwords, unsafe session cookies (warning) | error, warning |
 | `docker-guard` | Dockerfile, compose and `.dockerignore` rules | varies by rule |
 | `dead-code-guard` | Empty functions, unreachable branches, unused exports | warning, info |
 | `react-guard` | `async` callback given to `useEffect` | warning |
