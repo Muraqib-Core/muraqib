@@ -54,6 +54,15 @@ describe("SQL statements", () => {
   });
 });
 
+describe("a long run of comments before a statement", () => {
+  it("is read in linear time", () => {
+    const source = "db.query(`" + "/**/".repeat(70) + "x ${req.query.a}`);";
+    const started = performance.now();
+    expect(codes(source)).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+});
+
 describe("TLS verification next to an unrelated condition", () => {
   it.each(["const o = { port: tls ? 443 : 80, rejectUnauthorized: false };", "const o = { ok: a && b, rejectUnauthorized: false };"])("reports %s", (source) => {
     expect(codes(source)).toEqual(["SEC_TLS_DISABLED"]);

@@ -32,7 +32,7 @@ import type { SecurityPatternFinding, SecurityRule } from "./types.js";
 
 const QUERY_CALL = /\.\s*(?:query|execute|raw|\$queryRawUnsafe|\$executeRawUnsafe)\s*\(/g;
 /** The start of a SQL statement, looked for at the beginning of the first literal. */
-const SQL_START = /^(?:\s|\(|\/\*[\s\S]*?\*\/|--[^\n]*\n)*(?:select|insert|update|delete|with|drop|truncate|alter|create|replace|merge|call)\b/i;
+const SQL_START = /^(?:\s|\(|\/\*(?:[^*]|\*(?!\/))*\*\/|--[^\n]*\n)*(?:select|insert|update|delete|with|drop|truncate|alter|create|replace|merge|call)\b/i;
 /** `const NAME = "literal"` / a number / a template with no `${}`. */
 const CONSTANT_DECLARATION = /\bconst\s+([A-Za-z_$][\w$]*)\s*(?::\s*[^=\n;]+)?=\s*(?:"[^"\n]*"|'[^'\n]*'|`[^`$]*`|-?\d+(?:\.\d+)?)\s*(?:as\s+const\s*)?[;,\n]/g;
 const QUOTES = "\"'`";
