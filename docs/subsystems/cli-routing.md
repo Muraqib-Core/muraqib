@@ -2,11 +2,12 @@
 title: CLI entry and command routing
 type: subsystem
 created: 2026-11-04
-updated: 2026-12-20
+updated: 2026-12-23
 sources:
   - code: src/cli/index.ts
   - code: src/cli/commands.ts
   - code: src/cli/args.ts
+  - code: src/cli/workflow.ts
   - code: src/cli/audit-report.ts
   - code: src/cli/formatters.ts
   - code: src/cli/text-report.ts
@@ -31,6 +32,10 @@ old single file.
 5. Everything else is parsed by `parseArgs` (`src/cli/args.ts`), the project root is
    resolved, and `runCommand` dispatches `audit`, `agent`, `context`, `tool-schema` and the
    interactive mode.
+
+## Which URLs the workflow runner probes
+
+The network latency, security-header and HTTP optimizer stages of the workflow runner (`src/cli/workflow.ts`) probe only a URL the user gave: `--url` serves all three, `--security-url` alone serves only the security stage. Without one they print `Skipped` and count as skipped, not passed. `runAuditWorkflow` and `runAudit` behave the same for library callers.
 
 ## `--skip-modules` is not a legacy flag
 
