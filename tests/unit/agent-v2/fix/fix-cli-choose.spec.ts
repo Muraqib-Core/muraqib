@@ -1,3 +1,4 @@
+import { TRUSTED_PROJECT_NOTICE } from "../../../../src/agent-v2/fix/command-check.js";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -104,7 +105,7 @@ describe("fix --choose", () => {
     expect(await runAgentCli(fixArgs(root, patch, "ffffffffffff=async"))).toBe(0);
     const text = out.join("");
     expect(text).toContain(`Decision needed for ${id}`);
-    expect(err.join("")).toBe("");
+    expect(err.join("")).toBe(`Note: ${TRUSTED_PROJECT_NOTICE}\n`);
     expect(existsSync(patch)).toBe(false);
     expect(hashTree(root)).toBe(before);
   });
