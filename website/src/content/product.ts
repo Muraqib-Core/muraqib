@@ -1,11 +1,11 @@
 /**
  * Product facts shown on the site. Every entry names the file in the Muraqib repository it was checked
- * against, so drift can be found by reading that file. Facts describe the published @muraqib/core 1.5.0.
+ * against, so drift can be found by reading that file. Facts describe the @muraqib/core 1.8.0.
  */
 
 export const PACKAGE = {
   name: "@muraqib/core",
-  version: "1.5.0",
+  version: "1.8.0",
   license: "ISC",
   node: ">=20.12.0",
   repository: "https://github.com/Muraqib-Core/muraqib",
@@ -53,7 +53,7 @@ export interface GuardGroup {
 /**
  * The 12 modules a plain `muraqib audit` runs, grouped for reading.
  * Source: README.md "What it checks", docs/REFERENCE.md (generated from the guard classes), and the module list
- * of a real 1.5.0 run on examples/demo-app ("Modules: 12 ran").
+ * of a real 1.8.0 run on examples/demo-app ("Modules: 12 ran").
  */
 export const DEFAULT_GUARDS: readonly GuardGroup[] = [
   {
@@ -198,14 +198,11 @@ export interface ExitCode {
   readonly meaning: string;
 }
 
-/**
- * Exit codes of `muraqib audit` in 1.5.0. Source: src/core/audit-exit-code.ts (0, 1, 3) and src/cli/commands.ts (130).
- * Exit 2 for unknown options is on main but unreleased (CHANGELOG.md [Unreleased]); the published 1.5.0 ignores an
- * unknown option, so it is deliberately left out here.
- */
+/** Exit codes of `muraqib audit`. Source: README.md "Exit codes", src/core/audit-exit-code.ts and src/shared/usage-error.ts. */
 export const EXIT_CODES: readonly ExitCode[] = [
   { code: "0", meaning: "No blocking findings. Warnings and info do not fail the run." },
   { code: "1", meaning: "At least one finding at or above --fail-on (default error: critical or error)." },
+  { code: "2", meaning: "Usage error: an unknown option or command, or an invalid --fail-on value. Nothing is audited." },
   { code: "3", meaning: "A scanner failed, so the result is not reliable. Takes precedence over 1." },
   { code: "130", meaning: "Interactive mode (-i) cancelled." },
 ];
