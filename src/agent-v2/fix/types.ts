@@ -1,3 +1,4 @@
+import type { ConsoleMethod } from "./console-rule.js";
 import type { AgentIssue } from "../../agent/types.js";
 import type { FixClass, PlanStep } from "../types.js";
 
@@ -63,6 +64,8 @@ export interface FixContext {
   originalRoot?: string;
   /** User choices for decisions, keyed by issue id. */
   choices: ReadonlyMap<string, string>;
+  /** Which console method the project's lint allows in a file (see `console-rule.ts`). Absent: lint is not consulted. */
+  consoleMethod?: ((file: string) => ConsoleMethod) | undefined;
 }
 
 /** A repair strategy for one fix class. Pure: it reads the project and returns proposals, it never writes. */

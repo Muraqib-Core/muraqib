@@ -12,11 +12,22 @@ import { CLOSERS, OPENERS, lineStartOffset, scanStatementEnd } from "./statement
  * Works on source whose strings, template text and comments are masked, so nothing inside them is read as code.
  */
 
-/** The handler appended in TypeScript files: visible (the error is logged), never silent. */
-export const CATCH_SUFFIX = ".catch((error: unknown) => { console.error(error); })";
+/**
+ * The appended handler: visible (the error is logged), never silent.
+ *
+ * @param typed - False for plain JavaScript, where the parameter has no type annotation
+ * @param method - The console method the project's lint allows
+ * @returns The `.catch(...)` text
+ */
+export function catchSuffix(typed: boolean, method: "error" | "warn"): string {
+  return `.catch((error${typed ? ": unknown" : ""}) => { console.${method}(error); })`;
+}
 
-/** The same handler without a type annotation, for plain JavaScript files (`.jsx`, `.js`, `.mjs`, `.cjs`). */
-export const JS_CATCH_SUFFIX = ".catch((error) => { console.error(error); })";
+/** The handler where `console.error` is allowed, for TypeScript files. */
+export const CATCH_SUFFIX = catchSuffix(true, "error");
+
+/** The same handler for plain JavaScript files (`.jsx`, `.js`, `.mjs`, `.cjs`). */
+export const JS_CATCH_SUFFIX = catchSuffix(false, "error");
 
 /** Extensions in which TypeScript syntax (`(error: unknown)`, `Promise<T>`) is a syntax error. */
 export const PLAIN_JAVASCRIPT: ReadonlySet<string> = new Set(["js", "jsx", "mjs", "cjs"]);
@@ -243,9 +254,10 @@ function labelOf(text: string): string {
  * @param masked - The same file with strings, template text and comments blanked (same length)
  * @param line - The line the audit reported
  * @param typed - False for plain JavaScript, where the handler has no type annotation
+ * @param method - The console method the handler logs with
  * @returns `none` when the statement has no promise chain, `skip` with a reason for an unsafe shape, or the insertion
  */
-export function analyzeChain(source: string, masked: string, line: number, typed: boolean): ChainAnalysis {
+export function analyzeChain(source: string, masked: string, line: number, typed: boolean, method: "error" | "warn" = "error"): ChainAnalysis {
   const token = anchorOffset(masked, line);
   if (token === -1) return { kind: "skip", reason: `no statement starts at line ${line}` };
   const start = findStatementStart(masked, token);
@@ -257,6 +269,6 @@ export function analyzeChain(source: string, masked: string, line: number, typed
   if (end <= token) return { kind: "skip", reason: "the statement that holds the chain could not be located" };
   const reason = shapeReason(text) ?? handlingReason(text);
   if (reason !== undefined) return { kind: "skip", reason };
-  const insertion = appendTo(source, end, text, typed ? CATCH_SUFFIX : JS_CATCH_SUFFIX);
+  const insertion = appendTo(source, end, text, catchSuffix(typed, method));
   return { kind: "fix", offset: insertion.offset, text: insertion.text, label: labelOf(text) };
 }
