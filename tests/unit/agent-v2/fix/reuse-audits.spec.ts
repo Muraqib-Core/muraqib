@@ -47,7 +47,7 @@ async function realFix(root: string, noop = false): Promise<ProposedFix> {
 function fixFor(root: string, issues: readonly AgentIssue[], noop: boolean): ProposedFix {
   const current = readFileSync(join(root, "src/a.ts"), "utf-8");
   const content = noop ? `${current}// touched\n` : fixContent(current);
-  return fixOf({ resolves: issues.filter((i) => i.file?.endsWith("a.ts") === true).map((i) => i.id), edits: [{ file: "src/a.ts", content }] });
+  return fixOf({ resolves: issues.filter((i) => i.module === "async-guard" && i.file?.endsWith("a.ts") === true).map((i) => i.id), edits: [{ file: "src/a.ts", content }] });
 }
 
 describe("verifyFix baseline", () => {

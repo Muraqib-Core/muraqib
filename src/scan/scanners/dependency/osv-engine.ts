@@ -2,7 +2,8 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type { ScannerEngine, ScanContext, ScanResult } from "../../core/contracts/scanner-engine.js";
 import { createScanIssue, type DependencyType, type ScanIssueInput } from "../../core/findings/finding.js";
-import { queryOsv, type OsvVulnerability, type OsvVulnerabilityEvent } from "./osv-client.js";
+import { readLockedPackages, type LockedPackages } from "./installed-packages.js";
+import { queryOsv, queryOsvBatch, type OsvVulnerability, type OsvVulnerabilityEvent } from "./osv-client.js";
 import { nonEmpty } from "../../../utils/defaults.js";
 import { compareVersions } from "../../../utils/version-compare.js";
 import { stripBom } from "../../../shared/json-text.js";
@@ -12,7 +13,16 @@ interface PackageToScan {
   declaredVersion: string;
   installedVersion: string;
   dependencyType: DependencyType;
+  /** File the finding points at. */
+  file: string;
+  /** Finding key; the bare name only for a version the root `package.json` declares, which `resolve` may change. */
+  key: string;
 }
+
+/** Declarations that name local code, which has no registry version to check. */
+const LOCAL_PROTOCOL = /^(?:workspace|link|file|portal):/;
+
+const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 
 const PRERELEASE_MARKERS = ["-beta", "-rc", "-alpha"];
 
@@ -110,45 +120,18 @@ export class OsvScanner implements ScannerEngine {
       }
     }
 
-    if (packageMap.size === 0) {
+    const locked = readLockedPackages(context.projectPath);
+    const packagesToScan: PackageToScan[] = locked
+      ? this.fromLockfile(context.projectPath, packageMap, locked)
+      : Array.from(packageMap, ([name, meta]) => this.fromDeclaration(context.projectPath, name, meta));
+
+    if (packagesToScan.length === 0) {
       return {
         scanner: this.name,
         status: "success",
         findings: [],
       };
     }
-
-    const packagesToScan: PackageToScan[] = Array.from(packageMap.entries()).map(
-      ([name, meta]) => {
-        const declaredVersion = nonEmpty(meta.declaredVersion, "latest");
-        let installedVersion = declaredVersion.replace(/[\^~]/g, "");
-
-        const installedPkgPath = path.join(
-          context.projectPath,
-          "node_modules",
-          name,
-          "package.json"
-        );
-
-        if (fs.existsSync(installedPkgPath)) {
-          try {
-            const installedJson = JSON.parse(stripBom(fs.readFileSync(installedPkgPath, "utf8")));
-            if (installedJson.version) {
-              installedVersion = installedJson.version;
-            }
-          } catch {
-            // Fall back to clean declared version
-          }
-        }
-
-        return {
-          name,
-          declaredVersion,
-          installedVersion,
-          dependencyType: meta.dependencyType,
-        };
-      }
-    );
 
     const findings: ScanIssueInput[] = [];
     let hasNetworkErrors = false;
@@ -157,12 +140,20 @@ export class OsvScanner implements ScannerEngine {
     let skippedQueries = 0;
     const diagnostics: string[] = [];
 
+    let toQuery = packagesToScan;
+    if (locked) {
+      const narrowed = await this.withAdvisories(packagesToScan);
+      if ("error" in narrowed) return { scanner: this.name, status: "failed", findings: [], error: narrowed.error };
+      toQuery = narrowed.toQuery;
+      successfulQueries += packagesToScan.length - toQuery.length;
+    }
+
     // Concurrency-limited execution
     await this.runWithConcurrency(
-      packagesToScan,
+      toQuery,
       this.concurrencyLimit,
       async (pkg) => {
-        if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(pkg.installedVersion)) {
+        if (!EXACT_VERSION.test(pkg.installedVersion)) {
           skippedQueries += 1;
           diagnostics.push(
             `Skipped ${pkg.name}: '${pkg.declaredVersion}' did not resolve to an exact installed version.`
@@ -192,15 +183,15 @@ export class OsvScanner implements ScannerEngine {
           const affectedRanges = this.extractAffectedRanges(vulns);
 
           findings.push({
-            id: `osv-${pkg.name}`,
+            id: `osv-${pkg.key}`,
             title: `Dependency Problem: ${pkg.name}`,
             message: `Package '${pkg.name}' (${pkg.installedVersion}) has ${vulns.length} known ${vulns.length > 1 ? "vulnerabilities" : "vulnerability"}.`,
             severity: "high",
             category: "security",
             source: this.name,
             confidence: "confirmed",
-            key: pkg.name,
-            file: "package.json",
+            key: pkg.key,
+            file: pkg.file,
             evidence: `Installed: ${pkg.installedVersion}, Declared: ${pkg.declaredVersion}`,
             // Do NOT generate pre-cooked remediation string. ResolutionEngine decides which resolution plans are valid.
             dependencyProblem: {
@@ -242,6 +233,82 @@ export class OsvScanner implements ScannerEngine {
       status: "success",
       findings: findings.sort((a, b) => a.id.localeCompare(b.id)).map(createScanIssue),
     };
+  }
+
+  /**
+   * A lockfile lists thousands of packages: one batch query says which have advisories, so only those are asked for
+   * in detail. Every package stays when the endpoint has no batch query.
+   */
+  private async withAdvisories(packages: PackageToScan[]): Promise<{ toQuery: PackageToScan[] } | { error: string }> {
+    const exact = packages.filter((pkg) => EXACT_VERSION.test(pkg.installedVersion));
+    const batch = await queryOsvBatch(exact.map((pkg) => ({ name: pkg.name, version: pkg.installedVersion })));
+    if (batch.status === "unsupported") return { toQuery: packages };
+    if (batch.status !== "success") return { error: batch.error };
+    const clean = new Set(exact.filter((_, index) => batch.vulnerable[index] === false));
+    return { toQuery: packages.filter((pkg) => !clean.has(pkg)) };
+  }
+
+  /** A declared dependency when there is no lockfile: the installed copy, else the declaration without `^`/`~`. */
+  private fromDeclaration(
+    projectPath: string,
+    name: string,
+    meta: { declaredVersion: string; dependencyType: DependencyType }
+  ): PackageToScan {
+    const declaredVersion = nonEmpty(meta.declaredVersion, "latest");
+    return {
+      name,
+      declaredVersion,
+      installedVersion: this.installedCopy(projectPath, name) ?? declaredVersion.replace(/[\^~]/g, ""),
+      dependencyType: meta.dependencyType,
+      file: "package.json",
+      key: name,
+    };
+  }
+
+  private installedCopy(projectPath: string, name: string): string | undefined {
+    const file = path.join(projectPath, "node_modules", name, "package.json");
+    if (!fs.existsSync(file)) return undefined;
+    try {
+      const installed = JSON.parse(stripBom(fs.readFileSync(file, "utf8"))) as { version?: string };
+      return installed.version;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Every locked `name@version`, plus any root declaration the lockfile does not list. The version a root
+   * declaration resolves to keeps its declared range and dependency section.
+   */
+  private fromLockfile(
+    projectPath: string,
+    declared: Map<string, { declaredVersion: string; dependencyType: DependencyType }>,
+    locked: LockedPackages
+  ): PackageToScan[] {
+    const scan = new Map<string, PackageToScan>(
+      locked.packages.map(({ name, version, lockfile }) => [
+        `${name}@${version}`,
+        {
+          name,
+          declaredVersion: version,
+          installedVersion: version,
+          dependencyType: "transitive",
+          file: lockfile,
+          key: `${name}@${version}`,
+        },
+      ])
+    );
+    for (const [name, meta] of declared) {
+      if (LOCAL_PROTOCOL.test(meta.declaredVersion)) continue;
+      const version = this.installedCopy(projectPath, name) ?? locked.rootVersion(name, meta.declaredVersion);
+      if (version === undefined && meta.dependencyType === "peerDependencies") continue;
+      const direct =
+        version === undefined
+          ? this.fromDeclaration(projectPath, name, meta)
+          : { ...this.fromDeclaration(projectPath, name, meta), installedVersion: version };
+      scan.set(`${name}@${direct.installedVersion}`, direct);
+    }
+    return [...scan.values()];
   }
 
   private extractAllFixedVersions(vulns: OsvVulnerability[]): string[] {

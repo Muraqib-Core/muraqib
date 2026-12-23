@@ -37,6 +37,11 @@ export interface BaselineEntry {
   message: string;
   /** How many identical findings were accepted. */
   count: number;
+  /**
+   * Only for secret findings: hash of the text that holds the value. The message shows the value masked, so without
+   * this a different value with the same first and last characters would be hidden. Absent in older files.
+   */
+  contentHash?: string;
 }
 
 /** The baseline file. */
@@ -119,9 +124,60 @@ export function fingerprintIssue(projectRoot: string, module: string, issue: Aud
     .slice(0, FINGERPRINT_LENGTH);
 }
 
+/** Lines a multi-line secret (a PEM block) is read over at most. */
+const MAX_BLOCK_LINES = 100;
+
+/** The first line of a PEM block: `-----BEGIN PRIVATE KEY-----` matches, `BEGIN transaction` does not. */
+const PEM_BEGIN = /-----BEGIN [A-Z ]*KEY-----/;
+
+/** The last line of a PEM block: `-----END PRIVATE KEY-----` matches, `END;` does not. */
+const PEM_END = /-----END [A-Z ]*KEY-----/;
+
+/** The text a secret finding points at: its line (the whole PEM block for a key), or the whole file without a line. */
+function secretText(content: string, line: number | undefined): string {
+  if (line === undefined) return content.replace(/\r\n/g, "\n");
+  const lines = content.split(/\r?\n/);
+  const first = lines[line - 1] ?? "";
+  if (!PEM_BEGIN.test(first) || PEM_END.test(first)) return first.trim();
+  const block = lines.slice(line - 1, line - 1 + MAX_BLOCK_LINES);
+  const end = block.findIndex((text) => PEM_END.test(text));
+  return block.slice(0, end === -1 ? block.length : end + 1).map((text) => text.trim()).join("\n");
+}
+
+/** Hash of what a secret finding points at; undefined for other findings and for a file that cannot be read. */
+function contentHash(projectRoot: string, issue: AuditIssue): string | undefined {
+  const file = issue.location?.file;
+  if (!issue.code.includes("SECRET") || file === undefined || file === "") return undefined;
+  let content: string;
+  try {
+    content = readFileSync(resolve(projectRoot, file), "utf8");
+  } catch {
+    return undefined;
+  }
+  return createHash("sha256").update(secretText(content, issue.location?.line)).digest("hex").slice(0, FINGERPRINT_LENGTH);
+}
+
+/** What tells entries apart: the fingerprint, and for a secret the text that holds it. */
+function entryKey(fingerprint: string, hash: string | undefined): string {
+  return `${fingerprint}\u0000${hash ?? ""}`;
+}
+
+/** Findings that had no `location` in older releases, so older baselines recorded them without a file. */
+const FORMERLY_UNLOCATED: ReadonlySet<string> = new Set(["EMPTY_FUNCTION", "UNREACHABLE_CODE", "UNUSED_EXPORT"]);
+
+/** The fingerprint an older release gave this finding, when it differs from today's. */
+function formerFingerprint(projectRoot: string, module: string, issue: AuditIssue): string | undefined {
+  if (!FORMERLY_UNLOCATED.has(issue.code) || issue.location === undefined) return undefined;
+  const unlocated: AuditIssue = { ...issue };
+  delete unlocated.location;
+  return fingerprintIssue(projectRoot, module, unlocated);
+}
+
 /** The entry of a single finding, with a count of one. */
 function toEntry(projectRoot: string, module: string, issue: AuditIssue): BaselineEntry {
+  const hash = contentHash(projectRoot, issue);
   return {
+    ...(hash === undefined ? {} : { contentHash: hash }),
     fingerprint: fingerprintIssue(projectRoot, module, issue),
     module,
     code: issue.code,
@@ -142,11 +198,13 @@ export function buildBaseline(projectRoot: string, results: readonly AuditResult
   const entries = results
     .flatMap((result) => result.issues.map((issue) => toEntry(projectRoot, result.module, issue)))
     .reduce((merged, entry) => {
-      const known = merged.get(entry.fingerprint);
-      return merged.set(entry.fingerprint, known === undefined ? entry : { ...known, count: known.count + 1 });
+      const key = entryKey(entry.fingerprint, entry.contentHash);
+      const known = merged.get(key);
+      return merged.set(key, known === undefined ? entry : { ...known, count: known.count + 1 });
     }, new Map<string, BaselineEntry>());
   const sorted = [...entries.values()].sort((a, b) =>
-    a.file.localeCompare(b.file) || a.module.localeCompare(b.module) || a.code.localeCompare(b.code) || a.fingerprint.localeCompare(b.fingerprint)
+    a.file.localeCompare(b.file) || a.module.localeCompare(b.module) || a.code.localeCompare(b.code) || a.fingerprint.localeCompare(b.fingerprint) ||
+    (a.contentHash ?? "").localeCompare(b.contentHash ?? "")
   );
   return { version: BASELINE_VERSION, entries: sorted };
 }
@@ -165,7 +223,8 @@ function isEntry(value: unknown): value is BaselineEntry {
     typeof value["message"] === "string" &&
     typeof value["count"] === "number" &&
     Number.isInteger(value["count"]) &&
-    value["count"] > 0
+    value["count"] > 0 &&
+    (value["contentHash"] === undefined || typeof value["contentHash"] === "string")
   );
 }
 
@@ -234,22 +293,32 @@ export function applyBaseline(
   results: readonly AuditResult[],
   baseline: BaselineFile
 ): { results: AuditResult[]; summary: Omit<BaselinedSummary, "updated" | "pruned">; pruned: BaselineFile } {
-  const remaining = new Map(baseline.entries.map((entry) => [entry.fingerprint, entry.count]));
+  const remaining = new Map(baseline.entries.map((entry) => [entryKey(entry.fingerprint, entry.contentHash), entry.count]));
   let hidden = 0;
+  const take = (key: string): boolean => {
+    const left = remaining.get(key) ?? 0;
+    if (left <= 0) return false;
+    remaining.set(key, left - 1);
+    return true;
+  };
   const filtered = results.map((result) => {
     const issues = result.issues.filter((issue) => {
       const fingerprint = fingerprintIssue(projectRoot, result.module, issue);
-      const left = remaining.get(fingerprint) ?? 0;
-      if (left <= 0) return true;
-      remaining.set(fingerprint, left - 1);
-      hidden += 1;
-      return false;
+      const hash = contentHash(projectRoot, issue);
+      // An entry written without a content hash (an older file) still accepts its finding.
+      const former = formerFingerprint(projectRoot, result.module, issue);
+      const accepted =
+        (hash !== undefined && take(entryKey(fingerprint, hash))) ||
+        take(entryKey(fingerprint, undefined)) ||
+        (former !== undefined && take(entryKey(former, undefined)));
+      if (accepted) hidden += 1;
+      return !accepted;
     });
     return issues.length === result.issues.length ? result : withIssues(result, issues);
   });
   const resolved = [...remaining.values()].reduce((sum, left) => sum + left, 0);
   const kept = baseline.entries
-    .map((entry) => ({ ...entry, count: entry.count - (remaining.get(entry.fingerprint) ?? 0) }))
+    .map((entry) => ({ ...entry, count: entry.count - (remaining.get(entryKey(entry.fingerprint, entry.contentHash)) ?? 0) }))
     .filter((entry) => entry.count > 0);
   return { results: filtered, summary: { issues: hidden, resolved }, pruned: { version: BASELINE_VERSION, entries: kept } };
 }

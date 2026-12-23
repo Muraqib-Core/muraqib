@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **`--osv` now checks the lockfile.** It read only the root `package.json`, so dependencies of workspaces and indirect dependencies were never checked, and a `^` range was checked at its lowest version instead of the installed one. Expect more findings. A version the root `package.json` does not declare is reported against the lockfile and gets no `resolve` plan.
+- **A baseline no longer hides a different secret** that masks to the same text. Run `--update-baseline` once to protect the entries of an existing baseline.
+
+### Fixed
+
+- HTML and CSV reports list the findings; before, they held the counts only, and HTML coloured every module as having issues.
+- Secret detection no longer reports translated Chinese, Japanese, Thai, Khmer, Lao or Burmese sentences, or `MOCK_`/`FAKE_`/`DUMMY_` stand-ins.
+- A tracked symlink to a git-ignored `.env` is no longer reported as a committed secret.
+- A monorepo whose workspaces have their own `tsconfig.json` is no longer told to add one at the root.
+- `env-docs-guard` also reads templates beside `.env.example`, such as `.env.appStore.example`.
+- Dead-code findings carry a file and line, so SARIF consumers can place them.
+
 ## [1.8.0] - 2026-12-23
 
 ### Security

@@ -68,9 +68,18 @@ const MIN_DATA_PASSWORD_LENGTH = 6;
 /** Letters and separators only: a translation, a field type or a message key (`Password`, `auth.password.label`). */
 const LABEL_VALUE = /^[\p{L}\p{M}_.:-]*$/u;
 
+/** A letter or mark of a script written without spaces between words. */
+const UNSPACED_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Khmer}\p{Script=Lao}\p{Script=Myanmar}]/gu;
+
+/** Text mostly in such a script: a translated sentence, which has no spaces to tell it apart from one token. */
+const isUnspacedProse = (value: string): boolean => (value.match(UNSPACED_SCRIPT)?.length ?? 0) * 2 >= [...value].length;
+
 /** Whether a value stored under a `password`-like key is a label or a sample rather than a credential. */
 const isLabelValue = (value: string): boolean =>
-  value.length < MIN_DATA_PASSWORD_LENGTH || isPlaceholder(value) || isSampleCredential(value) || LABEL_VALUE.test(value);
+  value.length < MIN_DATA_PASSWORD_LENGTH || isPlaceholder(value) || isSampleCredential(value) || LABEL_VALUE.test(value) || isUnspacedProse(value);
+
+/** A value that says it is a stand-in: `MOCK_STRIPE_WEBHOOK_SECRET`, `FAKE_PASSWORD`. */
+const DECLARED_STAND_IN = /^(?:MOCK|FAKE|DUMMY)_[A-Z0-9_]+$/;
 
 /**
  * A quote or bracket closing a key (`"password":`, `data["password"] =`), then an optional TypeScript `string`
@@ -286,6 +295,7 @@ function isDroppedPlaceholder(rule: TextRule, match: RegExpMatchArray, options: 
   if (rule.heuristic && rule.valueGroup === undefined) return false;
   const value = match[rule.valueGroup ?? 0];
   if (value === undefined) return false;
+  if (DECLARED_STAND_IN.test(value)) return true;
   if (options.file !== undefined && isTestOrFixturePath(options.file) && isFakeTestValue(value)) return true;
   if (rule.valueGroup === undefined) return isKnownExampleValue(value);
   return isPlaceholder(value) || KNOWN_EXAMPLE_VALUES.has(value) || isLocalDefaultCredentialUrl(value);
