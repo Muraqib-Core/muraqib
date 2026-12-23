@@ -12,14 +12,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`--osv` now checks the lockfile.** It read only the root `package.json`, so dependencies of workspaces and indirect dependencies were never checked, and a `^` range was checked at its lowest version instead of the installed one. Expect more findings. A version the root `package.json` does not declare is reported against the lockfile and gets no `resolve` plan.
 - **A baseline no longer hides a different secret** that masks to the same text. Run `--update-baseline` once to protect the entries of an existing baseline.
 
+### Changed
+
+- **SQL injection, `eval`, shell commands and `$where` built from request input are now `error`, not `warning`** (`SEC_SQL_CONCAT`, `SEC_SQL_INJECTION`, `SEC_EVAL_INPUT`, `SEC_EXEC_INPUT`). A project that passed before can now fail; a baseline or `muraqib-ignore-security` keeps a known finding from blocking.
+
+### Added
+
+- Rules for NoSQL injection, SSRF, open redirect, XSS and MD5/SHA-1 password hashes in `security-patterns-guard`.
+
 ### Fixed
 
 - HTML and CSV reports list the findings; before, they held the counts only, and HTML coloured every module as having issues.
-- Secret detection no longer reports translated Chinese, Japanese, Thai, Khmer, Lao or Burmese sentences, or `MOCK_`/`FAKE_`/`DUMMY_` stand-ins.
 - A tracked symlink to a git-ignored `.env` is no longer reported as a committed secret.
 - A monorepo whose workspaces have their own `tsconfig.json` is no longer told to add one at the root.
 - `env-docs-guard` also reads templates beside `.env.example`, such as `.env.appStore.example`.
 - Dead-code findings carry a file and line, so SARIF consumers can place them.
+- Translated sentences, message keys such as `label.password`, `replace-me` values and `MOCK_`/`FAKE_`/`DUMMY_` stand-ins are no longer reported as secrets.
+- Without a lockfile entry or `node_modules`, an OSV finding says that the version is only assumed.
+- `muraqib-agent` leaves a secret manual when the code compares it (a password hash, a key checked with `===`); moving it would change behaviour without an error.
+- `node-fetch` is no longer called deprecated.
 
 ## [1.8.0] - 2026-12-23
 

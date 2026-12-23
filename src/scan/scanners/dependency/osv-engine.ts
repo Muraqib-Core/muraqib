@@ -7,6 +7,7 @@ import { queryOsv, queryOsvBatch, type OsvVulnerability, type OsvVulnerabilityEv
 import { nonEmpty } from "../../../utils/defaults.js";
 import { compareVersions } from "../../../utils/version-compare.js";
 import { stripBom } from "../../../shared/json-text.js";
+import { readLockedVersions, type LockedVersionLookup } from "../../../utils/installed-version.js";
 
 interface PackageToScan {
   name: string;
@@ -17,6 +18,8 @@ interface PackageToScan {
   file: string;
   /** Finding key; the bare name only for a version the root `package.json` declares, which `resolve` may change. */
   key: string;
+  /** True when neither node_modules nor a lock file says what is installed. */
+  assumed: boolean;
 }
 
 /** Declarations that name local code, which has no registry version to check. */
@@ -121,9 +124,10 @@ export class OsvScanner implements ScannerEngine {
     }
 
     const locked = readLockedPackages(context.projectPath);
+    const lockedVersion = readLockedVersions(context.projectPath);
     const packagesToScan: PackageToScan[] = locked
       ? this.fromLockfile(context.projectPath, packageMap, locked)
-      : Array.from(packageMap, ([name, meta]) => this.fromDeclaration(context.projectPath, name, meta));
+      : Array.from(packageMap, ([name, meta]) => this.fromDeclaration(context.projectPath, name, meta, lockedVersion));
 
     if (packagesToScan.length === 0) {
       return {
@@ -185,11 +189,11 @@ export class OsvScanner implements ScannerEngine {
           findings.push({
             id: `osv-${pkg.key}`,
             title: `Dependency Problem: ${pkg.name}`,
-            message: `Package '${pkg.name}' (${pkg.installedVersion}) has ${vulns.length} known ${vulns.length > 1 ? "vulnerabilities" : "vulnerability"}.`,
+            message: `Package '${pkg.name}' (${pkg.installedVersion}) has ${vulns.length} known ${vulns.length > 1 ? "vulnerabilities" : "vulnerability"}.${pkg.assumed ? " No node_modules or lock file entry: this is the lowest version package.json allows." : ""}`,
             severity: "high",
             category: "security",
             source: this.name,
-            confidence: "confirmed",
+            confidence: pkg.assumed ? "inferred" : "confirmed",
             key: pkg.key,
             file: pkg.file,
             evidence: `Installed: ${pkg.installedVersion}, Declared: ${pkg.declaredVersion}`,
@@ -248,20 +252,26 @@ export class OsvScanner implements ScannerEngine {
     return { toQuery: packages.filter((pkg) => !clean.has(pkg)) };
   }
 
-  /** A declared dependency when there is no lockfile: the installed copy, else the declaration without `^`/`~`. */
+  /**
+   * A declared dependency: the installed copy, else what a lockfile records for the declaration, else the
+   * declaration without `^`/`~`, which is only assumed to be installed.
+   */
   private fromDeclaration(
     projectPath: string,
     name: string,
-    meta: { declaredVersion: string; dependencyType: DependencyType }
+    meta: { declaredVersion: string; dependencyType: DependencyType },
+    lockedVersion: LockedVersionLookup
   ): PackageToScan {
     const declaredVersion = nonEmpty(meta.declaredVersion, "latest");
+    const known = this.installedCopy(projectPath, name) ?? lockedVersion(name, declaredVersion);
     return {
       name,
       declaredVersion,
-      installedVersion: this.installedCopy(projectPath, name) ?? declaredVersion.replace(/[\^~]/g, ""),
+      installedVersion: known ?? declaredVersion.replace(/[\^~]/g, ""),
       dependencyType: meta.dependencyType,
       file: "package.json",
       key: name,
+      assumed: known === undefined,
     };
   }
 
@@ -295,17 +305,20 @@ export class OsvScanner implements ScannerEngine {
           dependencyType: "transitive",
           file: lockfile,
           key: `${name}@${version}`,
+          assumed: false,
         },
       ])
     );
+    const lockedVersion = readLockedVersions(projectPath);
     for (const [name, meta] of declared) {
       if (LOCAL_PROTOCOL.test(meta.declaredVersion)) continue;
-      const version = this.installedCopy(projectPath, name) ?? locked.rootVersion(name, meta.declaredVersion);
-      if (version === undefined && meta.dependencyType === "peerDependencies") continue;
-      const direct =
-        version === undefined
-          ? this.fromDeclaration(projectPath, name, meta)
-          : { ...this.fromDeclaration(projectPath, name, meta), installedVersion: version };
+      let direct = this.fromDeclaration(projectPath, name, meta, lockedVersion);
+      if (direct.assumed) {
+        // A declaration the lockfile reader cannot match: the only locked version of the name is the installed one.
+        const only = locked.onlyVersion(name);
+        if (only !== undefined) direct = { ...direct, installedVersion: only, assumed: false };
+        else if (meta.dependencyType === "peerDependencies") continue;
+      }
       scan.set(`${name}@${direct.installedVersion}`, direct);
     }
     return [...scan.values()];

@@ -1,0 +1,7 @@
+export class Results {
+  show(queryParam: string): void {
+    // expect: SEC_XSS
+    this.searchValue = this.sanitizer.bypassSecurityTrustHtml(queryParam);
+    this.badge = this.sanitizer.bypassSecurityTrustHtml("<b>new</b>");
+  }
+}

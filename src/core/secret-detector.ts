@@ -68,15 +68,31 @@ const MIN_DATA_PASSWORD_LENGTH = 6;
 /** Letters and separators only: a translation, a field type or a message key (`Password`, `auth.password.label`). */
 const LABEL_VALUE = /^[\p{L}\p{M}_.:-]*$/u;
 
-/** A letter or mark of a script written without spaces between words. */
-const UNSPACED_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Khmer}\p{Script=Lao}\p{Script=Myanmar}]/gu;
+/** A dotted translation key that names a password field: `label.password`, `message.no-match-password`. */
+const MESSAGE_KEY = /^[a-z]+(?:[-_][a-z]+)*(?:\.[a-z]+(?:[-_][a-z]+)*)*\.(?:[a-z]+[-_])*(?:password|passwd|pwd)$/i;
 
-/** Text mostly in such a script: a translated sentence, which has no spaces to tell it apart from one token. */
-const isUnspacedProse = (value: string): boolean => (value.match(UNSPACED_SCRIPT)?.length ?? 0) * 2 >= [...value].length;
+/** Letters of scripts other than Latin: Arabic, Han, Kana, Khmer, Cyrillic, ... */
+const NON_LATIN_LETTERS = /(?!\p{Script=Latin})\p{L}/gu;
+const LETTERS = /\p{L}/gu;
+
+/** Most of the letters are not Latin, so the value is a sentence of a translation and not a typed credential. */
+function isTranslatedText(value: string): boolean {
+  const other = value.match(NON_LATIN_LETTERS)?.length ?? 0;
+  return other * 2 > (value.match(LETTERS)?.length ?? 0);
+}
 
 /** Whether a value stored under a `password`-like key is a label or a sample rather than a credential. */
 const isLabelValue = (value: string): boolean =>
-  value.length < MIN_DATA_PASSWORD_LENGTH || isPlaceholder(value) || isSampleCredential(value) || LABEL_VALUE.test(value) || isUnspacedProse(value);
+  value.length < MIN_DATA_PASSWORD_LENGTH || isPlaceholder(value) || isSampleCredential(value) || LABEL_VALUE.test(value) || isTranslatedText(value);
+
+/**
+ * A `password`-keyed match that is a UI label: any label value under a quoted key or in a data file, and in code the
+ * message key of a translation (`password: 'label.password'`).
+ */
+function isUiLabelMatch(quotedKeyGroup: number | undefined, match: RegExpMatchArray, value: string, dataFile: boolean): boolean {
+  if (quotedKeyGroup === undefined) return false;
+  return MESSAGE_KEY.test(value) || ((dataFile || match[quotedKeyGroup] !== "") && isLabelValue(value));
+}
 
 /** A value that says it is a stand-in: `MOCK_STRIPE_WEBHOOK_SECRET`, `FAKE_PASSWORD`. */
 const DECLARED_STAND_IN = /^(?:MOCK|FAKE|DUMMY)_[A-Z0-9_]+$/;
@@ -320,7 +336,7 @@ export function findSecrets(content: string, options: FindSecretsOptions = {}): 
       if (isDroppedPlaceholder(rule, match, options)) continue;
       const value = rule.valueGroup === undefined ? match[0] : (match[rule.valueGroup] ?? match[0]);
       if (rule.qualifies && !rule.qualifies(value, match)) continue;
-      if (rule.quotedKeyGroup !== undefined && (options.skipLabelValues === true || match[rule.quotedKeyGroup] !== "") && isLabelValue(value)) continue;
+      if (isUiLabelMatch(rule.quotedKeyGroup, match, value, options.skipLabelValues === true)) continue;
       if (rule.skipWhenCovered && reportedText.some((text) => text.includes(value))) continue;
       const key = `${rule.type}:${match[0]}`;
       if (seen.has(key)) continue;
