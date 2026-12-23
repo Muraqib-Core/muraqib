@@ -1,23 +1,26 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 const findSecrets = vi.fn();
-const scanProjectFiles = vi.fn();
+const listSecretFiles = vi.fn();
+const readSecretFile = vi.fn();
 vi.mock("../../../src/core/secret-detector.js", () => ({ findSecrets: (...a: unknown[]): unknown => findSecrets(...a) }));
-vi.mock("../../../src/utils/file-scanner.js", () => ({ scanProjectFiles: (...a: unknown[]): unknown => scanProjectFiles(...a) }));
+vi.mock("../../../src/utils/secret-files.js", () => ({
+  listSecretFiles: (...a: unknown[]): unknown => listSecretFiles(...a),
+  readSecretFile: (...a: unknown[]): unknown => readSecretFile(...a),
+}));
 
 import { SecretGuard } from "../../../src/core/secret-guard.js";
 
 beforeEach(() => {
   findSecrets.mockReset();
-  scanProjectFiles.mockReset();
-  scanProjectFiles.mockReturnValue([
-    { relativePath: "src\\b.ts", content: "x" },
-    { relativePath: "src/a.ts", content: "y" },
-  ]);
+  listSecretFiles.mockReset();
+  readSecretFile.mockReset();
+  listSecretFiles.mockReturnValue([{ relativePath: "src/b.ts" }, { relativePath: "src/a.ts" }]);
+  readSecretFile.mockReturnValue({ text: "x", binary: false });
 });
 
 describe("SecretGuard project scope with a mocked matcher", () => {
-  test("skips pii, maps blocking, handles an undefined line, sorts, uses posix paths", async () => {
+  test("skips pii, maps blocking, handles an undefined line, sorts", async () => {
     findSecrets.mockImplementation((_c: string, opts: { file: string }) =>
       opts.file === "src/b.ts"
         ? [
@@ -40,7 +43,8 @@ describe("SecretGuard project scope with a mocked matcher", () => {
 
   test("a weak match with no line is kept even when the file has comments", async () => {
     findSecrets.mockReturnValue([{ type: "token", description: "T", pattern: "t", blocking: false }]);
-    scanProjectFiles.mockReturnValue([{ relativePath: "a.ts", content: "// c\n" }]);
+    listSecretFiles.mockReturnValue([{ relativePath: "a.ts" }]);
+    readSecretFile.mockReturnValue({ text: "// c\n", binary: false });
     expect((await SecretGuard.forProject({ projectRoot: "/x" }).execute()).issues).toHaveLength(1);
   });
 

@@ -17,14 +17,16 @@
  * `your-key-here`, a value ending `EXAMPLE`) are not reported: see `src/utils/known-example-values.ts`. In the added-lines scope a
  * real-format key in documentation (`*.md`) or an `.env.example` template is demoted to `warning`.
  *
- * A line containing `muraqib-ignore-secret` is skipped, so a false positive can be acknowledged
- * in the code that triggers it.
+ * A line containing `muraqib-ignore-secret` acknowledges a false positive in the code that triggers it. The hook skips
+ * it; the project scope lists the finding as suppressed (location only), and in CI a critical secret still blocks (see
+ * `secret-suppression.ts`).
  *
  * Two scopes share one detector:
  * - added-lines scope (`targets`): the git pre-commit hook; unchanged behaviour.
- * - project scope (`project`, see {@link SecretGuard.forProject}): walks the TypeScript and JavaScript source
- *   (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`) of a project for `muraqib audit`. Tests (`tests/`, `*.test.*`, `*.spec.*`) are scanned like any file but
- *   follow the non-production rules: a weak match there is skipped and a strong one is a `warning`, never
+ * - project scope (`project`, see {@link SecretGuard.forProject}): searches every text file of a project for
+ *   `muraqib audit` (source, JSON, YAML, TOML, HTML, `public/`, generated and minified files; see `secret-files.ts` for
+ *   the selection). A file it cannot read is listed in `SECRET_SCAN_INCOMPLETE`. Tests (`tests/`, `*.test.*`, `*.spec.*`) are scanned like any file but
+ *   follow the non-production rules, as do documentation and `.env.example` templates: a weak match there is skipped and a strong one is a `warning`, never
  *   `critical`. Public certificates and PII matches are skipped, and a weak (warning) match on a
  *   comment-only line is reported as nothing, since a doc comment such as `password = "..."` is an
  *   example, not a credential.
@@ -43,8 +45,10 @@ import { ENV_FILE_PATTERN, ENV_TEMPLATE_PATTERN, parseEnvEntries } from "./helpe
 import { findSecrets, isExposedEnvValue } from "./secret-detector.js";
 import type { SecretMatch } from "./secret-detector.js";
 import type { AuditContext, AuditIssue, AuditResult } from "./types.js";
-import { scanProjectFiles } from "../utils/file-scanner.js";
-import { blankMarkedLines } from "../utils/muraqib-ignore.js";
+import { isCiEnvironment, SECRET_SCAN_INCOMPLETE_CODE, suppressSecretFinding } from "./secret-suppression.js";
+import { listSecretFiles, readSecretFile } from "../utils/secret-files.js";
+import { blankMarkedLines, isIgnoreDisabled, keepMarkedLines } from "../utils/muraqib-ignore.js";
+import { generatedSourceKind, MAX_SOURCE_LINE_LENGTH } from "../utils/generated-file.js";
 import { isDocumentationOrTemplatePath } from "../utils/known-example-values.js";
 import { isNonProductionPath, isTestPath } from "../utils/non-production-path.js";
 import { blankJsxText, mayContainJsx } from "../utils/jsx-text.js";
@@ -69,12 +73,14 @@ export interface SecretScanTarget {
 export interface ProjectSecretScope {
   /** Project root to walk. */
   projectRoot: string;
-  /** Source extensions to scan, without the dot (default: `ts`, `tsx`, `mts`, `cts`, `js`, `jsx`, `mjs` and `cjs`). */
+  /** Only scan these extensions, without the dot (default: every text file). */
   extensions?: readonly string[];
   /** Scan spec files and the `tests/` folder too, under the non-production rules (default true; pass false to leave them out). */
   includeTests?: boolean;
   /** Match types that are never reported (default `pii` and `certificate`). */
   ignoredTypes?: readonly string[];
+  /** Whether the run is in CI, where a suppressed critical secret still blocks (default: from the `CI` variable). */
+  ci?: boolean;
 }
 
 /** Options accepted by {@link SecretGuard}. */
@@ -100,7 +106,11 @@ const BASE64_RUN = new RegExp(`[A-Za-z0-9+/]{${MIN_KEY_BODY_RUN},}`);
 /** Lines after a PEM header that are searched for key material. */
 const KEY_BODY_WINDOW_LINES = 100;
 const PEM_PRIVATE_KEY_HEADER = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/;
-const DEFAULT_EXTENSIONS: readonly string[] = ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"];
+const SCRIPT_FILE = /\.[cm]?[jt]sx?$/;
+/** A comment line of a YAML, TOML, shell or properties file. */
+const HASH_COMMENT = /^\s*(?:#|\/\/)/;
+/** Files named in the incomplete-scan warning; the rest are only counted. */
+const NOT_SCANNED_SHOWN = 10;
 const DEFAULT_IGNORED_TYPES: readonly string[] = ["pii", "certificate"];
 const DEFAULT_MAX_LINE_LENGTH = 2000;
 const DEFAULT_MAX_SCAN_CHARS = 4 * 1024 * 1024;
@@ -192,32 +202,78 @@ export class SecretGuard extends BaseGuard {
   }
 
   private scanProject(scope: ProjectSecretScope): AuditIssue[] {
-    const ignoredTypes = new Set(scope.ignoredTypes ?? DEFAULT_IGNORED_TYPES);
-    const files = scanProjectFiles(scope.projectRoot, [...(scope.extensions ?? DEFAULT_EXTENSIONS)], { includeTests: true });
+    const extensions = scope.extensions;
+    const files = listSecretFiles(scope.projectRoot).filter((file) => extensions === undefined || extensions.includes(path.extname(file.relativePath).slice(1)));
     const issues: AuditIssue[] = [];
+    const notScanned: string[] = [];
     const firstReads = new Map<string, { file: string; line: number }>();
-    files.sort((a, b) => a.relativePath.localeCompare(b.relativePath));
+    const ci = scope.ci ?? isCiEnvironment();
     for (const file of files) {
-      const relative = file.relativePath.split("\\").join("/");
+      const relative = file.relativePath;
       if (scope.includeTests === false && isTestPath(relative)) continue;
-      const content = blankMarkedLines(file.content, SECRET_IGNORE_MARKER);
-      // JSX text (an apostrophe, `//`, `/*`) is not code: blank it so it cannot hide or invent comment lines.
-      const comments = commentOnlyLines(mayContainJsx(relative) ? blankJsxText(content) : content);
-      const lines = content.split("\n");
-      const nonProduction = isNonProductionPath(relative);
-      if (!nonProduction) {
-        for (const read of publicEnvSecretReads(relative, content)) if (!firstReads.has(read.name)) firstReads.set(read.name, { file: relative, line: read.line });
+      const read = readSecretFile(file);
+      if ("missing" in read) continue;
+      if ("skipped" in read) {
+        notScanned.push(`${relative} (${read.skipped === "tooLarge" ? "too large" : "unreadable"})`);
+        continue;
       }
-      for (const match of findSecrets(content, { file: relative, includeHeuristics: false, ignorePlaceholders: true })) {
-        if (ignoredTypes.has(match.type)) continue;
-        if (match.type === "private_key" && !this.hasKeyMaterial(match, lines)) continue;
-        if (!match.blocking && match.line !== undefined && comments.has(match.line)) continue;
-        if (!match.blocking && (nonProduction || this.looksLikeProse(match, lines))) continue;
-        issues.push(this.projectMatchIssue(match, relative, nonProduction));
+      const marked = !isIgnoreDisabled() && read.text.includes(SECRET_IGNORE_MARKER);
+      const content = marked ? blankMarkedLines(read.text, SECRET_IGNORE_MARKER) : read.text;
+      issues.push(...this.fileIssues(scope, relative, content, read.binary));
+      if (marked) {
+        const suppressed = this.fileIssues(scope, relative, keepMarkedLines(read.text, SECRET_IGNORE_MARKER), read.binary, read.text);
+        issues.push(...suppressed.map((issue) => suppressSecretFinding(issue, "muraqib-ignore-secret", ci)));
+      }
+      if (SCRIPT_FILE.test(relative) && !isNonProductionPath(relative) && generatedSourceKind(read.text) === undefined) {
+        for (const found of publicEnvSecretReads(relative, content)) if (!firstReads.has(found.name)) firstReads.set(found.name, { file: relative, line: found.line });
       }
     }
-    issues.push(...this.publicEnvIssues(scope.projectRoot, firstReads));
+    issues.push(...this.publicEnvIssues(scope.projectRoot, firstReads, ci));
+    if (notScanned.length > 0) issues.push(this.notScannedIssue(notScanned));
     return issues.sort((a, b) => (a.location?.file ?? "").localeCompare(b.location?.file ?? "") || (a.location?.line ?? 0) - (b.location?.line ?? 0) || a.code.localeCompare(b.code));
+  }
+
+  /**
+   * The findings of one file's `content`. `original` is the whole text when `content` is a part of it (the marked
+   * lines), for the checks that look around a match.
+   */
+  private fileIssues(scope: ProjectSecretScope, file: string, content: string, binary: boolean, original: string = content): AuditIssue[] {
+    const ignoredTypes = new Set(scope.ignoredTypes ?? DEFAULT_IGNORED_TYPES);
+    const script = SCRIPT_FILE.test(file);
+    const matches = findSecrets(content, { file, includeHeuristics: false, ignorePlaceholders: true, skipLabelValues: !script }).filter(
+      // A binary file is only judged by what is unmistakably a credential.
+      (match) => !ignoredTypes.has(match.type) && (match.blocking || !binary)
+    );
+    if (matches.length === 0) return [];
+    const lines = original.split("\n");
+    // JSX text (an apostrophe, `//`, `/*`) is not code: blank it so it cannot hide or invent comment lines.
+    const comments = script && matches.some((match) => !match.blocking) ? commentOnlyLines(mayContainJsx(file) ? blankJsxText(original) : original) : undefined;
+    const isComment = (line: number): boolean => (comments === undefined ? HASH_COMMENT.test(lines[line - 1] ?? "") : comments.has(line));
+    // Test data, examples, documentation and templates show credential shapes far more often than they leak one.
+    const nonProduction = isNonProductionPath(file) || isDocumentationOrTemplatePath(file);
+    return matches.flatMap((match) => {
+      if (match.type === "private_key" && !this.hasKeyMaterial(match, lines)) return [];
+      if (!match.blocking && match.line !== undefined) {
+        // A weak match in a minified line of code is library text, not an assignment somebody wrote.
+        const minified = script && (lines[match.line - 1]?.length ?? 0) > MAX_SOURCE_LINE_LENGTH;
+        if (minified || isComment(match.line)) return [];
+      }
+      if (!match.blocking && (nonProduction || this.looksLikeProse(match, lines))) return [];
+      return [this.projectMatchIssue(match, file, nonProduction)];
+    });
+  }
+
+  private notScannedIssue(files: readonly string[]): AuditIssue {
+    const more = files.length - NOT_SCANNED_SHOWN;
+    return this.createIssue(
+      SECRET_SCAN_INCOMPLETE_CODE,
+      "warning",
+      "Secret scan incomplete",
+      `${files.length} file(s) were not scanned for secrets: ${files.slice(0, NOT_SCANNED_SHOWN).join(", ")}${more > 0 ? ` and ${more} more` : ""}`,
+      undefined,
+      "Check these files by hand, or make them readable and smaller than 5 MB.",
+      ["security", "secrets"]
+    );
   }
 
   /**
@@ -226,7 +282,7 @@ export class SecretGuard extends BaseGuard {
    * gitignored file or a folder without git is covered) and the first read of each such name in source. Names only: the
    * value never enters an issue. See the header of `public-env-secret.ts`.
    */
-  private publicEnvIssues(projectRoot: string, firstReads: ReadonlyMap<string, { file: string; line: number }>): AuditIssue[] {
+  private publicEnvIssues(projectRoot: string, firstReads: ReadonlyMap<string, { file: string; line: number }>, ci: boolean): AuditIssue[] {
     const issues: AuditIssue[] = [];
     for (const name of listEnvFiles(projectRoot)) {
       let text: string;
@@ -236,8 +292,11 @@ export class SecretGuard extends BaseGuard {
         continue;
       }
       const lines = text.split(/\r?\n/);
-      const suppressed = (line: number): boolean => (lines[line - 1] ?? "").includes(SECRET_IGNORE_MARKER);
-      for (const found of publicEnvSecretsInEnvFile(text, suppressed)) issues.push(this.publicEnvIssue(found, name, "is set in"));
+      const marked = (line: number): boolean => !isIgnoreDisabled() && (lines[line - 1] ?? "").includes(SECRET_IGNORE_MARKER);
+      for (const found of publicEnvSecretsInEnvFile(text)) {
+        const issue = this.publicEnvIssue(found, name, "is set in");
+        issues.push(marked(found.line) ? suppressSecretFinding(issue, "muraqib-ignore-secret", ci) : issue);
+      }
     }
     for (const [variable, where] of firstReads) issues.push(this.publicEnvIssue({ name: variable, line: where.line }, where.file, "is read in"));
     return issues;
@@ -295,7 +354,7 @@ export class SecretGuard extends BaseGuard {
 
   private incompleteScanIssue(skipped: number): AuditIssue {
     return this.createIssue(
-      "SECRET_SCAN_INCOMPLETE",
+      SECRET_SCAN_INCOMPLETE_CODE,
       "warning",
       "Secret scan incomplete",
       `${skipped} file(s) were not scanned because the change is too large to scan quickly.`,
@@ -307,8 +366,9 @@ export class SecretGuard extends BaseGuard {
 
   private summarize(issues: readonly AuditIssue[]): string {
     const blocking = issues.filter((issue) => issue.severity === "critical").length;
-    if (issues.length === 0) return "No secrets found";
-    return blocking > 0 ? `${blocking} secret(s) found that block the change` : `${issues.length} possible secret(s) found`;
+    const listed = issues.filter((issue) => issue.severity !== "info").length;
+    if (listed === 0) return issues.length === 0 ? "No secrets found" : `No secrets found (${issues.length} suppressed)`;
+    return blocking > 0 ? `${blocking} secret(s) found that block the change` : `${listed} possible secret(s) found`;
   }
 
   private scanTarget(target: SecretScanTarget): AuditIssue[] {

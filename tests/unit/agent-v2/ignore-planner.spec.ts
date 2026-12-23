@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { DEFAULT_FIXERS } from "../../../src/agent-v2/fix/registry.js";
 import { runFixSession } from "../../../src/agent-v2/fix/session.js";
 import { verifyFix } from "../../../src/agent-v2/fix/verify.js";
@@ -14,7 +14,12 @@ const posix = (file: string | undefined): string | undefined => file?.split("\\"
 /** A floating promise the real floating-promise fixer repairs. */
 const FIXABLE = 'export async function run(): Promise<void> {\n  fetch("/x");\n}\n';
 const roots: string[] = [];
+// A developer machine: in CI a critical secret stays in the plan even when its file is ignored.
+beforeEach(() => {
+  vi.stubEnv("CI", "");
+});
 afterEach(() => {
+  vi.unstubAllEnvs();
   roots.splice(0).forEach(removeProject);
 });
 function project(files: Record<string, string>): string {
