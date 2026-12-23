@@ -26,7 +26,7 @@ const NON_SECRET_KEY_SUFFIXES = new Set([
 
 const PLACEHOLDER_PATTERNS: readonly RegExp[] = [
   /^<.*>$/, /^\$\{.*\}$/, /^\{\{.*\}\}$/,
-  /^(?:your|my)[-_ ].+/i, /^(?:change|replace)[-_ ]?me$/i,
+  /^(?:your|my)[-_ ].+/i, /^(?:change|replace)[-_ ]?me(?:[-_ ].*)?$/i,
   /^x{3,}$/i, /^\*{3,}$/, /^(?:example|placeholder|todo|tbd|null|undefined|none|redacted)$/i,
 ];
 
