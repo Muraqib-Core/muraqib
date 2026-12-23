@@ -93,8 +93,8 @@ function quietSummary(report: AuditReport): string {
  * Format text.
  *
  * The default report is built to be read top down: totals, modules that did not run, a "Fix first" block, then the
- * findings grouped by rule, all within {@link DEFAULT_MAX_LINES} lines before the footer. Repeats of one cause are merged
- * here only; the other formats keep every finding.
+ * other rules, each listed once, all within {@link DEFAULT_MAX_LINES} lines before the footer. Repeats of one cause are
+ * merged here only; the other formats keep every finding. The severity key is printed with `all` only.
  *
  * @param report - Report
  * @param options - `all`, `maxLines`, `quiet`, `fixFirst`
@@ -128,7 +128,9 @@ export function formatText(report: AuditReport, options: TextOptions = {}): stri
   lines.push("", "═══════════════════════════════════════════════");
   const coverage = scanCoverageLines(report);
   if (coverage.length) lines.push("Scanner Coverage", ...coverage, "");
-  lines.push(...severityKeyLines(), "", "End of Report");
+  if (all) lines.push(...severityKeyLines(), "");
+  else if (findings.length > 0) lines.push("--all shows every message, recommendation and the severity key.", "");
+  lines.push("End of Report");
 
   return lines.join("\n");
 }

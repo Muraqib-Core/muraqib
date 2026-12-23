@@ -93,8 +93,8 @@ describe("the text report", () => {
   test("rules are separated by severity and a missing code groups by title", () => {
     const many = (severity: string, code: string): unknown[] => Array.from({ length: 5 }, (_, i) => issue(severity, { code, message: `${severity}-${code}-${i}`, location: { file: `f${i}.ts`, line: i + 1 } }));
     const text = formatText(report({ m: { issues: [...many("warning", "W"), ...many("info", "A"), ...Array.from({ length: 4 }, (_, i) => ({ severity: "info", title: "No code", message: `nc-${i}` }))] } }));
-    expect(text).toContain("[warning] T x5");
-    expect(text).toContain("f0.ts:1, f1.ts:2, f2.ts:3  +2 more (use --all)");
+    expect(text).toContain("[warning] T - f0.ts:1 (+4 like it)");
+    expect(text).toContain("also: f1.ts:2, f2.ts:3  +2 more (use --all)");
     expect(text).toContain("[info] T x5 (--all lists them)");
     expect(text).toContain("[info] No code x4 (--all lists them)");
   });
@@ -118,8 +118,9 @@ describe("the text report", () => {
 });
 
 describe("severity key", () => {
-  test("is printed in the text report and takes its numbers from the scorecard", () => {
-    const text = formatText(report({}));
+  test("is printed with --all only and takes its numbers from the scorecard", () => {
+    expect(formatText(report({}))).not.toContain("Severity key");
+    const text = formatText(report({}), { all: true });
     const key = severityKeyLines();
     for (const line of key) expect(text).toContain(line);
     expect(key[0]).toContain("Severity key");

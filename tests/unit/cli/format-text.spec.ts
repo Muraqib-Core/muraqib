@@ -28,7 +28,7 @@ const base = {
 describe("formatText", () => {
   it("lists issue details under modules that have issues", () => {
     const out = formatText(base);
-    expect(out).toContain("[error] Dependency Problem: lodash (package.json)");
+    expect(out).toContain("[error] Dependency Problem: lodash - package.json");
     expect(out).toContain("→ Upgrade lodash");
     expect(out).not.toContain("6 known vulnerabilities");
     expect(formatText(base, { all: true })).toContain("6 known vulnerabilities");

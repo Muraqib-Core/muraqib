@@ -1,7 +1,7 @@
 /**
  * @file src/cli/text-report.ts
- * @description The findings part of the default text report: a "Fix first" block, then findings grouped by rule with
- * counts and the first few locations, under a line budget. Only the text report is shortened or merged here; JSON,
+ * @description The findings part of the default text report: a "Fix first" block, then the rules it does not show, with
+ * counts and the first few locations, under a line budget. Each rule is listed once; `--all` lists every finding in full. Only the text report is shortened or merged here; JSON,
  * HTML, CSV, SARIF and Markdown keep every finding.
  */
 import { SKIPPED_ISSUE_CODE } from "../core/base-guard.js";
@@ -27,9 +27,10 @@ const ACTION_WIDTH = 110;
 const CYCLE_NODES_SHOWN = 4;
 /** A cycle needs at least two files plus the closing repeat of the first. */
 const MIN_CYCLE_CHAIN = 3;
-/** Lines kept free below "Fix first" for the rules heading and the closing line. */
+/** Lines kept free below "Fix first" for the heading of the other findings and the closing line. */
 const FIX_FIRST_RESERVE = 6;
-const LINES_PER_FIX = 2;
+/** Columns for the message shown after the title of a finding that has no location. */
+const PLACELESS_WIDTH = 80;
 /** Lines kept free in quiet mode for the closing notice and the summary. */
 const QUIET_RESERVE = 2;
 const CIRCULAR_CODE = "DEPENDENCY_CIRCULAR";
@@ -244,21 +245,49 @@ function labelOf(group: RuleGroup): string {
   return group.top.code ?? group.top.title;
 }
 
+/** The message of a finding that has no location, so that a generic title still says what is wrong. */
+function placelessMessage(finding: TextFinding): string {
+  return placeOf(finding) === undefined ? `: ${oneLine(finding.message, PLACELESS_WIDTH)}` : "";
+}
+
+/** The other locations of a rule under its "Fix first" entry: a few of them and how many are left. */
+function otherPlaces(group: RuleGroup): string[] {
+  const first = placeOf(group.top);
+  const places = [...new Set(group.findings.flatMap((finding) => placeOf(finding) ?? []))].filter((place) => place !== first);
+  const shown = places.slice(0, LOCATIONS_SHOWN - 1);
+  if (shown.length === 0) return [];
+  const rest = group.findings.length - 1 - shown.length;
+  return [`     also: ${shown.join(", ")}${rest > 0 ? `  +${rest} more (use --all)` : ""}`];
+}
+
+/** One numbered "Fix first" entry: title, place and action; `compact` adds what the rules list would otherwise repeat. */
+function fixEntry(group: RuleGroup, index: number, compact: boolean): string[] {
+  const { top } = group;
+  const more = group.findings.length - 1;
+  const place = placeOf(top);
+  const repeatsTitle = compact && top.line === undefined && top.file !== undefined && top.title.includes(top.file);
+  const where = place === undefined || repeatsTitle ? "" : ` - ${place}`;
+  const said = compact && top.recommendation !== undefined ? placelessMessage(top) : "";
+  return [
+    `  ${index + 1}. ${icon(top.severity)} [${top.severity}] ${top.title}${where}${said}${more > 0 ? ` (+${more} like it)` : ""}`,
+    `     → ${actionOf(top)}`,
+    ...(compact ? otherPlaces(group) : []),
+  ];
+}
+
+/** The rules "Fix first" may show: everything above info. */
+function actionable(groups: readonly RuleGroup[]): RuleGroup[] {
+  return groups.filter((group) => group.top.severity !== "info");
+}
+
+/** A "Fix first" block around its entries, or nothing without entries. */
+function fixBlock(entries: readonly (readonly string[])[]): string[] {
+  return entries.length === 0 ? [] : ["🔧 Fix first", "──────────────────────────────", ...entries.flat(), ""];
+}
+
 /** The "Fix first" block: the top rules by severity, confidence and production impact, each with its place and an action. */
 export function renderFixFirst(groups: readonly RuleGroup[], limit: number): string[] {
-  const actionable = groups.filter((group) => group.top.severity !== "info");
-  const shown = actionable.slice(0, Math.max(0, limit));
-  if (shown.length === 0) return [];
-  const lines = ["🔧 Fix first", "──────────────────────────────"];
-  shown.forEach((group, index) => {
-    const { top } = group;
-    const more = group.findings.length - 1;
-    const place = placeOf(top);
-    lines.push(`  ${index + 1}. ${icon(top.severity)} [${top.severity}] ${top.title}${place === undefined ? "" : ` - ${place}`}${more > 0 ? ` (+${more} like it)` : ""}`);
-    lines.push(`     → ${actionOf(top)}`);
-  });
-  lines.push("");
-  return lines;
+  return fixBlock(actionable(groups).slice(0, Math.max(0, limit)).map((group, index) => fixEntry(group, index, false)));
 }
 
 /** One finding in full, as `--all` lists it. */
@@ -276,7 +305,7 @@ export function renderRule(group: RuleGroup, all: boolean): string[] {
     if (count === 1) return detailLines(top, "  ");
     return [`  ${icon(top.severity)} ${labelOf(group)} x${count}`, ...group.findings.flatMap((finding) => detailLines(finding, "    "))];
   }
-  if (count === 1) return [`  ${icon(top.severity)} [${top.severity}] ${top.title}${whereSuffix(top)}`];
+  if (count === 1) return [`  ${icon(top.severity)} [${top.severity}] ${top.title}${whereSuffix(top)}${placelessMessage(top)}`];
   if (top.severity === "info") return [`  ${icon(top.severity)} [info] ${labelOf(group)} x${count} (--all lists them)`];
   const places = [...new Set(group.findings.flatMap((finding) => placeOf(finding) ?? []))];
   const shown = places.slice(0, LOCATIONS_SHOWN);
@@ -311,8 +340,9 @@ function severityCounts(findings: readonly TextFinding[]): string {
 }
 
 /**
- * The findings part of the default report: "Fix first", then the rules, trimmed so that the whole report stays within
- * `maxLines` before its footer. What is cut is counted in one closing line, never dropped silently.
+ * The findings part of the text report. By default: "Fix first", then the rules it does not show, trimmed so that the
+ * whole report stays within `maxLines` before its footer. What is cut is counted in one closing line, never dropped
+ * silently. With `all`: "Fix first", then every finding of every rule in full.
  *
  * @param findings - Merged findings of the report
  * @param options - Limits and mode
@@ -328,18 +358,27 @@ export function renderFindings(findings: readonly TextFinding[], options: Findin
   const maxLines = options.maxLines - suppressed.length;
   const room = maxLines - used;
   // "Fix first" shrinks before the rules do, but never below what a very small budget can hold.
-  const fixLimit = Math.min(options.fixFirst, Math.max(0, Math.floor((room - FIX_FIRST_RESERVE) / LINES_PER_FIX)));
-  const lines = renderFixFirst(groups, fixLimit);
-  const heading = ["🔍 Findings by rule", "──────────────────────────────"];
+  const fixRoom = room - FIX_FIRST_RESERVE;
+  const entries: string[][] = [];
+  let fixLines = 0;
+  for (const group of actionable(groups).slice(0, Math.max(0, options.fixFirst))) {
+    const entry = fixEntry(group, entries.length, true);
+    if (fixLines + entry.length > fixRoom) break;
+    entries.push(entry);
+    fixLines += entry.length;
+  }
+  const lines = fixBlock(entries);
+  const remaining = groups.filter((group) => !actionable(groups).slice(0, entries.length).includes(group));
+  const heading = [entries.length === 0 ? "🔍 Findings by rule" : "🔍 Other findings", "──────────────────────────────"];
   const body: string[] = [...heading];
-  const firstHidden = groups.findIndex((group, index) => {
+  const firstHidden = remaining.findIndex((group, index) => {
     const block = renderRule(group, false);
-    const reserve = index === groups.length - 1 ? 0 : 1;
+    const reserve = index === remaining.length - 1 ? 0 : 1;
     if (used + lines.length + body.length + block.length + reserve > maxLines) return true;
     body.push(...block);
     return false;
   });
-  const hidden = firstHidden === -1 ? [] : groups.slice(firstHidden);
+  const hidden = firstHidden === -1 ? [] : remaining.slice(firstHidden);
   lines.push(...(body.length === heading.length ? [] : body));
   if (hidden.length > 0) {
     const rest = hidden.flatMap((group) => group.findings);
