@@ -24,7 +24,7 @@ sources:
   - code: src/agent-v2/ai-fix/mask.ts
   - code: src/agent-v2/fix/command-check.ts
   - code: src/agent-v2/ai-fix/guardrails.ts
-verified_at: 185e41e
+verified_at: 9ef69ad
 ---
 
 # 🛠️ Agent v2: ranked plan, verified fixes, optional Gemini
