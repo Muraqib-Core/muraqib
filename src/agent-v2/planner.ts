@@ -1,3 +1,4 @@
+import { SUPPRESSED_SECRET_CODE } from "../core/secret-suppression.js";
 import { runAuditForAgent } from "../agent/run-audit-for-agent.js";
 import type { AgentIssue, AgentSeverity } from "../agent/types.js";
 import { isNonProductionPath } from "../utils/non-production-path.js";
@@ -137,7 +138,8 @@ export type CollectedIssues = { ok: true; issues: AgentIssue[] } | { ok: false; 
 export async function collectIssues(projectRoot: string, modules?: string[], scan?: ScanFlags): Promise<CollectedIssues> {
   const report = await runAuditForAgent({ projectRoot, modules, osv: scan?.osv, docker: scan?.docker });
   if (!report.ok) return { ok: false, error: report.error ?? "audit failed" };
-  return { ok: true, issues: report.issues };
+  // A suppressed secret is listed by the audit for the reader; there is nothing to plan or fix for it.
+  return { ok: true, issues: report.issues.filter((issue) => issue.code !== SUPPRESSED_SECRET_CODE) };
 }
 
 /**

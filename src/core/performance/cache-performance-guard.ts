@@ -7,12 +7,15 @@ import { runPerformanceAudit } from "./auditor.js";
  * Severity levels used: warning.
  */
 export class CachePerformanceGuard extends BaseGuard {
-  constructor(context?: AuditContext) {
+  private readonly env: Record<string, string | undefined> | undefined;
+
+  constructor(context?: AuditContext, env?: Record<string, string | undefined>) {
     super("cache-performance-guard", context);
+    this.env = env;
   }
 
   async execute(): Promise<AuditResult> {
-    const perf = runPerformanceAudit();
+    const perf = runPerformanceAudit(this.env);
     if (typeof perf === "object" && perf !== null && !perf.isOptimized) {
       const reports = perf.reports ?? ["Performance cache issues detected"];
       const issues = reports.map((message) =>

@@ -6,8 +6,8 @@ import { createAiFixHook, type GeneratorFactory } from "./propose.js";
 /** The help lines of `--ai-fix`, shared by `fix` and `run`. */
 export const AI_FIX_USAGE = `  --ai-fix                 Off by default. For a noImplicitAny change that adds compiler errors, ask Gemini for minimal
                            type annotations (at most ${MAX_ERRORS} places). It SENDS lines of your code (the error lines with 3 lines
-                           of context, the compiler messages and the file paths; secrets are redacted and nothing is
-                           sent if one is still found). Needs GEMINI_API_KEY. A patch is kept only if tsc and your tests
+                           of context, the compiler messages and the file paths; the content of every string and
+                           comment is replaced by a token, and nothing is sent if a secret is still found). Needs GEMINI_API_KEY. A patch is kept only if tsc and your tests
                            pass on a copy (npm test, or --verify-cmd), it adds no any / @ts-ignore / @ts-expect-error /
                            eslint-disable, and in apply mode you confirm it. With --dry-run the exact request is
                            printed and nothing is sent. On the Gemini free tier Google may use submitted data to improve its products

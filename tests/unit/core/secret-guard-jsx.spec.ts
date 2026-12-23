@@ -62,10 +62,10 @@ describe("SecretGuard reads every TypeScript and JavaScript extension", () => {
     expect(await codes(root)).toEqual([`src/a.${ext}:SECRET_API_KEY:critical`]);
   });
 
-  test.each(["json", "md", "css", "vue", "d.ts"])("a .%s file is not read", async (ext) => {
+  test.each(["json", "css", "vue", "d.ts"])("a live key in a .%s file is a critical finding too", async (ext) => {
     const root = project();
     writeProjectFile(root, `src/a.${ext}`, line);
-    expect(await codes(root)).toEqual([]);
+    expect(await codes(root)).toEqual([`src/a.${ext}:SECRET_API_KEY:critical`]);
   });
 
   test.each(["tests/a.tsx", "src/a.test.tsx", "src/a.spec.jsx", "src/a.test.mjs", "src/__tests__/a.cjs"])("a key in the test file %s is only a warning", async (file) => {
@@ -111,18 +111,18 @@ describe("SecretGuard reads every TypeScript and JavaScript extension", () => {
     expect(await codes(root)).toEqual(["src/View.tsx:SECRET_BASIC_AUTH:warning", "src/View.tsx:SECRET_URL_CREDENTIAL:warning"]);
   });
 
-  test("generated and minified files are not read", async () => {
+  test("generated, minified and public files are read; build output is not", async () => {
     const root = project();
     writeProjectFile(root, "src/a.min.js", line);
     writeProjectFile(root, "src/gen.tsx", `// @generated\n${line}`);
     writeProjectFile(root, "public/vendor.js", line);
     writeProjectFile(root, "build/out.js", line);
-    expect(await codes(root)).toEqual([]);
+    expect((await codes(root)).map((c) => c.split(":")[0])).toEqual(["public/vendor.js", "src/a.min.js", "src/gen.tsx"]);
   });
 
-  test("a secret in a .env-style file is not part of this scan", async () => {
+  test("a secret in a real .env file is left to ConfigGuard", async () => {
     const root = project();
-    writeProjectFile(root, "src/a.env", `KEY=${stripe}\n`);
+    writeProjectFile(root, ".env.local", `KEY=${stripe}\n`);
     expect(await codes(root)).toEqual([]);
   });
 });

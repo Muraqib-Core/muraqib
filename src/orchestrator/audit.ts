@@ -50,6 +50,8 @@ export interface AuditOptions {
   safe?: boolean | undefined;
   upgrade?: boolean | undefined;
   exitProcess?: boolean | undefined;
+  /** Variables the env and cache stages check, instead of `process.env` (default: `process.env`). */
+  env?: Record<string, string | undefined> | undefined;
 }
 
 /**
@@ -265,12 +267,12 @@ export async function runConfigAudit(targetPath: string): Promise<ModuleResult> 
 /**
  * Audits environment variables and configuration with optional presets
  * @param _targetPath - Project root directory (for consistency with other audits)
- * @param options - Audit options including presets, schedule guard, and safe mode
+ * @param options - Audit options including presets, schedule guard, safe mode and the variables to check
  * @returns ModuleResult with validation errors if any required vars are missing
  */
 export async function runEnvAudit(
   _targetPath: string,
-  options: { presets?: string[]; schedule?: string; safe?: boolean }
+  options: { presets?: string[]; schedule?: string; safe?: boolean; env?: Record<string, string | undefined> }
 ): Promise<ModuleResult> {
   return fromGuard(new EnvGuard(options));
 }
@@ -278,10 +280,11 @@ export async function runEnvAudit(
 /**
  * Audits the caching and compression settings read from the environment.
  *
+ * @param env - Variables to check (default: `process.env`)
  * @returns Failed with the performance reports when the cache setup is not optimized
  */
-export async function runPerformanceAudit(): Promise<ModuleResult> {
-  return fromGuard(new CachePerformanceGuard());
+export async function runPerformanceAudit(env?: Record<string, string | undefined>): Promise<ModuleResult> {
+  return fromGuard(new CachePerformanceGuard(undefined, env));
 }
 
 /**

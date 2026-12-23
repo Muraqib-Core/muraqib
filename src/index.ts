@@ -225,8 +225,8 @@ export async function runGuardAudit(options: { projectRoot?: string; securityUrl
   });
   const unified = await orchestrator.execute();
   const { results } = applyMuraqibIgnore(root, unified.results);
-  const kept = new Set(results.flatMap((result) => result.issues));
-  const issues = unified.issues.filter((issue) => kept.has(issue));
+  // Applied to the sorted list as well (not looked up in `results`), since a suppressed secret is rewritten, not dropped.
+  const issues = applyMuraqibIgnore(root, [{ module: "all", status: "ok", issues: unified.issues, message: "", timestamp: 0, duration: 0 }]).results.flatMap((result) => result.issues);
   const count = (severity: string): number => issues.filter((issue) => issue.severity === severity).length;
   const summary = { ...unified.summary, totalIssues: issues.length, critical: count("critical"), errors: count("error"), warnings: count("warning"), info: count("info") };
   return { ...unified, results, issues, summary };

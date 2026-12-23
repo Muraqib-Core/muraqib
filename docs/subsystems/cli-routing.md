@@ -2,11 +2,13 @@
 title: CLI entry and command routing
 type: subsystem
 created: 2026-11-04
-updated: 2026-12-22
+updated: 2026-12-23
 sources:
   - code: src/cli/index.ts
   - code: src/cli/commands.ts
   - code: src/cli/args.ts
+  - code: src/cli/audit-cli.ts
+  - code: src/cli/workflow.ts
   - code: src/cli/audit-report.ts
   - code: src/cli/formatters.ts
   - code: src/cli/text-report.ts
@@ -30,6 +32,14 @@ old single file.
 4. One of the legacy workflow flags (and no `resolve`/`image`/`runtime` word) hands off to the workflow runner `src/cli/audit-cli.ts`: `--url`, `--path`, `--upgrade`, `--safe`, `--presets`, `--schedule`, `--silent`, or one of the exact legacy `--skip-<module>` names (`LEGACY_SKIP_FLAGS`, `src/cli/index.ts:24`, for example `--skip-env`, `--skip-network`, `--skip-memory`). Matching is by exact name. `--fail-on` next to these flags is a `UsageError`, because the workflow runner has no severity levels (`src/cli/index.ts:67`).
 5. Everything else is parsed by `parseArgs` (`src/cli/args.ts`). `assertBaselineSupported` rejects `--baseline`, `--update-baseline` and `--prune` on any command but `audit` (`src/cli/args.ts:215`). The project root is
    resolved (not for `context` and `tool-schema`), and `runCommand` (`src/cli/commands.ts:196`) dispatches `context`, `tool-schema`, `agent`, `resolve` (`-p <dir> resolve`, run in that directory) and `audit`. `audit` is the default and also loads the guided UI through the lazy loader when the run should be interactive.
+
+## What the workflow runner takes from the project and the network
+
+The network latency, security-header and HTTP optimizer stages of the workflow runner (`src/cli/workflow.ts`) probe only a URL the user gave: `--url` serves all three, `--security-url` alone serves only the security stage. Without one they print `Skipped` and count as skipped, not passed. `runAuditWorkflow` and `runAudit` behave the same for library callers.
+
+The runner reads the `.env` files of the `--path` folder (or the working directory) as data for the env and cache stages (`src/cli/audit-cli.ts`, `AuditOptions.env`); real environment variables win.
+
+> ⚠️ The audited project is untrusted. Keep `preserveProcessEnv: true` in `src/cli/audit-cli.ts`: writing the project's `.env` into `process.env` lets it set `NODE_OPTIONS`, `PATH`, proxies or `NODE_TLS_REJECT_UNAUTHORIZED` for Muraqib and the commands it starts. A new stage that needs project variables must take them from `options.env`.
 
 ## `--skip-modules` is not a legacy flag
 
