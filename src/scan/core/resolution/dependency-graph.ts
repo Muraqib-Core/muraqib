@@ -3,6 +3,7 @@ import * as path from "node:path";
 import { createHash } from "node:crypto";
 import type { DependencyType } from "../findings/finding.js";
 import { stripBom } from "../../../shared/json-text.js";
+import { readLockedVersions } from "../../../utils/installed-version.js";
 
 export interface PackageMetadata {
   name: string;
@@ -90,6 +91,7 @@ export class DependencyGraph {
       { type: "peerDependencies", obj: rootPkg.peerDependencies },
       { type: "optionalDependencies", obj: rootPkg.optionalDependencies },
     ];
+    const lockedVersion = readLockedVersions(this.projectPath);
 
     for (const section of sections) {
       if (!section.obj) continue;
@@ -99,7 +101,7 @@ export class DependencyGraph {
         this.declaredPackages.set(name, {
           name,
           declaredVersion,
-          installedVersion: installed?.version ?? declaredVersion.replace(/[\^~]/g, ""),
+          installedVersion: installed?.version ?? lockedVersion(name, declaredVersion) ?? declaredVersion.replace(/[\^~]/g, ""),
           dependencyType: section.type,
           dependencies: installed?.dependencies,
           devDependencies: installed?.devDependencies,

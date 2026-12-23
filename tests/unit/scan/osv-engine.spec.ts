@@ -48,6 +48,25 @@ describe("OsvScanner (mocked OSV client)", () => {
     expect(query).not.toHaveBeenCalled();
   });
 
+  test("queries the version pnpm-lock.yaml records, not the lowest the range allows", async () => {
+    writePkg({ dependencies: { "node-fetch": "^3.2.8" } });
+    fs.writeFileSync(
+      path.join(dir, "pnpm-lock.yaml"),
+      "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      node-fetch:\n        specifier: ^3.2.8\n        version: 3.3.2\n"
+    );
+    query.mockResolvedValue({ status: "success", data: { vulns: [] } });
+    await scan();
+    expect(query).toHaveBeenCalledWith("node-fetch", "3.3.2");
+  });
+
+  test("says when the version is only the lowest the range allows", async () => {
+    writePkg({ dependencies: { lodash: "^4.17.0" } });
+    query.mockResolvedValue({ status: "success", data: { vulns: [{ id: "GHSA-a" }] } });
+    const result = await scan();
+    expect(result.findings[0]?.confidence).toBe("inferred");
+    expect(result.findings[0]?.message).toContain("lowest version package.json allows");
+  });
+
   test("creates a security finding with fixed versions and affected ranges", async () => {
     writePkg({ dependencies: { lodash: "^4.17.0" } });
     install("lodash", "4.17.1");

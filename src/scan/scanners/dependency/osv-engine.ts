@@ -6,12 +6,15 @@ import { queryOsv, type OsvVulnerability, type OsvVulnerabilityEvent } from "./o
 import { nonEmpty } from "../../../utils/defaults.js";
 import { compareVersions } from "../../../utils/version-compare.js";
 import { stripBom } from "../../../shared/json-text.js";
+import { readLockedVersions } from "../../../utils/installed-version.js";
 
 interface PackageToScan {
   name: string;
   declaredVersion: string;
   installedVersion: string;
   dependencyType: DependencyType;
+  /** True when neither node_modules nor a lock file says what is installed. */
+  assumed: boolean;
 }
 
 const PRERELEASE_MARKERS = ["-beta", "-rc", "-alpha"];
@@ -118,10 +121,13 @@ export class OsvScanner implements ScannerEngine {
       };
     }
 
+    const lockedVersion = readLockedVersions(context.projectPath);
     const packagesToScan: PackageToScan[] = Array.from(packageMap.entries()).map(
       ([name, meta]) => {
         const declaredVersion = nonEmpty(meta.declaredVersion, "latest");
-        let installedVersion = declaredVersion.replace(/[\^~]/g, "");
+        const locked = lockedVersion(name, declaredVersion);
+        let installedVersion = locked ?? declaredVersion.replace(/[\^~]/g, "");
+        let assumed = locked === undefined;
 
         const installedPkgPath = path.join(
           context.projectPath,
@@ -135,6 +141,7 @@ export class OsvScanner implements ScannerEngine {
             const installedJson = JSON.parse(stripBom(fs.readFileSync(installedPkgPath, "utf8")));
             if (installedJson.version) {
               installedVersion = installedJson.version;
+              assumed = false;
             }
           } catch {
             // Fall back to clean declared version
@@ -146,6 +153,7 @@ export class OsvScanner implements ScannerEngine {
           declaredVersion,
           installedVersion,
           dependencyType: meta.dependencyType,
+          assumed,
         };
       }
     );
@@ -194,11 +202,11 @@ export class OsvScanner implements ScannerEngine {
           findings.push({
             id: `osv-${pkg.name}`,
             title: `Dependency Problem: ${pkg.name}`,
-            message: `Package '${pkg.name}' (${pkg.installedVersion}) has ${vulns.length} known ${vulns.length > 1 ? "vulnerabilities" : "vulnerability"}.`,
+            message: `Package '${pkg.name}' (${pkg.installedVersion}) has ${vulns.length} known ${vulns.length > 1 ? "vulnerabilities" : "vulnerability"}.${pkg.assumed ? " No node_modules or lock file entry: this is the lowest version package.json allows." : ""}`,
             severity: "high",
             category: "security",
             source: this.name,
-            confidence: "confirmed",
+            confidence: pkg.assumed ? "inferred" : "confirmed",
             key: pkg.name,
             file: "package.json",
             evidence: `Installed: ${pkg.installedVersion}, Declared: ${pkg.declaredVersion}`,
