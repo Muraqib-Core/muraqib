@@ -104,6 +104,39 @@ export function falsePositiveReason(issue: AgentIssue, source: string): string |
   return picked === undefined || line === undefined ? undefined : ordinaryValueReason(picked.type, picked.literal.inner, IDENT_BEFORE.exec(line.slice(0, picked.literal.start))?.[1]);
 }
 
+/** A stored password hash (bcrypt, argon2, scrypt, PBKDF2 or a crypt scheme): code compares with it, it does not log in with it. */
+const PASSWORD_HASH = /^\$(?:2[abxy]|argon2(?:id|i|d)?|scrypt|pbkdf2[\w-]*|[156y])\$/;
+
+/** An operand that only asks whether a value is there; comparing with it does not depend on the value. */
+const ABSENT = "(?!\\s*(?:undefined|null|''|\"\")(?![\\w$]))";
+
+/** Whether `source` compares the value named `name` with something: `===`, `!==`, `case name:` or `timingSafeEqual`. */
+function isCompared(source: string, name: string): boolean {
+  const id = `(?<![\\w$.])${name.replaceAll("$", "\\$")}(?![\\w$])`;
+  return [`${id}\\s*[!=]==?(?!=)${ABSENT}`, `(?<!(?:undefined|null|''|"")\\s*)[!=]==?\\s*${id}`, `\\bcase\\s+${id}\\s*:`, `\\btimingSafeEqual\\([^;\\n]*${id}`].some((pattern) =>
+    new RegExp(pattern).test(source)
+  );
+}
+
+/**
+ * Why reading the value from the environment would change what the code does without any error, or undefined.
+ * An unset variable is `undefined`: a comparison with it is then always false, or true when the other side is
+ * missing too, so a password hash or a compared value is left for a person.
+ *
+ * @param source - Text of the file
+ * @param line - The reported line
+ * @param literal - The secret literal on that line
+ * @returns The reason to leave the issue manual, or undefined
+ */
+function silentChangeReason(source: string, line: string, literal: Literal): string | undefined {
+  if (PASSWORD_HASH.test(literal.inner)) return "the value is a password hash that the code compares with: without the variable that check silently stops working, so change it by hand";
+  const before = line.slice(0, literal.start);
+  const name = IDENT_BEFORE.exec(before)?.[1];
+  const inline = /[!=]==?\s*$/.test(before) || /^\s*[!=]==?/.test(line.slice(literal.end));
+  if (!inline && (name === undefined || !isCompared(source, name))) return undefined;
+  return "the code compares this value: with the variable unset the comparison changes without any error (it can even accept a missing credential), so move it by hand and fail at startup when it is missing";
+}
+
 /** `stripeKey` -> `STRIPE_KEY`, `API-key` -> `API_KEY`. */
 export function toUpperSnake(identifier: string): string {
   return identifier
@@ -257,7 +290,11 @@ export class SecretsToEnvFixer implements Fixer {
     if (refusal !== undefined) return refusal;
     const source = this.read(projectRoot, file);
     if (source === undefined) return undefined;
-    return falsePositiveReason(issue, source) ?? clientSideReason(file, source);
+    const reason = falsePositiveReason(issue, source) ?? clientSideReason(file, source);
+    if (reason !== undefined) return reason;
+    const line = source.split("\n")[issue.line - 1];
+    const picked = line === undefined ? undefined : pickSecretLiteral(line);
+    return picked === undefined || line === undefined ? undefined : silentChangeReason(source, line, picked.literal);
   }
 
   /**
@@ -294,6 +331,8 @@ export class SecretsToEnvFixer implements Fixer {
     if (ordinary !== undefined) return ordinary;
     const client = clientSideReason(file, source);
     if (client !== undefined) return client;
+    const silent = silentChangeReason(source, line, literal);
+    if (silent !== undefined) return silent;
     const offset = lines.slice(0, step.line - 1).reduce((total, earlier) => total + earlier.length + 1, 0) + literal.start;
     const position = notAnExpressionReason(file, source, offset);
     if (position !== undefined) return position;
