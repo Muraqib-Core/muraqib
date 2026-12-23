@@ -84,7 +84,7 @@ export class SqlInjectionGuard extends BaseGuard {
   }
 
   private toIssue(file: string, finding: SqlInjectionFinding): AuditIssue {
-    return this.createIssue(SQL_INJECTION_CODE, "warning", TITLE, describe(file, finding), { file, line: finding.line }, FIX, ["security", "sql-injection"]);
+    return this.createIssue(SQL_INJECTION_CODE, "error", TITLE, describe(file, finding), { file, line: finding.line }, FIX, ["security", "sql-injection"]);
   }
 
   /** The files that can hold a finding, in path order. */

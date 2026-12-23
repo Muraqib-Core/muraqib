@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **SQL injection, `eval`, shell commands and `$where` built from request input are now `error`, not `warning`** (`SEC_SQL_CONCAT`, `SEC_SQL_INJECTION`, `SEC_EVAL_INPUT`, `SEC_EXEC_INPUT`). A project that passed before can now fail; a baseline or `muraqib-ignore-security` keeps a known finding from blocking.
+
+### Added
+
+- Rules for NoSQL injection, SSRF, open redirect, XSS and MD5/SHA-1 password hashes in `security-patterns-guard`.
+
+### Fixed
+
+- The OSV scan reads the installed version from `pnpm-lock.yaml`, `package-lock.json` or `yarn.lock` instead of taking the lowest version `package.json` allows.
+- `muraqib-agent` leaves a secret manual when the code compares it (a password hash, a key checked with `===`); moving it would change behaviour without an error.
+- Translation files, message keys such as `label.password` and `replace-me` values are no longer reported as passwords.
+- `node-fetch` is no longer called deprecated.
+
 ## [1.8.0] - 2026-12-23
 
 ### Security

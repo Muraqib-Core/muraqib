@@ -22,11 +22,11 @@ afterEach(() => {
 const modulesOf = async (root: string, modules?: string[]): Promise<string[]> => (await collectAuditResults({ projectRoot: root, modules })).results.map((r) => r.module);
 
 describe("SqlInjectionGuard", () => {
-  it("reports a warning with the path from the request to the query, and never the query", async () => {
+  it("reports an error with the path from the request to the query, and never the query", async () => {
     const result = await new SqlInjectionGuard(project({ "src/a.js": VULNERABLE })).run();
-    expect(result).toMatchObject({ module: "sql-injection-guard", status: "warning" });
+    expect(result).toMatchObject({ module: "sql-injection-guard", status: "issues" });
     expect(result.issues).toHaveLength(1);
-    expect(result.issues[0]).toMatchObject({ code: "SEC_SQL_INJECTION", severity: "warning", location: { file: "src/a.js", line: 3 } });
+    expect(result.issues[0]).toMatchObject({ code: "SEC_SQL_INJECTION", severity: "error", location: { file: "src/a.js", line: 3 } });
     expect(result.issues[0]?.message).toBe("src/a.js:3 request input from `req.params.id` (line 2) becomes part of the SQL text of `query()` through `sql`");
     expect(JSON.stringify(result)).not.toContain("secretcolumn");
   });

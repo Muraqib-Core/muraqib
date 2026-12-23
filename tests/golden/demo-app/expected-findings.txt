@@ -11,4 +11,4 @@ docker-guard|warning|IM-01|Dockerfile|1
 docker-guard|warning|IM-03|Dockerfile|1
 env-docs-guard|warning|ENV_UNDOCUMENTED|src/server.ts|15
 secret-guard|critical|SECRET_API_KEY|src/server.ts|4
-security-patterns-guard|warning|SEC_SQL_CONCAT|src/server.ts|9
+security-patterns-guard|error|SEC_SQL_CONCAT|src/server.ts|9

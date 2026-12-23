@@ -14,7 +14,7 @@ demo and test starts from the same 14 findings.
 | secret-guard | hardcoded API key (critical) | `src/server.ts` |
 | async-guard | floating `fetch` Promise; missing `await` | `src/users.ts`, `src/server.ts` |
 | dependency-guard | circular import `users` <-> `helper` | `src/users.ts`, `src/helper.ts` |
-| compatibility-guard | `engines.node >=14`; deprecated `node-fetch` | `package.json` |
+| compatibility-guard | `engines.node >=14`; replaceable `node-fetch` | `package.json` |
 | security-patterns-guard | SQL built from `req.query` | `src/server.ts` |
 | docker-guard | `FROM node:latest`, no `USER` | `Dockerfile` |
 | env-docs-guard | `DATABASE_URL` missing from `.env.example` | `src/server.ts` |
@@ -49,7 +49,7 @@ Expected summary (exit code 1):
 node ../../bin/muraqib.js audit --report
 ```
 
-Expected: `Overall score: 17/100 (grade F)`.
+Expected: `Overall score: 11/100 (grade F)`.
 
 ### 3. Fix on a copy, then audit again
 
@@ -66,11 +66,11 @@ node /path/to/muraqib/bin/muraqib.js audit --report
 Expected from the agent:
 
 ```text
-Issues: 14 -> 10  (critical 1 -> 0, error 3 -> 2, warning 7 -> 5, info 3 -> 3)
+Issues: 14 -> 10  (critical 1 -> 0, error 4 -> 3, warning 6 -> 4, info 3 -> 3)
 Fixes applied: 3 of 4 verified (1 no longer needed: an applied fix already covered it)
 ```
 
-Expected from the second report: `Overall score: 60/100 (grade D)`.
+Expected from the second report: `Overall score: 54/100 (grade F)`.
 
 ### 4. Fallback
 
