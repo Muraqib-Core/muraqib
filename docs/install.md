@@ -2,7 +2,7 @@
 title: Installation
 type: operation
 created: 2026-11-04
-updated: 2026-12-22
+updated: 2026-12-23
 sources:
   - code: package.json
   - code: src/guard/engines/arktype-engine.ts
@@ -58,13 +58,4 @@ Used for: `valibot` → `--engine valibot` / `ValibotEngine`; `arktype` → `--e
 
 ### TypeScript for type-only cycle filtering
 
-`typescript` 6 is installed with `@muraqib/core` for the opt-in SQL injection analysis ([[sql-injection]]). The cycle filter does not load it on purpose, but in a project that has no `typescript` of its own, npm usually places this copy in the project's `node_modules`, where the filter finds it. To ignore import cycles that exist only in types (`DEPENDENCY_CIRCULAR`), the audited project needs one of these setups; the compiler is looked up in the project's `node_modules` (or a parent's), not in Muraqib's own folder:
-
-| Project has | Type-only filtering |
-|---|---|
-| `typescript` 5.9.3 or 6.0.3 | works |
-| `typescript` 7.0.2 and `@typescript/typescript6` | works: `npm i -D @typescript/typescript6` |
-| `typescript` 7.0.2 alone | not supported yet: the filter is skipped and the module message gives the command above |
-| no `typescript` | skipped (`typescript was not found in the project`) |
-
-Other versions are untested. Details and the side effect on the lock file: [[limitations]].
+`typescript` 6 is installed with `@muraqib/core`. It is used to ignore import cycles that exist only in types (`DEPENDENCY_CIRCULAR`) and for the opt-in SQL injection analysis ([[sql-injection]]). There is nothing to install in the audited project, and Muraqib never loads a compiler from it. Details: [[limitations]].
