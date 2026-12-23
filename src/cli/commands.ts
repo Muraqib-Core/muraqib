@@ -3,8 +3,9 @@
  */
 import { writeFileSync } from "fs";
 import { resolve } from "path";
-import type { CliOptions, AuditReport } from "./types.js";
+import type { CliOptions, AuditReport, OutputFormat } from "./types.js";
 import { formatReport } from "./formatters.js";
+import { advisoryText } from "./advisory.js";
 import { runAuditForAgent } from "../agent/run-audit-for-agent.js";
 import { getSystemContext } from "../agent/system-context.js";
 import { AGENT_TOOL_DEFINITIONS } from "../agent/tool-definitions.js";
@@ -157,6 +158,12 @@ function announceBaselineWrite(options: ExtendedCliOptions, report: AuditReport)
   if (options.pruneBaseline === true && pruned > 0) console.error(`✅ Baseline pruned: ${pruned} finding(s) removed from ${file}`);
 }
 
+/** CSV and SARIF have no place for free text: say so, rather than drop advice the user asked for without a word. */
+function announceUnshownAdvisory(format: OutputFormat | undefined, report: AuditReport): void {
+  if ((format !== "csv" && format !== "sarif") || advisoryText(report.modules) === undefined) return;
+  console.error(`[muraqib] AI advisory: advice was received, but the ${format} format cannot hold it, so it is not in the report. Use --format text, json, md or html.`);
+}
+
 /** Runs the default audit command: optional guided prompts, the audit itself and report output. */
 async function runAuditCommand(options: ExtendedCliOptions, load: InteractiveUiLoader): Promise<number> {
   const ui = await loadInteractiveUi(options, load);
@@ -185,6 +192,7 @@ async function runAuditCommand(options: ExtendedCliOptions, load: InteractiveUiL
   await deliverReport(ui, options, report, formatReport(report, auditOptions.format, { all: options.all, maxLines: options.maxLines, quiet: options.quiet }));
 
   announceBaselineWrite(options, report);
+  announceUnshownAdvisory(auditOptions.format, report);
   if (ui) ui.showOutro(report);
   if (options.verbose) {
     console.log("✅ Audit completed successfully");

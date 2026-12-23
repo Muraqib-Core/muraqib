@@ -222,6 +222,16 @@ export function assertBaselineSupported(command: NonNullable<ExtendedCliOptions[
   }
 }
 
+/**
+ * The notice for `--ai-advisory` given to something that has no AI step, so it is never ignored without a word.
+ *
+ * @param target - What was run, for example `muraqib resolve`
+ * @returns The line to print on stderr
+ */
+export function aiAdvisoryIgnoredNotice(target: string): string {
+  return `[muraqib] --ai-advisory was ignored: ${target} has no AI step. It only applies to 'muraqib audit' and 'muraqib agent'.`;
+}
+
 /** Rejects flag combinations that contradict each other; the flags are checked after the whole line is read. */
 function assertCompatibleFlags(options: ExtendedCliOptions): void {
   if (options.all === true && options.maxLines !== undefined) {

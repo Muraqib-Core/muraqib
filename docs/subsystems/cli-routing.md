@@ -53,11 +53,11 @@ The runner reads the `.env` files of the `--path` folder (or the working directo
 
 ## How the findings are laid out
 
-With `--all` the report also prints one line per module (`ran`, `skipped` or `failed`, `src/cli/module-status.ts`); by default only skipped and failed modules are listed. A severity key follows the summary.
+With `--all` the report also prints one line per module (`ran`, `skipped` or `failed`, `src/cli/module-status.ts`); by default only skipped and failed modules are listed. A severity key is printed in the footer with `--all` only.
 
 The findings part of the text report lives in `src/cli/text-report.ts` (`collectFindings` merges, `groupByRule` ranks, `renderFindings` applies the line budget); `formatText` in `src/cli/formatters.ts` only builds the header and footer around it. `--all`, `--max-lines` and `--quiet` are parsed in `src/cli/args.ts` and passed through `runAuditCommand`; see [[cli]] for what the report shows.
 
-> ⚠️ The footer (scanner coverage, severity key, `End of Report`) is outside the 60-line budget, and the blank line before it is inside. A new line added above the footer must go through `renderFindings`' budget or the golden test `tests/unit/examples/demo-app.spec.ts` fails.
+> ⚠️ The footer (scanner coverage, the `--all` hint, `End of Report`) is outside the 60-line budget, and the blank line before it is inside. A new line added above the footer must go through `renderFindings`' budget or the golden test `tests/unit/examples/demo-app.spec.ts` fails.
 
 ## Module map
 

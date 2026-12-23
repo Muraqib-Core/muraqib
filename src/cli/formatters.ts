@@ -3,6 +3,7 @@
  */
 import { sanitizeForDisplay } from "../utils/safe-output.js";
 import { scanCoverageLines } from "./scan-coverage.js";
+import { ADVISORY_HEADING, advisoryText } from "./advisory.js";
 import { escapeHtml } from "../webview/render/escape.js";
 import { formatSarif } from "./sarif.js";
 import { formatMarkdown } from "./scorecard-markdown.js";
@@ -94,8 +95,8 @@ function quietSummary(report: AuditReport): string {
  * Format text.
  *
  * The default report is built to be read top down: totals, modules that did not run, a "Fix first" block, then the
- * findings grouped by rule, all within {@link DEFAULT_MAX_LINES} lines before the footer. Repeats of one cause are merged
- * here only; the other formats keep every finding.
+ * other rules, each listed once, all within {@link DEFAULT_MAX_LINES} lines before the footer. Repeats of one cause are
+ * merged here only; the other formats keep every finding. The severity key is printed with `all` only.
  *
  * @param report - Report
  * @param options - `all`, `maxLines`, `quiet`, `fixFirst`
@@ -111,7 +112,10 @@ export function formatText(rawReport: AuditReport, options: TextOptions = {}): s
     fixFirst: options.fixFirst ?? DEFAULT_FIX_FIRST,
   };
   const { findings, merged } = collectFindings(report.modules);
-  if (limits.quiet) return renderQuiet(findings, quietSummary(report), limits).join("\n");
+  // Asked for explicitly and paid for with a request, so it is printed even with --quiet and outside the line budget.
+  const advice = advisoryText(report.modules);
+  const adviceLines = advice === undefined ? [] : ["", `🤖 ${ADVISORY_HEADING}`, "──────────────────────────────", advice];
+  if (limits.quiet) return [...renderQuiet(findings, quietSummary(report), limits), ...adviceLines].join("\n");
 
   const lines: string[] = [
     "╔════════════════════════════════════════════╗",
@@ -127,10 +131,14 @@ export function formatText(rawReport: AuditReport, options: TextOptions = {}): s
   // The blank line before the footer counts toward the budget.
   lines.push(...renderFindings(findings, { ...limits, maxLines: limits.maxLines - 1 }, lines.length));
 
+  lines.push(...adviceLines);
+
   lines.push("", "═══════════════════════════════════════════════");
   const coverage = scanCoverageLines(report);
   if (coverage.length) lines.push("Scanner Coverage", ...coverage, "");
-  lines.push(...severityKeyLines(), "", "End of Report");
+  if (all) lines.push(...severityKeyLines(), "");
+  else if (findings.length > 0) lines.push("--all shows every message, recommendation and the severity key.", "");
+  lines.push("End of Report");
 
   return lines.join("\n");
 }
@@ -147,6 +155,7 @@ export function formatHtml(rawReport: AuditReport): string {
   const errorColor = "#ea580c";
   const warningColor = "#eab308";
   const infoColor = "#0ea5e9";
+  const advice = advisoryText(report.modules);
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -366,6 +375,7 @@ export function formatHtml(rawReport: AuditReport): string {
       </div>
 
       ${scanCoverageLines(report).length ? `<section><h2>Scanner Coverage</h2><pre>${escapeHtml(scanCoverageLines(report).join("\n"))}</pre></section>` : ""}
+      ${advice === undefined ? "" : `<section><h2>${ADVISORY_HEADING}</h2><pre style="white-space: pre-wrap">${escapeHtml(advice)}</pre></section>`}
       <div class="modules">
         <h2>Module Results</h2>
         ${Object.entries(report.modules)

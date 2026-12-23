@@ -2,6 +2,7 @@ import type { AgentIssue } from "../../agent/types.js";
 import { createPlan, planFromIssues } from "../planner.js";
 import { scanRequested, type AgentPlan, type FixClass, type PlanStep, type ScanFlags } from "../types.js";
 import { CommandChecker, DEFAULT_VERIFY_TIMEOUT_MS, type CommandSummary } from "./command-check.js";
+import { consoleMethodLookup } from "./console-rule.js";
 import { lintStep, lintTreeChanged, testLayerFor, testLayerOf, typeCheckStep } from "./check-steps.js";
 import type { FixChecks, LayerResult } from "./layers.js";
 import type { TestGateResult } from "./test-gate.js";
@@ -9,7 +10,7 @@ import { makeSafePatch } from "./patch.js";
 import { applyEdits, copyProject, linkRefusal, removeCopy } from "./project-copy.js";
 import { suppressionFor } from "./suppress.js";
 import { verifyFixDetailed, type VerifyDeps, type VerifyOutcome } from "./verify.js";
-import type { AiFixHook, AiRunInfo, FixDecision, FixMode, Fixer, FixerResult, ProposedFix } from "./types.js";
+import type { AiFixHook, AiRunInfo, FixDecision, FixMode, Fixer, FixerResult, ProposedFix, FixContext } from "./types.js";
 
 /** Fix classes in the order they are repaired: secrets before the env file so the file can list the new variable. */
 const FIX_ORDER: readonly FixClass[] = ["floating-promise", "hardcoded-secret", "env-documentation", "env-gitignore", "config-engines", "tsconfig-flag"];
@@ -171,15 +172,20 @@ function groupByClass(steps: readonly PlanStep[]): Map<FixClass, PlanStep[]> {
   return groups;
 }
 
-function collectResults(fixers: readonly Fixer[], steps: readonly PlanStep[], root: string, originalRoot: string, choices: ReadonlyMap<string, string>): FixerResult[] {
+function collectResults(fixers: readonly Fixer[], steps: readonly PlanStep[], root: string, originalRoot: string, choices: ReadonlyMap<string, string>, consoleMethod?: FixContext["consoleMethod"]): FixerResult[] {
   const groups = groupByClass(steps);
   const results: FixerResult[] = [];
   for (const fixClass of FIX_ORDER) {
     const group = groups.get(fixClass);
     const fixer = fixers.find((f) => f.fixClass === fixClass);
-    if (group !== undefined && fixer !== undefined) results.push(...fixer.propose(group, { projectRoot: root, originalRoot, choices }));
+    if (group !== undefined && fixer !== undefined) results.push(...fixer.propose(group, { projectRoot: root, originalRoot, choices, consoleMethod }));
   }
   return results;
+}
+
+/** Lint is consulted about `console` only when the lint layer is on: it runs the project's ESLint configuration. */
+function consoleLookupFor(options: FixSessionOptions): FixContext["consoleMethod"] {
+  return options.skipLint === true ? undefined : consoleMethodLookup(options.projectRoot);
 }
 
 /**
@@ -200,6 +206,7 @@ export async function runFixSession(options: FixSessionOptions): Promise<FixSess
   const tried = new Set<string>();
   const touched = new Set<string>();
   const checker = makeChecker(options);
+  const consoleMethod = consoleLookupFor(options);
   let error: string | undefined;
   let issuesBefore: number | undefined;
   let issuesAfter: number | undefined;
@@ -224,7 +231,7 @@ export async function runFixSession(options: FixSessionOptions): Promise<FixSess
       afterIsStale = false;
       decisions.clear();
       rememberManualNotes(plan.steps, notes);
-      const results = collectResults(options.fixers, plan.steps, workRoot, options.projectRoot, choices);
+      const results = collectResults(options.fixers, plan.steps, workRoot, options.projectRoot, choices, consoleMethod);
       recordNotes(results, decisions, skipped);
       const next = results.find((r): r is Extract<FixerResult, { kind: "fix" }> => r.kind === "fix" && !tried.has(r.fix.id));
       if (next === undefined) break;

@@ -269,20 +269,83 @@ interface LineContext {
 /** Whether the file is plain TypeScript, where the rules keep their original behaviour. */
 const isPlainTs = (file: string): boolean => extensionOf(file) === "ts";
 
-/** Rules whose general advice is "await it". */
-const AWAIT_ADVICE_CODES: ReadonlySet<string> = new Set(["ASYNC_FLOATING_PROMISE", "ASYNC_MISSING_AWAIT"]);
+/** Offset of the code a finding of `code` is about: its `.then(`, its `new Promise`, else the first character of the statement. */
+function findingOffset(code: string, ctx: Pick<LineContext, "offset" | "line">): number {
+  let column = ctx.line.search(/\S/);
+  if (code === "ASYNC_THEN_WITHOUT_CATCH") column = ctx.line.indexOf(".then(");
+  else if (code === "ASYNC_UNHANDLED_PROMISE") column = ctx.line.search(/new\s+Promise/);
+  return ctx.offset + Math.max(0, column);
+}
+
+/** The end of every specific advice: why `await` cannot simply be added where the finding is. */
+const NOT_ASYNC = "that is not async (an effect or event handler, for example), where `await` is a syntax error.";
 
 /**
- * Advice for a dropped call that sits in a plain (non-async) callback, such as a `useEffect` body or an event handler,
- * in any file type the rules read (`.ts`, `.tsx`, `.jsx`, ...). There `await` is a syntax error and making the callback
- * async is wrong (React would receive a Promise as the cleanup function), so the advice is the `void` / `.catch()` style.
+ * Advice for a finding that sits in a plain (non-async) function or callback, such as a `useEffect` body or an event
+ * handler, in any file type the rules read (`.ts`, `.tsx`, `.jsx`, ...). There `await` is a syntax error and making the
+ * callback async is wrong (React would receive a Promise as the cleanup function), so no rule may answer with the
+ * general "use async/await": each says what to write instead (`.catch()`, `void`, a named function).
  *
- * @returns The advice, or `undefined` when the general "await it" advice is right
+ * @returns The advice, or `undefined` when the general advice is right (async function or module level)
  */
-function callbackAdvice(code: string, ctx: Pick<LineContext, "enclosing" | "bareCall" | "trimmed">): string | undefined {
-  if (!AWAIT_ADVICE_CODES.has(code) || ctx.enclosing() !== "sync") return undefined;
+function callbackAdvice(code: string, ctx: LineContext): string | undefined {
+  if (enclosingFunction(ctx.content, findingOffset(code, ctx)) !== "sync") return undefined;
+  if (code === "ASYNC_THEN_WITHOUT_CATCH") {
+    return `This chain is inside a function or callback ${NOT_ASYNC} Add \`.catch(handleError)\` at the end of the chain. Do not make the callback async.`;
+  }
+  if (code === "ASYNC_UNHANDLED_PROMISE") {
+    return `This promise is created inside a function or callback ${NOT_ASYNC} Add \`.catch(handleError)\` to it. Do not make the callback async.`;
+  }
+  if (code === "ASYNC_CALLBACK_HELL") {
+    return `These callbacks are inside a function or callback ${NOT_ASYNC} Move the nested steps into a named \`async\` function that uses async/await, call it as \`void name()\`, and do not make the callback async.`;
+  }
   const callee = ctx.bareCall()?.callee ?? /^([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*\(/.exec(ctx.trimmed)?.[1] ?? "call";
-  return `This call is inside a callback that is not async (an effect or event handler), where \`await\` is a syntax error. Write \`void ${callee}()\` to start it on purpose (a rejection then stays unhandled), or \`${callee}().catch(handleError)\` to handle it. Do not make the callback async.`;
+  return `This call is inside a callback ${NOT_ASYNC} Write \`void ${callee}()\` to start it on purpose (a rejection then stays unhandled), or \`${callee}().catch(handleError)\` to handle it. Do not make the callback async.`;
+}
+
+/** The next link of a method chain right after a call: `.then(`, `?.json(`, `.get<User>(`. */
+const CHAIN_LINK = /^\s*\??(\.)\s*[A-Za-z_$][\w$]*\s*(?:<[^<>()]*>)?\s*\(/;
+
+/** Whether the `.then(` at `thenIndex` is a link of the chain that begins with the call at `start`. */
+function chainContainsThen(masked: string, start: number, thenIndex: number): boolean {
+  let open = masked.indexOf("(", start);
+  while (open !== -1 && open < thenIndex) {
+    const close = findClosingParen(masked, open);
+    if (close === -1) return false;
+    const link = CHAIN_LINK.exec(masked.slice(close + 1, thenIndex + ".then(".length));
+    if (link === null) return false;
+    if (close + 1 + link[0].indexOf(".") === thenIndex) return true;
+    open = close + link[0].length;
+  }
+  return false;
+}
+
+/** A rule that fired, before findings about the same statement are merged. */
+interface Candidate {
+  rule: AsyncRule;
+  ctx: LineContext;
+  message: string;
+  severity: AsyncFinding["severity"];
+}
+
+/**
+ * One problem, one finding: a dropped `fetch(...).then(...)` is both a floating promise and a chain without
+ * `.catch()`. The chain finding is kept (it names what to fix), with the severity of the dropped call so that a `.ts`
+ * file still fails as before. A dropped call that is another statement, even on the same line, is kept. Findings with
+ * the same message are one.
+ */
+function mergeCandidates(content: string, candidates: readonly Candidate[]): Candidate[] {
+  const chains = candidates.filter((c) => c.rule.code === "ASYNC_THEN_WITHOUT_CATCH");
+  const kept = candidates.filter((candidate) => {
+    if (candidate.rule.code !== "ASYNC_FLOATING_PROMISE") return true;
+    const start = findingOffset(candidate.rule.code, candidate.ctx);
+    const chain = chains.find((c) => chainContainsThen(content, start, findingOffset(c.rule.code, c.ctx)));
+    if (chain === undefined) return true;
+    if (candidate.severity === "error") chain.severity = "error";
+    return false;
+  });
+  const seen = new Set<string>();
+  return kept.filter((c) => !seen.has(c.message) && seen.add(c.message));
 }
 
 /**
@@ -530,6 +593,7 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
     let topLevelAwaitCache: boolean | undefined;
     let lineStart = 0;
     let previous = "";
+    const candidates: Candidate[] = [];
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
@@ -571,16 +635,11 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
         };
       };
 
-      const reported = new Set<string>();
       const apply = (rules: readonly AsyncRule[], ctx: LineContext): void => {
         for (const rule of rules) {
           if (!ruleAppliesTo(rule.extensions, relativePath)) continue;
           const message = rule.check(ctx);
-          if (message === undefined || reported.has(message)) continue;
-          reported.add(message);
-          if (rule.bucket !== undefined) buckets[rule.bucket].push(`${relativePath}:${ctx.lineNum}`);
-          const recommendation = callbackAdvice(rule.code, ctx);
-          findings.push({ code: rule.code, severity: severityFor(rule, relativePath), message, file: relativePath, line: ctx.lineNum, ...(recommendation === undefined ? {} : { recommendation }) });
+          if (message !== undefined) candidates.push({ rule, ctx, message, severity: severityFor(rule, relativePath) });
         }
       };
 
@@ -588,6 +647,12 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
       for (const statement of inlineCallStatements(content, line, offset)) {
         apply(STATEMENT_RULES, contextAt(statement.offset, statement.text, statement.text, false));
       }
+    }
+
+    for (const { rule, ctx, message, severity } of mergeCandidates(content, candidates)) {
+      if (rule.bucket !== undefined) buckets[rule.bucket].push(`${relativePath}:${ctx.lineNum}`);
+      const recommendation = callbackAdvice(rule.code, ctx);
+      findings.push({ code: rule.code, severity, message, file: relativePath, line: ctx.lineNum, ...(recommendation === undefined ? {} : { recommendation }) });
     }
   }
 

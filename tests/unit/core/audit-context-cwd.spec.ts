@@ -16,7 +16,7 @@ describe("buildAuditContext and the audited project", () => {
     resetNpmVersionCache();
     const project = path.resolve("some-untrusted-project");
     buildAuditContext(project);
-    const npm = calls.filter((call) => call.command.startsWith("npm"));
+    const npm = calls.filter((call) => call.command.includes("npm"));
     expect(npm).toHaveLength(1);
     expect(npm[0]?.cwd).toBe(path.dirname(process.execPath));
   });

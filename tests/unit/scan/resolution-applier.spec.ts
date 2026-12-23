@@ -82,6 +82,12 @@ describe("ResolutionApplier (mocked package manager)", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  test("verifies a package.json that starts with a byte order mark", async () => {
+    fs.writeFileSync(pkgFile, "\uFEFF" + JSON.stringify({ name: "app", dependencies: { lodash: "^4.17.0" } }));
+    const result = await applier().apply(plan(), "approved");
+    expect(result.status).toBe("applied");
+  });
+
   test("applies the plan and keeps the range prefix", async () => {
     const result = await applier().apply(plan(), "approved");
     expect(result.status).toBe("applied");

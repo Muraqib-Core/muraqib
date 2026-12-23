@@ -14,6 +14,8 @@
  *   `EXAMPLEKEY` (the AWS convention), a body that is filler repeated (`xxxxxxxx`, `00000000`), or a
  *   body made of words (`your-key-here`, `replace-me`) split on `-` or `_`. An ascending run such as
  *   `ABCDEFGHIJKLMNOP` is deliberately NOT accepted: test fixtures use it as a stand-in for a real key.
+ * - {@link isFakeTestValue} is for test and fixture files only (the caller checks the path): the value says
+ *   `test` / `fake` / `dummy` / `mock` AND the rest is one short pattern cycled (`sk-test-` followed by `1234567890abcdef` twice).
  * - A real-format key that matches none of these is never touched.
  *
  * Callers decide what to do with a hit (skip it, or demote it); this module has no I/O and no state.
@@ -64,6 +66,41 @@ const MIN_PATTERN_BODY_LENGTH = 8;
  * (other letters are not filler by convention, and test fixtures use them as stand-ins for real keys).
  */
 const REPEATED_CHARACTER = /^(?:x+|X+|\*+|0+)$/;
+
+/**
+ * A value that calls itself fake: an optional `sk-` / `sk-proj-` / `sk-ant-` prefix, then `test`, `fake`, `dummy` or
+ * `mock` as a whole `-` / `_` separated segment, optional `key` / `token` / `secret` / `api` segments, and one last
+ * segment (group 1). Matches `sk-test-abc` and `fake_api_key_abc`; rejects `sk_live_test_abc`, Stripe's `sk_test_abc`
+ * (there `test` is the vendor's test mode, not a claim of fakery) and `sk-testabc`.
+ */
+const SELF_DECLARED_FAKE = /^(?:sk-(?:proj-|ant-)?)?(?:test|fake|dummy|mock)[-_](?:(?:test|fake|dummy|mock|api|key|token|secret)[-_])*([A-Za-z0-9]+)$/i;
+
+/** Longest unit that counts as a short pattern: `1234567890abcdef`. */
+const MAX_CYCLE_LENGTH = 16;
+/** Shortest cycled body that is judged. */
+const MIN_CYCLED_BODY_LENGTH = 16;
+
+/** Whether `body` is one unit of at most {@link MAX_CYCLE_LENGTH} characters written at least twice (the last copy may be cut). */
+function isShortCycle(body: string): boolean {
+  if (body.length < MIN_CYCLED_BODY_LENGTH) return false;
+  for (let unit = 1; unit <= MAX_CYCLE_LENGTH && unit * 2 <= body.length; unit++) {
+    if (body.slice(unit) === body.slice(0, -unit)) return true;
+  }
+  return false;
+}
+
+/**
+ * Tells whether a value in a test or fixture file is unmistakably made up: it says `test` / `fake` / `dummy` / `mock`
+ * and what follows is a short pattern cycled. Both are required; a random body, or a cycled body without the word, is
+ * not accepted. The caller must only apply it to test and fixture paths.
+ *
+ * @param value - The matched token text or the quoted literal
+ * @returns `true` when the value is a self-declared dummy
+ */
+export function isFakeTestValue(value: string): boolean {
+  const body = SELF_DECLARED_FAKE.exec(value)?.[1];
+  return body !== undefined && isShortCycle(body);
+}
 
 function isRepeatedCharacter(body: string): boolean {
   return body.length >= MIN_PATTERN_BODY_LENGTH && REPEATED_CHARACTER.test(body);

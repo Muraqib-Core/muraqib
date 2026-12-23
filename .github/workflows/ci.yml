@@ -301,6 +301,19 @@ jobs:
           # No escape sequences in a file, and on Windows a pipe must be plain ASCII (no mojibake).
           node -e 'const t=require("fs").readFileSync("audit-smoke.txt","utf8"); if(t.includes("\u001b[")){console.error("ANSI escape codes in piped output");process.exit(1)} if(process.platform==="win32"&&/[^\x00-\x7f]/.test(t)){console.error("non-ASCII characters in piped output on Windows");process.exit(1)}'
 
+      # A real pipe to another process (the step above writes to a file). The reader fails on ANSI codes, and on Windows
+      # on any byte outside ASCII; exit 1 of the audit is expected, as above.
+      - name: Smoke test - audit through a pipe
+        run: |
+          set -euo pipefail
+          { node bin/muraqib.js audit --project examples/demo-app --no-interactive 2>&1 || [ $? -eq 1 ]; } | node scripts/check-ascii-pipe.mjs
+
+      # Applies an upgrade with the real npm in a folder whose name has a space. The script serves the registry and the
+      # OSV API itself on 127.0.0.1, so it needs no external network.
+      - name: Smoke test - resolve with a real npm
+        run: node scripts/smoke-resolve.mjs
+        timeout-minutes: 10
+
       - name: Smoke test - resolve --help
         run: node bin/muraqib.js resolve --help
 

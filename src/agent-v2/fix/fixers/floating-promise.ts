@@ -3,8 +3,9 @@ import { isJavaScriptFamily } from "../../../utils/module-kind.js";
 import { extensionOf } from "../../../utils/rule-extensions.js";
 import type { AgentIssue } from "../../../agent/types.js";
 import type { FixClass, PlanStep } from "../../types.js";
+import type { ConsoleMethod } from "../console-rule.js";
 import { linkRefusal, readIfExists } from "../project-copy.js";
-import { CATCH_SUFFIX, PLAIN_JAVASCRIPT, analyzeChain, type ChainAnalysis } from "./promise-chain.js";
+import { PLAIN_JAVASCRIPT, analyzeChain, catchSuffix, type ChainAnalysis } from "./promise-chain.js";
 import { CLOSERS, OPENERS, locateStatement, type Statement } from "./statement-scan.js";
 import type { FixContext, FixDecision, Fixer, FixerResult, ProposedFix } from "../types.js";
 
@@ -23,6 +24,9 @@ const JAVASCRIPT_MANUAL = "JavaScript auto-fix not enabled yet: add the .catch()
 const SUPPORTED_CODES: ReadonlySet<string> = new Set(["ASYNC_FLOATING_PROMISE", "ASYNC_MISSING_AWAIT", "ASYNC_THEN_WITHOUT_CATCH"]);
 
 type FunctionKind = "function" | "arrow" | "method";
+
+/** Why no `.catch()` is offered where the lint allows no console method: no other handler can be chosen for the author. */
+const NO_CONSOLE_MANUAL = "the project's ESLint config forbids console (no-console) and no other error handler can be chosen for you: add a .catch() that reports the error through your own logger by hand";
 
 /** The function whose body directly or indirectly contains the statement. */
 interface FunctionInfo {
@@ -302,6 +306,8 @@ interface StepContext {
   fn: FunctionInfo | undefined;
   /** Whether the fix may use TypeScript syntax: false in plain JavaScript files (`.jsx`, `.js`, `.mjs`, `.cjs`). */
   typed: boolean;
+  /** What a logging handler may call here. */
+  log: ConsoleMethod;
 }
 
 /** A callback that React calls itself, so its body must not become async: `useEffect(() => { ... })`. */
@@ -334,14 +340,15 @@ function makeDecision(sc: StepContext): FixerResult {
   const hook = insideHookCallback(sc);
   const options = [
     ...(hook ? [] : [{ key: "async", label: "Make the enclosing function async and await the call (callers then receive a Promise)" }]),
-    ...(sc.typed ? [{ key: "catch", label: "Keep the function synchronous and append .catch() that logs the error" }] : []),
+    ...(sc.typed && sc.log !== "forbidden" ? [{ key: "catch", label: "Keep the function synchronous and append .catch() that logs the error" }] : []),
     { key: "void", label: `Write \`void ${callName(sc.text)}\`: fire and forget on purpose (a rejection is still not handled)` },
   ];
+  const noCatch = sc.typed && sc.log === "forbidden" ? ` No catch option: ${NO_CONSOLE_MANUAL}.` : "";
   const decision: FixDecision = {
     issueId: sc.step.issueId,
-    question: topLevel
+    question: (topLevel
       ? `${name} at ${sc.file}:${sc.line} is at module top level. Top-level await needs an ES module, so how should the rejection be handled?`
-      : `${name} at ${sc.file}:${sc.line} is not inside an async function. How should the promise be handled?`,
+      : `${name} at ${sc.file}:${sc.line} is not inside an async function. How should the promise be handled?`) + noCatch,
     options: topLevel ? options.filter((option) => option.key !== "async") : options,
   };
   return { kind: "decision", decision };
@@ -366,7 +373,8 @@ function proposeCatch(sc: StepContext): FixerResult {
   if (sc.source.slice(sc.statement.start, sc.statement.end).includes("\n")) {
     return skip(sc.step, "a multi-line statement cannot be given a .catch() that the audit recognises; add it by hand");
   }
-  const edit: TextEdit = { start: sc.statement.end, end: sc.statement.end, text: CATCH_SUFFIX };
+  if (sc.log === "forbidden") return skip(sc.step, NO_CONSOLE_MANUAL);
+  const edit: TextEdit = { start: sc.statement.end, end: sc.statement.end, text: catchSuffix(true, sc.log) };
   const title = `Add .catch() to ${callName(sc.text)} in ${sc.file}:${sc.line}`;
   return makeFix(sc.step, sc.file, title, applyTextEdits(sc.source, [edit]), []);
 }
@@ -387,7 +395,7 @@ function proposeSynchronous(sc: StepContext, choices: ReadonlyMap<string, string
   return skip(sc.step, `unknown choice "${choice}" (valid: async, catch, void)`);
 }
 
-function buildContext(step: PlanStep, projectRoot: string): StepContext | FixerResult {
+function buildContext(step: PlanStep, projectRoot: string, consoleMethod: FixContext["consoleMethod"]): StepContext | FixerResult {
   if (!SUPPORTED_CODES.has(step.code)) return skip(step, `${step.code} is not handled by the floating-promise fixer`);
   if (step.file === undefined || step.line === undefined) return skip(step, "the issue has no file or line");
   let source: string | undefined;
@@ -405,7 +413,8 @@ function buildContext(step: PlanStep, projectRoot: string): StepContext | FixerR
   const reason = sharesItsLine(masked, statement) ? "the call shares its line with other code; put it on its own line or fix it by hand" : rejectReason(text);
   if (reason !== undefined) return skip(step, reason);
   const typed = !PLAIN_JAVASCRIPT.has(extensionOf(step.file));
-  return { step, file: step.file, line: step.line, source, statement, text, fn: findEnclosingFunction(masked, statement.start), typed };
+  const log = consoleMethod?.(step.file) ?? "error";
+  return { step, file: step.file, line: step.line, source, statement, text, fn: findEnclosingFunction(masked, statement.start), typed, log };
 }
 
 function isResult(value: StepContext | FixerResult): value is FixerResult {
@@ -425,7 +434,7 @@ function maskedOf(source: string): string {
 }
 
 /** What the chain at `step.line` needs, or undefined when the file cannot be read or the statement is not a chain (a floating call, the old path). */
-function chainOutcome(code: string, file: string | undefined, line: number | undefined, projectRoot: string): { analysis: ChainAnalysis; source: string } | undefined {
+function chainOutcome(code: string, file: string | undefined, line: number | undefined, projectRoot: string, method: "error" | "warn" = "error"): { analysis: ChainAnalysis; source: string } | undefined {
   if (file === undefined || line === undefined) return undefined;
   let source: string | undefined;
   try {
@@ -434,23 +443,26 @@ function chainOutcome(code: string, file: string | undefined, line: number | und
     return undefined;
   }
   if (source === undefined) return undefined;
-  const analysis = analyzeChain(source, maskedOf(source), line, !PLAIN_JAVASCRIPT.has(extensionOf(file)));
+  const analysis = analyzeChain(source, maskedOf(source), line, !PLAIN_JAVASCRIPT.has(extensionOf(file)), method);
   if (analysis.kind === "none" && code === THEN_CODE) return { analysis: { kind: "skip", reason: `the chain at ${file}:${line} is not a statement of its own (it is probably inside a larger expression)` }, source };
   return analysis.kind === "none" ? undefined : { analysis, source };
 }
 
-const CHAIN_WARNING = "The rejection is now logged with console.error instead of being unhandled. A script or CLI no longer fails with an error code because of it; replace the handler if the failure must stop the program or be reported.";
+const chainWarning = (method: "error" | "warn"): string => `The rejection is now logged with console.${method} instead of being unhandled. A script or CLI no longer fails with an error code because of it; replace the handler if the failure must stop the program or be reported.`;
 
-function proposeChain(step: PlanStep, projectRoot: string): FixerResult | undefined {
+function proposeChain(step: PlanStep, projectRoot: string, consoleMethod: FixContext["consoleMethod"]): FixerResult | undefined {
   const refusal = step.file === undefined ? undefined : linkRefusal(projectRoot, step.file.split("\\").join("/"));
   if (refusal !== undefined) return skip(step, refusal);
-  const outcome = chainOutcome(step.code, step.file, step.line, projectRoot);
+  const log = (step.file === undefined ? undefined : consoleMethod?.(step.file)) ?? "error";
+  const method = log === "warn" ? "warn" : "error";
+  const outcome = chainOutcome(step.code, step.file, step.line, projectRoot, method);
   if (outcome === undefined) return step.code === THEN_CODE ? skip(step, step.file === undefined || step.line === undefined ? "the issue has no file or line" : `cannot read ${step.file}`) : undefined;
   const { analysis, source } = outcome;
   if (analysis.kind === "skip") return skip(step, analysis.reason);
   if (analysis.kind === "none") return undefined;
+  if (log === "forbidden") return skip(step, NO_CONSOLE_MANUAL);
   const content = source.slice(0, analysis.offset) + analysis.text + source.slice(analysis.offset);
-  return makeFix(step, step.file ?? "", `Add .catch() to the ${analysis.label} chain in ${step.file}:${step.line}`, content, [CHAIN_WARNING]);
+  return makeFix(step, step.file ?? "", `Add .catch() to the ${analysis.label} chain in ${step.file}:${step.line}`, content, [chainWarning(method)]);
 }
 
 /** Codes of `async-guard` that mean "a promise is created and neither awaited nor handled". */
@@ -474,6 +486,8 @@ const PROMISE_COMBINATOR_FINDING = /^Missing await for Promise\./;
  *   making a declared function async are possible, the `.catch((error: unknown) => ...)` fix is not (manual).
  * - In `.js`, `.mjs` and `.cjs` nothing is changed: those findings stay manual with the reason "JavaScript auto-fix not
  *   enabled yet" (the audit reports a promise chain there, the fixer has not been measured on plain JavaScript).
+ * - Where the project's ESLint forbids `console.error` (`no-console`), the handler uses `console.warn` if the rule
+ *   allows it; if it allows neither, no `.catch()` is offered (manual, with the reason). No eslint-disable is written.
  * - A statement that already awaits/returns/voids the promise or assigns it is skipped.
  * - A `.then()` chain that is a statement of its own (`ASYNC_THEN_WITHOUT_CATCH`, and a floating `fetch(...).then(...)`)
  *   gets `.catch((error: unknown) => { console.error(error); })` at the end (no annotation in plain JavaScript): the
@@ -511,9 +525,9 @@ export class FloatingPromiseFixer implements Fixer {
   propose(steps: readonly PlanStep[], context: FixContext): FixerResult[] {
     return steps.map((step) => {
       if (isJavaScriptFamily(step.file ?? "")) return skip(step, JAVASCRIPT_MANUAL);
-      const chain = proposeChain(step, context.projectRoot);
+      const chain = proposeChain(step, context.projectRoot, context.consoleMethod);
       if (chain !== undefined) return chain;
-      const sc = buildContext(step, context.projectRoot);
+      const sc = buildContext(step, context.projectRoot, context.consoleMethod);
       if (isResult(sc)) return sc;
       if (sc.fn?.isAsync === true) return proposeAwait(sc);
       const manual = reactCallbackReason(sc);

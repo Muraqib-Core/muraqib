@@ -6,7 +6,7 @@
 import { execFileSync } from "child_process";
 import path from "path";
 import { NO_FSMONITOR } from "../utils/git-safety.js";
-import { managerCommand } from "../utils/package-manager-command.js";
+import { commandLine, managerCommand } from "../utils/package-manager-command.js";
 import type { AuditContext } from "./types.js";
 
 let cachedNpmVersion: string | undefined;
@@ -19,14 +19,14 @@ function isCi(value: string | undefined): boolean {
 }
 
 /**
- * npm --version is cwd-independent, so it is probed once per process. On win32 npm is npm.cmd, which needs a shell, and
- * cmd.exe searches the current folder before PATH: it runs from the folder of the Node binary, never from the audited
- * project, whose own `npm.cmd` would otherwise be executed.
+ * npm --version is cwd-independent, so it is probed once per process. It runs from the folder of the Node binary, never
+ * from the audited project: `npm.cmd` looks for `node` in the current folder first.
  */
 function npmVersion(): string | undefined {
   if (cachedNpmVersion !== undefined) return cachedNpmVersion;
   const launcher = managerCommand("npm");
-  const found = tryExec(launcher.command, ["--version"], path.dirname(process.execPath), launcher.shell);
+  const line = commandLine(launcher, ["--version"]);
+  const found = tryExec(line.command, line.args, path.dirname(process.execPath), launcher.shell);
   if (found !== undefined) cachedNpmVersion = found;
   return found;
 }

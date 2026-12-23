@@ -61,7 +61,7 @@ verified_at: b665e43
 
 Commands: `audit`
 
-Flags: `--path`, `--presets`, `--safe`, `--schedule`, `--silent`, `--upgrade`, `--url`
+Flags: `--ai-advisory`, `--path`, `--presets`, `--safe`, `--schedule`, `--silent`, `--upgrade`, `--url`
 
 Run `muraqib --help` for the description of each flag.
 
@@ -181,7 +181,7 @@ Run `muraqib --help` for the description of each flag.
 |--------|-------------|--------|
 | `analyzeHttpProfile` | Analyze http profile. | `src/core/performance/optimizer-engine.ts` |
 | `analyzeLatency` | Analyze a measured request time and payload size against the performance budgets. | `src/core/performance/network-latency-advisor.ts` |
-| `analyzeUnknownVariablesWithAi` | Ask the AI to review unknown env variables. Only structural metadata (name, classification, flags) is sent; values and their lengths never leave the process. Fails closed (returns []) on any error. | `src/ai/fallback.ts` |
+| `analyzeUnknownVariablesWithAi` | Ask the AI to review unknown env variables. Only structural metadata (name, classification, flags) is sent; values and their lengths never leave the process. Fails closed (returns []) on any error, and says on stderr why. | `src/ai/fallback.ts` |
 | `assessSecretRisk` | Get risk assessment for detected secrets. | `src/core/secret-detector.ts` |
 | `auditPerformance` | Flat list of every finding (issues followed by notes). | `src/core/performance/optimizer-engine.ts` |
 | `batchValidateArktype` | Batch validate multiple data items | `src/guard/engines/arktype-engine.ts` |
@@ -219,7 +219,7 @@ Run `muraqib --help` for the description of each flag.
 | `formatText` | Format text. | `src/cli/formatters.ts` |
 | `generateAdvisory` | Generate AI-powered advisory suggestions for audit findings | `src/ai/advisor.ts` |
 | `generateAuditAdvisory` | Generate advisory for a complete audit result | `src/ai/advisor.ts` |
-| `generateFindingsAdvisory` | Generate a plain-text compliance advisory for deterministic findings. Returns null when no key is configured, there are no findings, or the call fails (the advisor is optional and must never break the audit). | `src/ai/advisor.ts` |
+| `generateFindingsAdvisory` | Generate a plain-text compliance advisory for deterministic findings. Returns null when no key is configured, there are no findings, the call fails or the model answers with no text (the advisor is optional and must never break the audit). A failed or empty answer is reported on stderr. | `src/ai/advisor.ts` |
 | `getSystemContext` | Static, deterministic description of Muraqib for an LLM's system prompt or tool-discovery step. Does no I/O, so it is free to call at agent start-up. | `src/agent/system-context.ts` |
 | `getWebviewHtml` | Complete HTML for the Muraqib documentation page, ready to assign to the html property of a VS Code webview. Pass the nonce your extension also puts in the webview's CSP; the page's inline style and script carry it. No `vscode` dependency is involved. | `src/webview/index.ts` |
 | `gradeFor` | Letter grade for a 0-100 score. | `src/core/scorecard.ts` |
