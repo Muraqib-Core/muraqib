@@ -28,6 +28,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **No async rule advises `async`/`await` inside a callback that is not async**, and a dropped `fetch(...).then(...)` is reported once (`ASYNC_THEN_WITHOUT_CATCH`, with the severity the floating-promise finding had).
+- **`muraqib-agent fix` no longer proposes a `.catch()` the project's `no-console` rule rejects.** It uses `console.warn` where only that is allowed, and otherwise says why the chain is left to you.
+- **A self-declared dummy key in a test or fixture file** (`sk-test-` followed by a short repeated pattern) is no longer a secret. Source files are unchanged.
+- **The default text report lists each finding once**, and prints the severity key only with `--all`.
+- **`--ai-advisory` always says why there is no advice**, and the advice now appears in the text, Markdown, HTML and interactive output, not only in JSON.
+- **Windows:** `resolve` runs package managers by their full path (a `npm.cmd` in the audited project is no longer picked up), keeps the byte order mark and CRLF of `package.json`, and more output falls back to ASCII. CI now runs `resolve` with a real npm; this has not yet run on Windows.
 - **`muraqib-agent fix` no longer breaks a file when it moves a secret.** A literal that is a type (`type` or `interface`), an enum member, asserted `as const` or a JSX attribute value was replaced with `process.env.NAME`, which does not compile; without the `tsc` check the fix was accepted. It is now left manual with the reason.
 - **`security-patterns-guard` reports insecure code it used to miss**: request input given to a `let` after its declaration or through an expression over several lines; `exec` under a renamed import; a shell run with `spawn("sh", ["-c", ...])` or `execFile`; SQL that starts with a comment or `(`, holds braces inside `${}`, or uses a capitalised name that holds request input; `rejectUnauthorized: false` after a ternary in a sibling property; a quoted `"secret"` key and a weak `process.env.*_SECRET` fallback. These are warnings, so a project can show new ones.
 - **`react-guard` reports an async effect on a hook with a type argument** (`useEffect<void>(async ...)`).
