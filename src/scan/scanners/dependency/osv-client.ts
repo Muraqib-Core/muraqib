@@ -146,3 +146,103 @@ export function queryOsv(
     req.end();
   });
 }
+
+/** A package and version to look up. */
+export interface OsvPackageVersion {
+  name: string;
+  version: string;
+}
+
+/** Which of the asked packages have advisories; `unsupported` means the endpoint has no batch query. */
+export type OsvBatchResult =
+  | { status: "success"; vulnerable: boolean[] }
+  | { status: "unsupported" }
+  | { status: "timeout" | "unavailable" | "error"; error: string };
+
+/** OSV accepts at most this many queries in one batch. */
+const BATCH_SIZE = 1000;
+
+/** Statuses that mean the server has no such endpoint, as opposed to a failing one. */
+const NO_ENDPOINT_STATUSES = new Set([400, 404, 405, 501]);
+
+function postBatch(config: OsvConfig, packages: readonly OsvPackageVersion[]): Promise<OsvBatchResult> {
+  const postData = JSON.stringify({
+    queries: packages.map(({ name, version }) => ({ version, package: { name, ecosystem: "npm" } })),
+  });
+  return new Promise((resolve) => {
+    const requestModule = config.protocol === "http:" ? http : https;
+    const req = requestModule.request(
+      {
+        hostname: config.hostname,
+        port: config.port,
+        path: config.path.replace(/\/query$/, "/querybatch"),
+        method: "POST",
+        timeout: config.timeout,
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Length": Buffer.byteLength(postData),
+          "User-Agent": config.userAgent,
+        },
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        let received = 0;
+        res.on("data", (chunk: Buffer) => {
+          received += chunk.length;
+          if (received > MAX_RESPONSE_BYTES) {
+            resolve({ status: "error", error: "OSV batch response exceeded the 5 MiB safety limit" });
+            req.destroy();
+            return;
+          }
+          chunks.push(chunk);
+        });
+        res.on("end", () => {
+          const code = res.statusCode ?? 0;
+          if (NO_ENDPOINT_STATUSES.has(code)) return resolve({ status: "unsupported" });
+          if (code < 200 || code >= 300) {
+            return resolve({ status: "unavailable", error: `OSV service returned HTTP status ${code}` });
+          }
+          try {
+            const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { results?: Array<{ vulns?: unknown[] }> };
+            const results = parsed.results;
+            if (!Array.isArray(results) || results.length !== packages.length) return resolve({ status: "unsupported" });
+            resolve({ status: "success", vulnerable: results.map((r) => (r.vulns?.length ?? 0) > 0) });
+          } catch {
+            resolve({ status: "error", error: "Failed to parse OSV batch response" });
+          }
+        });
+      }
+    );
+    req.on("timeout", () => {
+      resolve({ status: "timeout", error: `OSV batch query timed out after ${config.timeout}ms` });
+      req.destroy();
+    });
+    req.on("error", (err) => resolve({ status: "unavailable", error: `Network error connecting to OSV API: ${err.message}` }));
+    req.write(postData);
+    req.end();
+  });
+}
+
+/**
+ * Asks OSV which packages have any advisory, in batches, so that a whole lockfile costs a few requests.
+ *
+ * @param packages - Packages to look up
+ * @returns One flag per package, in order
+ */
+export async function queryOsvBatch(packages: readonly OsvPackageVersion[]): Promise<OsvBatchResult> {
+  let config: OsvConfig;
+  try {
+    config = getOsvConfig();
+  } catch (err) {
+    return { status: "unavailable", error: err instanceof Error ? err.message : String(err) };
+  }
+  if (!config.path.endsWith("/query")) return { status: "unsupported" };
+
+  const vulnerable: boolean[] = [];
+  for (let start = 0; start < packages.length; start += BATCH_SIZE) {
+    const result = await postBatch(config, packages.slice(start, start + BATCH_SIZE));
+    if (result.status !== "success") return result;
+    vulnerable.push(...result.vulnerable);
+  }
+  return { status: "success", vulnerable };
+}

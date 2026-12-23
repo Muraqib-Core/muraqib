@@ -1,8 +1,8 @@
 /**
  * Environment-file audit: tracked or unignored `.env` files holding secret-looking values.
  */
-import { readFileSync } from "fs";
-import { join } from "path";
+import { lstatSync, readFileSync, realpathSync } from "fs";
+import { join, relative } from "path";
 import { outsideProjectCheck, readDirEntries } from "../shared/fs-safe.js";
 import { recordSkippedFile } from "../utils/skipped-files.js";
 import { trackedEnvFiles, isGitIgnored } from "./helpers/git-protection.js";
@@ -52,6 +52,19 @@ function localEnvFiles(root: string): string[] {
 }
 
 /**
+ * Whether the tracked path is a symbolic link to an ignored file (`packages/db/.env -> ../../.env`): version control
+ * holds the link only, so the values it leads to are not committed.
+ */
+function linksToIgnoredFile(root: string, file: string): boolean {
+  try {
+    if (!lstatSync(join(root, file)).isSymbolicLink()) return false;
+    return isGitIgnored(root, relative(realpathSync(root), realpathSync(join(root, file))).replaceAll("\\", "/"));
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Audits environment files (templates excluded):
  * - tracked by version control with secret-looking values -> critical `exposed_secret`;
  * - tracked without secret-looking values -> high `tracked_env_file`;
@@ -65,6 +78,7 @@ export function checkEnvFiles(root: string, issues: ConfigIssue[], reports: stri
 
   const isOutside = outsideProjectCheck(root);
   for (const file of tracked) {
+    if (linksToIgnoredFile(root, file)) continue;
     if (isOutside(join(root, file))) {
       recordSkippedFile(join(root, file), "outsideProject");
       continue;

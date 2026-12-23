@@ -34,7 +34,7 @@
   🟡 [warning] Mutable base image tag (Dockerfile:1)
   🟡 [warning] Container runs as root (Dockerfile:1)
   🔵 [info] Configuration Issue x2 (--all lists them)
-  🔵 [info] Potentially Unused Export: Export not used elsewhere: src/users.ts:8 (unusedExport)
+  🔵 [info] Potentially Unused Export (src/users.ts:8)
 
 ═══════════════════════════════════════════════
 --all shows every message, recommendation and the severity key.

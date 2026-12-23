@@ -92,6 +92,22 @@ function hasTypeScriptSignals(root: string, pkg: Record<string, unknown> | undef
   return false;
 }
 
+/** True when a `tsconfig.json` exists in a folder below `dir`. */
+function hasTsconfigBelow(dir: string, depth: number): boolean {
+  if (depth <= 0) return false;
+  return readDirEntries(dir).some((d) => {
+    if (!d.isDirectory() || d.name.startsWith(".") || NON_SOURCE_DIRS.has(d.name)) return false;
+    const child = join(dir, d.name);
+    return existsSync(join(child, "tsconfig.json")) || hasTsconfigBelow(child, depth - 1);
+  });
+}
+
+/** A monorepo whose packages carry their own `tsconfig.json` needs none at the root. */
+function isConfiguredPerWorkspace(root: string, pkg: Record<string, unknown> | undefined): boolean {
+  const isWorkspaceRoot = pkg?.["workspaces"] !== undefined || existsSync(join(root, "pnpm-workspace.yaml"));
+  return isWorkspaceRoot && hasTsconfigBelow(root, TYPESCRIPT_SEARCH_DEPTH);
+}
+
 /** Severity of a missing critical config; anything not listed is `high`. */
 const MISSING_CONFIG_SEVERITY: Readonly<Record<string, ConfigIssue["severity"]>> = {
   ".gitignore": "medium",
@@ -120,6 +136,10 @@ function readPackageJson(root: string): { pkg: PackageJson | undefined; parseErr
 
 /** Records a missing critical config; a missing tsconfig is only informational for non-TypeScript projects. */
 function reportMissingConfig(config: string, root: string, pkg: PackageJson | undefined, sink: AuditSink): void {
+  if (config === "tsconfig.json" && isConfiguredPerWorkspace(root, pkg)) {
+    sink.reports.push(`✅ ${config} is set per workspace`);
+    return;
+  }
   if (config === "tsconfig.json" && !hasTypeScriptSignals(root, pkg)) {
     sink.issues.push({
       type: "missing_config",

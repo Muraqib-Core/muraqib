@@ -465,6 +465,14 @@ function performDeadCodeAuditInternal(targetPath: string): DeadCodeAuditResult {
 
 export { performDeadCodeAuditInternal as performDeadCodeAudit };
 
+/** `src/a.ts:12 (name)` or `src/a.ts:12`: the path, then the line. */
+const SUMMARY_POSITION = /^(.+?):(\d+)(?: \(|$)/;
+
+function locationOf(summary: string): { file: string; line: number } | undefined {
+  const [, file, line] = SUMMARY_POSITION.exec(summary) ?? [];
+  return file === undefined ? undefined : { file, line: Number(line) };
+}
+
 /**
  * Dead code guard class.
  * Detects empty functions, unreachable branches and unused exports.
@@ -489,7 +497,7 @@ export class DeadCodeGuard extends BaseGuard {
           "warning",
           "Empty Function Detected",
           `Dead code detected: ${emptyFunc}`,
-          undefined,
+          locationOf(emptyFunc),
           "Remove unused functions or add implementation",
           ["dead-code", "code-quality"]
         )
@@ -503,7 +511,7 @@ export class DeadCodeGuard extends BaseGuard {
           "warning",
           "Unreachable Code",
           `Code after control flow statement: ${unreachable}`,
-          undefined,
+          locationOf(unreachable),
           "Remove or refactor unreachable code paths",
           ["dead-code", "control-flow"]
         )
@@ -517,7 +525,7 @@ export class DeadCodeGuard extends BaseGuard {
           "info",
           "Potentially Unused Export",
           `Export not used elsewhere: ${unused}`,
-          undefined,
+          locationOf(unused),
           "Remove if truly unused or import in dependent modules",
           ["dead-code", "exports"]
         )

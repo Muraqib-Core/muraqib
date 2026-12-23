@@ -5,6 +5,7 @@ import * as path from "node:path";
 
 vi.mock("../../../src/scan/scanners/dependency/osv-client.js", () => ({
   queryOsv: vi.fn(),
+  queryOsvBatch: vi.fn(async () => ({ status: "unsupported" })),
 }));
 
 import { queryOsv } from "../../../src/scan/scanners/dependency/osv-client.js";
@@ -71,9 +72,11 @@ describe("OsvScanner (mocked OSV client)", () => {
 
     const result = await scan();
 
-    expect(query.mock.calls).toEqual([["lodash", "4.17.20"]]);
-    expect(result.findings[0]?.message).toContain("npm alias of 'lodash'");
-    expect(result.findings[0]?.confidence).toBe("confirmed");
+    expect(query.mock.calls.filter(([name]) => name === "lodash" || name === "my-lodash")).toEqual([
+      ["lodash", "4.17.20"],
+    ]);
+    const alias = result.findings.find((finding) => finding.message.includes("npm alias of 'lodash'"));
+    expect(alias?.confidence).toBe("confirmed");
   });
 
   test("says when the version is only the lowest the range allows", async () => {

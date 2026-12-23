@@ -96,6 +96,9 @@ function isUiLabelMatch(quotedKeyGroup: number | undefined, match: RegExpMatchAr
   return MESSAGE_KEY.test(value) || ((dataFile || match[quotedKeyGroup] !== "") && isLabelValue(value));
 }
 
+/** A value that says it is a stand-in: `MOCK_STRIPE_WEBHOOK_SECRET`, `FAKE_PASSWORD`. */
+const DECLARED_STAND_IN = /^(?:MOCK|FAKE|DUMMY)_[A-Z0-9_]+$/;
+
 /**
  * A quote or bracket closing a key (`"password":`, `data["password"] =`), then an optional TypeScript `string`
  * annotation (`password: string =`). The quote is captured. No two adjacent parts can match the same text, so it
@@ -317,6 +320,7 @@ function isDroppedPlaceholder(rule: TextRule, match: RegExpMatchArray, options: 
   if (rule.heuristic && rule.valueGroup === undefined) return false;
   const value = match[rule.valueGroup ?? 0];
   if (value === undefined) return false;
+  if (DECLARED_STAND_IN.test(value)) return true;
   if (options.file !== undefined && isTestOrFixturePath(options.file) && isFakeTestValue(value)) return true;
   if (rule.valueGroup === undefined) return isKnownExampleValue(value);
   return isPlaceholder(value) || isVariableReference(value) || KNOWN_EXAMPLE_VALUES.has(value) || isLocalDefaultCredentialUrl(value);
