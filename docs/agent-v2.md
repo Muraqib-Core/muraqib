@@ -2,7 +2,7 @@
 title: Agent v2
 type: reference
 created: 2026-11-04
-updated: 2026-12-22
+updated: 2026-12-23
 sources:
   - code: src/agent-v2/cli.ts
   - code: src/agent-v2/fix/suppress.ts
@@ -84,6 +84,10 @@ Failing tests reject the **whole batch** in propose mode (the fixes were not tes
 `--osv` and `--docker` work on `plan`, `fix` and `pr-description`. They are off by default and switch on the v1 scan layer for the plan only; its issues are always `manual` and keep the scan layer's own advice. The re-audit that verifies a fix never uses them, so verification stays offline.
 
 Client-side code stays manual: a secret in a file that ships to a browser or an app (React, Vue, Svelte or Angular files, `"use client"`, `frontend`/`client`/`web`/`public`/`mobile`/`ios`/`android` folders, `window`, `document`, `localStorage`, `import.meta.env`) is never moved to `process.env`, because an environment variable cannot protect it. `plan` says to move the call behind a server or API route and rotate the key.
+
+A value the code compares with also stays manual: a password hash, or a name used with `===`, `!==`, `case` or `timingSafeEqual`. With the variable unset the comparison changes without any error.
+
+> ⚠️ Only comparisons in the same file are seen. A constant exported and compared elsewhere is still offered as a fix, and the audit cannot tell that the behaviour changed (`silentChangeReason`, `src/agent-v2/fix/fixers/secrets-to-env.ts`).
 
 Fixes: add a missing `await`; append a logging `.catch(...)` to a `.then()` chain that is a statement of its own (a returned, assigned, argument or ternary chain is left to you, and `plan` says why; where the project's ESLint `no-console` rule forbids `console.error` the handler uses `console.warn` if allowed, else the chain is left to you with that reason and the `catch` choice is not offered, see [[limitations]]); move a hardcoded secret to `process.env.NAME` (and document `NAME=` in `.env.example`); create or complete `.env.example`; add `engines.node` to `package.json` (text edit: indentation, CRLF and key order kept); enable `noImplicitAny` in `tsconfig.json` only when the project's own `tsc --noEmit` shows no new errors (otherwise `left manual: enabling noImplicitAny adds N errors`; `strict` is never changed; if `noImplicitAny` is not written in the file, the agent adds that one flag under the same check, and the `strict` finding stays). A fix is kept only if its issue disappears and no new issue appears. Fixes that remove a secret are never written to the patch file (a diff would contain the secret); they are applied only with `--apply`. `--offer-ignore-secret` (on `fix` and `run`, off by default) offers a `muraqib-ignore-secret` comment for a finding the plan calls a likely false positive; each one needs its own `[y/N]` (`--yes` does not answer it), and it is counted apart as `N findings suppressed with muraqib-ignore-secret (not fixed)`. `fix` ends with a before/after Summary, and `plan` hides info items unless you pass `--all`, and you must rotate the exposed secret.
 

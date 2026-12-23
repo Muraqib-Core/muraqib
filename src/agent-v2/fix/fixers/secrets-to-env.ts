@@ -154,6 +154,11 @@ function baseName(before: string, type: SecretType): string {
   return toUpperSnake(type);
 }
 
+/** The variable name: from the token format for a Bearer literal, else from the identifier the literal is assigned to. */
+function envNameFor(before: string, type: SecretType, decision: Extract<SchemeDecision, { kind: "bearer" }> | undefined): string {
+  return decision === undefined ? baseName(before, type) : bearerEnvName(before, decision.format);
+}
+
 function uniqueName(base: string, taken: ReadonlySet<string>): string {
   if (!taken.has(base)) return base;
   const next = (n: number): string => (taken.has(`${base}_${n}`) ? next(n + 1) : `${base}_${n}`);
@@ -315,7 +320,7 @@ export class SecretsToEnvFixer implements Fixer {
 
   /** The fix for one step, or the reason it is skipped. */
   private fixFor(step: PlanStep, projectRoot: string, taken: Set<string>, historyRoot: string): ProposedFix | string {
-    if (step.file === undefined || step.line === undefined) return "the issue has no file/line";
+    if (step.line === undefined || step.file === undefined) return "the issue has no file/line";
     const file = step.file.replaceAll("\\", "/");
     const source = this.read(projectRoot, file);
     if (source === undefined) return `cannot read ${step.file}`;
@@ -329,17 +334,15 @@ export class SecretsToEnvFixer implements Fixer {
     const before = line.slice(0, literal.start);
     const ordinary = ordinaryValueReason(type, literal.inner, IDENT_BEFORE.exec(before)?.[1]);
     if (ordinary !== undefined) return ordinary;
-    const client = clientSideReason(file, source);
-    if (client !== undefined) return client;
-    const silent = silentChangeReason(source, line, literal);
-    if (silent !== undefined) return silent;
+    const unsafe = clientSideReason(file, source) ?? silentChangeReason(source, line, literal);
+    if (unsafe !== undefined) return unsafe;
     const offset = lines.slice(0, step.line - 1).reduce((total, earlier) => total + earlier.length + 1, 0) + literal.start;
     const position = notAnExpressionReason(file, source, offset);
     if (position !== undefined) return position;
     const schemeMatch = SCHEME_LITERAL.exec(literal.inner);
     const decision = schemeMatch?.[1] === undefined || schemeMatch[2] === undefined ? undefined : decideScheme(literal.inner, schemeMatch[1], schemeMatch[2]);
     if (decision?.kind === "skip") return decision.reason;
-    const name = uniqueName(decision === undefined ? baseName(before, type) : bearerEnvName(before, decision.format), taken);
+    const name = uniqueName(envNameFor(before, type, decision), taken);
     taken.add(name);
     const replacement = decision === undefined ? `process.env.${name}` : `\`${decision.scheme} \${process.env.${name}}\``;
     lines[step.line - 1] = `${before}${replacement}${line.slice(literal.end)}`;
