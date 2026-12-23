@@ -214,7 +214,9 @@ const MANUAL_SECRET_CODES: ReadonlySet<string> = new Set(["SECRET_BEARER_TOKEN",
 const SCRIPT_FILE = /\.[cm]?[jt]sx?$/;
 
 /** Why one of the two files a secret fix edits is reached through a symbolic link in one of the trees, or `undefined`. */
-function linkedEditRefusal(file: string, roots: readonly string[]): string | undefined {
+function linkedEditRefusal(stepFile: string | undefined, roots: readonly string[]): string | undefined {
+  if (stepFile === undefined) return undefined;
+  const file = stepFile.replaceAll("\\", "/");
   return roots.flatMap((root) => [linkRefusal(root, file), linkRefusal(root, ".env.example")]).find((reason) => reason !== undefined);
 }
 
@@ -267,7 +269,8 @@ export class SecretsToEnvFixer implements Fixer {
   propose(steps: readonly PlanStep[], context: FixContext): FixerResult[] {
     const taken = new Set<string>([...collectUsages(context.projectRoot).keys(), ...(readDocumentedKeys(context.projectRoot) ?? [])]);
     return steps.map((step): FixerResult => {
-      const fix = this.fixFor(step, context.projectRoot, taken, context.originalRoot ?? context.projectRoot);
+      const historyRoot = context.originalRoot ?? context.projectRoot;
+      const fix = linkedEditRefusal(step.file, [historyRoot, context.projectRoot]) ?? this.fixFor(step, context.projectRoot, taken, historyRoot);
       return typeof fix === "string" ? { kind: "skip", issueId: step.issueId, reason: fix } : { kind: "fix", fix };
     });
   }
@@ -276,8 +279,6 @@ export class SecretsToEnvFixer implements Fixer {
   private fixFor(step: PlanStep, projectRoot: string, taken: Set<string>, historyRoot: string): ProposedFix | string {
     if (step.file === undefined || step.line === undefined) return "the issue has no file/line";
     const file = step.file.replaceAll("\\", "/");
-    const refusal = linkedEditRefusal(file, [historyRoot, projectRoot]);
-    if (refusal !== undefined) return refusal;
     const source = this.read(projectRoot, file);
     if (source === undefined) return `cannot read ${step.file}`;
     const lines = source.split("\n");
