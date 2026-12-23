@@ -6,7 +6,7 @@ updated: 2026-12-22
 sources:
   - code: README.md
   - code: docs/limitations.md
-verified_at: 185e41e
+verified_at: ee14a3a
 ---
 
 <div dir="rtl" align="right">
