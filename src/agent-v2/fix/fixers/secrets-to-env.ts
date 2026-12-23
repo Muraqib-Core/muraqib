@@ -7,7 +7,7 @@ import { commentOnlyLines } from "../../../utils/source-code-mask.js";
 import { collectUsages, readDocumentedKeys } from "../../../core/env-docs-guard.js";
 import type { AgentIssue } from "../../../agent/types.js";
 import type { PlanStep } from "../../types.js";
-import { resolveInside } from "../project-copy.js";
+import { linkRefusal, resolveInside } from "../project-copy.js";
 import type { FixContext, Fixer, FixerResult, ProposedFix } from "../types.js";
 import { clientSideReason } from "./client-side.js";
 import { buildEnvExample } from "./env-example.js";
@@ -240,6 +240,8 @@ export class SecretsToEnvFixer implements Fixer {
   screen(issue: AgentIssue, projectRoot: string): string | undefined {
     if (issue.file === undefined || issue.line === undefined) return undefined;
     const file = issue.file.replaceAll("\\", "/");
+    const refusal = linkRefusal(projectRoot, file);
+    if (refusal !== undefined) return refusal;
     const source = this.read(projectRoot, file);
     if (source === undefined) return undefined;
     return falsePositiveReason(issue, source) ?? clientSideReason(file, source);
@@ -264,6 +266,8 @@ export class SecretsToEnvFixer implements Fixer {
   private fixFor(step: PlanStep, projectRoot: string, taken: Set<string>, historyRoot: string): ProposedFix | string {
     if (step.file === undefined || step.line === undefined) return "the issue has no file/line";
     const file = step.file.replaceAll("\\", "/");
+    const refusal = [historyRoot, projectRoot].flatMap((root) => [linkRefusal(root, file), linkRefusal(root, ".env.example")]).find((reason) => reason !== undefined);
+    if (refusal !== undefined) return refusal;
     const source = this.read(projectRoot, file);
     if (source === undefined) return `cannot read ${step.file}`;
     const lines = source.split("\n");
