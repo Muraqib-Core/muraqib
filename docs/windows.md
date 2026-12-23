@@ -17,7 +17,7 @@ sources:
   - code: .github/workflows/agent-v2-windows.yml
   - code: tests/unit/scan/resolution-applier-signals.spec.ts
   - code: src/agent-v2/ai-fix/cli.ts
-verified_at: 3542907
+verified_at: 3f1cd2b
 ---
 
 # Windows and other platforms
