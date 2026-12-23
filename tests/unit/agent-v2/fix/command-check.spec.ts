@@ -166,6 +166,23 @@ describe("CommandChecker", () => {
   });
 });
 
+describe("commandEnv", () => {
+  test("removes credential-like variables and keeps build variables", () => {
+    const hidden = ["GITHUB_TOKEN", "NPM_TOKEN", "NODE_AUTH_TOKEN", "AWS_SECRET_ACCESS_KEY", "AWS_ACCESS_KEY_ID", "DB_PASSWORD", "PGPASSWORD", "MYSQL_PWD", "SSH_PRIVATE_KEY", "STRIPE_API_KEY", "ENCRYPTION_KEY", "GOOGLE_APPLICATION_CREDENTIALS", "SSH_AUTH_SOCK", "npm_config__auth", "SLACK_WEBHOOK_URL"];
+    const kept = ["PATH", "HOME", "CI", "PWD", "OLDPWD", "NODE_ENV", "NODE_OPTIONS", "GIT_AUTHOR_NAME", "XAUTHORITY", "npm_config_registry"];
+    const parent = Object.fromEntries([...hidden, ...kept].map((name) => [name, "v"]));
+    const url = ["postgres", "://", "u", ":", "pw", "@", "db/app"].join("");
+    const env = commandEnv({ ...parent, DATABASE_URL: url, HTTPS_PROXY: url });
+    expect(Object.keys(env).sort()).toEqual([...kept, "HTTPS_PROXY"].sort());
+  });
+
+  test("a project command does not see a token", async () => {
+    setEnv("GITHUB_TOKEN", "fake-token-value");
+    const run = await runCommand(nodeCmd("process.exit('GITHUB_TOKEN' in process.env ? 1 : 0)"), dir("agent-v2-cmd-"), 30_000);
+    expect(run.ok).toBe(true);
+  });
+});
+
 describe("safeOutput", () => {
   test("keeps the last 20 lines and hides secret lines", () => {
     const text = Array.from({ length: 25 }, (_, i) => `row${i + 1}`).concat(FAKE_SECRET).join("\n");

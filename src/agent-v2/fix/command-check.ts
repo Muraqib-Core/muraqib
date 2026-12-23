@@ -15,8 +15,20 @@ const CAPTURE_KIB = 64;
 const BYTES_PER_KIB = 1024;
 const MAX_CAPTURE = CAPTURE_KIB * BYTES_PER_KIB;
 const MS_PER_SECOND = 1000;
-/** Environment variables never handed to a verify command. */
-const HIDDEN_ENV: readonly string[] = ["GEMINI_API_KEY", "GOOGLE_API_KEY"];
+/**
+ * Names of variables never handed to a command: these run the audited project's own code. `PWD`, `OLDPWD`,
+ * `GIT_AUTHOR_NAME` and `XAUTHORITY` do not match.
+ */
+const CREDENTIAL_NAME =
+  /token|secret|passw(?:or)?d|passphrase|_pwd$|private[_-]?key|api[_-]?key|access[_-]?key|(?:^|_)key$|credential|(?:^|_)auth(?:_|$)|connection[_-]?string|webhook|cookie|(?:^|_)pat$|(?:^|_)dsn$/i;
+/** A URL with a password in it (`postgres://user:pass@host`), whatever the variable is called. */
+const URL_WITH_PASSWORD = /^[a-z][a-z0-9+.-]*:\/\/[^\s/@:]*:[^\s/@]+@/i;
+/** Proxy addresses are kept even with a password: without them a build behind a proxy cannot reach anything. */
+const PROXY_NAME = /_proxy$/i;
+/** Said before a session that runs the project's own scripts, and in the help text. */
+export const TRUSTED_PROJECT_NOTICE =
+  "fix and run execute the project's own code (tsc, lint and test scripts, --verify-cmd), also with --dry-run: use them only on projects you trust. " +
+  "Variables that look like credentials are removed from the environment of those commands, but they can still read your files.";
 /** Warning text when the command already fails on the unmodified project. */
 export const BASELINE_FAILING = "verify-cmd baseline already failing - not used";
 
@@ -92,10 +104,12 @@ export interface CommandCheckerOptions {
   link?: ((target: string, path: string) => void) | undefined;
 }
 
-/** The environment a command sees: the parent env without the Gemini/Google API keys. Never logged. */
+/** The environment a command sees: the parent env without API keys and other credential-like variables. Never logged. */
 export function commandEnv(parent: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...parent };
-  for (const name of HIDDEN_ENV) delete env[name];
+  for (const [name, value] of Object.entries(env)) {
+    if (CREDENTIAL_NAME.test(name) || (!PROXY_NAME.test(name) && URL_WITH_PASSWORD.test(value ?? ""))) delete env[name];
+  }
   return env;
 }
 
