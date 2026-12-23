@@ -62,7 +62,7 @@ export function createAliasExpander(root: string): (fromFile: string, specifier:
       if (!matches) continue;
       const middle = suffix === undefined ? "" : specifier.slice(prefix.length, specifier.length - suffix.length);
       return targets.map((target) => {
-        const relative = path.relative(from, path.resolve(aliases.base, target.replace("*", middle)));
+        const relative = path.relative(from, path.resolve(aliases.base, target.split("*").join(middle)));
         const posix = relative.split(path.sep).join("/");
         return posix.startsWith(".") ? posix : `./${posix}`;
       });
