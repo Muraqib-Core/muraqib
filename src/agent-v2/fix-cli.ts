@@ -1,3 +1,4 @@
+import { escapeControls } from "../utils/safe-output.js";
 import { TRUSTED_PROJECT_NOTICE } from "./fix/command-check.js";
 import { existsSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -140,10 +141,10 @@ export function largeProjectNotice(projectRoot: string): string | undefined {
 async function askApproval(fix: ProposedFix, projectRoot: string): Promise<boolean> {
   const rl = createInterface({ input: process.stdin, output: process.stderr });
   try {
-    const files = fix.edits.map((e) => e.file).join(", ");
+    const files = escapeControls(fix.edits.map((e) => e.file).join(", "));
     process.stderr.write(`\n${formatFixPreview(fix, projectRoot)}\n`);
-    for (const warning of fix.warnings) process.stderr.write(`WARNING: ${warning}\n`);
-    return /^y(es)?$/i.test((await rl.question(`Apply "${fix.title}" (${files})? [y/N] `)).trim());
+    for (const warning of fix.warnings) process.stderr.write(`WARNING: ${escapeControls(warning)}\n`);
+    return /^y(es)?$/i.test((await rl.question(`Apply "${escapeControls(fix.title)}" (${files})? [y/N] `)).trim());
   } finally {
     rl.close();
   }
@@ -154,7 +155,7 @@ async function askSuppress(fix: ProposedFix, projectRoot: string): Promise<boole
   const rl = createInterface({ input: process.stdin, output: process.stderr });
   try {
     process.stderr.write(`\n${formatFixPreview(fix, projectRoot)}\n`);
-    for (const warning of fix.warnings) process.stderr.write(`WARNING: ${warning}\n`);
+    for (const warning of fix.warnings) process.stderr.write(`WARNING: ${escapeControls(warning)}\n`);
     return /^y(es)?$/i.test((await rl.question(`Hide this finding with muraqib-ignore-secret (it is NOT fixed)? [y/N] `)).trim());
   } finally {
     rl.close();
@@ -186,7 +187,7 @@ export async function runFixCli(args: readonly string[]): Promise<number> {
   }
   const ai = parsed.aiFix ? setupAiFix(parsed.project, parsed.verifyCommands, parsed.dryRun) : undefined;
   if (ai !== undefined && "blocked" in ai) {
-    process.stderr.write(`AI fix did not run: ${ai.blocked}\n`);
+    process.stderr.write(`AI fix did not run: ${escapeControls(ai.blocked)}\n`);
     return 1;
   }
   if (parsed.mode === "apply") {
@@ -197,7 +198,7 @@ export async function runFixCli(args: readonly string[]): Promise<number> {
     const own = parsed.out === undefined ? undefined : insideProject(parsed.project, resolve(parsed.out));
     const branch = createFixBranch(parsed.project, new Date(), own === undefined ? [] : [own]);
     if (!branch.ok) {
-      process.stderr.write(`${branch.reason}\n`);
+      process.stderr.write(`${escapeControls(branch.reason)}\n`);
       return 2;
     }
     process.stderr.write(`Working on new branch ${branch.branch} (changes are not committed)\n`);
@@ -222,10 +223,10 @@ function report(result: FixSessionResult, parsed: FixArgs): number {
   if (idle !== undefined) process.stderr.write(`${idle}\n`);
   if (!result.ok) return 3;
   if (parsed.mode === "apply" && result.testGate?.state === "failed") {
-    process.stderr.write(`The tests fail with the fixes applied: ${result.testGate.reason ?? ""}\nThe fixes are on the new branch, uncommitted: review them or undo with git restore . && git clean -fd\n`);
+    process.stderr.write(`The tests fail with the fixes applied: ${escapeControls(result.testGate.reason ?? "")}\nThe fixes are on the new branch, uncommitted: review them or undo with git restore . && git clean -fd\n`);
     return 1;
   }
   if (!aiFailed(result.ai)) return 0;
-  process.stderr.write(`AI fix did not do its job: ${result.ai?.failure ?? ""}\n`);
+  process.stderr.write(`AI fix did not do its job: ${escapeControls(result.ai?.failure ?? "")}\n`);
   return 1;
 }

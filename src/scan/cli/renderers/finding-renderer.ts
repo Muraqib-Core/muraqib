@@ -1,3 +1,4 @@
+import { sanitizeForDisplay } from "../../../utils/safe-output.js";
 import { styleText } from "node:util";
 import type { ScanIssue } from "../../core/findings/finding.js";
 
@@ -6,7 +7,8 @@ import type { ScanIssue } from "../../core/findings/finding.js";
  *
  * @param findings - Findings
  */
-export function renderFindings(findings: ScanIssue[]): void {
+export function renderFindings(rawFindings: ScanIssue[]): void {
+  const findings = sanitizeForDisplay(rawFindings);
   if (findings.length === 0) return;
 
   const syntaxAndValidation = findings.filter(

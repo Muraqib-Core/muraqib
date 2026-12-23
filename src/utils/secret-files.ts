@@ -6,6 +6,7 @@
 import { lstatSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { globSync } from "glob";
+import { realFolder } from "./file-scanner.js";
 import { ENV_FILE_PATTERN, ENV_TEMPLATE_PATTERN } from "../core/helpers/env-parser.js";
 import { runGit } from "../core/helpers/git-protection.js";
 import { SKIPPED_DIR_NAMES } from "../shared/constants.js";
@@ -45,7 +46,7 @@ function isCandidate(relativePath: string): boolean {
 
 function walk(root: string, dir: string, dot: boolean): string[] {
   const ignore = [...EXCLUDED_DIRS].map((name) => `**/${name}/**`);
-  return globSync("**/*", { cwd: path.join(root, dir), nodir: true, dot, posix: true, ignore }).map((file) => (dir === "" ? file : `${dir}/${file}`));
+  return globSync("**/*", { cwd: realFolder(path.join(root, dir)), nodir: true, dot, posix: true, ignore }).map((file) => (dir === "" ? file : `${dir}/${file}`));
 }
 
 const isDirectory = (file: string): boolean => {
@@ -58,11 +59,10 @@ const isDirectory = (file: string): boolean => {
 
 /**
  * The tracked files plus the untracked ones git does not ignore, or `undefined` outside a git work tree (or when git
- * lists nothing, as in a folder the surrounding repository ignores). `core.fsmonitor` is switched off because the
- * audited repository's own configuration could otherwise make git run a command of its choosing.
+ * lists nothing, as in a folder the surrounding repository ignores).
  */
 function gitFiles(root: string): string[] | undefined {
-  const { status, stdout } = runGit(["-c", "core.fsmonitor=false", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], root);
+  const { status, stdout } = runGit(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], root);
   if (status !== 0 || stdout === "") return undefined;
   return [...new Set(stdout.split("\0").filter((file) => file !== ""))].flatMap((file) => {
     // A submodule is listed as one folder, an untracked nested repository as `folder/`: walk them.

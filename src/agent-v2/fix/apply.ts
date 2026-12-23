@@ -1,10 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { commandEnv } from "./command-check.js";
 import path from "node:path";
+import { NO_FSMONITOR, NO_HOOKS } from "../../utils/git-safety.js";
 
+/** Every call disables hooks too: `switch` runs `post-checkout`, and `status` can run `post-index-change`. */
 function git(cwd: string, args: string[]): string {
   // Git can run the repository's own hooks, so it gets the same stripped environment as the other commands.
-  return execFileSync("git", args, { cwd, env: commandEnv(), encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] });
+  return execFileSync("git", [...NO_FSMONITOR, ...NO_HOOKS, ...args], { cwd, env: commandEnv(), encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] });
 }
 
 /** Name older versions of `fix` wrote into the project folder; a leftover of it must not block `--apply`. */

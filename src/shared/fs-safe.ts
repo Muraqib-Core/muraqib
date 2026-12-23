@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { isWithinRoot } from "./paths.js";
 import { stripBom } from "./json-text.js";
 
 /**
@@ -28,4 +29,23 @@ export function readJsonFile(file: string): unknown {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * A test for files that are reached through a link and really live outside the project.
+ *
+ * @param projectRoot - Project folder (may itself be a symlink)
+ * @returns A predicate: true when the file's real path is outside the real project root; false when either path
+ * cannot be resolved (a broken link is then reported as unreadable by whoever reads it)
+ */
+export function outsideProjectCheck(projectRoot: string): (file: string) => boolean {
+  let realRoot: string | undefined;
+  return (file) => {
+    try {
+      realRoot ??= fs.realpathSync(projectRoot);
+      return !isWithinRoot(realRoot, fs.realpathSync(file));
+    } catch {
+      return false;
+    }
+  };
 }

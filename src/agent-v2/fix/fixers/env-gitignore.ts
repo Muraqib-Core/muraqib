@@ -2,7 +2,7 @@ import type { AgentIssue } from "../../../agent/types.js";
 import { runGit, globToRegExp } from "../../../core/helpers/git-protection.js";
 import { ENV_FILE_PATTERN, ENV_TEMPLATE_PATTERN } from "../../../core/helpers/env-parser.js";
 import type { PlanStep } from "../../types.js";
-import { readIfExists } from "../project-copy.js";
+import { linkRefusal, readIfExists } from "../project-copy.js";
 import type { FixContext, Fixer, FixerResult } from "../types.js";
 
 const GITIGNORE = ".gitignore";
@@ -69,6 +69,8 @@ function reasonFor(file: string, workRoot: string, originalRoot: string): string
   if (state === "tracked") return trackedAdvice(file);
   if (state === "no-git") return `the folder is not a git repository (or git is not available), so the agent cannot tell whether ${file} is already committed: add it to .gitignore by hand once you know it is not`;
   if (file.includes("/")) return `${file} is not in the project root: add it to the right .gitignore by hand`;
+  const refusal = linkRefusal(originalRoot, GITIGNORE) ?? linkRefusal(workRoot, GITIGNORE);
+  if (refusal !== undefined) return refusal;
   const gitignore = readIfExists(workRoot, GITIGNORE) ?? "";
   if (negates(gitignore, file)) return `.gitignore has a negation pattern (!) that re-includes ${file}: remove it or add the entry by hand, the agent does not override your rule`;
   if (listsFile(gitignore, file)) return `.gitignore already lists ${file} but git still does not ignore it (a later negation or a nested rule): check it by hand`;

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { AgentIssue } from "../../agent/types.js";
 import { SECRET_IGNORE_MARKER } from "../../core/secret-guard.js";
 import { falsePositiveReason } from "./fixers/secrets-to-env.js";
-import { resolveInside } from "./project-copy.js";
+import { linkRefusal, resolveInside } from "./project-copy.js";
 import type { FixOutcome } from "./session.js";
 import type { ProposedFix } from "./types.js";
 
@@ -45,6 +45,8 @@ export function suppressionFor(issue: AgentIssue, projectRoot: string): Suppress
   if (!COMMENT_EXTENSIONS.test(file)) return `${file} is not a JavaScript or TypeScript file, so a // comment is not safe to add`;
   let source: string;
   try {
+    const refusal = linkRefusal(projectRoot, file);
+    if (refusal !== undefined) return refusal;
     source = readFileSync(resolveInside(projectRoot, file), "utf-8");
   } catch {
     return `cannot read ${file}`;

@@ -1,6 +1,7 @@
 /**
  * Output Formatters for different formats (JSON, Text, HTML, CSV, Markdown, SARIF)
  */
+import { sanitizeForDisplay } from "../utils/safe-output.js";
 import { scanCoverageLines } from "./scan-coverage.js";
 import { ADVISORY_HEADING, advisoryText } from "./advisory.js";
 import { escapeHtml } from "../webview/render/escape.js";
@@ -101,7 +102,8 @@ function quietSummary(report: AuditReport): string {
  * @param options - `all`, `maxLines`, `quiet`, `fixFirst`
  * @returns Format text result
  */
-export function formatText(report: AuditReport, options: TextOptions = {}): string {
+export function formatText(rawReport: AuditReport, options: TextOptions = {}): string {
+  const report = sanitizeForDisplay(rawReport);
   const all = options.all === true;
   const limits = {
     all,
@@ -147,7 +149,8 @@ export function formatText(report: AuditReport, options: TextOptions = {}): stri
  * @param report - Report
  * @returns Format html result
  */
-export function formatHtml(report: AuditReport): string {
+export function formatHtml(rawReport: AuditReport): string {
+  const report = sanitizeForDisplay(rawReport);
   const criticalColor = "#dc2626";
   const errorColor = "#ea580c";
   const warningColor = "#eab308";
@@ -340,7 +343,7 @@ export function formatHtml(report: AuditReport): string {
       <div class="meta">
         <div class="meta-item">
           <span class="meta-label">📁 Project Root:</span>
-          ${report.projectRoot}
+          ${escapeHtml(report.projectRoot)}
         </div>
         <div class="meta-item">
           <span class="meta-label">⏱️ Generated:</span>
@@ -379,7 +382,7 @@ export function formatHtml(report: AuditReport): string {
           .map(
             ([name]) => `
           <div class="module-item issues">
-            <strong>${name}</strong>
+            <strong>${escapeHtml(name)}</strong>
           </div>
         `
           )
@@ -403,7 +406,8 @@ export function formatHtml(report: AuditReport): string {
  * @param report - Report
  * @returns Format csv result
  */
-export function formatCsv(report: AuditReport): string {
+export function formatCsv(rawReport: AuditReport): string {
+  const report = sanitizeForDisplay(rawReport);
   const lines: string[] = [
     "Module,Severity,Count",
     `Summary,Critical,${report.summary.critical}`,

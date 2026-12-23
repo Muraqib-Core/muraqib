@@ -5,6 +5,7 @@
  * Muraqib from checking at all (not a git repository, git failing, a scanner that cannot reach the
  * network) is reported as a warning and does not block: a broken hook must never trap a developer.
  */
+import { escapeControls } from "../utils/safe-output.js";
 import { auditExitCode } from "../core/audit-exit-code.js";
 import { runGit } from "../core/helpers/git-protection.js";
 import { SecretGuard } from "../core/secret-guard.js";
@@ -53,7 +54,7 @@ export function renderPreCommitReport(result: AuditResult): string[] {
       : `muraqib: ${result.issues.length} possible secret(s) in the staged changes (not blocking)`,
   ];
   for (const issue of result.issues) {
-    lines.push(`  ${issue.severity === "critical" ? "✖" : "⚠"} ${issue.message}`);
+    lines.push(`  ${issue.severity === "critical" ? "✖" : "⚠"} ${escapeControls(issue.message)}`);
   }
   if (blocking.length > 0) {
     lines.push(
@@ -84,7 +85,7 @@ export async function runPreCommit(cwd: string, env: NodeJS.ProcessEnv = process
     for (const line of renderPreCommitReport(result)) io.err(line);
     return auditExitCode([result]) === 1 ? 1 : 0;
   } catch (error) {
-    io.err(`muraqib: could not check the staged changes (${error instanceof Error ? error.message : String(error)}), allowing the commit`);
+    io.err(`muraqib: could not check the staged changes (${escapeControls(error instanceof Error ? error.message : String(error))}), allowing the commit`);
     return 0;
   }
 }
@@ -138,7 +139,7 @@ export function renderPrePushReport(verdict: PrePushVerdict): string[] {
     lines.push(`muraqib: push blocked, ${verdict.blocking.length} security finding(s):`);
     for (const issue of verdict.blocking) {
       const where = issue.location?.file === undefined ? "" : ` (${issue.location.file}${issue.location.line === undefined ? "" : `:${issue.location.line}`})`;
-      lines.push(`  ✖ [${issue.module ?? "audit"}] ${issue.title}${where}: ${issue.message}`);
+      lines.push(`  ✖ ${escapeControls(`[${issue.module ?? "audit"}] ${issue.title}${where}: ${issue.message}`)}`);
     }
     lines.push("Fix them, or bypass once with `git push --no-verify`.");
   } else if (verdict.exitCode === 3) {
@@ -176,7 +177,7 @@ export async function runPrePush(
     for (const line of renderPrePushReport(verdict)) io.err(line);
     return verdict.exitCode === 1 ? 1 : 0;
   } catch (error) {
-    io.err(`muraqib: the pre-push audit failed to run (${error instanceof Error ? error.message : String(error)}), allowing the push`);
+    io.err(`muraqib: the pre-push audit failed to run (${escapeControls(error instanceof Error ? error.message : String(error))}), allowing the push`);
     return 0;
   }
 }

@@ -1,3 +1,4 @@
+import { escapeControls } from "../utils/safe-output.js";
 import { toMessage } from "../shared/utils.js";
 import {
   type AuditOptions,
@@ -47,7 +48,7 @@ interface WorkflowStep {
 
 function printBullets(errors: readonly string[], color: string): void {
   for (const err of errors) {
-    console.log(`    ${color}•${RESET} ${err}`);
+    console.log(`    ${color}•${RESET} ${escapeControls(err)}`);
   }
 }
 

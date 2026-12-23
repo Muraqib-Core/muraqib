@@ -4,6 +4,7 @@ import { globSync } from "glob";
 import { SOURCE_SCAN_IGNORED_DIRS, STATIC_ASSET_DIR } from "../shared/constants.js";
 import { generatedSourceKind, MAX_SOURCE_FILE_BYTES } from "./generated-file.js";
 import { recordSkippedFile, type SkipReason } from "./skipped-files.js";
+import { outsideProjectCheck } from "../shared/fs-safe.js";
 import { isTestPath } from "./non-production-path.js";
 
 /**
@@ -79,6 +80,15 @@ function readSourceText(file: string): { text: string } | { skipped: SkipReason 
   }
 }
 
+/** The folder a link leads to; the path itself when it cannot be resolved. */
+export function realFolder(folder: string): string {
+  try {
+    return fs.realpathSync(folder);
+  } catch {
+    return folder;
+  }
+}
+
 /** A source file the scanner would read, found by name only. */
 export interface ListedFile {
   /** Absolute path. */
@@ -100,9 +110,9 @@ export interface ListedFile {
  */
 export function listProjectFiles(targetPath: string, fileExtensions: readonly string[], options: ScanOptions = {}): ListedFile[] {
   const pattern = fileExtensions.length === 1 ? `**/*.${fileExtensions[0]}` : `**/*.{${fileExtensions.join(",")}}`;
+  // glob does not walk a `cwd` that is itself a link, so walk the real folder and report paths under `targetPath`.
   const files = globSync(pattern, {
-    cwd: targetPath,
-    absolute: true,
+    cwd: realFolder(targetPath),
     ignore: options.includeTests ? ALWAYS_IGNORED : [...ALWAYS_IGNORED, ...TEST_IGNORED],
   });
   const packageDirs = new Map<string, boolean>();
@@ -115,8 +125,9 @@ export function listProjectFiles(targetPath: string, fileExtensions: readonly st
     return found;
   };
   const listed: ListedFile[] = [];
-  for (const file of files) {
-    const relativePath = path.relative(targetPath, file).split(path.sep).join("/");
+  for (const found of files) {
+    const file = path.resolve(targetPath, found);
+    const relativePath = found.split(path.sep).join("/");
     if (inStaticAssetDir(relativePath, hasPackageJson)) continue;
     if (options.includeTests !== true && isTestPath(relativePath)) continue;
     listed.push({ path: file, relativePath });
@@ -136,6 +147,9 @@ export function listProjectFiles(targetPath: string, fileExtensions: readonly st
  * characters, unreadable, not UTF-8 text) are noted in the running audit's skipped-files ledger, which the
  * audit report prints; a file that is skipped on purpose (a generated banner, a `sourceMappingURL`) is not.
  *
+ * A symlink to a file outside the project is not read; it is noted in the ledger too. A link that stays inside the
+ * project is scanned.
+ *
  * @param targetPath - Project root
  * @param fileExtensions - Extensions without the dot, e.g. `["ts", "js"]`
  * @param options - Scan options
@@ -147,8 +161,13 @@ export function scanProjectFiles(
   options: ScanOptions = {}
 ): ScannedFile[] {
   const scannedFiles: ScannedFile[] = [];
+  const isOutside = outsideProjectCheck(targetPath);
 
   for (const { path: file, relativePath } of listProjectFiles(targetPath, fileExtensions, options)) {
+    if (isOutside(file)) {
+      recordSkippedFile(file, "outsideProject");
+      continue;
+    }
     const read = readSourceText(file);
     if ("skipped" in read) {
       recordSkippedFile(file, read.skipped);

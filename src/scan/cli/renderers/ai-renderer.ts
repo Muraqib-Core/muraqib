@@ -1,3 +1,4 @@
+import { escapeBlock } from "../../../utils/safe-output.js";
 import { styleText } from "node:util";
 
 /**
@@ -14,7 +15,7 @@ export function renderAiAdvisory(adviceText: string | null): void {
   );
   console.log("│");
 
-  const lines = adviceText.split("\n").filter((l) => l.trim() !== "");
+  const lines = escapeBlock(adviceText).split("\n").filter((l) => l.trim() !== "");
   lines.forEach((line) => {
     console.log(`│  ${line}`);
   });

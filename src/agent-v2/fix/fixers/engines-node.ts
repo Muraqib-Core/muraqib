@@ -3,7 +3,7 @@ import type { AgentIssue } from "../../../agent/types.js";
 import type { PlanStep } from "../../types.js";
 import { deriveEnginesRange, FALLBACK_ENGINES_NODE, type EnginesDerivation } from "../engines-range.js";
 import { eolOf, indentOf } from "../json-text.js";
-import { resolveInside } from "../project-copy.js";
+import { linkRefusal, resolveInside } from "../project-copy.js";
 import type { FixContext, Fixer, FixerResult } from "../types.js";
 
 const PACKAGE_JSON = "package.json";
@@ -128,7 +128,7 @@ export class EnginesNodeFixer implements Fixer {
   propose(steps: readonly PlanStep[], context: FixContext): FixerResult[] {
     const source = readPackage(context.projectRoot);
     return steps.map((step, index): FixerResult => {
-      if (source === undefined) return { kind: "skip", issueId: step.issueId, reason: "cannot read package.json" };
+      if (source === undefined) return { kind: "skip", issueId: step.issueId, reason: linkRefusal(context.projectRoot, PACKAGE_JSON) ?? "cannot read package.json" };
       const derivation = derivationOf(source);
       const edit = addEnginesNode(source, derivation?.range);
       if (!edit.ok || derivation === undefined) return { kind: "skip", issueId: step.issueId, reason: edit.ok ? "package.json is not a JSON object" : edit.reason };

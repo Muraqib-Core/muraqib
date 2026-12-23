@@ -103,7 +103,7 @@ describe("formatMarkdown", () => {
       })
     );
     expect(md).not.toContain("<img");
-    expect(md).toContain("&lt;img src=x onerror=alert(1)&gt; \\| \\`rm -rf\\` \\*bold\\*");
+    expect(md).toContain("&lt;img src=x onerror=alert(1)&gt; \\| \\`rm -rf\\`\\n\\*bold\\*");
     expect(md.split("\n").filter((l) => l.startsWith("- **Critical**"))).toHaveLength(1);
   });
 

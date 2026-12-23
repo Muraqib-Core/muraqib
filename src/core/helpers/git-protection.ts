@@ -6,16 +6,17 @@
 import fs from "fs";
 import path from "path";
 import { spawnSync } from "child_process";
+import { NO_FSMONITOR } from "../../utils/git-safety.js";
 
 /**
- * Run git.
+ * Run git, with the repository's `core.fsmonitor` program disabled.
  *
  * @param args - Args
  * @param cwd - Cwd
  * @returns Run git result
  */
 export function runGit(args: string[], cwd: string): { status: number | null; stdout: string } {
-  const result = spawnSync("git", args, {
+  const result = spawnSync("git", [...NO_FSMONITOR, ...args], {
     cwd,
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,

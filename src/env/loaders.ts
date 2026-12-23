@@ -1,3 +1,4 @@
+import { escapeControls } from "../utils/safe-output.js";
 import fs from "fs";
 import path from "path";
 import * as logger from "../shared/logger.js";
@@ -74,7 +75,7 @@ function parseEnvContent(content: string, file: string, loaded: Map<string, RawE
   const record = (key: string, entry: RawEntry): void => {
     loaded.set(key, entry);
     if (verbose) {
-      logger.log(`📄 [Muraqib Loader]: Loaded ${key} from ${file}`);
+      logger.log(`📄 [Muraqib Loader]: Loaded ${escapeControls(key)} from ${escapeControls(file)}`);
     }
   };
 
@@ -150,7 +151,7 @@ export function loadEnv(options: LoadEnvOptions = {}): Record<string, string> {
     try {
       parseEnvContent(fs.readFileSync(filePath, "utf-8"), file, entries, verbose);
     } catch {
-      logger.warn(`⚠️ [Muraqib Loader]: Failed to load ${filePath}`);
+      logger.warn(`⚠️ [Muraqib Loader]: Failed to load ${escapeControls(filePath)}`);
     }
   }
 
@@ -227,10 +228,10 @@ function expandVariables(
       if (fallback !== undefined && unset) return fallback;
 
       if (found && isSensitiveVariable(name)) {
-        logger.warn(`⚠️  [Muraqib Security]: Sensitive environment variable "${name}" was expanded in configuration. Ensure this value is not exposed.`);
+        logger.warn(`⚠️  [Muraqib Security]: Sensitive environment variable "${escapeControls(name)}" was expanded in configuration. Ensure this value is not exposed.`);
       }
       if (found === undefined && verbose) {
-        logger.warn(`⚠️  [Muraqib Loader]: "${name}" referenced in ${owner} is not defined; expanded to an empty string. Use single quotes or \\$ for a literal "$".`);
+        logger.warn(`⚠️  [Muraqib Loader]: "${escapeControls(name)}" referenced in ${escapeControls(owner)} is not defined; expanded to an empty string. Use single quotes or \\$ for a literal "$".`);
       }
       return found ?? "";
     }

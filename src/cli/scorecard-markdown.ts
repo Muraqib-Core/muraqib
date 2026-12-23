@@ -5,6 +5,7 @@
  * committed, or pasted into a README (the first line is a badge). It is deterministic: it contains
  * no timestamps, durations or absolute paths.
  */
+import { escapeControls } from "../utils/safe-output.js";
 import {
   SCORE_SEVERITIES,
   SEVERITY_PENALTY,
@@ -154,8 +155,7 @@ export function scorecardFromReport(report: AuditReport): ScorecardReportData {
 
 /** Escapes text from untrusted findings so it cannot break a table or inject HTML. */
 function escapeMarkdown(text: string): string {
-  return text
-    .replace(/[\r\n]+/g, " ")
+  return escapeControls(text)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -192,9 +192,9 @@ function domainTable(scorecard: Scorecard): string[] {
 }
 
 function describeFinding(finding: ReportFinding): string {
-  const where = finding.file === undefined ? "" : ` (\`${finding.file.replace(/`/g, "")}${finding.line === undefined ? "" : `:${finding.line}`}\`)`;
+  const where = finding.file === undefined ? "" : ` (\`${escapeControls(finding.file).replace(/`/g, "")}${finding.line === undefined ? "" : `:${finding.line}`}\`)`;
   const context = finding.testContext === true ? " · _test context_" : "";
-  return `- **${SEVERITY_LABEL[finding.severity]}** · ${escapeMarkdown(finding.title)}${where} · \`${finding.module.replace(/`/g, "")}\`${context}`;
+  return `- **${SEVERITY_LABEL[finding.severity]}** · ${escapeMarkdown(finding.title)}${where} · \`${escapeControls(finding.module).replace(/`/g, "")}\`${context}`;
 }
 
 function blockingFindings(findings: readonly ReportFinding[]): string[] {
@@ -254,7 +254,7 @@ export function renderScorecardMarkdown(data: ScorecardReportData): string {
     `Starting from 100, each finding subtracts ${SCORE_SEVERITIES.map((s) => `${SEVERITY_PENALTY[s]} (${SEVERITY_LABEL[s].toLowerCase()})`).join(", ")}; the score never goes below 0. Any critical finding in production code caps the score at ${CRITICAL_SCORE_CAP}. Findings in test context (tests, \`e2e/\`, seed data, fixtures, examples, docs) can lower the score to ${TEST_CONTEXT_SCORE_FLOOR} at most and never trigger that cap. Informational findings are not scored. Guard severities map to score severities as \`error\` → High, \`warning\` → Medium, \`info\` → Info; \`critical\` stays Critical, and the scan layer's own levels (critical, high, medium, low, info) are used as reported.`,
     "",
     modules.length > 0
-      ? `Modules evaluated: ${modules.map((name) => `\`${name.replace(/`/g, "")}\``).join(", ")}. Modules that were not run do not affect the score.`
+      ? `Modules evaluated: ${modules.map((name) => `\`${escapeControls(name).replace(/`/g, "")}\``).join(", ")}. Modules that were not run do not affect the score.`
       : "No audit modules were evaluated.",
     ""
   );

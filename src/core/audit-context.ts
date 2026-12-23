@@ -5,6 +5,7 @@
 
 import { execFileSync } from "child_process";
 import path from "path";
+import { NO_FSMONITOR } from "../utils/git-safety.js";
 import { commandLine, managerCommand } from "../utils/package-manager-command.js";
 import type { AuditContext } from "./types.js";
 
@@ -59,7 +60,7 @@ export function buildAuditContext(projectRoot: string = process.cwd()): AuditCon
     environment: env,
     nodeVersion: process.version,
     npmVersion: npmVersion() ?? "unknown",
-    gitBranch: tryExec("git", ["rev-parse", "--abbrev-ref", "HEAD"], projectRoot),
-    gitCommit: tryExec("git", ["rev-parse", "HEAD"], projectRoot),
+    gitBranch: tryExec("git", [...NO_FSMONITOR, "rev-parse", "--abbrev-ref", "HEAD"], projectRoot),
+    gitCommit: tryExec("git", [...NO_FSMONITOR, "rev-parse", "HEAD"], projectRoot),
   };
 }

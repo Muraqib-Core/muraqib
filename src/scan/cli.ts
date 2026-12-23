@@ -1,3 +1,4 @@
+import { escapeControls } from "../utils/safe-output.js";
 import { parseArgs } from "node:util";
 import { createProjectContext } from "./core/context/project-context.js";
 import { renderFindings } from "./cli/renderers/finding-renderer.js";
@@ -28,7 +29,7 @@ function renderTargetScan(result: ScanResult, json: boolean): number {
   } else {
     renderFindings(result.findings);
     console.log(`${result.scanner}: ${result.status}`);
-    for (const diagnostic of result.diagnostics ?? []) console.log(`  ${diagnostic}`);
+    for (const diagnostic of result.diagnostics ?? []) console.log(`  ${escapeControls(diagnostic)}`);
   }
   return exitCode;
 }
@@ -107,7 +108,7 @@ if (isMain) {
       return;
     }
     const message = err instanceof Error ? err.message : String(err);
-    console.error(`Muraqib could not start: ${message}`);
+    console.error(`Muraqib could not start: ${escapeControls(message)}`);
     process.exitCode = 3;
   });
 }

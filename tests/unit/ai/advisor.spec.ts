@@ -52,6 +52,16 @@ describe("advisor", () => {
   });
 
   describe("generateAdvisory", () => {
+    test("sends nothing when the prompt still looks like it holds a secret", async () => {
+      // `code` is not redacted on the way into the prompt, so only the final gate can stop it.
+      const code = ["sk", "live", "Z9y8X7w6V5u4T3s2R1q0P9o8"].join("_");
+      const result = await generateAdvisory([issue({ code })], { apiKey: "k" });
+      expect(result.success).toBe(false);
+      expect(result.error).toContain("nothing was sent");
+      expect(result.suggestions).toEqual([]);
+      expect(generateContent).not.toHaveBeenCalled();
+    });
+
     test("fails fast without an API key", async () => {
       const result = await generateAdvisory([issue()]);
       expect(result.success).toBe(false);

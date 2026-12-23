@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Secret detection reads every text file (JSON, YAML, `public/`, generated and long-line files) and typed declarations. With `CI` set, a suppressed critical secret still fails; `--no-ignore` disables suppression.
 - `--ai-fix` replaces the contents of literals and comments before anything is sent. `fix` and `run` no longer pass credential variables to the project's commands.
 - The workflow runner probes no URL unless one is given, no longer writes the project's `.env` into its own environment, and `npm --version` no longer runs from inside the project.
+- **`muraqib-agent fix` no longer writes through symbolic links.** The temporary project copy used to keep symlinks pointing at the original files, so even propose mode (without `--apply`) could change them. The copy now recreates links that stay inside the project as relative links and leaves out the others, and no fix reads or edits a path that goes through a symlink: the finding is left to you, with the reason.
+- **The audit no longer reads a symlinked file that leads outside the project.** It is counted in the skipped files (`outsideProject`, "link to a file outside the project"). Links that stay inside the project are still scanned.
+- A project's `.git/config` can no longer run a program during an audit or `fix` through `core.fsmonitor`, hooks, external diff, textconv or signature checking. Git `filter` programs still run in apply mode (needed for Git LFS).
+- File names and messages from the audited project are printed with control characters escaped, so a crafted name cannot inject GitHub Actions commands or terminal sequences. JSON and SARIF keep the raw values.
+- `generateAdvisory` sends nothing when the prompt still looks like it holds a secret.
+- The extension release requires the tagged commit to be in `main`, and the Open VSX token is visible to its publish step only.
+- A project whose root folder is itself a symlink is now scanned; before, the audit found no source files in it.
 
 ### Added
 
