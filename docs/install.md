@@ -2,10 +2,11 @@
 title: Installation
 type: operation
 created: 2026-11-04
-updated: 2026-12-21
+updated: 2026-12-23
 sources:
   - code: package.json
-verified_at: 5f03f70
+  - code: src/guard/engines/arktype-engine.ts
+verified_at: 185e41e
 ---
 
 # Installation
@@ -14,7 +15,7 @@ verified_at: 5f03f70
 
 ## 🖥️ Requirements and supported platforms
 
-Node >= 20.12 and npm >= 9; Git is required for the hooks and the git-tracked-file checks. CI tests Linux (Node 20.12 and 22). Windows and macOS are expected to work and a CI job runs the full suite on both, but it has not yet been observed green on a real Windows machine ([[windows]]). Supported project types and the platform limits are listed in [[limitations]].
+Node >= 20.12 and npm >= 9; Git is required for the hooks and the git-tracked-file checks. CI tests Linux (Node 20.12 and 22). Windows and macOS: a CI job runs the full suite on both (Node 22) and is green on `main`, but neither has been observed on a real machine and Node 20.12 is not exercised there ([[windows]]). The CLI checks the running Node.js against the package's own `engines.node` at start and exits `2` with a message when it is too old. Supported project types and the platform limits are listed in [[limitations]].
 
 ## 📦 Usage from npm
 
@@ -53,15 +54,8 @@ Used for: `valibot` → `--engine valibot` / `ValibotEngine`; `arktype` → `--e
 
 `zod` is installed with `@muraqib/core` because the built-in environment presets use it internally. If an optional package is missing, Muraqib fails with an actionable message such as `install valibot to use engine 'valibot'`; the AI advisor degrades gracefully (a one-time warning, audit continues). HTTP probes use the built-in `fetch`, so there is no HTTP client dependency.
 
+> ⚠️ Never import an optional peer at module load time (`import type` is fine). `src/index.ts` re-exports the engines, so one static import breaks `import "@muraqib/core"` and every audit in the VS Code extension, whose bundle does not ship these packages. The CLI does not go through that entry point, so it keeps working and hides the fault.
+
 ### TypeScript for type-only cycle filtering
 
-`typescript` 6 is installed with `@muraqib/core` for the opt-in SQL injection analysis ([[sql-injection]]). The cycle filter does not load it on purpose, but in a project that has no `typescript` of its own, npm usually places this copy in the project's `node_modules`, where the filter finds it. To ignore import cycles that exist only in types (`DEPENDENCY_CIRCULAR`), the audited project needs one of these setups; the compiler is looked up in the project's `node_modules` (or a parent's), not in Muraqib's own folder:
-
-| Project has | Type-only filtering |
-|---|---|
-| `typescript` 5.9.3 or 6.0.3 | works |
-| `typescript` 7.0.2 and `@typescript/typescript6` | works: `npm i -D @typescript/typescript6` |
-| `typescript` 7.0.2 alone | not supported yet: the filter is skipped and the module message gives the command above |
-| no `typescript` | skipped (`typescript was not found in the project`) |
-
-Other versions are untested. Details and the side effect on the lock file: [[limitations]].
+`typescript` 6 is installed with `@muraqib/core`. It is used to ignore import cycles that exist only in types (`DEPENDENCY_CIRCULAR`) and for the opt-in SQL injection analysis ([[sql-injection]]). There is nothing to install in the audited project, and Muraqib never loads a compiler from it. Details: [[limitations]].

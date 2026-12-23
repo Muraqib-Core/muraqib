@@ -1,4 +1,5 @@
 import { escapeControls } from "../utils/safe-output.js";
+import { TRUSTED_PROJECT_NOTICE } from "./fix/command-check.js";
 import { existsSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -41,6 +42,8 @@ Options:
                            written without --apply and a [y/N] answer for each one, and they are counted apart
 ${AI_FIX_USAGE}  --osv                    Also list dependency advisories (OSV, uses the network). Manual issues only
   --docker                 Also list Docker findings from the scan layer. Manual issues only
+
+Trust: ${TRUSTED_PROJECT_NOTICE}
 
 Every fix is checked on a copy by up to four layers: the audit (the issue disappears and no new one appears,
 always), tsc, lint and the tests. The report says per fix which layers ran ("checked: ...") and which did not
@@ -200,6 +203,7 @@ export async function runFixCli(args: readonly string[]): Promise<number> {
     }
     process.stderr.write(`Working on new branch ${branch.branch} (changes are not committed)\n`);
   }
+  process.stderr.write(`Note: ${TRUSTED_PROJECT_NOTICE}\n`);
   const notice = largeProjectNotice(parsed.project);
   if (notice !== undefined) process.stderr.write(notice);
   process.stderr.write(testGateNotice(testGatePlan(parsed.project, parsed.verifyCommands, parsed.skipTests), parsed.verifyTimeoutMs ?? DEFAULT_TEST_TIMEOUT_MS));

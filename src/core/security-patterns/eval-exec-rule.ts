@@ -5,7 +5,9 @@
  * - `eval(<request input>)`, for example `eval(req.body.expression)`;
  * - `exec(...)` / `execSync(...)` (also `child_process.exec`, and a name made with `promisify(exec)`) whose command is
  *   built from request input by interpolation or concatenation: `exec(\`ping -c 1 ${req.query.host}\`)`;
- * - `spawn(...)` / `spawnSync(...)` with `shell: true` (or a shell path) and request input in the command or arguments.
+ * - `spawn(...)` / `spawnSync(...)` / `execFile(...)` with `shell: true` (or a shell path), or whose program is a shell
+ *   given a command string (`spawn("sh", ["-c", ...])`), and request input in the command or arguments;
+ * - the same calls under another name (`const { exec: run } = require("child_process")`).
  *
  * Request input is text that reads from the request (`req.*`, `request.*`, `ctx.query`, `c.req`, bare `body` /
  * `query` / `params` / `searchParams`) or a variable of the same file assigned from it, see `request-input.ts`.
@@ -26,6 +28,16 @@ const SPAWN_CALL = /(?<![\w$.])(?:spawn|spawnSync)\s*\(|(?<![\w$])(?:child_proce
 const PROMISIFIED_EXEC = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:util\s*\.\s*)?promisify\s*\(\s*(?:(?:child_process|childProcess|cp)\s*\.\s*)?exec\s*\)/g;
 /** `from "child_process"`, `require("node:child_process")` and `import("child_process")`. */
 const CHILD_PROCESS_IMPORT = /\b(?:from|require\s*\(|import\s*\()\s*["'](?:node:)?child_process["']/g;
+/** `const cp2 = require("child_process")`, `import * as proc from "node:child_process"`: group 1 is the module's name. */
+const MODULE_NAME = /\b(?:(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*require\s*\(\s*["'](?:node:)?child_process["']\s*\)(?!\s*\.)|import\s+(?:\*\s*as\s+)?([A-Za-z_$][\w$]*)\s+from\s+["'](?:node:)?child_process["'])/g;
+/** `const { exec: run } = require("child_process")` or `import { exec as run } from "child_process"`. */
+const RENAMED_IMPORT = /\{([^{}]*)\}\s*(?:=\s*require\s*\(\s*|from\s+)["'](?:node:)?child_process["']/g;
+const RENAMED_EXEC = /\b(?:exec|execSync)\s*(?::|\bas\b)\s*([A-Za-z_$][\w$]*)/g;
+/** `spawn` and `execFile` calls, which run a shell when the program is one. */
+const FILE_CALL = /(?<![\w$.])(?:execFile|execFileSync)\s*\(|(?<![\w$])(?:child_process|childProcess|cp)\s*\.\s*(?:execFile|execFileSync)\s*\(/g;
+/** A program argument that is a shell, and the argument list that hands it a command string. */
+const SHELL_PROGRAM = /^["'`](?:\/(?:usr\/)?bin\/)?(?:sh|bash|zsh|dash|cmd(?:\.exe)?|powershell(?:\.exe)?|pwsh)["'`]$/i;
+const COMMAND_FLAG = /["'`](?:-c|\/c|-Command)["'`]/i;
 /** A `shell` option that is `true` or a shell path. */
 const SHELL_OPTION = /\bshell\s*:\s*(?:true\b|["'`])/;
 
@@ -45,22 +57,37 @@ function promisifiedNames(view: SourceView): string[] {
   return [...view.source.matchAll(PROMISIFIED_EXEC)].filter((m) => view.isCode(m.index)).map((m) => m[1] ?? "").filter((name) => name !== "");
 }
 
+const escapeName = (name: string): string => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Names under which the file holds `exec` itself, and the whole module. */
+function execAliases(view: SourceView): { functions: string[]; modules: string[] } {
+  const modules = [...view.source.matchAll(MODULE_NAME)].filter((m) => view.isCode(m.index)).map((m) => m[1] ?? m[2] ?? "");
+  const functions = [...view.source.matchAll(RENAMED_IMPORT)]
+    .filter((m) => view.isCode(m.index))
+    .flatMap((m) => [...(m[1] ?? "").matchAll(RENAMED_EXEC)].map((renamed) => renamed[1] ?? ""));
+  return { functions, modules: modules.filter((name) => !["", "cp", "child_process", "childProcess"].includes(name)) };
+}
+
 function execFindings(view: SourceView, input: RequestInput, found: SecurityPatternFinding[]): void {
   const report = (index: number, args: Span[]): void => {
     const command = args[0];
     if (command !== undefined && input.isRequestDerived(command)) found.push({ code: "SEC_EXEC_INPUT", line: view.lineAt(index), detail: "a shell command is built from request input" });
   };
   callsOf(view, EXEC_CALL, report);
-  const names = promisifiedNames(view);
-  if (names.length > 0) {
-    const escaped = names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-    callsOf(view, new RegExp(`(?<![\\w$.])(?:${escaped.join("|")})\\s*\\(`, "g"), report);
-  }
-  callsOf(view, SPAWN_CALL, (index, args) => {
-    const usesShell = args.slice(1).some((span) => SHELL_OPTION.test(view.source.slice(span.start, span.end)));
+  const aliases = execAliases(view);
+  const names = [...promisifiedNames(view), ...aliases.functions];
+  if (names.length > 0) callsOf(view, new RegExp(`(?<![\\w$.])(?:${names.map(escapeName).join("|")})\\s*\\(`, "g"), report);
+  const modules = aliases.modules.map(escapeName).join("|");
+  if (modules !== "") callsOf(view, new RegExp(`(?<![\\w$.])(?:${modules})\\s*\\.\\s*(?:exec|execSync)\\s*\\(`, "g"), report);
+  const text = (span: Span | undefined): string => (span === undefined ? "" : view.source.slice(span.start, span.end).trim());
+  const runsProgram = (index: number, args: Span[], shellOptionCounts: boolean): void => {
+    const shellCommand = SHELL_PROGRAM.test(text(args[0])) && COMMAND_FLAG.test(text(args[1]));
+    const usesShell = shellCommand || (shellOptionCounts && args.slice(1).some((span) => SHELL_OPTION.test(text(span))));
     const carriesInput = args.slice(0, 2).some((span) => input.isRequestDerived(span));
     if (usesShell && carriesInput) found.push({ code: "SEC_EXEC_INPUT", line: view.lineAt(index), detail: "a shell command is built from request input" });
-  });
+  };
+  callsOf(view, SPAWN_CALL, (index, args) => runsProgram(index, args, true));
+  callsOf(view, FILE_CALL, (index, args) => runsProgram(index, args, true));
 }
 
 /** Reports `eval` and shell commands built from request input. */

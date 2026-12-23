@@ -30,8 +30,8 @@ type ModuleOutcome = AuditResult[keyof AuditResult];
 interface StepContext {
   options: AuditOptions;
   targetPath: string;
-  latencyUrl: string;
-  securityUrl: string;
+  latencyUrl: string | undefined;
+  securityUrl: string | undefined;
 }
 
 /** One numbered stage of the workflow: when it runs, what it runs and how its outcome is printed. */
@@ -39,7 +39,10 @@ interface WorkflowStep {
   key: keyof AuditResult;
   title: string;
   enabled: (options: AuditOptions) => boolean;
-  run: (ctx: StepContext) => Promise<ModuleOutcome>;
+  /** Set on the stages that probe a live URL: they are skipped when the user gave none. */
+  probes?: { url: "latencyUrl" | "securityUrl"; label: string; hint: string };
+  /** `url` is the probe target of a stage that declares `probes`, otherwise empty. */
+  run: (ctx: StepContext, url: string) => Promise<ModuleOutcome>;
   report: (audit: ModuleOutcome) => void;
 }
 
@@ -119,7 +122,8 @@ const WORKFLOW_STEPS: readonly WorkflowStep[] = [
     key: "network",
     title: "3️⃣  NETWORK LATENCY",
     enabled: (o) => !o.skipNetwork,
-    run: (ctx) => runNetworkAudit(ctx.latencyUrl),
+    probes: { url: "latencyUrl", label: "Latency check", hint: "--url" },
+    run: (_ctx, url) => runNetworkAudit(url),
     report: reportNetwork,
   },
   {
@@ -133,7 +137,8 @@ const WORKFLOW_STEPS: readonly WorkflowStep[] = [
     key: "security",
     title: "5️⃣  SECURITY HEADERS",
     enabled: (o) => !o.skipSecurity,
-    run: (ctx) => runSecurityAudit(ctx.securityUrl),
+    probes: { url: "securityUrl", label: "Security audit", hint: "--url or --security-url" },
+    run: (_ctx, url) => runSecurityAudit(url),
     report: reportSecurity,
   },
   {
@@ -173,6 +178,7 @@ const WORKFLOW_STEPS: readonly WorkflowStep[] = [
         ...(ctx.options.presets ? { presets: ctx.options.presets } : {}),
         ...(ctx.options.schedule ? { schedule: ctx.options.schedule } : {}),
         ...(ctx.options.safe ? { safe: ctx.options.safe } : {}),
+        ...(ctx.options.env ? { env: ctx.options.env } : {}),
       }),
     report: reporter("Env validation", "All variables valid", "fail", "violation(s)"),
   },
@@ -180,14 +186,15 @@ const WORKFLOW_STEPS: readonly WorkflowStep[] = [
     key: "performance",
     title: "1️⃣1️⃣  PERFORMANCE CACHE",
     enabled: (o) => !o.skipPerformance,
-    run: () => runPerformanceAudit(),
+    run: (ctx) => runPerformanceAudit(ctx.options.env),
     report: reporter("Performance audit", "Cache performance optimal", "warn"),
   },
   {
     key: "optimizer",
     title: "1️⃣2️⃣  HTTP OPTIMIZER",
     enabled: (o) => !o.skipOptimizer && !o.skipNetwork,
-    run: (ctx) => runOptimizerAudit(ctx.targetPath, ctx.latencyUrl),
+    probes: { url: "latencyUrl", label: "HTTP optimizer", hint: "--url" },
+    run: (ctx, url) => runOptimizerAudit(ctx.targetPath, url),
     report: reporter("Optimizer audit", "HTTP/cookie settings optimal", "warn"),
   },
   {
@@ -288,8 +295,9 @@ function printSummary(result: AuditResult): boolean {
  */
 export async function runAuditWorkflow(options: AuditOptions = {}): Promise<AuditResult> {
   const targetPath = nonEmpty(options.targetPath, process.cwd());
-  const latencyUrl = nonEmpty(options.latencyUrl, "http://localhost:3000");
-  const securityUrl = nonEmpty(options.securityUrl, latencyUrl);
+  // No default URL: nothing is requested over the network unless the user named a target
+  const latencyUrl = options.latencyUrl === "" ? undefined : options.latencyUrl;
+  const securityUrl = options.securityUrl === "" ? latencyUrl : (options.securityUrl ?? latencyUrl);
   const silent = options.silent ?? false;
 
   setSilent(silent);
@@ -302,7 +310,14 @@ export async function runAuditWorkflow(options: AuditOptions = {}): Promise<Audi
   for (const step of WORKFLOW_STEPS) {
     if (!step.enabled(options)) continue;
     section(step.title);
-    const audit = await step.run(ctx);
+    const url = step.probes === undefined ? "" : ctx[step.probes.url];
+    if (url === undefined) {
+      result[step.key].skipped = true;
+      if (step.key === "security") delete result.security.score;
+      if (step.probes) log(step.probes.label, "warn", `Skipped — no URL given (pass ${step.probes.hint})`);
+      continue;
+    }
+    const audit = await step.run(ctx, url);
     Object.assign(result, { [step.key]: audit });
     step.report(audit);
   }

@@ -2,7 +2,7 @@
  * The state of the analysis at one point of a function: the value of every variable, the paths a check has proven
  * safe, and whether the point can be reached at all.
  */
-import { join, UNKNOWN, type Proof, type Value } from "./values.js";
+import { join, textTaint, UNKNOWN, type Proof, type Value } from "./values.js";
 
 /** Names visible in a block, each bound to the number that identifies its variable. */
 export class Scope {
@@ -58,6 +58,18 @@ export class FlowState {
   setPath(path: string, value: Value): void {
     this.forget(path);
     this.known.set(path, value);
+  }
+
+  /**
+   * What is proven safe about `root` and the paths inside it, by the part of the path after `root` (`""`, `.sort`).
+   * A path that was assigned request input is left out.
+   */
+  provenWithin(root: string): Map<string, Value> {
+    const proven = new Map<string, Value>();
+    for (const [path, value] of this.known) {
+      if (isWithin(path, root) && (textTaint(value) === undefined || (value.safeIn ?? "") !== "")) proven.set(path.slice(root.length), value);
+    }
+    return proven;
   }
 
   /** Applies what a check proved. Unlike an assignment it does not change the value, so stored conditions still hold. */

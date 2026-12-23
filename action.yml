@@ -55,6 +55,8 @@ runs:
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: ${{ inputs.node-version }}
+        # Automatic caching would run npm inside the workspace, under the audited project's own npm settings.
+        package-manager-cache: false
 
     - name: Run Muraqib audit
       id: audit
@@ -76,6 +78,9 @@ runs:
         npm_config_update_notifier: "false"
       run: |
         set -euo pipefail
+        # The workspace is the code under audit and is not trusted. A relative NODE_PATH or NODE_OPTIONS
+        # (--require ./x) would make node load files from it.
+        unset NODE_PATH NODE_OPTIONS
 
         fail() { echo "::error title=Muraqib::$1"; echo "exit-code=2" >> "$GITHUB_OUTPUT"; exit 2; }
 
@@ -86,6 +91,17 @@ runs:
         case "$INPUT_FAIL_ON" in critical|error|warning|info) ;; *) fail "Input 'fail-on' must be critical, error, warning or info." ;; esac
         case "$INPUT_ENVIRONMENT" in ""|build|prod) ;; *) fail "Input 'environment' must be build, prod or empty." ;; esac
 
+        # The directory the step starts in, as a path node understands on every OS.
+        workspace="$(node -p 'process.cwd()')"
+        # A relative input means relative to the workspace. A leading ~ is left for the CLI to expand.
+        absolute() {
+          case "$1" in
+            /* | [A-Za-z]:[/\\]* | \\\\* | "~" | "~/"*) printf '%s' "$1" ;;
+            "") printf '%s' "$workspace" ;;
+            *) printf '%s/%s' "$workspace" "$1" ;;
+          esac
+        }
+
         # Version: explicit input, else the package.json that ships next to this action.
         version="$INPUT_VERSION"
         if [ -z "$version" ]; then
@@ -95,12 +111,12 @@ runs:
         if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
           spec="@muraqib/core@$version"
         elif [[ "$version" == *.tgz && -f "$version" ]]; then
-          spec="$version"
+          spec="$(absolute "$version")"
         else
           fail "Input 'version' must look like 1.2.3."
         fi
 
-        args=(audit --no-interactive "--project=$INPUT_PATH" "--fail-on=$INPUT_FAIL_ON")
+        args=(audit --no-interactive "--project=$(absolute "$INPUT_PATH")" "--fail-on=$INPUT_FAIL_ON")
         [ -z "$INPUT_ENVIRONMENT" ] || args+=("--env=$INPUT_ENVIRONMENT")
         [ "$INPUT_OSV" = "false" ] || args+=(--osv)
         [ "$INPUT_DOCKER" = "false" ] || args+=(--docker)
@@ -113,7 +129,22 @@ runs:
         fi
 
         code=0
-        npx --yes -p "$spec" muraqib "${args[@]}" || code=$?
+        # Never `npx` from the workspace: it would run a node_modules/@muraqib/core planted there, and read the
+        # workspace's .npmrc. Install into a new empty directory, with the public registry named on the command line.
+        install_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/muraqib.XXXXXX")"
+        trap 'rm -rf "$install_dir"' EXIT
+        echo '{"private":true}' > "$install_dir/package.json"
+        (
+          cd "$install_dir"
+          npm install --prefix "$install_dir" --global=false --cache "$install_dir/.cache" \
+            --ignore-scripts --no-audit --no-fund --loglevel=error \
+            --registry=https://registry.npmjs.org/ --@muraqib:registry=https://registry.npmjs.org/ \
+            "$spec"
+        ) || code=$?
+
+        if [ "$code" -eq 0 ]; then
+          node "$install_dir/node_modules/@muraqib/core/bin/muraqib.js" "${args[@]}" || code=$?
+        fi
 
         if [ -n "$report_file" ] && [ -f "$report_file" ]; then
           cat "$report_file"

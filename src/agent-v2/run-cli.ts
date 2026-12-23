@@ -1,4 +1,5 @@
 import { escapeControls, sanitizeForDisplay } from "../utils/safe-output.js";
+import { TRUSTED_PROJECT_NOTICE } from "./fix/command-check.js";
 import { existsSync, mkdirSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -60,6 +61,8 @@ Examples:
   muraqib-agent run --dry-run                 see what would be fixed, change nothing
   muraqib-agent run                           ask once, then apply on a new branch
   muraqib-agent run --yes --report run.md     CI or scripts: no question, report in run.md
+
+Trust: ${TRUSTED_PROJECT_NOTICE}
 
 Applying needs a git repository with a clean working tree; it works on a new branch agent/fix-<time> and never
 touches your current branch. The changes are left uncommitted for you to review. To undo: git restore . && git clean -fd && git switch <previous branch>.
@@ -400,6 +403,7 @@ async function executeSteps(parsed: RunArgs, io: RunIo): Promise<number> {
       return 1;
     }
   }
+  io.err(`Note: ${TRUSTED_PROJECT_NOTICE}\n`);
   const notice = largeProjectNotice(parsed.project);
   if (notice !== undefined) io.err(notice);
   io.err(testGateNotice(testGatePlan(parsed.project, parsed.verifyCommands, parsed.skipTests), parsed.verifyTimeoutMs ?? DEFAULT_TEST_TIMEOUT_MS));

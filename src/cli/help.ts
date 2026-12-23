@@ -59,6 +59,7 @@ OPTIONS:
       --baseline <file>      Hide the findings this file already accepts; only new findings fail the run
       --update-baseline      Record the current findings as the baseline (default file: .muraqib-baseline.json)
       --prune                With --baseline: remove the accepted findings that no longer occur from the file (adds nothing)
+      --no-ignore            Disregard .muraqibignore and muraqib-ignore-secret
       --osv                  Enable OSV vulnerability scanning
       -e, --env <build|prod> Blocking policy mode for the scan layer (implies the scan layer)
       --engine <name>        Env validation engine: custom, zod, valibot, arktype (implies the scan layer)

@@ -3,12 +3,12 @@
  * تعتمد على الـ file-scanner المشترك لضمان معمارية نظيفة وخالية من التكرار.
  */
 import { AsyncExportIndex } from "../utils/async-export-index.js";
-import { bareCallAt, findClosingParen } from "../utils/bare-call.js";
+import { bareCallAt, endsStatement, findClosingParen } from "../utils/bare-call.js";
 import { collectBindings } from "../utils/declared-bindings.js";
 import type { FileBindings } from "../utils/declared-bindings.js";
 import type { BareCall } from "../utils/bare-call.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
-import { enclosingFunction, insideJsxAttribute, insideTypeDeclaration, isDeclarationSignature } from "../utils/enclosing-function.js";
+import { enclosingFunction, insideJsxAttribute, insideTypeDeclaration, isDeclarationSignature, isStatementPosition } from "../utils/enclosing-function.js";
 import type { EnclosingFunction } from "../utils/enclosing-function.js";
 import { mayContainJsx } from "../utils/jsx-text.js";
 import { chainIsConsumed, continuesThenChain, isMicrotaskDeferral, isTestRunnerCommandChain, receiverCannotReject } from "../utils/promise-chain-context.js";
@@ -72,6 +72,27 @@ const CALLBACK_CALL_START = /^(?:callback|cb)\s*\(/;
 /** The previous line ends with an arrow: accepts "((_req, callback) =>"; rejects "a(b)". */
 const ARROW_END = /=>$/;
 
+/**
+ * An arrow with no parameters and an expression body (`() => next()`) only defers an expression: it receives no
+ * result, so it is not a step of a callback chain. Accepts "() => a(b)"; rejects "() => {" and "(x) => a(x)".
+ */
+const THUNK_ARROW = /\(\s*\)\s*=>(?!\s*\{)/g;
+
+/** A function written on the line that can continue a callback chain (a thunk cannot). */
+const INLINE_CONTINUATION = /=>|\bfunction\b/;
+
+/** `callback(` or `cb(`: the callback is run here, not merely passed on. */
+const CALLBACK_IS_CALLED = /\b(?:callback|cb)\s*\(/;
+
+/**
+ * Parentheses alone are not nesting. A line with no continuation function is not a pyramid when it only defers an
+ * expression (`defer(() => transform(callback(data)))`) or only passes the callback on (`proxy(callback, empty())`).
+ */
+function onlyHandsOnOrDefers(line: string): boolean {
+  const withoutThunks = line.replace(THUNK_ARROW, "");
+  return !INLINE_CONTINUATION.test(withoutThunks) && (withoutThunks !== line || !CALLBACK_IS_CALLED.test(line));
+}
+
 /** A line that starts a JSX attribute value: `onChange={...}`, `render={...}`. */
 const JSX_PROP_START = /(?:^|\s)[A-Za-z_][\w:-]*=\{/;
 
@@ -116,8 +137,14 @@ export type AsyncFinding = GuardFinding; // muraqib-ignore-dead: structured find
 /** Previous line ends mid-expression, so the next line is not a statement of its own. */
 const CONTINUATION_END = /(?:[=(,?:|&+\-<>![]|\b(?:return|await|void|yield|else|typeof))$/;
 
-/** Statement that is a bare promise-returning call: `fetch(`, `axios(`, `axios.get(`, `window.fetch(`, `query(`. */
-const FLOATING_START = /^(?:(?:window|globalThis|self)\.)?(?:fetch|request|query)\s*\(|^axios(?:\.[A-Za-z_$][\w$]*)?\s*\(/;
+/** Statement that is a bare call to something that always returns a promise: `fetch(`, `window.fetch(`, `axios(`, `axios.get(`. */
+const FLOATING_START = /^(?:(?:window|globalThis|self)\.)?fetch\s*\(|^axios(?:\.[A-Za-z_$][\w$]*)?\s*\(/;
+
+/**
+ * A statement calling `request` or `query`. The names alone say nothing (`request` of `node:http` and of the `request`
+ * package take a callback, a router's `query` is synchronous), so {@link returnsPromise} must find evidence.
+ */
+const EVIDENCE_NEEDED_START = /^(request|query)\s*\(/;
 
 /** The name of a bare call at the start of a statement. Accepts "request(a)" and "fetch (x)"; rejects "window.fetch(x)" and "axios.get(x)". */
 const BARE_CALLEE = /^([A-Za-z_$][\w$]*)\s*\(/;
@@ -177,6 +204,33 @@ function soleAsyncBinding(source: string, bindings: FileBindings, name: string):
     (source.match(new RegExp(`\\basync\\s+function\\s*\\*?\\s*${escaped}(?![\\w$])`, "g"))?.length ?? 0) +
     (source.match(new RegExp(`\\b(?:const|let|var)\\s+${escaped}\\s*(?::[^=]+)?=\\s*async\\b`, "g"))?.length ?? 0);
   return (bindings.declared.get(name) ?? 0) === asyncDeclarations && !bindings.imported.has(name);
+}
+
+/** What may follow a call for its result not to be the value that is awaited or chained: `request(app).get(...)`. */
+const MEMBER_ACCESS = /^\s*(?:\??\.|\[|\()/;
+const PROMISE_METHOD = /^\s*\.\s*(?:then|catch|finally)\s*\(/;
+
+/** Whether the file itself treats the result of `name(...)` as a promise: `await name(x)` or `name(x).then(...)`. */
+function usedAsPromise(source: string, name: "request" | "query"): boolean {
+  for (const match of source.matchAll(new RegExp(`(?<![\\w$.])(await\\s+)?${name}\\s*\\(`, "g"))) {
+    const close = findClosingParen(source, match.index + match[0].length - 1);
+    if (close === -1) continue;
+    const rest = source.slice(close + 1, close + 200);
+    if (PROMISE_METHOD.test(rest) || (match[1] !== undefined && !MEMBER_ACCESS.test(rest))) return true;
+  }
+  return false;
+}
+
+/**
+ * Evidence that the `request(...)` / `query(...)` of this file returns a promise: the only binding of the name is an
+ * `async` declaration of this file, or an import of an `async` function of another project file; or the name is not
+ * declared here (imported or global) and the file itself awaits or chains its result.
+ */
+function returnsPromise(name: "request" | "query", ctx: Pick<LineContext, "content" | "bindings" | "callables" | "imported">): boolean {
+  const { content, bindings, callables, imported } = ctx;
+  if (callables.async.functions.has(name)) return soleAsyncBinding(content, bindings(), name);
+  if (bindings().declared.has(name) || (bindings().imported.get(name) ?? 0) > 1) return false;
+  return imported.has(name) || usedAsPromise(content, name);
 }
 
 /** Everything a rule may inspect about the line under examination. */
@@ -357,11 +411,13 @@ const ASYNC_RULES: readonly AsyncRule[] = [
     // arguments (`callback(null, result)`). `callback.mock`, `callbacks` and a bare `cb()` are not a nested callback.
     // A `cb` that is the inline arrow's own parameter (`(cb) => setTimeout(cb, 0)`) is handed on, not nested, and
     // a handler passed as a JSX prop (`onChange={...}`) is React plumbing, not a callback pyramid. An arrow that only
-    // forwards to the callback (`client.on(event, (...args) => callback(type, ...args))`) is no nesting either.
+    // forwards to the callback (`client.on(event, (...args) => callback(type, ...args))`) is no nesting either,
+    // nor is a line that only passes the callback on or defers its call (see `onlyHandsOnOrDefers`).
     check: ({ trimmed, previousLine, relativePath, lineNum, inJsxAttribute }) => {
       if (CALLBACK_CALL_START.test(trimmed) && ARROW_END.test(previousLine)) return undefined;
       const callbackDepth = (trimmed.match(/\)/g) ?? []).length;
       if (callbackDepth < 3 || !CALLBACK_ARGUMENT.test(withoutForwardingCalls(trimmed)) || OWN_CALLBACK_PARAMETER.test(trimmed)) return undefined;
+      if (onlyHandsOnOrDefers(trimmed)) return undefined;
       if (mayContainJsx(relativePath) && (JSX_PROP_START.test(trimmed) || inJsxAttribute())) return undefined;
       return `Potential callback hell: ${relativePath}:${lineNum} — consider async/await`;
     },
@@ -373,14 +429,20 @@ const ASYNC_RULES: readonly AsyncRule[] = [
     extensions: ASYNC_EXTENSIONS,
     severity: "error",
     bucket: "floatingPromises",
-    check: ({ trimmed, isContinuation, following, relativePath, lineNum, content, offset, line, bindings }) => {
-      if (!FLOATING_START.test(trimmed) || isContinuation || DECLARATION_END.test(trimmed) || trimmed.includes(".catch(")) {
+    check: (ctx) => {
+      const { trimmed, isContinuation, following, relativePath, lineNum, content, offset, line, bindings } = ctx;
+      const needsEvidence = EVIDENCE_NEEDED_START.exec(trimmed)?.[1] as "request" | "query" | undefined;
+      if ((needsEvidence === undefined && !FLOATING_START.test(trimmed)) || isContinuation || DECLARATION_END.test(trimmed) || trimmed.includes(".catch(")) {
         return undefined;
       }
-      // `request(...)` where the file declares its own `request` (a function, a constant, a parameter) is that function, not
-      // the global `fetch` family; it is judged as a call to a declared function (ASYNC_MISSING_AWAIT), not by its name.
-      const called = BARE_CALLEE.exec(trimmed)?.[1];
-      if (called !== undefined && bindings().declared.has(called) && !soleAsyncBinding(content, bindings(), called)) return undefined;
+      if (needsEvidence !== undefined) {
+        if (!returnsPromise(needsEvidence, ctx)) return undefined;
+      } else {
+        // `fetch(...)` where the file declares its own `fetch` (a function, a constant, a parameter) is that function, not
+        // the global one; it is judged as a call to a declared function (ASYNC_MISSING_AWAIT), not by its name.
+        const called = BARE_CALLEE.exec(trimmed)?.[1];
+        if (called !== undefined && bindings().declared.has(called) && !soleAsyncBinding(content, bindings(), called)) return undefined;
+      }
       // `fetch(request: {...}): Promise<X>;` in an interface, a `declare` block or an object type declares a member.
       const statementStart = offset + (line.length - line.trimStart().length);
       if (insideTypeDeclaration(content, statementStart) || isDeclarationSignature(content, statementStart)) return undefined;
@@ -412,6 +474,33 @@ export const ASYNC_RULE_EXTENSIONS_BY_CODE: Readonly<Record<string, readonly str
 
 /** Every extension at least one async rule is enabled on: the files `async-guard` reads. */
 export const ASYNC_RULE_EXTENSIONS: readonly string[] = extensionsToScan(ASYNC_RULES.map((rule) => rule.extensions));
+
+/** Rules about a dropped call. They look at every statement of a line; the other rules read the line as a whole. */
+const STATEMENT_RULES: readonly AsyncRule[] = ASYNC_RULES.filter((rule) => rule.code === "ASYNC_MISSING_AWAIT" || rule.code === "ASYNC_FLOATING_PROMISE");
+
+/** A statement that does not start its line: the text after a `{`, `;` or `}` of the same line. */
+interface InlineStatement {
+  offset: number;
+  text: string;
+}
+
+/**
+ * The calls that are whole statements but share their line with other code before them
+ * (`function f(): void { save(); fetch(url); }`).
+ */
+function inlineCallStatements(content: string, line: string, lineOffset: number): InlineStatement[] {
+  const statements: InlineStatement[] = [];
+  for (const boundary of line.matchAll(/[{};][ \t]*(?=[A-Za-z_$])/g)) {
+    const column = boundary.index + boundary[0].length;
+    const offset = lineOffset + column;
+    const head = /^[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*\s*(?:<[^<>()]*>)?\s*\(/.exec(line.slice(column));
+    if (head === null) continue;
+    const close = findClosingParen(content, offset + head[0].length - 1);
+    if (close === -1 || !endsStatement(content, close) || !isStatementPosition(content, offset)) continue;
+    statements.push({ offset, text: content.slice(offset, close + 1) });
+  }
+  return statements;
+}
 
 function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
   const findings: AsyncFinding[] = [];
@@ -453,40 +542,51 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
       if (trimmed.length > 0) previous = trimmed;
       if (trimmed.length === 0) continue;
 
-      let bare: { value: BareCall | undefined } | undefined;
-      let enclosingCache: EnclosingFunction | undefined;
-      let jsxAttributeCache: boolean | undefined;
-      const ctx: LineContext = {
-        relativePath,
-        lineNum: i + 1,
-        offset,
-        line,
-        trimmed,
-        isContinuation,
-        previousLine,
-        nextWindow: lines.slice(i, Math.min(i + 5, lines.length)).join(" "),
-        following: () => lines.slice(i + 1).find((candidate) => candidate.trim().length > 0)?.trim() ?? "",
-        content,
-        callables,
-        bindings: () => (bindingsCache ??= collectBindings(content)),
-        imported,
-        bareCall: () => {
-          if (isContinuation) return undefined;
-          bare ??= { value: bareCallAt(content, offset) };
-          return bare.value;
-        },
-        enclosing: () => (enclosingCache ??= enclosingFunction(content, offset)),
-        inJsxAttribute: () => (jsxAttributeCache ??= insideJsxAttribute(content, offset)),
-        topLevelAwait: () => (topLevelAwaitCache ??= topLevelAwaitAllowed(scannedFile.path, targetPath, moduleTypeCache)),
+      const contextAt = (at: number, text: string, statement: string, continued: boolean): LineContext => {
+        let bare: { value: BareCall | undefined } | undefined;
+        let enclosingCache: EnclosingFunction | undefined;
+        let jsxAttributeCache: boolean | undefined;
+        return {
+          relativePath,
+          lineNum: i + 1,
+          offset: at,
+          line: text,
+          trimmed: statement,
+          isContinuation: continued,
+          previousLine,
+          nextWindow: lines.slice(i, Math.min(i + 5, lines.length)).join(" "),
+          following: () => lines.slice(i + 1).find((candidate) => candidate.trim().length > 0)?.trim() ?? "",
+          content,
+          callables,
+          bindings: () => (bindingsCache ??= collectBindings(content)),
+          imported,
+          bareCall: () => {
+            if (continued) return undefined;
+            bare ??= { value: bareCallAt(content, at) };
+            return bare.value;
+          },
+          enclosing: () => (enclosingCache ??= enclosingFunction(content, at)),
+          inJsxAttribute: () => (jsxAttributeCache ??= insideJsxAttribute(content, at)),
+          topLevelAwait: () => (topLevelAwaitCache ??= topLevelAwaitAllowed(scannedFile.path, targetPath, moduleTypeCache)),
+        };
       };
 
-      for (const rule of ASYNC_RULES) {
-        if (!ruleAppliesTo(rule.extensions, relativePath)) continue;
-        const message = rule.check(ctx);
-        if (message === undefined) continue;
-        if (rule.bucket !== undefined) buckets[rule.bucket].push(`${relativePath}:${ctx.lineNum}`);
-        const recommendation = callbackAdvice(rule.code, ctx);
-        findings.push({ code: rule.code, severity: severityFor(rule, relativePath), message, file: relativePath, line: ctx.lineNum, ...(recommendation === undefined ? {} : { recommendation }) });
+      const reported = new Set<string>();
+      const apply = (rules: readonly AsyncRule[], ctx: LineContext): void => {
+        for (const rule of rules) {
+          if (!ruleAppliesTo(rule.extensions, relativePath)) continue;
+          const message = rule.check(ctx);
+          if (message === undefined || reported.has(message)) continue;
+          reported.add(message);
+          if (rule.bucket !== undefined) buckets[rule.bucket].push(`${relativePath}:${ctx.lineNum}`);
+          const recommendation = callbackAdvice(rule.code, ctx);
+          findings.push({ code: rule.code, severity: severityFor(rule, relativePath), message, file: relativePath, line: ctx.lineNum, ...(recommendation === undefined ? {} : { recommendation }) });
+        }
+      };
+
+      apply(ASYNC_RULES, contextAt(offset, line, trimmed, isContinuation));
+      for (const statement of inlineCallStatements(content, line, offset)) {
+        apply(STATEMENT_RULES, contextAt(statement.offset, statement.text, statement.text, false));
       }
     }
   }
@@ -502,8 +602,8 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
 /**
  * Detects floating promises, missing `await`, and callback-hell patterns in `.ts`, `.tsx`, `.mts`, `.cts` and `.jsx` files.
  *
- * Severity levels used: warning, error. `error` is for a bare `fetch`/`axios`/`request`/`query` call and an
- * unhandled `new Promise`; `warning` is for a dropped call to an async function (same file, `this.method()`,
+ * Severity levels used: warning, error. `error` is for a bare `fetch`/`axios` call, a bare `request`/`query` call
+ * that the code shows to return a promise, and an unhandled `new Promise`; `warning` is for a dropped call to an async function (same file, `this.method()`,
  * or a relative import) with or without arguments, a dropped `Promise.all/allSettled/race/any`, a `.then()`
  * chain nobody receives without a `.catch()`, and callback nesting. Whether a call returns a promise is
  * decided by declarations the guard can read, never by the name of an object's method.

@@ -49,6 +49,8 @@ function clampTop(top: number | undefined): number {
 
 /** Builds the redacted prompt. Only metadata is sent - never file contents. */
 export function buildPrompt(steps: readonly PlanStep[], lang: ExplainLang, secrets: readonly string[]): string {
+  // Each field is redacted before JSON.stringify escapes its quotes, which would hide `password = \"...\"` from the patterns.
+  const clean = (text: string): string => redactText(text, secrets);
   const items = steps.map((s) => ({
     id: s.issueId,
     code: s.code,
@@ -56,8 +58,8 @@ export function buildPrompt(steps: readonly PlanStep[], lang: ExplainLang, secre
     fixClass: s.fixClass,
     file: s.file ?? null,
     line: s.line ?? null,
-    title: s.title,
-    detail: s.detail ?? null,
+    title: clean(s.title),
+    detail: s.detail === undefined ? null : clean(s.detail),
   }));
   const language = lang === "ar" ? "Arabic" : "English";
   const prompt = [

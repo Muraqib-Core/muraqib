@@ -12,6 +12,8 @@ export interface EnvGuardOptions {
   schedule?: string | undefined;
   /** Collect every violation instead of throwing on the first failure. */
   safe?: boolean | undefined;
+  /** Variables to validate (default: `process.env`). */
+  env?: Record<string, string | undefined> | undefined;
 }
 
 /**
@@ -49,7 +51,7 @@ export class EnvGuard extends BaseGuard {
 
     const envOptions = {
       server: schema,
-      runtimeEnv: process.env as Record<string, string | undefined>,
+      runtimeEnv: this.options.env ?? process.env,
       isServer: true,
       silent: true,
       ...(this.options.presets ? { presets: this.options.presets as PresetInput[] } : {}),

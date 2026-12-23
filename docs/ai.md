@@ -6,7 +6,7 @@ updated: 2026-12-18
 sources:
   - code: src/agent/index.ts
   - code: src/agent-v2/ai-fix/propose.ts
-verified_at: 5f03f70
+verified_at: 185e41e
 ---
 
 # 🤖 AI agents (Claude Code, Cursor, MCP clients)

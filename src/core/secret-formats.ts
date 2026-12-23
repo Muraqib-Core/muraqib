@@ -50,6 +50,8 @@ export interface FindSecretsOptions {
   line?: number | undefined;
   /** Include weak heuristics such as the numeric "PII" pattern (default true). */
   includeHeuristics?: boolean | undefined;
+  /** Drop password assignments whose value reads as a label (data files: locale strings, schemas; default false). */
+  skipLabelValues?: boolean | undefined;
   /** Drop credential assignments whose value is an obvious placeholder (default false). */
   ignorePlaceholders?: boolean | undefined;
 }
@@ -75,8 +77,11 @@ export interface TokenFormat {
   verify?: (match: string) => boolean;
 }
 
-/** Real keys mix letters and digits; this rejects kebab-case identifiers that merely start with `sk-`. */
-const hasLetterAndDigit = (match: string): boolean => /[A-Za-z]/.test(match) && /\d/.test(match);
+/**
+ * Real keys mix letters and digits and hold a long unbroken run; this rejects kebab-case identifiers that merely start
+ * with `sk-`, such as the `sk-circle-fade-dot-12-delay` classes of a spinner stylesheet.
+ */
+const looksLikeSkKey = (match: string): boolean => /[A-Za-z]/.test(match) && /\d/.test(match) && /[A-Za-z0-9]{12}/.test(match);
 
 export const TOKEN_FORMATS: readonly TokenFormat[] = [
   { source: "\\bsk_live_[A-Za-z0-9]{20,40}\\b", type: "api_key", confidence: 0.95, blocking: true, valueForm: "anchored", description: "Stripe secret key" },
@@ -87,9 +92,9 @@ export const TOKEN_FORMATS: readonly TokenFormat[] = [
   { source: "-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----", type: "private_key", confidence: 0.99, blocking: true, valueForm: "contains", description: "Private key PEM block" },
   { source: "-----BEGIN CERTIFICATE-----", type: "certificate", confidence: 0.98, blocking: false, valueForm: "none", description: "SSL/TLS certificate" },
   { source: "\\bxox[baprs]-[A-Za-z0-9-]{10,}", type: "oauth_token", confidence: 0.95, blocking: true, valueForm: "anchored", description: "Slack token" },
-  { source: "\\bsk-[A-Za-z0-9_-]{20,}", type: "api_key", confidence: 0.9, blocking: true, valueForm: "anchored", description: "API secret key (sk- prefix)", verify: hasLetterAndDigit },
+  { source: "\\bsk-[A-Za-z0-9_-]{20,}", type: "api_key", confidence: 0.9, blocking: true, valueForm: "anchored", description: "API secret key (sk- prefix)", verify: looksLikeSkKey },
   { source: "\\bAIza[0-9A-Za-z_-]{35}", type: "api_key", confidence: 0.85, blocking: false, valueForm: "anchored", description: "Google API key" },
-  { source: "\\beyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+", type: "oauth_token", confidence: 0.8, blocking: false, valueForm: "anchored", description: "JSON Web Token" },
+  { source: "(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+", type: "oauth_token", confidence: 0.8, blocking: false, valueForm: "anchored", description: "JSON Web Token" },
 ];
 
 /** Whole-value matchers for env/package entries, derived from {@link TOKEN_FORMATS}. */

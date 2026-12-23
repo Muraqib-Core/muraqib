@@ -67,6 +67,14 @@ function report(location: HooksLocation, outcomes: HookOutcome[]): void {
   for (const outcome of outcomes) console.log(describeOutcome(outcome, location.gitRoot));
 }
 
+/** Printed by `install` when git would run the hooks without finding Muraqib (for example after a bare `npx`). */
+const NOT_RUNNABLE_WARNING = `
+⚠ WARNING: Muraqib is not installed for this repository, so the hooks cannot run: secrets are NOT checked
+  and commits go through. An npx download does not count as installed.
+  Fix:  npm i -D @muraqib/core      (or globally: npm i -g @muraqib/core)
+  Then: npx muraqib hook install
+`;
+
 function isHookName(value: string | undefined): value is HookName {
   return HOOK_NAMES.some((name) => name === value);
 }
@@ -103,8 +111,9 @@ export async function runHookCli(args: string[], cwd: string = process.cwd()): P
   try {
     switch (parsed.action) {
       case "install": {
-        const { location, outcomes } = installHooks(parsed.project, { prePush: parsed.prePush });
+        const { location, outcomes, runnable } = installHooks(parsed.project, { prePush: parsed.prePush });
         report(location, outcomes);
+        if (!runnable) console.error(NOT_RUNNABLE_WARNING);
         if (!parsed.prePush) console.log("The pre-push audit is opt-in: add it with `muraqib hook install --pre-push`.");
         return outcomes.some((outcome) => outcome.action === "skipped") ? 1 : 0;
       }

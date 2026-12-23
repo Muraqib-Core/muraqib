@@ -163,8 +163,8 @@ Codes `0`, `1` and `3` are computed in `src/core/audit-exit-code.ts`; `2` is the
 
 | What | How |
 |---|---|
-| Hide files or paths | List them in `.muraqibignore` at the project root (gitignore syntax). The report prints how many issues it hid. |
-| Silence one line | Add `muraqib-ignore-secret`, `muraqib-ignore-env`, `muraqib-ignore-security`, `muraqib-ignore-react` or `muraqib-ignore-dead` on that line (or the line above it, where the guard page says so). |
+| Hide files or paths | List them in `.muraqibignore` at the project root (gitignore syntax). The report prints how many issues it hid. Secret findings are still listed by location, and a critical one still fails the run in CI. `--no-ignore` disregards the file. |
+| Silence one line | Add `muraqib-ignore-secret`, `muraqib-ignore-env`, `muraqib-ignore-security`, `muraqib-ignore-react` or `muraqib-ignore-dead` on that line (or the line above it, where the guard page says so). A suppressed secret stays listed, and a critical one still fails the run in CI. |
 | Leave modules out | `--skip-modules secret-guard,env-docs-guard`. `--modules a,b` runs only those. |
 | Adopt it on an existing project | `muraqib audit --update-baseline` once, commit `.muraqib-baseline.json`, then `muraqib audit --baseline .muraqib-baseline.json` in CI: only new findings fail the run. `--prune` removes what you have fixed from the file. See [docs/cli.md](docs/cli.md). |
 | Choose what fails the run | `--fail-on <critical\|error\|warning\|info>` (default `error`). `--fail-on warning` for a clean project; `--fail-on critical` for a legacy one, then tighten step by step. `--fail-on-warning` is a synonym of `--fail-on warning`. See [docs/ci.md](docs/ci.md). |
@@ -209,6 +209,7 @@ Muraqib complements ESLint, CodeQL and `npm audit`; it does not replace them. It
   run: npx -p @muraqib/core muraqib audit --no-interactive --report -o "$GITHUB_STEP_SUMMARY"
 ```
 
+- Install Muraqib before the hook (`npm i -D @muraqib/core`): an `npx` run alone leaves the hook nothing to call, and `hook install` warns about it.
 - The pre-commit hook does not block when Muraqib itself cannot run: a missing binary or exit status 2, 3 or 127 is allowed with a warning (`tests/unit/hooks/hook-script.spec.ts`).
 - AI features are opt-in. `--ai-advisory` and `muraqib-agent --explain` never send file contents; `muraqib-agent fix --ai-fix` does send a few lines of code around compiler errors (redacted, with a notice, never without the flag; `--ai-fix --dry-run` prints the request instead). `--explain` sends the file path and line number of each finding, `--ai-advisory` sends no file paths. Both redact text before sending and abort the call, sending nothing, if a secret still survives redaction (`tests/unit/ai/advisor.spec.ts`, `tests/unit/agent-v2/explain/explainer.spec.ts`). `--ai-advisory` also sends dependency names with plain version ranges and env variable names; the exact fields per flag are listed in [docs/limitations.md](docs/limitations.md#what-is-sent-to-gemini).
 - If an AI feature does not answer, run `muraqib ai doctor`: it checks key, `@google/genai`, network and the models your key can use, and when the built-in Gemini names are dead the AI features pick a working model from your key's own list (untested with a real key; see [docs/ai.md](docs/ai.md#which-model-is-used-and-muraqib-ai-doctor)).

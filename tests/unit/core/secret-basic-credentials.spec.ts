@@ -137,10 +137,10 @@ describe("Basic credentials in SecretGuard", () => {
     expect(await scan(root)).toEqual([]);
   });
 
-  test("the ignore marker on the line skips it", async () => {
+  test("the ignore marker on the line lists it as suppressed", async () => {
     const root = project();
     writeProjectFile(root, "src/client.ts", `export const h = { Authorization: "Basic ${b64(REAL)}" }; // muraqib-ignore-secret\n`);
-    expect(await scan(root)).toEqual([]);
+    expect((await scan(root)).map((i) => `${i.code}:${i.severity}`)).toEqual(["SECRET_SUPPRESSED:info"]);
   });
 
   test("the hook scope reports it too, as an advisory warning", async () => {
@@ -274,7 +274,7 @@ describe("credentials embedded in a URL", () => {
       writeProjectFile(root, "src/b.ts", `// "https://svc:Zq8vK2mNx9@host.io"\nexport const b = 1;\n`);
       writeProjectFile(root, "src/c.ts", `${line.trim()} // muraqib-ignore-secret\n`);
       const issues = (await SecretGuard.forProject({ projectRoot: root }).execute()).issues;
-      expect(issues.map((i) => `${i.location?.file}:${i.code}:${i.severity}`)).toEqual(["src/a.ts:SECRET_URL_CREDENTIAL:warning"]);
+      expect(issues.map((i) => `${i.location?.file}:${i.code}:${i.severity}`)).toEqual(["src/a.ts:SECRET_URL_CREDENTIAL:warning", "src/c.ts:SECRET_SUPPRESSED:info"]);
       expect(JSON.stringify(issues)).not.toContain("Zq8vK2mNx9");
     } finally {
       removeProject(root);

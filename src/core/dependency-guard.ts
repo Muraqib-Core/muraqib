@@ -19,7 +19,7 @@ import { isCommonJsTypeScriptFile } from "./helpers/ts-module-kind.js";
 import type { TsModuleCache } from "./helpers/ts-module-kind.js";
 import { BaseGuard } from "./base-guard.js";
 import { extractImportSpecifiers, findCycles, resolveImportTarget } from "./helpers/import-graph.js";
-import { COMPAT_TYPESCRIPT_PACKAGE, VERIFIED_TYPESCRIPT_VERSIONS, dropTypeOnlyCycles } from "./helpers/type-only-cycles.js";
+import { dropTypeOnlyCycles } from "./helpers/type-only-cycles.js";
 import {
   collectNpmLockVersions,
   collectPnpmLockVersions,
@@ -46,11 +46,11 @@ export interface DependencyAuditResult { // muraqib-ignore-dead: auto-suppressed
   circularDependencies: string[][];
   /** Cycles left out because TypeScript erases one of their imports (they exist only in types). */
   typeOnlyCyclesIgnored: number;
-  /** `true` when cycles were found but `typescript` was not resolvable from the project, so none could be ignored. */
+  /** `true` when cycles were found but Muraqib's `typescript` could not be loaded, so none could be ignored. */
   typeOnlyFilterSkipped: boolean;
-  /** Set with `typeOnlyFilterSkipped`: a `typescript` was found but does not provide the compiler API (its version). */
+  /** @deprecated Never set: Muraqib always uses its own `typescript`, not the audited project's. */
   typeOnlyFilterUnsupportedVersion?: string;
-  /** Set when the filter ran with `@typescript/typescript6` instead of the project's `typescript` (and its compiler version). */
+  /** @deprecated Never set: Muraqib always uses its own `typescript`, not the audited project's. */
   typeOnlyFilterCompat?: { packageName: string; version?: string };
   outdatedPackages: string[];
   duplicatePackages: string[];
@@ -296,21 +296,10 @@ function performDependencyAuditInternal(targetPath: string): DependencyAuditResu
     circularDependencies,
     typeOnlyCyclesIgnored: typeOnly.dropped,
     typeOnlyFilterSkipped: typeOnly.skipped,
-    ...typeOnlyDiagnostics(typeOnly),
     outdatedPackages,
     duplicatePackages,
     deprecatedImports,
     findings,
-  };
-}
-
-/** The optional fields that explain which compiler the type-only filter used, or why it could not run. */
-function typeOnlyDiagnostics(
-  result: ReturnType<typeof dropTypeOnlyCycles>
-): Pick<DependencyAuditResult, "typeOnlyFilterUnsupportedVersion" | "typeOnlyFilterCompat"> {
-  return {
-    ...(result.unsupportedVersion === undefined ? {} : { typeOnlyFilterUnsupportedVersion: result.unsupportedVersion }),
-    ...(result.compat === undefined ? {} : { typeOnlyFilterCompat: result.compat }),
   };
 }
 
@@ -328,21 +317,12 @@ const FINDING_RECOMMENDATIONS: Readonly<Record<DependencyFindingCode, string>> =
 
 /** One short line for the module message: how many type-only cycles were ignored, or that the check was skipped. */
 function typeOnlyNote(result: DependencyAuditResult): string {
-  if (result.typeOnlyFilterSkipped && result.typeOnlyFilterUnsupportedVersion !== undefined) {
-    const supported = VERIFIED_TYPESCRIPT_VERSIONS.join(" / ");
-    return `; type-only import filtering skipped (typescript ${result.typeOnlyFilterUnsupportedVersion} was found but does not provide the API needed for type-only filtering; install ${COMPAT_TYPESCRIPT_PACKAGE} next to it (npm i -D ${COMPAT_TYPESCRIPT_PACKAGE}) or use typescript ${supported}), so cycles that exist only in types may be reported`;
-  }
   if (result.typeOnlyFilterSkipped) {
-    return "; type-only import filtering skipped (typescript was not found in the project), so cycles that exist only in types may be reported";
+    return "; type-only import filtering skipped (Muraqib's own typescript could not be loaded; reinstall Muraqib), so cycles that exist only in types may be reported";
   }
-  const ignored =
-    result.typeOnlyCyclesIgnored > 0
-      ? `; ${result.typeOnlyCyclesIgnored} import cycle(s) that exist only in types were ignored`
-      : "";
-  const compat = result.typeOnlyFilterCompat;
-  if (compat === undefined) return ignored;
-  const version = compat.version === undefined ? "" : ` (typescript ${compat.version})`;
-  return `${ignored}; type-only import filtering used ${compat.packageName}${version}`;
+  return result.typeOnlyCyclesIgnored > 0
+    ? `; ${result.typeOnlyCyclesIgnored} import cycle(s) that exist only in types were ignored`
+    : "";
 }
 
 /**

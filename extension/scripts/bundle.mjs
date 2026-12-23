@@ -22,6 +22,10 @@ await build({
   // are loaded on demand, so they are not shipped (the core reports them as missing when used).
   external: ["vscode", "@google/genai", "arktype", "valibot"],
   define: { "import.meta.url": "__importMetaUrl" },
+  // Puts `typescript` into the bundle for the core, which otherwise loads it from its `node_modules`.
+  inject: ["scripts/bundled-typescript.cjs"],
+  // One copy of the compiler: the one the core's own `import("typescript")` resolves to.
+  alias: { typescript: resolve(extensionDir, "../node_modules/typescript") },
   banner: { js: 'const __importMetaUrl = require("node:url").pathToFileURL(__filename).href;' },
   logLevel: "info",
 });
