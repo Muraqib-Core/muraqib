@@ -1,5 +1,6 @@
 import { loadEnv } from "../env/index.js";
 import { getArg } from "../shared/utils.js";
+import { nonEmpty } from "../utils/defaults.js";
 import { CLI_FLAGS } from "../shared/constants.js";
 import { runAuditWorkflow } from "./workflow.js";
 import type { AuditOptions, AuditResult } from "../orchestrator/audit.js";
@@ -57,14 +58,24 @@ export function parseCliArgs(args: string[]): ParsedCliArgs {
 }
 
 /**
- * Entry point for the audit CLI: loads the environment, parses arguments and runs the audit workflow.
+ * Entry point for the audit CLI: parses arguments, reads the audited project's `.env` files and runs
+ * the audit workflow.
+ *
+ * The audited project is untrusted, so its `.env` values are only data for the env and cache checks:
+ * they are never written to `process.env`, where they would configure Muraqib itself and the commands it
+ * starts (`NODE_OPTIONS`, `PATH`, proxies, TLS settings). Variables already set in the real environment win.
  * @returns The aggregated audit result
  */
 export async function run(): Promise<AuditResult> {
-  loadEnv({ verbose: false });
-  const args = process.argv.slice(2);
+  const parsed = parseCliArgs(process.argv.slice(2));
+  const projectValues = loadEnv({
+    cwd: nonEmpty(parsed.targetPath, process.cwd()),
+    preserveProcessEnv: true,
+    verbose: false,
+  });
   const opts: AuditOptions = {
-    ...parseCliArgs(args),
+    ...parsed,
+    env: { ...process.env, ...projectValues },
     exitProcess: true,
   };
   return runAuditWorkflow(opts);
