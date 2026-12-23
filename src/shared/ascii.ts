@@ -9,7 +9,9 @@
  * - `MURAQIB_ASCII=1` forces it on, `MURAQIB_ASCII=0` forces it off, on every platform.
  * - Otherwise it is on when the stream is not a terminal (piped or redirected) on win32, where a pipe is most often
  *   read through a legacy code page. On other platforms a pipe stays UTF-8 as before.
- * - It is never applied to machine-readable output (`--json`, `--format json`, `--sarif`).
+ * - It is never applied to machine-readable output (`--json`, `--sarif`, `--format`/`-f` json, sarif, csv or html, and
+ *   the `agent`, `context` and `tool-schema` commands, which print JSON): converting a typographic quote inside a
+ *   string would break the document.
  */
 
 /** Environment variable that forces the fallback on (`1`) or off (`0`). */
@@ -18,7 +20,8 @@ export const ASCII_ENV = "MURAQIB_ASCII" as const;
 const REPLACEMENTS: ReadonlyArray<readonly [RegExp, string]> = [
   [/[\u2550\u2500\u2501]/g, "-"],
   [/[\u2551\u2502\u2503]/g, "|"],
-  [/[\u2554\u2557\u255A\u255D\u250C\u2510\u2514\u2518\u251C\u2524\u252C\u2534\u253C\u2560\u2563\u2566\u2569\u256C]/g, "+"],
+  // Every other box-drawing character is a corner or a junction, the rounded ones of `@clack/prompts` notes included.
+  [/[\u2504-\u257F]/g, "+"],
   [/\u2705|\u2714\uFE0F?|\u2713/g, "[ok]"],
   [/\u274C|\u2716\uFE0F?|\u2717|\u274E/g, "[x]"],
   [/\u26A0\uFE0F?/g, "[!]"],
@@ -29,6 +32,13 @@ const REPLACEMENTS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\u{1F6A8}|\u{1F4A5}/gu, "[!!]"],
   [/\u2192/g, "->"],
   [/\u2022/g, "*"],
+  // Geometric shapes mark the prompts of `@clack/prompts` (active, chosen, unchosen, spinner frames).
+  [/[\u25C6\u25C7\u25C8\u25CF\u25FC]/g, "*"],
+  [/[\u25CB\u25FB]/g, "o"],
+  [/\u2139\uFE0F?/g, "(i)"],
+  [/\u00B7/g, "-"],
+  [/\u2191/g, "^"],
+  [/\u2193/g, "v"],
   [/\u203A/g, ">"],
   [/\u2039/g, "<"],
   [/[\u2018\u2019]/g, "'"],
@@ -39,8 +49,10 @@ const REPLACEMENTS: ReadonlyArray<readonly [RegExp, string]> = [
   // A pictograph that starts a line is a bullet: drop it with all the spaces after it, keeping the indentation.
   [/^([ \t]*)[\u2300-\u23FF\u2600-\u27BF\u2B00-\u2BFF\u{1F000}-\u{1FAFF}][\uFE0F\u200D]*[ \t]*/gmu, "$1"],
   // Every other pictograph (and its variation selector / joiner) is decoration: drop it with the space after it.
-  [/[\u2300-\u23FF\u2600-\u27BF\u2B00-\u2BFF\u{1F000}-\u{1FAFF}][\uFE0F\u200D]*\s?/gu, ""],
-  [/\uFE0F/g, ""],
+  [/[\u2300-\u23FF\u2600-\u27BF\u2B00-\u2BFF\u{1F000}-\u{1FAFF}][\uFE0F\u200D]*[ \t]?/gu, ""],
+  // Remaining geometric shapes and blocks, then the invisible joiners and keycap marks.
+  [/[\u2580-\u25FF]/g, "#"],
+  [/[\uFE0F\u20E3\u2028\u2029]/g, ""],
 ];
 
 /** Replace decorative symbols with ASCII; any other text, whatever the language, is returned unchanged. */
@@ -68,9 +80,21 @@ export function shouldUseAscii(
   return platform === "win32" && stream.isTTY !== true;
 }
 
+/** Output formats that are data: every character must stay as it is. */
+const DATA_FORMAT = /^(?:json|sarif|csv|html)$/;
+/** Commands that print JSON without being asked to. */
+const JSON_COMMANDS: ReadonlySet<string> = new Set(["agent", "context", "tool-schema"]);
+/** Flags whose next argument is a path, which may be named like a command. */
+const PATH_FLAGS: ReadonlySet<string> = new Set(["-p", "--project", "--path", "-o", "--output"]);
+
 /** True when the arguments ask for machine-readable output, which must keep every character as it is. */
 export function wantsMachineOutput(args: readonly string[]): boolean {
-  return args.some((a, i) => a === "--json" || a === "--sarif" || (a === "--format" && /^(?:json|sarif)$/.test(args[i + 1] ?? "")) || /^--format=(?:json|sarif)$/.test(a));
+  return args.some((a, i) => {
+    if (a === "--json" || a === "--sarif") return true;
+    if (a === "--format" || a === "-f") return DATA_FORMAT.test(args[i + 1] ?? "");
+    if (a.startsWith("--format=")) return DATA_FORMAT.test(a.slice("--format=".length));
+    return JSON_COMMANDS.has(a) && !PATH_FLAGS.has(args[i - 1] ?? "");
+  });
 }
 
 const PATCHED = new WeakSet<object>();
