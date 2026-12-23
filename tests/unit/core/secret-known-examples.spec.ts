@@ -123,3 +123,46 @@ describe("SecretGuard (project scope)", () => {
     expect(issues.map((i) => i.code)).toEqual(["SECRET_SUPPRESSED"]);
   });
 });
+
+describe("SecretGuard: self-declared dummies in tests and fixtures", () => {
+  const DUMMY = "sk-test-" + "1234567890abcdef".repeat(2);
+  const line = `const apiKey = "${DUMMY}";`;
+  const RANDOM = `const apiKey = "sk-test-${"aB3dE5gH7jK9mN2pQ4rS6tU8vW0xYz"}";`;
+  const roots: string[] = [];
+  afterEach(() => {
+    for (const r of roots.splice(0)) removeProject(r);
+  });
+
+  const testFiles = ["tests/auth.test.ts", "src/auth.spec.ts", "src/__tests__/auth.ts", "test\\auth.js", "src/__fixtures__/keys.ts", "fixtures/keys.json", "src/__mocks__/api.ts"];
+  const otherFiles = ["src/auth.ts", "examples/auth.ts", "scripts/seed.ts", "src/testing.ts", "README.md"];
+
+  test.each(testFiles)("not reported in %s", async (file) => {
+    expect((await scan(target(file, line))).issues).toEqual([]);
+  });
+
+  test.each(otherFiles)("still reported in %s", async (file) => {
+    expect((await scan(target(file, line))).issues).toHaveLength(1);
+  });
+
+  test("a random body in a test file is still reported", async () => {
+    expect((await scan(target("tests/auth.test.ts", RANDOM))).issues).toHaveLength(1);
+  });
+
+  test("project scope drops the dummy in a test and keeps it in source", async () => {
+    const root = makeTmpProject();
+    roots.push(root);
+    writeProjectFile(root, "tests/auth.test.ts", `${line}\n`);
+    writeProjectFile(root, "tests/real.test.ts", `${RANDOM}\n`);
+    writeProjectFile(root, "src/auth.ts", `export ${line}\n`);
+    const issues = (await SecretGuard.forProject({ projectRoot: root, ci: false }).execute()).issues;
+    expect(issues.map((i) => [i.location?.file, i.severity])).toEqual([
+      ["src/auth.ts", "critical"],
+      ["tests/real.test.ts", "warning"],
+    ]);
+  });
+
+  test("without a file or without ignorePlaceholders the dummy is still found", () => {
+    expect(detect(line)).toHaveLength(1);
+    expect(findSecrets(line, { file: "tests/auth.test.ts" })).toHaveLength(1);
+  });
+});

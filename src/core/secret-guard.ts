@@ -15,7 +15,8 @@
  *
  * Documented example keys (AWS's `AKIAIOSFODNN7EXAMPLE`, Stripe's docs keys, ...) and obvious placeholders (`xxxx`,
  * `your-key-here`, a value ending `EXAMPLE`) are not reported: see `src/utils/known-example-values.ts`. In the added-lines scope a
- * real-format key in documentation (`*.md`) or an `.env.example` template is demoted to `warning`.
+ * real-format key in documentation (`*.md`) or an `.env.example` template is demoted to `warning`. In a test or fixture
+ * file only, a value that says `test` / `fake` / `dummy` / `mock` followed by a short cycled pattern is not reported.
  *
  * A line containing `muraqib-ignore-secret` acknowledges a false positive in the code that triggers it. The hook skips
  * it; the project scope lists the finding as suppressed (location only), and in CI a critical secret still blocks (see

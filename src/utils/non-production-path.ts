@@ -11,6 +11,9 @@ const NON_PRODUCTION_DIR = /(^|\/)(?:tests?|__tests__|__mocks__|e2e|seeds?|seede
 /** Folders that hold tests only. */
 const TEST_DIR = /(^|\/)(?:tests?|__tests__|e2e)\//;
 
+/** Folders that hold test data: `fixtures/`, `__fixtures__/`, `__mocks__/`. */
+const FIXTURE_DIR = /(^|\/)(?:fixtures?|__fixtures__|__mocks__)\//;
+
 /** Test files by name: `a.test.ts`, `a.spec.js`, `a.e2e-spec.ts`, ... (a test-like part between two dots). Linear, no regex backtracking. */
 function isTestFileName(posix: string): boolean {
   const parts = posix.slice(posix.lastIndexOf("/") + 1).split(".");
@@ -47,4 +50,15 @@ export function isNonProductionPath(file: string): boolean {
 export function isTestPath(file: string): boolean {
   const posix = toPosixPath(file);
   return TEST_DIR.test(posix) || isTestFileName(posix);
+}
+
+/**
+ * Tells whether a path is a test ({@link isTestPath}) or test data (`fixture(s)/`, `__fixtures__/`, `__mocks__/`).
+ * Examples, samples, seeds, benchmarks and documentation are not included.
+ *
+ * @param file - Project-relative (or absolute) file path
+ * @returns `true` for a test or fixture file
+ */
+export function isTestOrFixturePath(file: string): boolean {
+  return isTestPath(file) || FIXTURE_DIR.test(toPosixPath(file));
 }
