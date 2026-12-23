@@ -28,6 +28,7 @@ _None yet._
 - [[git-hooks]] -- where `muraqib hook install` writes hooks
 - [[ci-commit-identity]] -- PR check that rejects Claude identity or attribution
 - [[config-audit]] -- which config files are requested and which are only noted
+- [[website]] -- the documentation site and what a release must update by hand
 
 ## decisions
 

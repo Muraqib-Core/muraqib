@@ -88,3 +88,7 @@ Append-only. Newest entries at the bottom.
 ## [2026-12-22] update | config audit
 
 - New page [[config-audit]], `index.md`. `.eslintignore` is no longer requested by `config-guard`.
+
+## [2026-12-23] update | website
+
+- New page [[website]], `index.md`.

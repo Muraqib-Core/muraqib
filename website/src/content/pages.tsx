@@ -1,7 +1,7 @@
 /**
  * Documentation pages. Each page is a list of sections; the sidebar, the "On this page" outline, search and the
  * previous/next links are all derived from this list. Facts are taken from the Muraqib repository (README.md,
- * docs/cli.md, docs/limitations.md, src/core/*) as published in @muraqib/core 1.5.0.
+ * docs/cli.md, docs/limitations.md, src/core/*) as of @muraqib/core 1.8.0.
  */
 import type { ReactNode } from "react";
 import {
@@ -100,7 +100,10 @@ export const DOC_PAGES: readonly DocPage[] = [
             <ul className="bullets">
               <li>Node.js 20.12 or later and npm 9 or later.</li>
               <li>Git, for the git hooks and for checks of git-tracked files.</li>
-              <li>Linux is the tested platform. On Windows only the agent tests run in CI; macOS is untested.</li>
+              <li>
+                Linux, Windows and macOS run the full test suite in CI. No one has tried it on a physical Windows machine
+                yet.
+              </li>
             </ul>
             <Callout title="Offline by default">
               A default audit makes no network connection. <Code>--osv</Code>, <Code>--docker</Code>,{" "}
