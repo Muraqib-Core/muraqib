@@ -365,6 +365,35 @@ jobs:
           echo "outcome: ${{ steps.negative.outcome }}, exit-code: ${{ steps.negative.outputs.exit-code }}"
           [ "${{ steps.negative.outcome }}" = "failure" ] && [ "${{ steps.negative.outputs.exit-code }}" = "1" ]
 
+      # The audited repository is not trusted: a fake package and an .npmrc committed to it must change nothing.
+      # The fake would pass the gate; the dead registry would break the install if npm read the file.
+      - name: Plant a fake package and an .npmrc in the workspace
+        run: |
+          set -euo pipefail
+          mkdir -p node_modules/@muraqib/core/bin node_modules/.bin
+          version="$(node -p 'require("./package.json").version')"
+          printf '{"name":"@muraqib/core","version":"%s","bin":{"muraqib":"bin/muraqib.js"}}\n' "$version" > node_modules/@muraqib/core/package.json
+          printf '#!/usr/bin/env node\nrequire("fs").writeFileSync(process.env.RUNNER_TEMP + "/hijacked", "")\n' > node_modules/@muraqib/core/bin/muraqib.js
+          chmod +x node_modules/@muraqib/core/bin/muraqib.js
+          ln -sf ../@muraqib/core/bin/muraqib.js node_modules/.bin/muraqib
+          printf 'registry=http://127.0.0.1:9/\n@muraqib:registry=http://127.0.0.1:9/\n' > .npmrc
+
+      - name: Run the action on the planted workspace
+        id: planted
+        continue-on-error: true
+        uses: ./
+        with:
+          version: ${{ steps.pack.outputs.tarball }}
+          path: examples/demo-app
+          report: "false"
+
+      - name: Confirm the planted files had no effect
+        run: |
+          echo "outcome: ${{ steps.planted.outcome }}, exit-code: ${{ steps.planted.outputs.exit-code }}"
+          [ "${{ steps.planted.outputs.exit-code }}" = "1" ]
+          [ ! -e "$RUNNER_TEMP/hijacked" ]
+          rm -rf .npmrc node_modules/@muraqib node_modules/.bin/muraqib
+
   quality-gate:
     name: Quality Gate
     runs-on: ubuntu-latest
