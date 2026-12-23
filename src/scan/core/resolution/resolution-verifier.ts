@@ -5,6 +5,7 @@ import type { DependencyGraph } from "./dependency-graph.js";
 import { ManagerCommandError, runManager } from "../../../utils/run-manager.js";
 import { OsvScanner } from "../../scanners/dependency/osv-engine.js";
 import { CompatibilityEngine } from "../../scanners/compatibility/compatibility-engine.js";
+import { stripBom } from "../../../shared/json-text.js";
 
 const TYPECHECK_TIMEOUT_MS = 60_000;
 const TESTS_TIMEOUT_MS = 300_000;
@@ -196,9 +197,7 @@ export async function runVerification(graph: DependencyGraph, plan: ResolutionPl
   results.push(await typecheckResult(graph, signal));
 
   // 3. Tests verification (optional, run only if test script is defined)
-  const pkgJson = JSON.parse(
-    fs.readFileSync(path.join(graph.projectPath, "package.json"), "utf8")
-  ) as ProjectPackageJson;
+  const pkgJson = JSON.parse(stripBom(fs.readFileSync(path.join(graph.projectPath, "package.json"), "utf8"))) as ProjectPackageJson;
   results.push(await testsResult(graph, pkgJson, signal));
 
   // 4. Security scan verification, then 5. compatibility scan verification

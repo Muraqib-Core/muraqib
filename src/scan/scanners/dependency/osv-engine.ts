@@ -132,9 +132,7 @@ export class OsvScanner implements ScannerEngine {
 
         if (fs.existsSync(installedPkgPath)) {
           try {
-            const installedJson = JSON.parse(
-              fs.readFileSync(installedPkgPath, "utf8")
-            );
+            const installedJson = JSON.parse(stripBom(fs.readFileSync(installedPkgPath, "utf8")));
             if (installedJson.version) {
               installedVersion = installedJson.version;
             }

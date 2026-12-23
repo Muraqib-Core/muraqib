@@ -209,7 +209,7 @@ export class ResolutionApplier {
   private mutatePackageJson(changes: PackageChange[]): void {
     const pkgPath = path.join(this.graph.projectPath, "package.json");
     const content = fs.readFileSync(pkgPath, "utf8");
-    const pkg = JSON.parse(content);
+    const pkg = JSON.parse(stripBom(content));
 
     for (const change of changes) {
       const target = change.targetVersion;
@@ -245,7 +245,10 @@ export class ResolutionApplier {
       }
     }
 
-    fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + "\n", "utf8");
+    // Keep the byte order mark and the CRLF line endings a Windows editor wrote.
+    const bom = content.startsWith("\uFEFF") ? "\uFEFF" : "";
+    const eol = content.includes("\r\n") ? "\r\n" : "\n";
+    fs.writeFileSync(pkgPath, bom + (JSON.stringify(pkg, null, 2) + "\n").replace(/\n/g, eol), "utf8");
   }
 
   private captureProjectFiles(): Map<string, Buffer | null> {

@@ -20,7 +20,15 @@ describe("toAscii", () => {
     expect(toAscii("⏱️  Generated")).toBe("Generated");
     expect(toAscii("  📁 Project Root: x\n📊 Summary")).toBe("  Project Root: x\nSummary");
     expect(toAscii("a 📦 b")).toBe("a b");
+    expect(toAscii("Resolution 🛡️\nnext")).toBe("Resolution \nnext");
     expect(toAscii("🧑‍💻 dev")).toBe("dev");
+  });
+
+  test("turns the symbols of @clack/prompts and of the reports into ASCII", () => {
+    const symbols = "\u25C6\u25C7\u25CF\u25CB\u25FB\u25FC\u25A0\u25B2\u25D0\u2588\u256D\u256E\u256F\u2570\u2191\u2193\u2139\uFE0F\u00B7\u25C8 1\uFE0F\u20E3\u2028";
+    expect(toAscii(symbols)).toMatch(/^[\x20-\x7e]*$/);
+    expect(toAscii("\u256D\u2500\u256E")).toBe("+-+");
+    expect(toAscii("\u2139 note \u00B7 more")).toBe("(i) note - more");
   });
 
   test("never touches Arabic or other plain text", () => {
@@ -62,6 +70,20 @@ describe("wantsMachineOutput", () => {
     expect(wantsMachineOutput(["--format", "text"])).toBe(false);
     expect(wantsMachineOutput(["--format"])).toBe(false);
     expect(wantsMachineOutput([])).toBe(false);
+  });
+
+  test("covers the -f short form and the csv and html formats", () => {
+    expect(wantsMachineOutput(["-f", "json"])).toBe(true);
+    expect(wantsMachineOutput(["-f", "sarif"])).toBe(true);
+    expect(wantsMachineOutput(["--format", "csv"])).toBe(true);
+    expect(wantsMachineOutput(["--format=html"])).toBe(true);
+    expect(wantsMachineOutput(["-f", "md"])).toBe(false);
+  });
+
+  test("treats the commands that always print JSON as machine output, but not a folder of that name", () => {
+    for (const command of ["agent", "context", "tool-schema"]) expect(wantsMachineOutput(["-p", ".", command])).toBe(true);
+    expect(wantsMachineOutput(["audit", "-p", "agent"])).toBe(false);
+    expect(wantsMachineOutput(["resolve"])).toBe(false);
   });
 });
 
