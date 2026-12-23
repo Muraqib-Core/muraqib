@@ -9,7 +9,8 @@
  * - `critical`: almost certainly a real credential (live API token, private key, exposed `.env` value);
  *   these block a commit.
  * - `warning`: ambiguous or public-by-design (publishable keys, JWTs, `password = "..."`, a secret-named
- *   key such as `apiKey: "..."` holding a random-looking value, a Bearer token not tied to a known
+ *   key such as `apiKey: "..."` holding a random-looking value, a name that can only hold a key (`cryptoKey`,
+ *   `cookieSecret`) holding a generated token or a phrase of four words or more, a Bearer token not tied to a known
  *   format, an HTTP Basic credential (`Basic <base64>` that decodes to `user:password`, `Buffer.from("u:p")`,
  *   `btoa("u:p")`) and a URL with a password (`scheme://user:password@host`)); reported but never blocking.
  *
