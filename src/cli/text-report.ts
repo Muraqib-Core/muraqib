@@ -5,6 +5,7 @@
  * HTML, CSV, SARIF and Markdown keep every finding.
  */
 import { SKIPPED_ISSUE_CODE } from "../core/base-guard.js";
+import { SUPPRESSED_SECRET_CODE } from "../core/secret-suppression.js";
 import { isNonProductionPath } from "../utils/non-production-path.js";
 
 /** Lines the text report may use before its footer (scanner coverage, severity key, end marker) unless `--all`. */
@@ -287,6 +288,19 @@ export function renderRule(group: RuleGroup, all: boolean): string[] {
   return lines;
 }
 
+/** Suppressed secrets named on one line of their block. */
+const SUPPRESSED_PER_LINE = 3;
+
+/** Every suppressed secret finding, by location: listed in every mode, outside the line budget, so none goes unnoticed. */
+function suppressedBlock(findings: readonly TextFinding[]): string[] {
+  const places = findings.filter((finding) => finding.code === SUPPRESSED_SECRET_CODE).map((finding) => placeOf(finding) ?? finding.message);
+  if (places.length === 0) return [];
+  const rows = Array.from({ length: Math.ceil(places.length / SUPPRESSED_PER_LINE) }, (_, row) =>
+    `     ${places.slice(row * SUPPRESSED_PER_LINE, (row + 1) * SUPPRESSED_PER_LINE).join(", ")}`
+  );
+  return [`  ${icon("info")} [info] Suppressed secret findings x${places.length} (--no-ignore reports them)`, ...rows];
+}
+
 /** Counts of findings by severity, as "1 critical, 3 error". */
 function severityCounts(findings: readonly TextFinding[]): string {
   const parts = SEVERITY_ORDER.flatMap((severity) => {
@@ -306,11 +320,13 @@ function severityCounts(findings: readonly TextFinding[]): string {
  */
 export function renderFindings(findings: readonly TextFinding[], options: FindingsOptions, used: number): string[] {
   if (findings.length === 0) return [];
-  const groups = groupByRule(findings);
+  const suppressed = suppressedBlock(findings);
+  const groups = groupByRule(findings.filter((finding) => finding.code !== SUPPRESSED_SECRET_CODE));
   if (options.all) {
-    return [...renderFixFirst(groups, options.fixFirst), "🔍 Findings by rule", "──────────────────────────────", ...groups.flatMap((group) => renderRule(group, true))];
+    return [...renderFixFirst(groups, options.fixFirst), "🔍 Findings by rule", "──────────────────────────────", ...groups.flatMap((group) => renderRule(group, true)), ...suppressed];
   }
-  const room = options.maxLines - used;
+  const maxLines = options.maxLines - suppressed.length;
+  const room = maxLines - used;
   // "Fix first" shrinks before the rules do, but never below what a very small budget can hold.
   const fixLimit = Math.min(options.fixFirst, Math.max(0, Math.floor((room - FIX_FIRST_RESERVE) / LINES_PER_FIX)));
   const lines = renderFixFirst(groups, fixLimit);
@@ -319,7 +335,7 @@ export function renderFindings(findings: readonly TextFinding[], options: Findin
   const firstHidden = groups.findIndex((group, index) => {
     const block = renderRule(group, false);
     const reserve = index === groups.length - 1 ? 0 : 1;
-    if (used + lines.length + body.length + block.length + reserve > options.maxLines) return true;
+    if (used + lines.length + body.length + block.length + reserve > maxLines) return true;
     body.push(...block);
     return false;
   });
@@ -329,7 +345,7 @@ export function renderFindings(findings: readonly TextFinding[], options: Findin
     const rest = hidden.flatMap((group) => group.findings);
     lines.push(`  +${hidden.length} more rule(s), ${rest.length} finding(s) (${severityCounts(rest)}); --all lists everything, --max-lines <n> raises the limit`);
   }
-  return lines;
+  return [...lines, ...suppressed];
 }
 
 /** `--quiet`: only critical and error findings, grouped by rule, then one summary line. */
@@ -343,6 +359,6 @@ export function renderQuiet(findings: readonly TextFinding[], summary: string, o
     return false;
   }).length;
   if (hidden > 0) lines.push(`  +${hidden} more rule(s) not listed; --all lists everything`);
-  lines.push(summary);
+  lines.push(...suppressedBlock(findings), summary);
   return lines;
 }

@@ -2,7 +2,7 @@
 title: Real-project validation
 type: operation
 created: 2026-12-16
-updated: 2026-12-20
+updated: 2026-12-23
 sources:
   - code: validation/run.sh
   - code: validation/corpus.tsv
@@ -15,7 +15,7 @@ sources:
   - code: src/utils/known-example-values.ts
   - code: src/core/helpers/type-only-cycles.ts
   - code: src/core/async-guard.ts
-verified_at: aa2517b
+verified_at: 185e41e
 ---
 
 # Real-project validation
@@ -29,8 +29,8 @@ Answer four questions with measurements rather than claims: does Muraqib finish 
 ## Method
 
 - **Code under test:** Muraqib 1.4.1 built from commit `6bc8cd1` (`origin/main` when this page was refreshed, after the three fixes described below), via `npm ci && npm run build` and `node bin/muraqib.js`. The first version of this page was made on `dcdd3de`; its numbers are kept below as "before".
-- **Command per repository:** `muraqib audit --project <clone> --no-interactive --format json`, wrapped by `validation/measure.py` for wall time and peak resident memory (`wait4`, largest process of the tree). Dependencies of the audited repositories are not installed; `typescript` is made resolvable for the clones with `VALIDATION_TYPESCRIPT` (see the type-only filter below), and the table reports that run.
-- **Reproduce:** `VALIDATION_TYPESCRIPT=$PWD/node_modules/typescript sh validation/run.sh` (needs git, node >= 22, python3, network access to github.com). Without the variable the type-only cycle filter is skipped.
+- **Command per repository:** `muraqib audit --project <clone> --no-interactive --format json`, wrapped by `validation/measure.py` for wall time and peak resident memory (`wait4`, largest process of the tree). Dependencies of the audited repositories are not installed. At the time of these runs the type-only filter used the audited project's `typescript`, which was made resolvable for the clones; the filter now always uses Muraqib's own (see below).
+- **Reproduce:** `sh validation/run.sh` (needs git, node >= 22, python3, network access to github.com).
 - **Machine:** cloud container, 4 vCPU Intel Xeon @ 2.30 GHz, 15 GiB RAM, Linux 6.18, Node v22.23.5. One machine only.
 - **Corpus:** 8 public repositories, each fetched at a pinned full commit SHA (`validation/corpus.tsv`; the script aborts on a SHA mismatch).
 
@@ -80,12 +80,12 @@ The first run and the manual triage below found three defects. Each was fixed in
 
 - **Totals:** 868 to 774 findings (-94: 81 cycles, 12 callback findings, 1 crash). Errors 107 to 25, warnings 62 to 50.
 - **The five confirmed real cycles are still reported** (four on nest, one on execa), each with the same number of edges, in both runs. execa is plain JavaScript, so the filter never touches it.
-- **Without `typescript` in the project** nothing changes for cycles: the counts are the old ones and the module message says that type-only filtering was skipped. That is the case for any project audited from a place where `typescript` is not installed.
+- **The compiler now comes from Muraqib.** The filter no longer loads `typescript` from the audited project (that ran the project's code during an audit), so the "no `typescript`" column above describes the old behaviour: cycles are now filtered whether or not the project has `typescript`. The runs were not repeated after this change.
 - **What the filter does and does not do:** it erases an edge exactly when `tsc` would (with `verbatimModuleSyntax`, `importsNotUsedAsValues: preserve` or decorator metadata the import stays, so the cycle stays). It judges only TypeScript files; for JavaScript, a transpile error or an unreadable tsconfig it keeps the cycle. A bundler that elides imports differently from `tsc` is not modelled.
 
 ## Precision after the false-positive fixes (second round)
 
-A later round looked at the false positives that remained, fixed the ones a precise rule could fix, and measured again. Everything below is from `aa2517b` (`VALIDATION_TYPESCRIPT=$PWD/node_modules/typescript sh validation/run.sh`), on the same 8 pinned repositories and the same machine; two runs gave identical findings for all eight (`validation/compare.mjs`).
+A later round looked at the false positives that remained, fixed the ones a precise rule could fix, and measured again. Everything below is from `aa2517b` (unverified: that commit is not in the local history; the labelled counts below were re-checked against the three CSV files) (`validation/run.sh`, with `typescript` resolvable for the clones), on the same 8 pinned repositories and the same machine; two runs gave identical findings for all eight (`validation/compare.mjs`).
 
 **What was labelled.** Every critical, error and warning finding of the run, not a sample: 76 findings before the fixes ([`validation/triage-before-fixes.csv`](../validation/triage-before-fixes.csv): the build before this round, 1 critical, 25 error, 50 warning, the same counts as the table above) and 46 after ([`validation/triage-current.csv`](../validation/triage-current.csv): 0 critical, 19 error, 27 warning). Labels and reasons were written by one labeler, an AI agent that also wrote the fixes, with the method and the three labels of [`validation/triage.csv`](../validation/triage.csv). 29 of the 76 rows reuse the label and reason of an earlier row of `triage.csv` for the same finding; the other 47 are new. The 698 info findings were not labelled.
 
@@ -112,7 +112,7 @@ A later round looked at the false positives that remained, fixed the ones a prec
 
 - **Over all labelled findings** the false-positive share went from 34 of 76 (45%) to 3 of 46 (7%), and the strict precision (true / (true + false), unclear left out) from 27 of 61 (44%) to 27 of 30 (90%). The same 27 findings are true before and after: no finding labelled true was lost. Exit code of bulletproof-react went from 1 to 0 (its only errors were the three `.env.example-e2e` templates); the other seven repositories are unchanged.
 - **These numbers are not an independent test.** The fixes were written by looking at these very findings, so "after" shows how well the fixes remove the cases they were written for, on the corpus they came from. It says nothing about the rate on other projects, and it cannot be compared with the 27% that was measured on other projects. One labeler, who is also the author of the fixes: reasonable people would label some of the 16 unclear and the 27 true rows differently.
-- **The 3 remaining false positives:** `ASYNC_CALLBACK_HELL` on nest `io-adapter.ts:363` (`defer(() => transform(callback(data, ack)))` is one call, not nesting) and on trpc `createProxy.ts:81` (a function passed through), and `CONFIG_EXPOSED_SECRET` on a tracked example `.env` in trpc whose only value is `NEXTAUTH_SECRET=supersecret` (now a warning, no longer critical). The baseline lists them, so they cannot get worse unnoticed.
+- **The 3 remaining false positives:** `ASYNC_CALLBACK_HELL` on nest `io-adapter.ts:363` (`defer(() => transform(callback(data, ack)))` is one call, not nesting) and on trpc `createProxy.ts:81` (a function passed through), and `CONFIG_EXPOSED_SECRET` on a tracked example `.env` in trpc whose only value is `NEXTAUTH_SECRET=supersecret` (now a warning, no longer critical). The baseline lists them, so they cannot get worse unnoticed. A later change treats such a sample word in an examples folder as a placeholder ([[guards]]); the labelled rows and the numbers above were not re-run.
 
 **What changed in the tool** (each change has tests):
 
@@ -200,5 +200,5 @@ What the labels say:
 - **Precision outside the corpus.** The second round (above) labelled all 76 and 46 findings of these 8 repositories, once, by one labeler who also wrote the fixes. The false-positive rate on other projects, the 27% measured elsewhere, and the precision of the rules that report nothing here (`REACT_PUBLIC_ENV_SECRET`, most `SEC_*` rules) are not measured. A rule with fewer than 5 labelled rows carries almost no information.
 - **Other tools.** No comparison with ESLint, Semgrep, gitleaks or similar.
 - **Other machines and larger inputs.** One machine, runs of at most 2.4 s and 169 MiB, largest corpus project 2397 source files. No Windows or macOS run, no project with dependencies installed.
-- **The type-only filter on other projects.** It was checked on nest and execa and by unit tests (decorator metadata, `verbatimModuleSyntax`, `extends`, unreadable tsconfig, missing `typescript`). Projects with several tsconfig files per package, a `tsconfig` that extends a package, or a build that does not use `tsc` were not in the corpus.
+- **The type-only filter on other projects.** It was checked on nest and execa and by unit tests (decorator metadata, `verbatimModuleSyntax`, `extends`, unreadable tsconfig, a `typescript` that cannot be loaded). Projects with several tsconfig files per package, a `tsconfig` that extends a package (not installed in the clones), or a build that does not use `tsc` were not in the corpus.
 - **Quality of the scan layer.** Only its offline behaviour (fail closed) was checked, not the correctness of OSV, Docker or env findings.

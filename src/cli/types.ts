@@ -17,6 +17,8 @@ export interface CliOptions {
   modules?: string[];
   /** Modules to leave out (`--skip-modules`), matched like `modules`. */
   skipModules?: string[];
+  /** `--no-ignore`: disregard `.muraqibignore` and `muraqib-ignore-secret`. */
+  noIgnore?: boolean;
   /** Legacy `--fail-on-warning`; same as `failOn: "warning"`. */
   failOnWarning: boolean;
   /** `--fail-on`: lowest severity that makes the run exit 1 (default `error`). */

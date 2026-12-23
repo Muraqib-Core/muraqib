@@ -1,10 +1,12 @@
 /**
- * SqlInjectionGuard - follows request input through a function until it reaches SQL text.
+ * SqlInjectionGuard - follows request input through the functions of a file until it reaches SQL text.
  *
  * Unlike `SEC_SQL_CONCAT` of `security-patterns-guard`, which reads the text of one call, this guard parses the file
  * and tracks values through variables, branches, loops, arrays and destructuring, so it sees a query that is built
  * first and run later, and it knows when a check (an allow-list, a number conversion, an anchored regular expression)
- * makes a value safe. Both can report the same line.
+ * makes a value safe. Calls to functions declared in the same file are followed through function summaries, so a
+ * controller that passes input to a repository method is reported at the repository's SQL call, with the call chain.
+ * Both can report the same line.
  *
  * It is opt-in while its accuracy is being measured: it runs when it is selected by name
  * (`--modules sql-injection-guard`) and is not part of a default audit.
@@ -26,11 +28,12 @@ export const SQL_INJECTION_MODULE = "sql-injection-guard";
 const TITLE = "Request input reaches a SQL statement";
 const FIX = `Pass values as bound parameters (\`$1\` or \`?\` placeholders with a values array, or a tagged template such as sql\`...\`). A table or column name cannot be a parameter: pick it from a fixed allow-list. Add \`${SECURITY_MARKER}\` to the line to keep it as is.`;
 
-/** One sentence that retraces the path from the request to the SQL call. */
+/** One sentence that retraces the path from the request to the SQL call: names and lines only, never the query. */
 function describe(file: string, finding: SqlInjectionFinding): string {
   const via = finding.via.length === 0 ? "" : ` through ${finding.via.map((name) => `\`${name}\``).join(", ")}`;
+  const chain = finding.chain === undefined || finding.chain.length === 0 ? "" : `; call chain: ${finding.chain.map((step) => `\`${step.name}()\` (line ${step.line})`).join(" -> ")}`;
   const unfollowed = finding.through === undefined ? "" : `; \`${finding.through}()\` on the way was not analysed`;
-  return `${file}:${finding.line} request input from \`${finding.source}\` (line ${finding.sourceLine}) becomes part of the SQL text of \`${finding.sink}()\`${via}${unfollowed}`;
+  return `${file}:${finding.line} request input from \`${finding.source}\` (line ${finding.sourceLine}) becomes part of the SQL text of \`${finding.sink}()\`${via}${chain}${unfollowed}`;
 }
 
 /** Whether the finding's line, or the line above it, carries the suppression marker. */
@@ -39,7 +42,8 @@ function isSuppressed(lines: readonly string[], line: number): boolean {
 }
 
 /**
- * Guard that follows request input to SQL text with data-flow analysis inside each function (SQL injection, CWE-89).
+ * Guard that follows request input to SQL text with data-flow analysis inside each function and through calls to
+ * functions of the same file (SQL injection, CWE-89).
  * Severity levels used: warning.
  */
 export class SqlInjectionGuard extends BaseGuard {

@@ -11,6 +11,7 @@ import { createPlan } from "../../../src/agent-v2/planner.js";
 import { buildAuditContext } from "../../../src/core/audit-context.js";
 import { isGitIgnored, trackedEnvFiles } from "../../../src/core/helpers/git-protection.js";
 import { readStagedAdditions } from "../../../src/hooks/staged.js";
+import { listSecretFiles } from "../../../src/utils/secret-files.js";
 import { fakeSecret } from "../agent-v2/support.js";
 import { git, initRepo, isolateGit, write } from "../hooks/git-fixture.js";
 
@@ -51,6 +52,7 @@ describe("core.fsmonitor in the audited repository", () => {
     expect(buildAuditContext(repo).gitCommit).toMatch(/^[0-9a-f]{40}$/);
     trackedEnvFiles(repo, /^\.env/, /example/);
     isGitIgnored(repo, ".env");
+    expect(listSecretFiles(repo).length).toBeGreaterThan(0);
     expect(readStagedAdditions(repo).length).toBeGreaterThan(0);
     expect(applyBlocker(repo)).toContain("uncommitted changes");
     expect(monitor.ran()).toBe(false);

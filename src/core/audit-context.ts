@@ -4,6 +4,7 @@
  */
 
 import { execFileSync } from "child_process";
+import path from "path";
 import { NO_FSMONITOR } from "../utils/git-safety.js";
 import { managerCommand } from "../utils/package-manager-command.js";
 import type { AuditContext } from "./types.js";
@@ -17,11 +18,15 @@ function isCi(value: string | undefined): boolean {
   return v !== "" && v !== "0" && v !== "false";
 }
 
-/** npm --version is cwd-independent, so it is probed once per process. On win32 npm is npm.cmd, which needs a shell to launch. */
-function npmVersion(cwd: string): string | undefined {
+/**
+ * npm --version is cwd-independent, so it is probed once per process. On win32 npm is npm.cmd, which needs a shell, and
+ * cmd.exe searches the current folder before PATH: it runs from the folder of the Node binary, never from the audited
+ * project, whose own `npm.cmd` would otherwise be executed.
+ */
+function npmVersion(): string | undefined {
   if (cachedNpmVersion !== undefined) return cachedNpmVersion;
   const launcher = managerCommand("npm");
-  const found = tryExec(launcher.command, ["--version"], cwd, launcher.shell);
+  const found = tryExec(launcher.command, ["--version"], path.dirname(process.execPath), launcher.shell);
   if (found !== undefined) cachedNpmVersion = found;
   return found;
 }
@@ -54,7 +59,7 @@ export function buildAuditContext(projectRoot: string = process.cwd()): AuditCon
     timestamp: Date.now(),
     environment: env,
     nodeVersion: process.version,
-    npmVersion: npmVersion(projectRoot) ?? "unknown",
+    npmVersion: npmVersion() ?? "unknown",
     gitBranch: tryExec("git", [...NO_FSMONITOR, "rev-parse", "--abbrev-ref", "HEAD"], projectRoot),
     gitCommit: tryExec("git", [...NO_FSMONITOR, "rev-parse", "HEAD"], projectRoot),
   };

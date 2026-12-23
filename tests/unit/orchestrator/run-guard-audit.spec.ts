@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { runGuardAudit } from "../../../src/index.js";
 import { makeTmpProject, removeProject, writeProjectFile } from "../agent-v2/support.js";
 
@@ -34,17 +34,21 @@ describe("runGuardAudit matches `muraqib audit`", () => {
     expect(result.issues.filter((i) => i.code === "REACT_ASYNC_EFFECT").map((i) => [i.severity, i.location?.file, i.location?.line])).toEqual([["warning", "src/App.tsx", 2]]);
   });
 
-  test("hides issues of files in .muraqibignore from results, issues and summary", async () => {
+  test("lists a secret in a .muraqibignore'd file as suppressed outside CI", async () => {
+    vi.stubEnv("CI", "");
     const all = await runGuardAudit({ projectRoot: project() });
     const filtered = await runGuardAudit({ projectRoot: project("src/b.ts\n") });
-    const files = filtered.issues.map((i) => i.location?.file);
-    expect(files).not.toContain("src/b.ts");
-    expect(files).toContain("src/a.ts");
-    expect(filtered.results.flatMap((r) => r.issues)).toHaveLength(filtered.issues.length);
-    expect(filtered.summary.totalIssues).toBe(filtered.issues.length);
-    expect(filtered.summary.totalIssues).toBe(all.summary.totalIssues - 1);
-    expect(filtered.summary.critical + filtered.summary.errors + filtered.summary.warnings + (filtered.summary.info ?? 0)).toBe(filtered.summary.totalIssues);
+    expect(filtered.issues.filter((i) => i.location?.file === "src/b.ts").map((i) => `${i.code}:${i.severity}`)).toEqual(["SECRET_SUPPRESSED:info"]);
+    expect(filtered.summary.totalIssues).toBe(all.summary.totalIssues);
     expect(all.summary.critical - filtered.summary.critical).toBe(1);
+    vi.unstubAllEnvs();
+  });
+
+  test("keeps a critical secret in a .muraqibignore'd file blocking in CI", async () => {
+    vi.stubEnv("CI", "true");
+    const filtered = await runGuardAudit({ projectRoot: project("src/b.ts\n") });
+    expect(filtered.issues.filter((i) => i.location?.file === "src/b.ts").map((i) => i.severity)).toEqual(["critical"]);
+    vi.unstubAllEnvs();
   });
 
   test("without an ignore file the result is the plain orchestrator result", async () => {

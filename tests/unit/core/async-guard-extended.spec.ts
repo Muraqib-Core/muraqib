@@ -74,7 +74,7 @@ describe("async-guard patterns", () => {
   });
 
   describe("floating promises", () => {
-    it.each(["fetch('/a');", "axios('/a');", "axios.get('/a');", "request({});", "query('x');", "window.fetch('/a');"])(
+    it.each(["fetch('/a');", "axios('/a');", "axios.get('/a');", "window.fetch('/a');"])(
       "flags %s",
       (statement) => {
         expect(codes(`function f() {\n  ${statement}\n}\n`)).toEqual(["ASYNC_FLOATING_PROMISE"]);

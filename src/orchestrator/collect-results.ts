@@ -8,6 +8,7 @@ import { SQL_INJECTION_MODULE } from "../core/sql-injection-guard.js";
 import { applyMuraqibIgnore, type IgnoredSummary } from "./apply-ignore.js";
 import { applyBaseline, buildBaseline, readBaseline, resolveBaselinePath, writeBaseline, type BaselineOptions, type BaselinedSummary } from "./baseline.js";
 import { runScanAudit } from "../scan/bridge.js";
+import { withIgnoreDisabled } from "../utils/muraqib-ignore.js";
 import { findNotAnalysed, type NotAnalysedSummary } from "./not-analysed.js";
 import { collectSkippedFiles, type SkippedSummary } from "../utils/skipped-files.js";
 import type { AuditResult } from "../core/types.js";
@@ -30,6 +31,8 @@ export interface CollectOptions {
   engine?: ValidationEngineName | undefined;
   /** Hide the findings a baseline file accepts, or (with `update`) write that file from this run. */
   baseline?: BaselineOptions | undefined;
+  /** Disregard `.muraqibignore` and `muraqib-ignore-secret` (`--no-ignore`). */
+  noIgnore?: boolean | undefined;
 }
 
 export interface CollectedResults {
@@ -54,6 +57,10 @@ export interface CollectedResults {
  * @returns The per-module results, the files the guards skipped, the source files some modules did not analyse and, when the scan layer ran with AI, its advisory text
  */
 export async function collectAuditResults(options: CollectOptions): Promise<CollectedResults> {
+  return options.noIgnore === true ? withIgnoreDisabled(() => collect(options)) : collect(options);
+}
+
+async function collect(options: CollectOptions): Promise<CollectedResults> {
   const root = options.projectRoot;
   const wanted = options.modules?.map((m) => m.trim().toLowerCase()).filter(Boolean) ?? [];
   const skipped = options.skipModules?.map((m) => m.trim().toLowerCase()).filter(Boolean) ?? [];

@@ -185,6 +185,17 @@ describe.skipIf(process.platform === "win32")("the generated block, run by a rea
     expect(result.stderr).toContain("muraqib: not installed, skipping pre-commit check");
   });
 
+  test.each([
+    ["pre-commit", "secrets were NOT checked"],
+    ["pre-push", "the security audit did NOT run"],
+  ] as const)("the %s skip message says what was not done and how to fix it", (hook, consequence) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "muraqib-script-"));
+    fs.writeFileSync(path.join(dir, "hook.sh"), upsertHookBlock(undefined, hook).content);
+    const result = spawnSync("sh", ["-eu", "hook.sh"], { cwd: dir, encoding: "utf8", env: { PATH: "/usr/bin:/bin" } });
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe(`muraqib: not installed, skipping ${hook} check: ${consequence}. Fix: npm i -D @muraqib/core\n`);
+  });
+
   test(`${SKIP_ENV}=1 skips muraqib entirely`, () => {
     expect(run({ exit: 1, env: { [SKIP_ENV]: "1" } })).toMatchObject({ status: 0, calls: "", after: true });
   });

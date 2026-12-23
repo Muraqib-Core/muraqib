@@ -2,10 +2,10 @@
 title: Development
 type: operation
 created: 2026-11-04
-updated: 2026-12-20
+updated: 2026-12-22
 sources:
   - code: package.json
-verified_at: 5f03f70
+verified_at: 185e41e
 ---
 
 # Development
@@ -50,6 +50,9 @@ npm run type-check && npm run type-check:tests
 
 # Check that the generated docs are current (npm run docs:generate rewrites them)
 npm run docs:check
+
+# Check that no guarded rule's precision got worse (reads validation/precision-baseline.json, see [[validation]])
+npm run precision
 
 # Audit this repository with the OSV advisory scan added (needs network)
 npm run scan
@@ -195,6 +198,20 @@ Releases use npm trusted publishing (OIDC): there is no `NPM_TOKEN` and no local
 4. Approve the staged version on npmjs.com, or run `npm stage approve <id>` (needs 2FA). Until then the version is **not** on npm, although the GitHub Release already exists.
 
 A plain `npm publish` from the workflow is refused by design.
+
+### Past publish failures
+
+Before 1.4.1 the workflow ran `npm publish` with a token (`secrets.NPM_TOKEN`). The failed runs, from their job logs (GitHub deletes old logs, the codes are kept here):
+
+| Tag | Run | npm error | What it means |
+|---|---|---|---|
+| `v1.0.2` | [38263597837](https://github.com/Muraqib-Core/muraqib/actions/runs/38263597837), attempts 1, 4, 5 | `EOTP` | The publish asked for a one-time password, which CI cannot type |
+| `v1.0.2` | same run, attempts 2, 3 | `E404` on `PUT` | The registry did not accept the token for this package |
+| `v1.2.0` | [42011932640](https://github.com/Muraqib-Core/muraqib/actions/runs/42011932640) | `E404` on `PUT` | Same, although `@muraqib/core` already existed |
+| `v1.3.0` | [49335218933](https://github.com/Muraqib-Core/muraqib/actions/runs/49335218933) | `E404` on `PUT` | Same |
+| `v1.4.0` | [49596113196](https://github.com/Muraqib-Core/muraqib/actions/runs/49596113196) | `EOTP` | Same as the first row |
+
+npm answers a publish with `E404` when the credentials may not publish the package, so it does not mean the package name is wrong. Why the token lost that right (expired, revoked or changed permissions) is (unverified): the logs do not say. The workflow no longer uses a token.
 
 ## 🤝 Contributing
 ### Code Standards

@@ -3,7 +3,8 @@
  * placeholders, entropy and URL credentials. Pure: no I/O, no globals.
  */
 import { SECRET_VALUE_PATTERNS } from "./secret-formats.js";
-import { isKnownExampleValue } from "../utils/known-example-values.js";
+import { isKnownExampleValue, isPlaceholderToken } from "../utils/known-example-values.js";
+import { isLocalHostname } from "../utils/local-host.js";
 
 const SENSITIVE_KEY_WORDS = new Set([
   "PASSWORD", "PASSWD", "SECRET", "SECRETS", "TOKEN", "TOKENS",
@@ -28,6 +29,36 @@ const PLACEHOLDER_PATTERNS: readonly RegExp[] = [
   /^(?:your|my)[-_ ].+/i, /^(?:change|replace)[-_ ]?me$/i,
   /^x{3,}$/i, /^\*{3,}$/, /^(?:example|placeholder|todo|tbd|null|undefined|none|redacted)$/i,
 ];
+
+/** Passwords that appear in documentation and local setups rather than in production. */
+const SAMPLE_CREDENTIALS = new Set([
+  "password", "pass", "passwd", "secret", "changeme", "change-me", "123456", "12345678",
+  "postgres", "root", "admin", "test", "example", "user", "username", "mysecret", "hunter2",
+]);
+
+/** Fill-in words used for application secrets in example projects (`NEXTAUTH_SECRET=supersecret`). */
+const SAMPLE_SECRET_WORDS = new Set(["supersecret", "supersecretkey", "mysecretkey", "secretkey", "topsecret", "thisisasecret"]);
+
+/**
+ * A default password (`password`, `postgres`, `root`, ...) or one character repeated.
+ *
+ * @param password - Password text
+ * @returns True when nobody would treat it as a real password
+ */
+export function isSamplePassword(password: string): boolean {
+  const lower = password.toLowerCase();
+  return SAMPLE_CREDENTIALS.has(lower) || /^(.)\1+$/.test(lower);
+}
+
+/**
+ * A value that is a default password or a fill-in secret word, for judging example projects.
+ *
+ * @param value - Whole value
+ * @returns True when the value is a sample word
+ */
+export function isSampleSecretValue(value: string): boolean {
+  return isSamplePassword(value.trim()) || SAMPLE_SECRET_WORDS.has(value.trim().toLowerCase());
+}
 
 /** Percent-decodes a URL component; malformed escapes (`%ZZ`) leave the text as written instead of throwing. */
 export function safeDecode(text: string): string {
@@ -112,6 +143,45 @@ export function tryParseUrl(value: string): URL | undefined {
   }
 }
 
+/** A `${port}` interpolation makes a template URL unparsable; the port does not matter here. */
+const INTERPOLATED_PORT = /:\$\{[^{}]*\}(?=[/?#]|$)/;
+
+function hasSecretQueryParam(url: URL): boolean {
+  for (const [name, value] of url.searchParams) {
+    if (value !== "" && !isPlaceholder(value) && isSensitiveKey(name, new Set())) return true;
+  }
+  return false;
+}
+
+/** A URL on a loopback host whose password is missing, a placeholder, a default or the user name. */
+function isLocalDefaultUrl(url: URL): boolean {
+  if (!isLocalHostname(url.hostname) || hasSecretQueryParam(url)) return false;
+  const password = safeDecode(url.password);
+  return (
+    password === "" || isPlaceholder(password) || isPlaceholderToken(password) || isSamplePassword(password) ||
+    password.toLowerCase() === safeDecode(url.username).toLowerCase()
+  );
+}
+
+/**
+ * Whether a value is the connection string of a local development setup, such as
+ * `postgresql://postgres:password@localhost:5432/db`: it grants access to nothing outside the developer's machine.
+ *
+ * @param value - Whole value, possibly holding `${...}` interpolations
+ * @returns True for a loopback URL without a real credential, or an unfilled `YOUR_..._HERE` one
+ */
+export function isLocalDefaultCredentialUrl(value: string): boolean {
+  // A SQLite path such as `file:./db.sqlite` has no host and no credential.
+  if (/^file:[^?#@]*$/i.test(value)) return true;
+  const url = tryParseUrl(value.replace(INTERPOLATED_PORT, ""));
+  return url !== undefined && (isLocalDefaultUrl(url) || isUnfilledUrl(url));
+}
+
+/** A host such as `YOUR_MYSQL_URL_HERE` with no password: a slot to fill in, not a connection. */
+function isUnfilledUrl(url: URL): boolean {
+  return url.password === "" && /^your_\w+_here$/i.test(url.hostname) && !hasSecretQueryParam(url);
+}
+
 /**
  * Url carries secret.
  *
@@ -119,11 +189,9 @@ export function tryParseUrl(value: string): URL | undefined {
  * @returns Url carries secret result
  */
 export function urlCarriesSecret(url: URL): boolean {
+  if (isLocalDefaultUrl(url)) return false;
   if (url.password !== "" && !isPlaceholder(safeDecode(url.password))) return true;
-  for (const [name, value] of url.searchParams) {
-    if (value !== "" && !isPlaceholder(value) && isSensitiveKey(name, new Set())) return true;
-  }
-  return false;
+  return hasSecretQueryParam(url);
 }
 
 /**

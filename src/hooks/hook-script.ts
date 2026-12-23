@@ -22,6 +22,12 @@ export const blockStart = (hook: HookName): string => `# >>> muraqib ${hook} >>>
 /** Marker line that closes a managed block. */
 export const blockEnd = (hook: HookName): string => `# <<< muraqib ${hook} <<<`;
 
+/** What a skipped hook did not do, for the message printed when Muraqib cannot be found. ASCII, safe in `"..."`. */
+const SKIPPED_NOTE: Record<HookName, string> = {
+  "pre-commit": "secrets were NOT checked",
+  "pre-push": "the security audit did NOT run",
+};
+
 const BYPASS_NOTE: Record<HookName, string> = {
   "pre-commit": "Scans only the staged changes for secrets. Bypass once: git commit --no-verify",
   "pre-push": "Runs the security audit before pushing. Bypass once: git push --no-verify",
@@ -47,7 +53,7 @@ export function renderHookBlock(hook: HookName, bin: string = DEFAULT_BIN): stri
     "  elif command -v muraqib >/dev/null 2>&1; then",
     `    muraqib hook run ${hook} "$@" || muraqib_status=$?`,
     "  else",
-    `    echo "muraqib: not installed, skipping ${hook} check" >&2`,
+    `    echo "muraqib: not installed, skipping ${hook} check: ${SKIPPED_NOTE[hook]}. Fix: npm i -D @muraqib/core" >&2`,
     "  fi",
     '  if [ "$muraqib_status" -eq 1 ]; then exit 1; fi',
     "fi",
