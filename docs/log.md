@@ -99,3 +99,7 @@ Append-only. Newest entries at the bottom.
 ## [2026-12-23] update | lock files
 
 - New page [[lock-files]], `index.md`, [[limitations]] (OSV versions). `verified_at` of [[limitations]] not moved.
+
+## [2026-12-23] update | secret detection
+
+- New page [[secret-detection]], `index.md`.

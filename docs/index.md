@@ -30,6 +30,7 @@ _None yet._
 - [[ci-commit-identity]] -- PR check that rejects Claude identity or attribution
 - [[config-audit]] -- which config files are requested and which are only noted
 - [[website]] -- the documentation site and what a release must update by hand
+- [[secret-detection]] -- what counts as a hardcoded secret and what is ignored
 
 ## decisions
 
