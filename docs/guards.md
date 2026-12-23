@@ -180,6 +180,10 @@ Each async and dead-code rule has its own extension list (`src/utils/rule-extens
 
 `ASYNC_FLOATING_PROMISE` reports a bare `fetch` or `axios` call by name. A bare `request` or `query` is reported only when the code shows that it returns a promise (see [[limitations]]). A dropped call is found also when it shares its line with other code (`function f(): void { save(); }`).
 
+A dropped chain such as `fetch(url).then(use);` is one problem and is reported once, as `ASYNC_THEN_WITHOUT_CATCH`, with the severity `ASYNC_FLOATING_PROMISE` would have had (`error` in `.ts`); another dropped call on the same line is still reported. A baseline written before this has an `ASYNC_FLOATING_PROMISE` entry for such a chain: nothing new is reported, the entry just counts as resolved and `--prune` removes it (see [[cli]]).
+
+Inside a function or callback that is not `async` (a `useEffect` body, an event handler), no async rule advises `async`/`await`: the recommendation says to use `.catch()`, `void` or a named `async` function, and not to make the callback `async`.
+
 Known limits: a name that appears only in JSX text still counts as a consumer of an export; framework entry files (Next `app/`, `pages/`, middleware, `*.stories.*`) are skipped for `UNUSED_EXPORT`.
 
 - `secret-guard`: in a non-production path a weak match is skipped and a strong (known-format) match is reported as `warning` instead of `critical`, so test data cannot fail an audit. In any path, a weak `password = "..."` whose quoted value contains whitespace (a message or sentence) and a weak `Bearer` followed by more words (a title) are skipped. Production code keeps its severities. A PEM private-key header counts only when a base64 run of at least 40 characters follows it, in any path: a header alone, in a comment, or followed by `${key}` is not a secret.

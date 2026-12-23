@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AsyncGuard } from "../../../src/core/async-guard.js";
+import { AsyncGuard, performAsyncAudit } from "../../../src/core/async-guard.js";
 
 let dir: string;
 beforeEach(() => {
@@ -45,5 +45,36 @@ describe("no async rule advises async/await inside a non-async callback", () => 
 
   it("keeps the general advice for a chain in an async function", async () => {
     expect(await recommendations("src/a.ts", "export async function f(): Promise<void> {\n  load().then(use);\n}\n")).toEqual([["ASYNC_THEN_WITHOUT_CATCH", GENERAL]]);
+  });
+});
+
+describe("a dropped fetch chain is reported once", () => {
+  const run = (name: string, content: string): [string, string, number | undefined][] => {
+    write(name, content);
+    return performAsyncAudit(dir).findings.map((f) => [f.code, f.severity, f.line]);
+  };
+
+  it.each([
+    ["on one line", '  fetch("/api/items").then((r) => r.json());', 2],
+    ["across lines of arguments", '  fetch("/api/items", {\n    method: "POST",\n  }).then((r) => r.json());', 4],
+    ["with finally after then", '  fetch("/api/items").then(use).finally(stop);', 2],
+  ])("%s: only the chain finding, with the severity of the dropped call", (_name, body, line) => {
+    expect(run("src/a.ts", `export function f(): void {\n${body}\n}\n`)).toEqual([["ASYNC_THEN_WITHOUT_CATCH", "error", line]]);
+  });
+
+  it("is a warning in .tsx, as both were", () => {
+    expect(run("src/App.tsx", 'export function V() {\n  useEffect(() => {\n    fetch("/api/items").then((r) => r.json());\n  }, []);\n}\n')).toEqual([["ASYNC_THEN_WITHOUT_CATCH", "warning", 3]]);
+  });
+
+  it.each([
+    ["after the chain", '  fetch("/a").then(use); fetch("/b");'],
+    ["before the chain", '  fetch("/b"); fetch("/a").then(use);'],
+  ])("keeps a different dropped call on the same line (%s)", (_name, body) => {
+    expect(run("src/a.ts", `export function f(): void {\n${body}\n}\n`).map(([code]) => code).sort()).toEqual(["ASYNC_FLOATING_PROMISE", "ASYNC_THEN_WITHOUT_CATCH"]);
+  });
+
+  it("still reports the floating call when the chain rule stays quiet (a .catch( of another statement nearby)", () => {
+    const found = run("src/a.ts", 'export function f(): void {\n  fetch("/a").then(use);\n  other().catch(log);\n}\n');
+    expect(found).toEqual([["ASYNC_FLOATING_PROMISE", "error", 2]]);
   });
 });

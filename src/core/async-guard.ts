@@ -303,6 +303,51 @@ function callbackAdvice(code: string, ctx: LineContext): string | undefined {
   return `This call is inside a callback ${NOT_ASYNC} Write \`void ${callee}()\` to start it on purpose (a rejection then stays unhandled), or \`${callee}().catch(handleError)\` to handle it. Do not make the callback async.`;
 }
 
+/** The next link of a method chain right after a call: `.then(`, `?.json(`, `.get<User>(`. */
+const CHAIN_LINK = /^\s*\??(\.)\s*[A-Za-z_$][\w$]*\s*(?:<[^<>()]*>)?\s*\(/;
+
+/** Whether the `.then(` at `thenIndex` is a link of the chain that begins with the call at `start`. */
+function chainContainsThen(masked: string, start: number, thenIndex: number): boolean {
+  let open = masked.indexOf("(", start);
+  while (open !== -1 && open < thenIndex) {
+    const close = findClosingParen(masked, open);
+    if (close === -1) return false;
+    const link = CHAIN_LINK.exec(masked.slice(close + 1, thenIndex + ".then(".length));
+    if (link === null) return false;
+    if (close + 1 + link[0].indexOf(".") === thenIndex) return true;
+    open = close + link[0].length;
+  }
+  return false;
+}
+
+/** A rule that fired, before findings about the same statement are merged. */
+interface Candidate {
+  rule: AsyncRule;
+  ctx: LineContext;
+  message: string;
+  severity: AsyncFinding["severity"];
+}
+
+/**
+ * One problem, one finding: a dropped `fetch(...).then(...)` is both a floating promise and a chain without
+ * `.catch()`. The chain finding is kept (it names what to fix), with the severity of the dropped call so that a `.ts`
+ * file still fails as before. A dropped call that is another statement, even on the same line, is kept. Findings with
+ * the same message are one.
+ */
+function mergeCandidates(content: string, candidates: readonly Candidate[]): Candidate[] {
+  const chains = candidates.filter((c) => c.rule.code === "ASYNC_THEN_WITHOUT_CATCH");
+  const kept = candidates.filter((candidate) => {
+    if (candidate.rule.code !== "ASYNC_FLOATING_PROMISE") return true;
+    const start = findingOffset(candidate.rule.code, candidate.ctx);
+    const chain = chains.find((c) => chainContainsThen(content, start, findingOffset(c.rule.code, c.ctx)));
+    if (chain === undefined) return true;
+    if (candidate.severity === "error") chain.severity = "error";
+    return false;
+  });
+  const seen = new Set<string>();
+  return kept.filter((c) => !seen.has(c.message) && seen.add(c.message));
+}
+
 /**
  * Whether `await` can be written where the statement is. In `.ts` files that is not asked (the rule is unchanged); in
  * the other extensions a local or imported async function called bare inside a plain callback (a `useEffect` body, a JSX
@@ -548,6 +593,7 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
     let topLevelAwaitCache: boolean | undefined;
     let lineStart = 0;
     let previous = "";
+    const candidates: Candidate[] = [];
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
@@ -589,16 +635,11 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
         };
       };
 
-      const reported = new Set<string>();
       const apply = (rules: readonly AsyncRule[], ctx: LineContext): void => {
         for (const rule of rules) {
           if (!ruleAppliesTo(rule.extensions, relativePath)) continue;
           const message = rule.check(ctx);
-          if (message === undefined || reported.has(message)) continue;
-          reported.add(message);
-          if (rule.bucket !== undefined) buckets[rule.bucket].push(`${relativePath}:${ctx.lineNum}`);
-          const recommendation = callbackAdvice(rule.code, ctx);
-          findings.push({ code: rule.code, severity: severityFor(rule, relativePath), message, file: relativePath, line: ctx.lineNum, ...(recommendation === undefined ? {} : { recommendation }) });
+          if (message !== undefined) candidates.push({ rule, ctx, message, severity: severityFor(rule, relativePath) });
         }
       };
 
@@ -608,6 +649,11 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
       }
     }
 
+    for (const { rule, ctx, message, severity } of mergeCandidates(content, candidates)) {
+      if (rule.bucket !== undefined) buckets[rule.bucket].push(`${relativePath}:${ctx.lineNum}`);
+      const recommendation = callbackAdvice(rule.code, ctx);
+      findings.push({ code: rule.code, severity, message, file: relativePath, line: ctx.lineNum, ...(recommendation === undefined ? {} : { recommendation }) });
+    }
   }
 
   return {
