@@ -2,10 +2,11 @@
 title: CI/CD and workflow integration
 type: operation
 created: 2026-11-04
-updated: 2026-12-21
+updated: 2026-12-23
 sources:
   - code: .github/workflows/ci.yml
-verified_at: f8df45f
+  - code: action.yml
+verified_at: d89f527
 ---
 
 # CI/CD and workflow integration
@@ -57,6 +58,8 @@ steps:
 | `node-version` | `22` | Node.js to set up (20.12.0 or newer) |
 
 The `exit-code` output carries the CLI exit code (`0` passed, `1` blocking findings, `2` usage error, `3` a scanner failed); the step fails with the same code. Pin `@v1` for fixes, a full tag such as `@v1.5.0` or a commit SHA for a fixed copy. Inputs are validated before anything runs and are never placed in the shell script, and the package is installed with install scripts turned off.
+
+> ⚠️ **The workspace is untrusted input to `action.yml`.** The package is installed from the public registry into a new directory under `RUNNER_TEMP` and run by absolute path; `npx` or any `npm` command run from the workspace would pick up its `node_modules` and `.npmrc` (this is also why `setup-node` caching is off). The CLI itself must still start in the workspace: some report paths, such as image findings, are relative to the current directory.
 
 ### Choosing what fails the build
 
