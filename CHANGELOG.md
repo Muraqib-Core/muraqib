@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `--osv` in a workspace member reads the root lockfile instead of guessing from the declared ranges; without a lockfile, the root also checks the members' declarations.
+- Circular imports through `tsconfig.json` `paths` are found.
+- Compose files with a suffix (`docker-compose.prod.yml`, `compose-dev.yaml`) are checked.
+- `FROM builder-${DEVICE}` is read as a stage reference, and Docker findings are no longer counted twice with the scan layer.
+- Decorated classes and default-exported declarations are no longer reported as unused exports.
+- Tracked env files that only hold `op://` or `$NAME` references are informational, and app store screenshots are not reported as large images.
 - HTML and CSV reports list the findings; before, they held the counts only, and HTML coloured every module as having issues.
 - A tracked symlink to a git-ignored `.env` is no longer reported as a committed secret.
 - A monorepo whose workspaces have their own `tsconfig.json` is no longer told to add one at the root.

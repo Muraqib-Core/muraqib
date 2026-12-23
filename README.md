@@ -41,6 +41,12 @@ Needs Node.js >= 20.12 and npm >= 9. Git is needed for the hooks and for checks 
 npm i -D @muraqib/core && npx muraqib audit
 ```
 
+In a pnpm project use pnpm, because `npm i` can fail on its dependency tree (add `-w` at a workspace root):
+
+```bash
+pnpm add -D @muraqib/core && pnpm exec muraqib audit
+```
+
 No install? Run it once with the `-p` form. The `-p` is required: the package has two commands (`muraqib` and `muraqib-agent`), so `npx` cannot choose one.
 
 ```bash
