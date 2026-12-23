@@ -85,6 +85,10 @@ The workflows refuse a tag whose commit is not in `main`, but a tag runs the wor
 2. `v1` is what `Muraqib-Core/muraqib@v1` users run, and the patterns above do not cover it. A second ruleset on `v1` with **Restrict deletions** is safe; do not restrict its updates or creation there, or the "Move the major version tag" step fails.
 3. **Approval environment** (Settings > Environments): create `extension-release`, add required reviewers, limit deployment to the tag pattern `extension-v*`, and move `VSCE_PAT` and `OVSX_PAT` from repository secrets into the environment (delete the repository copies, otherwise any workflow can still read them). Then add `environment: extension-release` to the `release` job in `extension-release.yml`. Each publish then waits for an approval.
 
+### Dependency override
+
+`package.json` overrides `minimatch@^10` with a patched 11.x, because `@vscode/vsce` depends on an affected version and has no release that fixes it. Remove the override once `vsce` requires a patched `minimatch` itself (`npm audit` stays clean without it).
+
 The Marketplace page shows `README.md` (user-facing). This file is developer documentation and is not shipped in the `.vsix`.
 
 ## Runtime compatibility
