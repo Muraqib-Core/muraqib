@@ -209,6 +209,9 @@ const NOT_SOURCE_SECRET_CODES: ReadonlySet<string> = new Set(["SECRET_ENV_VALUE"
  */
 const MANUAL_SECRET_CODES: ReadonlySet<string> = new Set(["SECRET_BEARER_TOKEN", "SECRET_BASIC_AUTH", "SECRET_URL_CREDENTIAL"]);
 
+/** The only files a `process.env` lookup can be written into; the audit also finds secrets in JSON, YAML, HTML, ... */
+const SCRIPT_FILE = /\.[cm]?[jt]sx?$/;
+
 /**
  * Fixer for `hardcoded-secret` (severity critical/warning). Replaces the quoted secret literal on
  * the reported line with `process.env.NAME` and documents `NAME=` (empty) in `.env.example`.
@@ -226,6 +229,7 @@ export class SecretsToEnvFixer implements Fixer {
       issue.code.startsWith("SECRET_") &&
       !NOT_SOURCE_SECRET_CODES.has(issue.code) &&
       !MANUAL_SECRET_CODES.has(issue.code) &&
+      (issue.file === undefined || SCRIPT_FILE.test(issue.file)) &&
       !(issue.file !== undefined && isNonProductionPath(issue.file))
     );
   }
