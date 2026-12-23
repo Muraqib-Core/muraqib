@@ -1,3 +1,4 @@
+import { sanitizeForDisplay } from "../../utils/safe-output.js";
 import type { FixOutcome, FixSessionResult } from "./session.js";
 import { aiLines } from "../ai-fix/cli.js";
 import { acceptanceWord, checksLine, notCheckedSummary, testGateLine } from "./layers.js";
@@ -99,7 +100,8 @@ function testGateLines(result: FixSessionResult): string[] {
 }
 
 /** Human-readable fix report. Contains titles, files and warnings only - never a secret value. */
-export function formatFixReport(result: FixSessionResult, patchPath?: string): string {
+export function formatFixReport(rawResult: FixSessionResult, patchPath?: string): string {
+  const result = sanitizeForDisplay(rawResult);
   if (!result.ok) return `Muraqib agent fix failed: ${result.error ?? "unknown error"}\n`;
   const lines = [`Muraqib agent fix (${result.mode})`, ""];
   if (result.outcomes.length === 0) lines.push("No fixes were produced.");

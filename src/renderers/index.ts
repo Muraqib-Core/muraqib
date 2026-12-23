@@ -1,3 +1,4 @@
+import { escapeControls } from "../utils/safe-output.js";
 import { COLORS } from "../shared/constants.js";
 import { isSilentMode, setSilentMode } from "../shared/logger.js";
 
@@ -33,7 +34,7 @@ export function log(title: string, status: "pass" | "fail" | "warn", message?: s
     : status === "fail"
       ? `${RED}[FAIL]${RESET}`
       : `${YELLOW}[WARN]${RESET}`;
-  console.log(`  ${icon} ${title}${message ? `: ${message}` : ""}`);
+  console.log(`  ${icon} ${title}${message ? `: ${escapeControls(message)}` : ""}`);
 }
 
 /**
@@ -78,7 +79,7 @@ export function renderHeader(targetPath: string): void {
 ${CYAN}${BOLD}╔════════════════════════════════════════════════════════════╗${RESET}`);
   console.log(`${CYAN}${BOLD}${HEADER_TITLE_LINE}${RESET}`);
   console.log(`${CYAN}${BOLD}╚════════════════════════════════════════════════════════════╝${RESET}`);
-  console.log(`${DIM}Target: ${targetPath}${RESET}
+  console.log(`${DIM}Target: ${escapeControls(targetPath)}${RESET}
 `);
 }
 

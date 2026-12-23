@@ -1,3 +1,4 @@
+import { sanitizeForDisplay } from "../utils/safe-output.js";
 import type { AgentSeverity } from "../agent/types.js";
 import type { AgentPlan, FixClass, PlanStep } from "./types.js";
 
@@ -54,7 +55,8 @@ export function verdictLine(plan: AgentPlan): string {
 }
 
 /** Plain-text plan (no colour codes), stable across runs so it can be diffed. */
-export function formatPlanText(plan: AgentPlan, options: PlanTextOptions = {}): string {
+export function formatPlanText(rawPlan: AgentPlan, options: PlanTextOptions = {}): string {
+  const plan = sanitizeForDisplay(rawPlan);
   if (!plan.ok) return `Muraqib agent plan failed: ${plan.error ?? "audit could not run"}\n`;
   const hidden = options.all === true ? [] : plan.steps.filter(isLowValue);
   const steps = options.all === true ? plan.steps : plan.steps.filter((s) => !isLowValue(s));
