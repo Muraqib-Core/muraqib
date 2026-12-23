@@ -63,3 +63,7 @@ Append-only. Newest entries at the bottom.
 ## [2026-12-21] update | decisions and custom guards
 
 - New pages in `decisions/`: [[guards-extend-baseguard]], [[ai-is-opt-in-and-never-breaks-the-audit]], [[redact-then-gate-before-sending]]. Prose changed: [[guards]] (running your own guard through `AuditOrchestrator`), `index.md`. New option `OrchestratorConfig.customGuards` and `GuardFactory.registerGuard`. The missing-key warning for `--ai-advisory` was checked: it already exists in `AuditRunner`, so nothing was added.
+
+## [2026-12-23] update | agent-v2: hide literals in --ai-fix, strip credentials from project commands
+
+- Prose changed: [[agent-v2]], [[limitations]], [[README.ar]], [[redact-then-gate-before-sending]]. `--ai-fix` replaces literal and comment contents with tokens; `fix`/`run` remove credential-like variables from the commands they run and print a trust notice.

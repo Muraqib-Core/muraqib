@@ -18,6 +18,8 @@ sources:
   - code: src/core/env-docs-guard.ts
   - code: src/agent-v2/ai-fix/propose.ts
   - code: src/agent-v2/ai-fix/payload.ts
+  - code: src/agent-v2/ai-fix/mask.ts
+  - code: src/agent-v2/fix/command-check.ts
   - code: src/agent-v2/ai-fix/guardrails.ts
 verified_at: 5f03f70
 ---
@@ -114,7 +116,7 @@ If it prints `fallback`, the `Note:` line under it gives the reason (no key, pac
 
 Off by default. It acts on one case: turning on `noImplicitAny` (changing `false` to `true`, or adding it when only `"strict": false` is written) was tried and left manual because it adds compiler errors. `fix --ai-fix` and `run --ai-fix` then ask Gemini for a type annotation at each place the compiler complains (at most 10 places; more stays manual).
 
-**What leaves your machine:** for each place, the error line with 3 lines of code around it, the compiler message and the file path, in one request. Secrets are redacted first; if one is still found, or the error line is longer than 200 characters, is in a `.d.ts` file or looks like it holds a secret, nothing is sent. No other file and no `.env` is sent. A one-time notice on stderr names the files and says that on the Gemini free tier Google may use submitted data to improve its products. `--ai-fix --dry-run` prints the exact request and sends nothing, with or without a key.
+**What leaves your machine:** for each place, the error line with 3 lines of code around it, the compiler message and the file path, in one request. The content of every string, template, regex, JSX text, long number (6+ characters) and comment is replaced by a token such as `__MQ1__`, also string literal types in the compiler messages; the tokens are swapped back on your machine, and a reply that changes one is discarded. The rest is redacted by pattern; if a secret is still found, or the error line is longer than 200 characters, is in a `.d.ts` file or looks like it holds a secret, nothing is sent. No other file and no `.env` is sent. A one-time notice on stderr names the files and says that on the Gemini free tier Google may use submitted data to improve its products. `--ai-fix --dry-run` prints the exact request and sends nothing, with or without a key.
 
 **What it will not keep:** the flag change plus the annotations are checked as one unit on a temporary copy. The audit must stay clean, `tsc --noEmit` must report no more errors than before, the project's own `npm run lint` must not get worse (when it has a lint script), and the project's tests (`npm test`, or the `--verify-cmd` commands) must pass, with tests that already fail counting as a refusal. An edit is refused outright if it changes anything but inserting a type on the line it was sent, adds `any`, `as any`, `@ts-ignore`, `@ts-expect-error`, `eslint-disable` or more than 80 characters, or refers to a line that was not sent. In apply mode you still answer the usual `[y/N]`; changes stay uncommitted on the new branch.
 
@@ -125,5 +127,9 @@ Off by default. It acts on one case: turning on `noImplicitAny` (changing `false
 > ⚠️ The guardrails are a filter, not a proof. A patch that passes them can still be wrong in a way the tests do not see: the report marks AI-written lines with a warning, read them before you commit.
 
 > ⚠️ A layer that did not run is reported as skipped with its reason, never as passed: do not add a code path that leaves `FixOutcome.checks` unset on a kept fix, and do not call a fix "verified" unless `fullyVerified(checks)` (`src/agent-v2/fix/layers.ts`) says so.
+
+> ⚠️ `fix` and `run` execute the project's own code (`tsc`, its `lint` and `test` scripts, `--verify-cmd`), also with `--dry-run`: use them only on projects you trust. Variables that look like credentials (token, secret, password, private/API/access key, credential and similar names, or a URL with a password; proxy variables excepted) are removed from the environment of those commands, but the code can still read your files (for example `~/.npmrc` or `~/.aws`). A test suite that needs such a variable fails before the fix, so it cannot judge it.
+
+> ⚠️ Literal hiding (`ai-fix/mask.ts`) uses Muraqib's own `typescript`, never the audited project's. A file that does not parse is not sent.
 
 > ⚠️ The lint gate runs `npm run lint` on a copy of the tree, so a lint that reads files outside the project or needs a build step may fail before and after for reasons unrelated to the fix. That case is reported as "could not be compared", never as a rejection: do not turn it into one without a way to tell a broken lint from a worse one.
