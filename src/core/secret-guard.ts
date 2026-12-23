@@ -9,7 +9,8 @@
  * - `critical`: almost certainly a real credential (live API token, private key, exposed `.env` value);
  *   these block a commit.
  * - `warning`: ambiguous or public-by-design (publishable keys, JWTs, `password = "..."`, a secret-named
- *   key such as `apiKey: "..."` holding a random-looking value, a Bearer token not tied to a known
+ *   key such as `apiKey: "..."` holding a random-looking value, a name that can only hold a key (`cryptoKey`,
+ *   `cookieSecret`) holding a generated token or a phrase of four words or more, a Bearer token not tied to a known
  *   format, an HTTP Basic credential (`Basic <base64>` that decodes to `user:password`, `Buffer.from("u:p")`,
  *   `btoa("u:p")`) and a URL with a password (`scheme://user:password@host`)); reported but never blocking.
  *
@@ -17,6 +18,8 @@
  * `your-key-here`, a value ending `EXAMPLE`) are not reported: see `src/utils/known-example-values.ts`. In the added-lines scope a
  * real-format key in documentation (`*.md`) or an `.env.example` template is demoted to `warning`. In a test or fixture
  * file only, a value that says `test` / `fake` / `dummy` / `mock` followed by a short cycled pattern is not reported.
+ *
+ * A value that is only a variable (`'$password'`, `{{password}}`) is not reported.
  *
  * A line containing `muraqib-ignore-secret` acknowledges a false positive in the code that triggers it. The hook skips
  * it; the project scope lists the finding as suppressed (location only), and in CI a critical secret still blocks (see

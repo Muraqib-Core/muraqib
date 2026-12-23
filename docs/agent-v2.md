@@ -9,6 +9,8 @@ sources:
   - code: src/agent-v2/fix/fixers/tsconfig-flag.ts
   - code: src/agent-v2/fix/fixers/engines-node.ts
   - code: src/agent-v2/fix/engines-range.ts
+  - code: src/agent-v2/fix/node-sources.ts
+  - code: src/agent-v2/fix/fixers/env-loading.ts
   - code: src/agent-v2/fix/lint-gate.ts
   - code: src/agent-v2/fix/layers.ts
   - code: src/agent-v2/fix/check-steps.ts
@@ -24,7 +26,7 @@ sources:
   - code: src/agent-v2/ai-fix/mask.ts
   - code: src/agent-v2/fix/command-check.ts
   - code: src/agent-v2/ai-fix/guardrails.ts
-verified_at: 9ef69ad
+verified_at: 8fa2d0f
 ---
 
 # 🛠️ Agent v2: ranked plan, verified fixes, optional Gemini
@@ -57,7 +59,7 @@ A Markdown report is written to a new file in the OS temp folder (path printed) 
 
 ### Verification layers
 
-A fix is checked by up to four layers, each on a temporary copy, before and after the fix. The report says per fix which ran, and the word **verified** is used only when all four ran and passed; a fix kept by fewer layers is **accepted** and carries a `not checked:` line for each layer that did not run:
+A fix is checked by up to four layers, each on a temporary copy, before and after the fix. The report says per fix which ran, and the word **verified** is used only when all four ran and passed; a fix kept by fewer layers is **accepted** and carries a `not checked:` line for each layer that did not run. When the re-audit was the only layer that ran, the label is **accepted, re-audit only**, the `checked:` line ends with `only checked by re-audit: not type-checked, linted or tested`, and the counts say how many fixes that concerns. In propose mode a secret fix is not applied to the copy the tests run on, so its `tests` layer is `skipped`:
 
 ```
 [accepted] Add .catch() to the fetch() chain in src/server.ts:5
@@ -83,6 +85,10 @@ Failing tests reject the **whole batch** in propose mode (the fixes were not tes
 
 `--osv` and `--docker` work on `plan`, `fix` and `pr-description`. They are off by default and switch on the v1 scan layer for the plan only; its issues are always `manual` and keep the scan layer's own advice. The re-audit that verifies a fix never uses them, so verification stays offline.
 
+`engines.node` is derived, never guessed (`fix/node-sources.ts`, `decideEnginesRange` in `fix/engines-range.ts`). Read: `.nvmrc`, `.node-version`, `.tool-versions`, `volta.node`; Dockerfiles and compose files (project root and `docker/`); GitHub workflows (matrix included), `.travis.yml`, GitLab CI and CircleCI images; and the Node.js minimum of Vite and Next.js. The range is `>=` the lowest declared version (`node:12-alpine` with a CI matrix of 10, 12 and 14 gives `>=10.0.0`), or the dependency's own range when every declared version satisfies it. The item is left manual, with the reason, when nothing names a version, a declaration cannot be read (an unresolved variable, a file that does not parse), two kinds of source share no major version, or a declared version is too old for a dependency. No default is ever written.
+
+A password in a seed or reset script (by file name, or run by a `db:seed` / `db:reset` package script) stays manual unless the script loads an env file itself: nothing else would set the variable when the script runs on its own. Elsewhere the variable is named after the neighbouring `userName`/`name` or the enclosing object when the key only says `password`, `secret` or `token`, and a project with no visible `.env` loader gets a warning (`fix/fixers/env-loading.ts`).
+
 Client-side code stays manual: a secret in a file that ships to a browser or an app (React, Vue, Svelte or Angular files, `"use client"`, `frontend`/`client`/`web`/`public`/`mobile`/`ios`/`android` folders, `window`, `document`, `localStorage`, `import.meta.env`) is never moved to `process.env`, because an environment variable cannot protect it. `plan` says to move the call behind a server or API route and rotate the key.
 
 A value the code compares with also stays manual: a password hash, or a name used with `===`, `!==`, `case` or `timingSafeEqual`. With the variable unset the comparison changes without any error.
@@ -96,6 +102,8 @@ Fixes: add a missing `await`; append a logging `.catch(...)` to a `.then()` chai
 > ⚠️ A config issue's setting is read from its title (`package.json › engines.node`), never from its tags: the agent layer sorts the tags alphabetically, so "the last tag" is not the setting. The code differs by rule set too: package.json rules are `CONFIG_MISSING_CONFIG`, tsconfig rules `CONFIG_UNSAFE_SETTING` (`src/agent-v2/fix/fixers/engines-node.ts`).
 
 > ⚠️ In propose mode the working tree is a temporary copy without `node_modules`, so a fixer that needs the project's compiler must look for it in the real project (`originalRoot`). The compiler check links the real `node_modules` into its own copy and runs `node node_modules/typescript/bin/tsc`, not `npx`, so Windows `.cmd` shims never matter (`src/agent-v2/fix/command-check.ts`, `countErrors`). Not run on Windows in CI: only the command is built portably.
+
+> ⚠️ Read workflow and compose YAML with the `failsafe` schema: the default one turns `node-version: 18.10` into the number 18.1 (`fix/node-sources.ts`).
 
 > ⚠️ A suppression must never be counted as a fix. It lives in its own list on the session result (`suppressions`), not in `outcomes`, and `run --yes` must not answer its question: both rules keep a better score from being bought by hiding findings (`src/agent-v2/fix/suppress.ts`, `session.ts`).
 

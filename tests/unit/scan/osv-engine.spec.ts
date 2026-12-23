@@ -60,6 +60,24 @@ describe("OsvScanner (mocked OSV client)", () => {
     expect(query).toHaveBeenCalledWith("node-fetch", "3.3.2");
   });
 
+  test.each([
+    ["package-lock.json", "npm-v1"],
+    ["package-lock.json", "npm-v3"],
+    ["yarn.lock", "yarn-classic"],
+    ["pnpm-lock.yaml", "pnpm-v9-workspace"],
+  ])("asks about the real package of an alias locked in %s (%s)", async (file, fixture) => {
+    writePkg({ dependencies: { "my-lodash": "npm:lodash@4.17.20" } });
+    fs.copyFileSync(new URL(`../../fixtures/locks/${fixture}/${file}`, import.meta.url), path.join(dir, file));
+    query.mockResolvedValue({ status: "success", data: { vulns: [{ id: "GHSA-a" }] } });
+
+    const result = await scan();
+
+    expect(query.mock.calls).toContainEqual(["lodash", "4.17.20"]);
+    expect(query.mock.calls.map(([name]) => name)).not.toContain("my-lodash");
+    const alias = result.findings.find((finding) => finding.message.includes("npm alias of 'lodash'"));
+    expect(alias?.confidence).toBe("confirmed");
+  });
+
   test("says when the version is only the lowest the range allows", async () => {
     writePkg({ dependencies: { lodash: "^4.17.0" } });
     query.mockResolvedValue({ status: "success", data: { vulns: [{ id: "GHSA-a" }] } });

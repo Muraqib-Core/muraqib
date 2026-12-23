@@ -91,7 +91,7 @@ npx -p @muraqib/core muraqib audit --no-interactive
 | `compatibility-guard` | نطاقات Node، بيئات التشغيل المنتهية الدعم، الاعتماديات النظيرة، الحزم المهجورة | خطأ، تحذير |
 | `config-guard` | ملفات الإعداد والبيئة: قيم ناقصة أو غير صالحة، إعدادات غير آمنة، حقول `package.json` الناقصة | حرجة، خطأ، تحذير، معلومة |
 | `env-docs-guard` | متغيرات تُقرأ في الشيفرة وغائبة عن `.env.example` | تحذير |
-| `security-patterns-guard` | `eval` وأوامر shell وSQL و`$where` مبنية من مدخلات الطلب (خطأ)، وTLS معطّل وأسرار توقيع ضعيفة وSSRF وتحويل مفتوح وXSS وحقن معاملات Mongo وتشفير كلمات المرور بـ MD5/SHA-1 (تحذير) | خطأ، تحذير |
+| `security-patterns-guard` | `eval` وأوامر shell وSQL و`$where` مبنية من مدخلات الطلب (خطأ)، وTLS معطّل وأسرار توقيع ضعيفة وSSRF وتحويل مفتوح وXSS وحقن معاملات Mongo وكلمات المرور بـ MD5/SHA-1 أو كنص صريح، وإعدادات cookie الجلسة (تحذير) | خطأ، تحذير |
 | `docker-guard` | قواعد Dockerfile وcompose و`.dockerignore` | تختلف حسب القاعدة |
 | `dead-code-guard` | دوال فارغة، فروع لا تُنفَّذ، تصديرات غير مستخدمة | تحذير، معلومة |
 | `react-guard` | تمرير دالة `async` إلى `useEffect` | تحذير |

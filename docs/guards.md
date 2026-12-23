@@ -136,12 +136,14 @@ Silence a finding with `muraqib-ignore-react` on the call's line or on the line 
 | `SEC_EVAL_INPUT` | `eval(...)` of request input (`req.body`, `req.query`, `request.nextUrl`, `ctx.query`, `c.req`, a bare `body` / `query` / `params` / `formData`, or a variable assigned from them in the same file). |
 | `SEC_EXEC_INPUT` | `exec`, `execSync` (also `child_process.exec` and a `promisify(exec)` name) or `spawn` / `spawnSync` / `execFile` with `shell: true` or a shell given a command (`spawn("sh", ["-c", ...])`), also under a renamed import, whose command is built from request input. |
 | `SEC_SQL_CONCAT` | SQL built from request input by concatenation or interpolation and passed to `.query`, `.execute`, `.raw`, `.$queryRawUnsafe` or `.$executeRawUnsafe` (pg, mysql2, sequelize, knex, TypeORM, Prisma). A values array next to an interpolated `ORDER BY ${req.query.sort}` is still reported. |
-| `SEC_NOSQL_INJECTION` | Request input inside a MongoDB `$where` string, which the database runs as JavaScript. |
-| `SEC_NOSQL_OPERATOR` | A `req.body.x` value used as is in a MongoDB filter (in a file that imports a Mongo library), so `{"$ne": null}` matches every record. |
-| `SEC_SSRF` | `fetch`, `axios`, `got`, `http.get` ... of a URL whose host comes straight from the request (server files only). |
+| `SEC_NOSQL_INJECTION` | Request input or a function parameter inside a MongoDB `$where` string, which the database runs as JavaScript. |
+| `SEC_NOSQL_OPERATOR` | A `req.body.x` value, or a whole `req.body` / `req.query`, used as is in a MongoDB filter (in a file that imports a Mongo library), so `{"$ne": null}` matches every record. |
+| `SEC_SSRF` | `fetch`, `axios`, `got`, `http.get` ... of a URL whose host comes straight from the request, also when more text is appended to it (server files only). |
 | `SEC_OPEN_REDIRECT` | `redirect(...)` to a target that comes straight from the request. |
-| `SEC_XSS` | Request input written into an HTML `res.send`, or Angular's `bypassSecurityTrust*` on a value that is not a constant. |
-| `SEC_WEAK_HASH` | A password-named value hashed with `createHash("md5" \| "sha1")`. |
+| `SEC_XSS` | Request input written into an HTML `res.send`, Angular's `bypassSecurityTrust*` on a value that is not a constant, or template escaping turned off (`autoescape: false`, `noEscape: true`). |
+| `SEC_WEAK_HASH` | A password-named value hashed with `createHash("md5" \| "sha1")`, `md5()` or `sha1()`. |
+| `SEC_PLAINTEXT_PASSWORD` | A stored password compared as text, or a password inserted (`insert` / `insertOne`) in a file that never calls a password hash. |
+| `SEC_SESSION_COOKIE` | An `express-session` cookie with `httpOnly: false`, without `secure`, or without `maxAge` / `expires`. |
 
 Not reported, on purpose: a setting behind an explicit opt-in or development-only condition (`allowInsecureSsl ? { rejectUnauthorized: false } : ...`, `if (process.env.NODE_ENV !== "production")`, `case "no-verify":`); a secret read from the environment with no fallback, an empty literal, a computed secret and a long random-looking literal (that is `secret-guard`'s hardcoded-secret finding); a static command, a constant interpolation, a number made with `Number(...)`, `execFile` and `spawn` without a shell, `regex.exec(...)` and `.eval(...)` method calls, a file that never imports `child_process`; a parameterized query (`$1`, `?`) with no interpolation, a tagged template (`sql\`...\``, `prisma.$queryRaw\`...\``), constants, arithmetic, placeholder lists (`ids.map(() => "?").join(",")`), `escape(...)` and digest calls, and an interpolated value that is only a parameter of the enclosing function.
 
@@ -151,7 +153,7 @@ It reads `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts` and `.cts` files a
 
 > ⚠️ When widening a rule in `src/core/security-patterns/`: a `const` declared with a literal stays constant even if another variable of the same name holds request input (`request-input.ts` taints names for the whole file), and a placeholder list built from `req.body.ids` is safe although its name is tainted (`sql-rule.ts`). The fixtures in `tests/fixtures/security-patterns/` catch both.
 
-**Not detected** (a lexical check has no data flow or types): a value that reaches the call through a function parameter, another function or another file; SQL built into a variable and passed later (`const q = ...; db.query(q)`); `eval`-like APIs other than `eval` (`new Function`, `vm`); `execa`, `shelljs` and other shell wrappers; weak hashes (`md5`, `sha1`), `Math.random()` for tokens, `createCipher`; CORS settings, cookie flags, helmet, open redirects and path traversal; TLS settings in `.env`, Docker or CI files.
+**Not detected** (a lexical check has no data flow or types): a value that reaches the call through a function parameter, another function or another file; SQL built into a variable and passed later (`const q = ...; db.query(q)`); `eval`-like APIs other than `eval` (`new Function`, `vm`); `execa`, `shelljs` and other shell wrappers; a fast or unsalted hash other than MD5 / SHA-1, `Math.random()` for tokens, `createCipher`; CORS settings, CSRF, helmet, `cookie-session` and `res.cookie` flags, path traversal; unescaped output written in a template file, `marked` settings; a password handed to a data-access function of another file and compared by the database there; TLS settings in `.env`, Docker or CI files.
 
 #### SQL injection guard (opt-in)
 

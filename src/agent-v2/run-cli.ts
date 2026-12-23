@@ -8,7 +8,7 @@ import type { AgentIssue } from "../agent/types.js";
 import { applyBlocker, createFixBranch, insideProject } from "./fix/apply.js";
 import { largeProjectNotice } from "./fix-cli.js";
 import { DEFAULT_FIXERS } from "./fix/registry.js";
-import { notCheckedSummary, testGateLine } from "./fix/layers.js";
+import { auditOnlyNote, notCheckedSummary, testGateLine } from "./fix/layers.js";
 import { runFixSession, type FixSessionOptions, type FixSessionResult } from "./fix/session.js";
 import { DEFAULT_TEST_TIMEOUT_MS, testGateNotice, testGatePlan } from "./fix/test-gate.js";
 import type { AiFixHook, FixDecision } from "./fix/types.js";
@@ -268,7 +268,7 @@ function printVerification(rawResult: FixSessionResult, io: RunIo, parsed: RunAr
   const result = sanitizeForDisplay(rawResult);
   const verified = verifiedOf(result);
   const rejected = result.outcomes.filter((o) => o.status === "rejected");
-  io.out(`Accepted fixes: ${verified.length}\n`);
+  io.out(`Accepted fixes: ${verified.length}${auditOnlyNote(verified.map((o) => o.checks))}\n`);
   for (const o of verified) io.out(`${fixLines(o).join("\n")}\n`);
   for (const line of notCheckedSummary(verified.map((o) => o.checks))) io.out(`  ${line}\n`);
   if (rejected.length > 0) io.out(`Rejected fixes: ${rejected.length}\n`);
@@ -483,7 +483,7 @@ async function confirmAndApply(parsed: RunArgs, io: RunIo, base: RunReportData, 
   io.out(parsed.yes ? "\nStep 3: confirmation skipped (--yes)\n" : "\nStep 3: confirm\n");
   const offered = (dry.suppressions ?? []).filter((o) => o.status === "verified").length;
   const then = offered > 0 && !parsed.yes ? ` You will then be asked about each of ${offered} suppression(s), which hide a finding and do not fix it.` : "";
-  const approved = parsed.yes || /^y(es)?$/i.test((await io.ask(`Apply ${count} accepted fix(es) on a new branch?${then} [y/N] `)).trim());
+  const approved = parsed.yes || /^y(es)?$/i.test((await io.ask(`Apply ${count} accepted fix(es)${auditOnlyNote(verifiedOf(dry).map((o) => o.checks))} on a new branch?${then} [y/N] `)).trim());
   if (!approved) {
     io.out("Nothing was changed.\n");
     printLeft(before.plan, io);

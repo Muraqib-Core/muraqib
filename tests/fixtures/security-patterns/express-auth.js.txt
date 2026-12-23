@@ -9,6 +9,7 @@ app.use(express.json());
 
 // Session setup copied from the express-session README.
 app.use(
+  // expect: SEC_SESSION_COOKIE
   session({
     // expect: SEC_WEAK_SECRET
     secret: 'keyboard cat',

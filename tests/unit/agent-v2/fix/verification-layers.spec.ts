@@ -41,6 +41,7 @@ function project(setup: Setup): string {
   if (setup.test === "always-fails") scripts["test"] = "node -e process.exit(1)";
   put(root, "package.json", JSON.stringify({ name: "api", version: "1.0.0", scripts, dependencies: { express: "^4.0.0" } }, null, 2));
   put(root, ".gitignore", "node_modules\n");
+  put(root, ".nvmrc", "18\n");
   put(root, "src/server.ts", SERVER);
   if (setup.test === "no-catch") put(root, "check.cjs", FAKE_TEST);
   if (setup.tsc !== undefined) {
@@ -129,7 +130,7 @@ describe("the test layer runs once on the batch", () => {
     const kept = result.outcomes.filter((o) => o.status === "verified");
     expect(kept.length).toBeGreaterThan(0);
     for (const o of kept) expect(o.checks?.tests.status).toBe("skipped");
-    expect(formatFixReport(result)).toContain("[accepted]");
+    expect(formatFixReport(result)).toContain("[accepted, re-audit only]");
   });
 
   test("no test script (or npm's placeholder): tests are skipped with the reason and no process is started", async () => {

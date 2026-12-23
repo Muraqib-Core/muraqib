@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   collectNpmLockVersions,
@@ -170,6 +171,18 @@ describe("collectPnpmLockVersions", () => {
   it("ignores content without a packages section", () => {
     expect(collect(collectPnpmLockVersions, "importers:\n  a@1.0.0:\n    x: 1\n")).toEqual({});
     expect(collect(collectPnpmLockVersions, "")).toEqual({});
+  });
+});
+
+describe("aliases in real lock files", () => {
+  it.each([
+    ["npm-v1/package-lock.json", collectNpmLockVersions],
+    ["yarn-classic/yarn.lock", collectYarnLockVersions],
+    ["yarn-berry/yarn.lock", collectYarnLockVersions],
+  ])("%s: counts an alias as the real package", (file, collector) => {
+    const found = collect(collector, readFileSync(new URL(`../../fixtures/locks/${file}`, import.meta.url), "utf8"));
+    expect(found["my-lodash"]).toBeUndefined();
+    expect(found["lodash"]).toContain("4.17.20");
   });
 });
 

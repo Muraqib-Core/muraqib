@@ -451,7 +451,9 @@ async function testPhase(workRoot: string, options: FixSessionOptions, outcomes:
   const info: TestGateInfo = { state: result.state, command: result.command, runs: result.runs, durationMs: result.durationMs, timeoutMs: result.timeoutMs, ...(result.reason === undefined ? {} : { reason: result.reason }), ...(result.output === undefined ? {} : { output: result.output }) };
   const verdict = testsLayerOf(result);
   const kept = [...outcomes, ...(suppressions ?? []).filter((o) => o.status === "applied")].filter((o) => (o.status === "applied" || o.status === "verified") && o.checks !== undefined);
-  for (const o of kept) if (o.checks !== undefined) o.checks.tests = verdict;
+  // Propose mode keeps secret fixes out of the copy, so the batch run never saw them.
+  const unseen: LayerResult = { status: "skipped", reason: "a secret fix is not applied to the copy the tests run on" };
+  for (const o of kept) if (o.checks !== undefined) o.checks.tests = options.mode === "propose" && o.status === "verified" && o.fix.removesSecret ? unseen : verdict;
   if (result.state !== "failed" || options.mode !== "propose") return info;
   for (const o of outcomes) {
     if (o.status !== "verified") continue;

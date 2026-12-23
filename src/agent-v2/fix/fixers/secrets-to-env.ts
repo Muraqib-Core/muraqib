@@ -11,7 +11,8 @@ import { linkRefusal, resolveInside } from "../project-copy.js";
 import type { FixContext, Fixer, FixerResult, ProposedFix } from "../types.js";
 import { clientSideReason } from "./client-side.js";
 import { buildEnvExample } from "./env-example.js";
-import { notAnExpressionReason } from "./literal-position.js";
+import { noEnvLoaderWarning, seedScriptReason } from "./env-loading.js";
+import { notAnExpressionReason, ownerOfLiteral } from "./literal-position.js";
 import { NO_DIFF_PROGRAMS, NO_FSMONITOR } from "../../../utils/git-safety.js";
 
 const SCAN = { includeHeuristics: false, ignorePlaceholders: true } as const;
@@ -154,9 +155,19 @@ function baseName(before: string, type: SecretType): string {
   return toUpperSnake(type);
 }
 
-/** The variable name: from the token format for a Bearer literal, else from the identifier the literal is assigned to. */
-function envNameFor(before: string, type: SecretType, decision: Extract<SchemeDecision, { kind: "bearer" }> | undefined): string {
-  return decision === undefined ? baseName(before, type) : bearerEnvName(before, decision.format);
+/** Names that say what a value is but not whose. */
+const UNOWNED_NAMES: ReadonlySet<string> = new Set(["PASSWORD", "PASSWD", "PWD", "PASS", "SECRET", "TOKEN"]);
+
+/** `PASSWORD` -> `ADMIN_PASSWORD` when the code says whose it is. */
+function ownedName(base: string, owner: () => string | undefined): string {
+  if (!UNOWNED_NAMES.has(base)) return base;
+  const prefix = toUpperSnake(owner() ?? "");
+  return /^[A-Z]/.test(prefix) && !prefix.endsWith(base) ? `${prefix}_${base}` : base;
+}
+
+/** The variable name: from the token format for a Bearer literal, else from the identifier the literal is assigned to (and its owner). */
+function envNameFor(before: string, type: SecretType, decision: Extract<SchemeDecision, { kind: "bearer" }> | undefined, owner: () => string | undefined): string {
+  return decision === undefined ? ownedName(baseName(before, type), owner) : bearerEnvName(before, decision.format);
 }
 
 function uniqueName(base: string, taken: ReadonlySet<string>): string {
@@ -260,10 +271,19 @@ function linkedEditRefusal(stepFile: string | undefined, roots: readonly string[
 }
 
 /**
+ * Why moving the literal to `process.env` would be wrong although the syntax allows it: client-side code, a seed or
+ * reset script that loads no env file, or a value the code compares.
+ */
+function unsafeMoveReason(projectRoot: string, file: string, source: string, at: { line: string; literal: Literal } | undefined): string | undefined {
+  return clientSideReason(file, source) ?? seedScriptReason(projectRoot, file, source) ?? (at === undefined ? undefined : silentChangeReason(source, at.line, at.literal));
+}
+
+/**
  * Fixer for `hardcoded-secret` (severity critical/warning). Replaces the quoted secret literal on
  * the reported line with `process.env.NAME` and documents `NAME=` (empty) in `.env.example`.
  * It never guesses: a line with several candidate literals, a template with `${}` or a multi-line
- * value is skipped. It does not handle a finding in a test, example, benchmark or documentation file
+ * value is skipped. A seed or reset script that loads no env file is left manual (see {@link seedScriptReason}).
+ * It does not handle a finding in a test, example, benchmark or documentation file
  * (the value there is sample data, and rewriting a fixture to read the environment would break it) nor
  * a Bearer token, a Basic credential or a URL with credentials (see {@link MANUAL_SECRET_CODES}); all stay `manual`. The secret value is only ever held in memory and never appears in a fix.
  */
@@ -295,11 +315,11 @@ export class SecretsToEnvFixer implements Fixer {
     if (refusal !== undefined) return refusal;
     const source = this.read(projectRoot, file);
     if (source === undefined) return undefined;
-    const reason = falsePositiveReason(issue, source) ?? clientSideReason(file, source);
+    const reason = falsePositiveReason(issue, source);
     if (reason !== undefined) return reason;
     const line = source.split("\n")[issue.line - 1];
     const picked = line === undefined ? undefined : pickSecretLiteral(line);
-    return picked === undefined || line === undefined ? undefined : silentChangeReason(source, line, picked.literal);
+    return unsafeMoveReason(projectRoot, file, source, line === undefined || picked === undefined ? undefined : { line, literal: picked.literal });
   }
 
   /**
@@ -334,7 +354,7 @@ export class SecretsToEnvFixer implements Fixer {
     const before = line.slice(0, literal.start);
     const ordinary = ordinaryValueReason(type, literal.inner, IDENT_BEFORE.exec(before)?.[1]);
     if (ordinary !== undefined) return ordinary;
-    const unsafe = clientSideReason(file, source) ?? silentChangeReason(source, line, literal);
+    const unsafe = unsafeMoveReason(projectRoot, file, source, { line, literal });
     if (unsafe !== undefined) return unsafe;
     const offset = lines.slice(0, step.line - 1).reduce((total, earlier) => total + earlier.length + 1, 0) + literal.start;
     const position = notAnExpressionReason(file, source, offset);
@@ -342,12 +362,13 @@ export class SecretsToEnvFixer implements Fixer {
     const schemeMatch = SCHEME_LITERAL.exec(literal.inner);
     const decision = schemeMatch?.[1] === undefined || schemeMatch[2] === undefined ? undefined : decideScheme(literal.inner, schemeMatch[1], schemeMatch[2]);
     if (decision?.kind === "skip") return decision.reason;
-    const name = uniqueName(envNameFor(before, type, decision), taken);
+    const name = uniqueName(envNameFor(before, type, decision, () => ownerOfLiteral(file, source, offset)), taken);
     taken.add(name);
     const replacement = decision === undefined ? `process.env.${name}` : `\`${decision.scheme} \${process.env.${name}}\``;
     lines[step.line - 1] = `${before}${replacement}${line.slice(literal.end)}`;
     const title = `Move secret in ${step.file}:${step.line} to process.env.${name}${decision === undefined ? "" : ' (keeps the "Bearer " prefix)'}`;
     const history = warningsFor(checkHistory(historyRoot, step.file, literal.inner), decision === undefined ? undefined : bearerWarning(name));
+    const unloaded = noEnvLoaderWarning(projectRoot, name, source);
     return {
       id: `hardcoded-secret|${title}`,
       fixClass: "hardcoded-secret",
@@ -357,7 +378,7 @@ export class SecretsToEnvFixer implements Fixer {
         { file: step.file, content: lines.join("\n") },
         { file: ".env.example", content: buildEnvExample(projectRoot, [name]) },
       ],
-      warnings: history,
+      warnings: unloaded === undefined ? history : [...history, unloaded],
       removesSecret: true,
     };
   }

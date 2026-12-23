@@ -119,6 +119,30 @@ export function isPlaceholder(value: string): boolean {
 }
 
 /**
+ * Text that stands for a value filled in elsewhere: `$password`, `${pwd}`, `{{password}}`, `{password}`, `:password`,
+ * `%s`, `%PASSWORD%`. A bare `$word` counts only when it is upper case or names a credential field, so a password
+ * that merely starts with `$` stays reported.
+ */
+const VARIABLE_REFERENCES: readonly RegExp[] = [
+  /^\$(?:\{[A-Za-z_][\w.]*\}|\([^()]*\)|\d)$/,
+  /^\$[A-Z_][A-Z0-9_]*$/,
+  /^\$_?[A-Za-z_]*(?:[Pp]ass(?:word|wd)?|[Pp]wd|[Ss]ecret|[Tt]oken|[Uu]ser(?:[Nn]ame)?)$/,
+  /^\{\{?\s*[A-Za-z_][\w.]*\s*\}?\}$/,
+  /^:[A-Za-z_]\w*$/,
+  /^%(?:s|[A-Za-z_]\w*%|\([A-Za-z_]\w*\)s)$/,
+];
+
+/**
+ * Whether a value is only a variable placeholder, as in `WHERE password = '$password'`.
+ *
+ * @param value - Whole value
+ * @returns True when the value refers to something else and holds no credential
+ */
+export function isVariableReference(value: string): boolean {
+  return VARIABLE_REFERENCES.some((pattern) => pattern.test(value));
+}
+
+/**
  * Is non secret literal.
  *
  * @param value - Value

@@ -13,12 +13,14 @@
 
 import { decodeBasicCredentials, MIN_BASIC_TOKEN_LENGTH, parseCredentialPair } from "./basic-credentials.js";
 import { TOKEN_FORMATS } from "./secret-formats.js";
+import { isKeyMaterialName, looksLikeNamedKeyValue } from "./secret-named-keys.js";
 import { createLazyLineLocator, type LineLocator } from "../utils/line-index.js";
 import { isKnownExampleValue, isPlaceholderToken, KNOWN_EXAMPLE_VALUES, isFakeTestValue } from "../utils/known-example-values.js";
 import { isTestOrFixturePath } from "../utils/non-production-path.js";
 import type { DetectedSecret, FindSecretsOptions, SecretMatch, SecretType } from "./secret-formats.js";
 import {
-  isExposedEnvValue, isLocalDefaultCredentialUrl, isPlaceholder, isSamplePassword, isSensitiveKey, safeDecode, shannonEntropy, tryParseUrl,
+  isExposedEnvValue, isLocalDefaultCredentialUrl, isPlaceholder, isSamplePassword, isSensitiveKey, isVariableReference, safeDecode,
+  shannonEntropy, tryParseUrl,
 } from "./secret-values.js";
 
 export type { DetectedSecret, FindSecretsOptions, SecretMatch, SecretType } from "./secret-formats.js";
@@ -178,16 +180,23 @@ const MIN_SECRET_LITERAL_ENTROPY = 3.5;
 /** Words that mark a value as sample data, wherever they sit in it (`your-api-key-here`, `dummy_secret_...`). */
 const SAMPLE_VALUE_WORDS = /your|example|dummy|test|fake|mock|sample|placeholder|change-?me|xxx/i;
 
-/**
- * A value that reads as random key material: long, one token, mixed characters with a digit,
- * high entropy, and neither a placeholder, a sample, a URL, a path nor an interpolation.
- */
+/** A value that cannot be key material whatever its name: interpolated, a sample, a URL or a path. */
+const isNotKeyMaterial = (value: string): boolean =>
+  value.includes("${") || isPlaceholder(value) || isSampleCredential(value) || SAMPLE_VALUE_WORDS.test(value) ||
+  value.includes("://") || /^(?:[A-Za-z]:)?[\\/~.]/.test(value);
+
+/** A value that reads as random key material: long, one token, mixed characters with a digit and high entropy. */
 function looksLikeSecretLiteral(value: string): boolean {
-  if (value.length < MIN_SECRET_LITERAL_LENGTH || /\s/.test(value) || value.includes("${")) return false;
-  if (isPlaceholder(value) || isSampleCredential(value) || SAMPLE_VALUE_WORDS.test(value)) return false;
-  if (value.includes("://") || /^(?:[A-Za-z]:)?[\\/~.]/.test(value)) return false;
+  if (value.length < MIN_SECRET_LITERAL_LENGTH || /\s/.test(value)) return false;
   const classes = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((re) => re.test(value)).length;
   return classes >= 2 && /\d/.test(value) && shannonEntropy(value) >= MIN_SECRET_LITERAL_ENTROPY;
+}
+
+/** Whether a quoted literal assigned to `name` is a hardcoded key. */
+function isSecretNamedLiteral(name: string, value: string): boolean {
+  if (isNotKeyMaterial(value)) return false;
+  if (isSensitiveKey(name, new Set()) && looksLikeSecretLiteral(value)) return true;
+  return isKeyMaterialName(name) && looksLikeNamedKeyValue(value);
 }
 
 /**
@@ -232,8 +241,8 @@ const ASSIGNMENT_RULES: readonly AssignmentRule[] = [
   },
   {
     regex: SECRET_NAMED_ASSIGNMENT, type: "api_key", confidence: 0.6,
-    description: "Secret-named key assigned a random-looking literal", valueGroup: 4, skipWhenCovered: true,
-    qualifies: (value, match) => isSensitiveKey(match[1] ?? "", new Set()) && looksLikeSecretLiteral(value),
+    description: "Secret-named key assigned a hardcoded literal", valueGroup: 4, skipWhenCovered: true,
+    qualifies: (value, match) => isSecretNamedLiteral(match[1] ?? "", value),
   },
 ];
 
@@ -314,7 +323,7 @@ function isDroppedPlaceholder(rule: TextRule, match: RegExpMatchArray, options: 
   if (DECLARED_STAND_IN.test(value)) return true;
   if (options.file !== undefined && isTestOrFixturePath(options.file) && isFakeTestValue(value)) return true;
   if (rule.valueGroup === undefined) return isKnownExampleValue(value);
-  return isPlaceholder(value) || KNOWN_EXAMPLE_VALUES.has(value) || isLocalDefaultCredentialUrl(value);
+  return isPlaceholder(value) || isVariableReference(value) || KNOWN_EXAMPLE_VALUES.has(value) || isLocalDefaultCredentialUrl(value);
 }
 
 /**

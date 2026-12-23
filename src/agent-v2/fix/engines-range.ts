@@ -1,15 +1,17 @@
 /**
  * Where a Node.js range for `engines.node` comes from. A fixed number would be wrong for most projects, so the range is
- * read from what the project itself depends on: a framework or bundler that refuses to run on an older Node.js sets the
- * lowest Node.js the project can claim. Only dependencies whose requirement is documented by their authors are listed;
- * anything else gets no rule and the caller falls back to {@link FALLBACK_ENGINES_NODE}.
+ * derived from what the project says it runs on (version files, Dockerfiles, CI: `node-sources.ts`) and from what it
+ * depends on: a framework or bundler that refuses to run on an older Node.js sets the lowest Node.js the project can
+ * claim (only requirements documented by their authors are listed). With no reliable source, or sources that
+ * disagree, {@link decideEnginesRange} gives no range and the fix is left to a person.
  */
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { stripBom } from "../../shared/json-text.js";
+import { readNodeDeclarations, type NodeDeclaration, type NodeVersion } from "./node-sources.js";
 
-/** Written only when no dependency of the project sets a minimum. It is a default, not a derived value. */
+/** A default for advice texts only, when nothing can be derived. The fixer never writes it. */
 export const FALLBACK_ENGINES_NODE = ">=18.0.0";
 
 /** What decided the range: the dependency and its declared version range, and what that dependency needs. */
@@ -109,20 +111,87 @@ export function deriveEnginesRange(pkg: Record<string, unknown>): EnginesDerivat
   };
 }
 
+/** A version with its unwritten parts read as `missing` (0 for "lowest of the line", Infinity for "newest"). */
+function triple(version: NodeVersion, missing: number): [number, number, number] {
+  return [version.major, version.minor ?? missing, version.patch ?? missing];
+}
+
+/** Whether a version is allowed by a range of `^a.b.c` and `>=a.b.c` alternatives (the only forms in {@link RULES}). */
+function satisfies(version: NodeVersion, range: string): boolean {
+  const actual = triple(version, Number.MAX_SAFE_INTEGER);
+  return range.split("||").some((alternative) => {
+    const [, operator, major, minor, patch] = /^\s*(\^|>=)(\d+)\.(\d+)\.(\d+)\s*$/.exec(alternative) ?? [];
+    const minimum = [Number(major), Number(minor), Number(patch)] as const;
+    return (operator !== "^" || version.major === minimum[0]) && !isHigher(minimum, actual);
+  });
+}
+
+type Declared = NodeDeclaration & { version: NodeVersion };
+
+const describe = (all: readonly NodeDeclaration[]): string => [...new Set(all.map((d) => `${d.file} (${d.text})`))].join(", ");
+
+/** Two kinds of source that name no major version in common, or undefined when all of them overlap. */
+function disagreement(declared: readonly Declared[]): string | undefined {
+  const kinds = [...new Set(declared.map((d) => d.kind))].map((kind) => declared.filter((d) => d.kind === kind));
+  for (const [index, first] of kinds.entries()) {
+    const majors = new Set(first.map((d) => d.version.major));
+    const other = kinds.slice(index + 1).find((group) => !group.some((d) => majors.has(d.version.major)));
+    if (other !== undefined) return `the Node.js versions of this project disagree: ${describe(first)} against ${describe(other)}`;
+  }
+  return undefined;
+}
+
+/** What {@link decideEnginesRange} answers: the range to write, or why a person has to choose it. */
+export type EnginesDecision = { ok: true; range: string; source: string; explanation: string } | { ok: false; reason: string };
+
+/**
+ * The `engines.node` range of a project: its lowest declared Node.js version, or the requirement of its dependencies.
+ * No range when a declaration cannot be read, when the sources disagree, when a declared version is too old for a
+ * dependency, or when there is no source at all.
+ *
+ * @param projectRoot - The real project folder
+ * @param pkg - Parsed `package.json`
+ * @returns The range and what it came from, or the reason the field is left to a person
+ */
+export function decideEnginesRange(projectRoot: string, pkg: Record<string, unknown>): EnginesDecision {
+  const manual = (why: string): EnginesDecision => ({ ok: false, reason: `${why}: add engines.node by hand` });
+  const all = readNodeDeclarations(projectRoot);
+  const unreadable = all.filter((d) => d.version === "unknown");
+  if (unreadable.length > 0) return manual(`cannot tell which Node.js version ${describe(unreadable)} means`);
+  const declared = all.filter((d): d is Declared => typeof d.version === "object");
+  const dependency = deriveEnginesRange(pkg);
+  const needed = dependency.origin === "derived" ? dependency : undefined;
+  if (declared.length === 0) {
+    if (needed !== undefined) return { ok: true, range: needed.range, source: needed.source, explanation: needed.explanation };
+    return manual("no reliable source for the range: no dependency of the project sets a Node.js minimum, and no Dockerfile, CI configuration or version file (such as .nvmrc) names a version");
+  }
+  const conflict = disagreement(declared);
+  if (conflict !== undefined) return manual(conflict);
+  const tooOld = needed === undefined ? [] : declared.filter((d) => !satisfies(d.version, needed.range));
+  if (needed !== undefined && tooOld.length > 0) return manual(`${needed.source} needs Node.js ${needed.range}, but the project also declares ${describe(tooOld)}`);
+  const floor = declared.map((d) => triple(d.version, 0)).reduce((low, next) => (isHigher(low, next) ? next : low));
+  const source = describe(declared);
+  // A dependency's own range is kept unless the project's floor is a newer major than anything that range starts at.
+  const newestStart = needed === undefined ? 0 : Math.max(...[...needed.range.matchAll(/(\d+)\.\d+\.\d+/g)].map((m) => Number(m[1])));
+  if (needed !== undefined && floor[0] <= newestStart) return { ok: true, range: needed.range, source: `${needed.source} and ${source}`, explanation: `derived from ${needed.source}, and allowed by every declared version: ${source}` };
+  const range = `>=${floor.join(".")}`;
+  return { ok: true, range, source, explanation: `derived from the lowest Node.js version the project declares: ${source}` };
+}
+
 /** The `engines.node` suggestion for a project folder. */
 export interface NodeEnginesSuggestion {
   /** The range to suggest. */
   range: string;
-  /** True when a dependency of the project decided it; false when it is only the {@link FALLBACK_ENGINES_NODE} default. */
+  /** True when the project's files or dependencies decided it; false when it is only the {@link FALLBACK_ENGINES_NODE} default. */
   derived: boolean;
-  /** The dependency and its declared range that decided it (`vite ^7.1.0`), or a plain statement that nothing did. */
+  /** What decided it (`vite ^7.1.0`, `.nvmrc (20)`), or why nothing did. */
   source: string;
 }
 
 /**
  * The `engines.node` range to suggest for the project in `projectRoot`, by the same rules `muraqib-agent fix` writes
- * (see {@link deriveEnginesRange}). A missing, unreadable or invalid `package.json` gives the labelled fallback, never
- * an error: the config audit reports those cases on its own.
+ * (see {@link decideEnginesRange}). A missing, unreadable or invalid `package.json` is read as empty, never an error:
+ * the config audit reports those cases on its own. When nothing can be derived the labelled default is returned.
  *
  * @param projectRoot - Folder that holds `package.json`
  * @returns The range, whether it was derived, and what it was derived from
@@ -134,6 +203,6 @@ export function suggestNodeEngines(projectRoot: string): NodeEnginesSuggestion {
   } catch {
     parsed = undefined;
   }
-  const derivation = deriveEnginesRange(isRecord(parsed) ? parsed : {});
-  return { range: derivation.range, derived: derivation.origin === "derived", source: derivation.origin === "derived" ? derivation.source : "no dependency of the project sets a Node.js minimum" };
+  const decision = decideEnginesRange(projectRoot, isRecord(parsed) ? parsed : {});
+  return decision.ok ? { range: decision.range, derived: true, source: decision.source } : { range: FALLBACK_ENGINES_NODE, derived: false, source: decision.reason };
 }

@@ -101,7 +101,7 @@ export class DependencyGraph {
         this.declaredPackages.set(name, {
           name,
           declaredVersion,
-          installedVersion: installed?.version ?? lockedVersion(name, declaredVersion) ?? declaredVersion.replace(/[\^~]/g, ""),
+          installedVersion: installed?.version ?? lockedVersion(name, declaredVersion)?.version ?? declaredVersion.replace(/[\^~]/g, ""),
           dependencyType: section.type,
           dependencies: installed?.dependencies,
           devDependencies: installed?.devDependencies,
