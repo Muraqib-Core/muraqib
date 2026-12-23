@@ -86,7 +86,7 @@ describe("programs run while printing diffs", () => {
 
     // A signed commit plus `log.showSignature` makes a plain `git log` run `gpg.program`.
     const gpg = plant("gpg.sh");
-    fs.appendFileSync(gpg.script, `echo "-----BEGIN PGP SIGNATURE-----"\necho "-----END PGP SIGNATURE-----"\necho "[GNUPG:] SIG_CREATED " >&2\n`);
+    fs.appendFileSync(gpg.script, `cat >/dev/null\necho "-----BEGIN PGP SIGNATURE-----"\necho "-----END PGP SIGNATURE-----"\necho "[GNUPG:] SIG_CREATED " >&2\n`);
     git(repo, "config", "gpg.program", gpg.script);
     fs.appendFileSync(path.join(repo, "src/config.ts"), "export const b = 2;\n");
     git(repo, "commit", "-q", "-S", "-m", "signed", "src/config.ts");
