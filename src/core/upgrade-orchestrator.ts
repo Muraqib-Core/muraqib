@@ -1,3 +1,4 @@
+import { escapeBlock } from "../utils/safe-output.js";
 import { ManagerCommandError, runManager } from "../utils/run-manager.js";
 import semver from "semver";
 import { log, error as logError, warn as logWarn } from "../shared/logger.js";
@@ -64,7 +65,7 @@ async function runCommand(step: MigrationStep, cwd: string, timeout: number): Pr
 }
 
 function tailLines(text: string, count: number): string {
-  return text.split(/\r?\n/).filter((line) => line.trim().length > 0).slice(-count).join("\n");
+  return escapeBlock(text.split(/\r?\n/).filter((line) => line.trim().length > 0).slice(-count).join("\n"));
 }
 
 /**

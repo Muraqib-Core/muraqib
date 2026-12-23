@@ -1,3 +1,4 @@
+import { sanitizeForDisplay } from "../../utils/safe-output.js";
 import type { AgentIssue, AgentSeverity } from "../../agent/types.js";
 import { redactText } from "../explain/redact.js";
 import type { FixOutcome, FixSessionResult } from "../fix/session.js";
@@ -108,7 +109,8 @@ function reviewSection(data: RunReportData): string[] {
  * @param data - What the run did
  * @returns Markdown text
  */
-export function buildRunReport(data: RunReportData): string {
+export function buildRunReport(rawData: RunReportData): string {
+  const data = sanitizeForDisplay(rawData);
   const before = severityCounts(data.planBefore);
   const after = data.planAfter === undefined ? undefined : severityCounts(data.planAfter);
   const applied = (data.applied?.outcomes ?? []).filter((o) => o.status === "applied").length;

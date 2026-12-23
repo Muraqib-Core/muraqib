@@ -2,6 +2,10 @@ name: Release VS Code extension
 
 # The extension has its own version (extension/package.json), separate from the npm package, so it is
 # released with its own tag: `git tag extension-v0.1.0 && git push origin extension-v0.1.0`.
+#
+# A tag runs the workflow file of the commit it points to, so the checks below cannot stop someone who can push tags
+# and edits this file. Restrict who may create release tags and put the tokens behind an approval environment:
+# see "Protecting publishing" in extension/DEVELOPMENT.md.
 on:
   push:
     tags:
@@ -19,13 +23,15 @@ jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # At job level so the Open VSX step's `if` can see it (a step's own env is not visible to its `if`).
-    env:
-      OVSX_PAT: ${{ secrets.OVSX_PAT }}
 
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history, so a later step can check that the tagged commit is part of main.
+          fetch-depth: 0
+          # Nothing here pushes, so do not leave the token in .git/config for install and build scripts to read.
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -46,6 +52,15 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # A tag on a commit outside main must never be published.
+      - name: Verify tagged commit is in main
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "Tagged commit $GITHUB_SHA is not in main"
+            exit 1
+          fi
 
       - name: Require the Marketplace token
         env:
@@ -85,19 +100,26 @@ jobs:
         working-directory: extension
 
       - name: Publish to the Visual Studio Marketplace
-        run: npm exec -- vsce publish --packagePath "muraqib-vscode-${VERSION}.vsix"
+        run: npm exec --no -- vsce publish --packagePath "muraqib-vscode-${VERSION}.vsix"
         working-directory: extension
         env:
           VERSION: ${{ steps.version.outputs.version }}
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
 
       # Open VSX (VSCodium, Cursor, Gitpod, ...) is optional: it is published only when OVSX_PAT is set.
+      # The token is in this step's env only, and a step's `if` cannot see that env, so the script checks it.
+      # ovsx comes from extension/package-lock.json (`npm ci`), so nothing is downloaded while the token is present.
       - name: Publish to Open VSX
-        if: ${{ env.OVSX_PAT != '' }}
-        run: npx --yes ovsx@1.2.0 publish "muraqib-vscode-${VERSION}.vsix"
+        run: |
+          if [ -z "$OVSX_PAT" ]; then
+            echo "OVSX_PAT is not set, skipping Open VSX."
+            exit 0
+          fi
+          npm exec --no -- ovsx publish "muraqib-vscode-${VERSION}.vsix"
         working-directory: extension
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
 
       - name: Create GitHub Release with the .vsix
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6

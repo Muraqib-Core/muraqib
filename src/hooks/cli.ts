@@ -4,6 +4,7 @@
  * Kept free of the rest of the CLI so a git hook starts fast: `bin/muraqib.js` loads this module
  * directly for `hook` commands instead of the full audit CLI.
  */
+import { escapeControls } from "../utils/safe-output.js";
 import path from "path";
 import { installAsciiOutput } from "../shared/ascii.js";
 import { relativePosix } from "../shared/paths.js";
@@ -58,11 +59,11 @@ const LOCATION_LABEL: Record<HooksLocation["kind"], string> = {
 function describeOutcome(outcome: HookOutcome, gitRoot: string): string {
   const file = relativePosix(gitRoot, outcome.file) || outcome.file;
   const note = outcome.reason === undefined ? "" : ` (${outcome.reason})`;
-  return `  ${outcome.action === "skipped" ? "!" : "✔"} ${outcome.hook}: ${outcome.action} ${file}${note}`;
+  return `  ${outcome.action === "skipped" ? "!" : "✔"} ${outcome.hook}: ${outcome.action} ${escapeControls(`${file}${note}`)}`;
 }
 
 function report(location: HooksLocation, outcomes: HookOutcome[]): void {
-  console.log(`Hooks directory: ${relativePosix(location.gitRoot, location.dir) || "."} (${LOCATION_LABEL[location.kind]})`);
+  console.log(`Hooks directory: ${escapeControls(relativePosix(location.gitRoot, location.dir) || ".")} (${LOCATION_LABEL[location.kind]})`);
   for (const outcome of outcomes) console.log(describeOutcome(outcome, location.gitRoot));
 }
 
@@ -88,7 +89,7 @@ async function runInstalledHook(parsed: HookArgs): Promise<number> {
   try {
     return hook === "pre-commit" ? await runPreCommit(parsed.project) : await runPrePush(parsed.project);
   } catch (error) {
-    console.error(`muraqib: ${hook} check failed to run (${error instanceof Error ? error.message : String(error)}), continuing`);
+    console.error(`muraqib: ${hook} check failed to run (${escapeControls(error instanceof Error ? error.message : String(error))}), continuing`);
     return 0;
   }
 }
@@ -129,7 +130,7 @@ export async function runHookCli(args: string[], cwd: string = process.cwd()): P
         return 1;
     }
   } catch (error) {
-    console.error("❌ Error:", error instanceof Error ? error.message : String(error));
+    console.error("❌ Error:", escapeControls(error instanceof Error ? error.message : String(error)));
     return 1;
   }
 }

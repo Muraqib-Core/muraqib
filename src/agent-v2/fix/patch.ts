@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { NO_DIFF_PROGRAMS } from "../../utils/git-safety.js";
 import { containsSecret } from "../explain/redact.js";
 import { readIfExists, resolveInside } from "./project-copy.js";
 
@@ -43,7 +44,7 @@ export function makePatch(originalRoot: string, modifiedRoot: string, files: rea
 function runDiff(cwd: string, contextLines?: number): string {
   const context = contextLines === undefined ? [] : [`-U${Math.max(0, Math.floor(contextLines))}`];
   try {
-    return execFileSync("git", ["-c", "core.autocrlf=false", "diff", "--no-index", "--no-color", "--no-prefix", ...context, "a", "b"], {
+    return execFileSync("git", ["-c", "core.autocrlf=false", "diff", "--no-index", ...NO_DIFF_PROGRAMS, "--no-color", "--no-prefix", ...context, "a", "b"], {
       cwd,
       encoding: "utf-8",
       maxBuffer: 32 * 1024 * 1024,

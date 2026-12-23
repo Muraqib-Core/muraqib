@@ -3,7 +3,7 @@ import { isJavaScriptFamily } from "../../../utils/module-kind.js";
 import { extensionOf } from "../../../utils/rule-extensions.js";
 import type { AgentIssue } from "../../../agent/types.js";
 import type { FixClass, PlanStep } from "../../types.js";
-import { readIfExists } from "../project-copy.js";
+import { linkRefusal, readIfExists } from "../project-copy.js";
 import { CATCH_SUFFIX, PLAIN_JAVASCRIPT, analyzeChain, type ChainAnalysis } from "./promise-chain.js";
 import { CLOSERS, OPENERS, locateStatement, type Statement } from "./statement-scan.js";
 import type { FixContext, FixDecision, Fixer, FixerResult, ProposedFix } from "../types.js";
@@ -393,8 +393,9 @@ function buildContext(step: PlanStep, projectRoot: string): StepContext | FixerR
   let source: string | undefined;
   try {
     source = readIfExists(projectRoot, step.file);
-  } catch {
-    return skip(step, `cannot read ${step.file}`);
+  } catch (error) {
+    // Says why, for instance that the path goes through a symbolic link.
+    return skip(step, error instanceof Error ? error.message : `cannot read ${step.file}`);
   }
   if (source === undefined) return skip(step, `${step.file} does not exist`);
   const masked = maskLiteralsAndComments(source);
@@ -441,6 +442,8 @@ function chainOutcome(code: string, file: string | undefined, line: number | und
 const CHAIN_WARNING = "The rejection is now logged with console.error instead of being unhandled. A script or CLI no longer fails with an error code because of it; replace the handler if the failure must stop the program or be reported.";
 
 function proposeChain(step: PlanStep, projectRoot: string): FixerResult | undefined {
+  const refusal = step.file === undefined ? undefined : linkRefusal(projectRoot, step.file.split("\\").join("/"));
+  if (refusal !== undefined) return skip(step, refusal);
   const outcome = chainOutcome(step.code, step.file, step.line, projectRoot);
   if (outcome === undefined) return step.code === THEN_CODE ? skip(step, step.file === undefined || step.line === undefined ? "the issue has no file or line" : `cannot read ${step.file}`) : undefined;
   const { analysis, source } = outcome;

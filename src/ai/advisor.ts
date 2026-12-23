@@ -211,10 +211,19 @@ export async function generateAdvisory(
       };
     }
 
+    const prompt = buildAdvisoryPrompt(filteredIssues);
+
+    if (payloadContainsSecret(prompt)) {
+      return {
+        success: false,
+        suggestions: [],
+        error: "A possible secret was found in the data to be sent; nothing was sent to Gemini.",
+        duration: Date.now() - startTime,
+      };
+    }
+
     // Initialize Generative AI client
     const client = await createGeminiClient(apiKey);
-
-    const prompt = buildAdvisoryPrompt(filteredIssues);
 
     noticeBeforeAiSend();
     const { value: response } = await withModelFallback(

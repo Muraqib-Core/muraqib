@@ -1,3 +1,4 @@
+import { escapeControls, sanitizeForDisplay } from "../../utils/safe-output.js";
 import * as x from "@clack/prompts";
 import { styleText } from "node:util";
 import type { ProjectContext } from "../core/context/project-context.js";
@@ -21,7 +22,7 @@ async function scanProject(context: ProjectContext, spinner: { stop: (message: s
 
 function failScan(err: unknown): never {
   const msg = err instanceof Error ? err.message : String(err);
-  console.log(styleText("red", `\nScan error: ${msg}\n`));
+  console.log(styleText("red", `\nScan error: ${escapeControls(msg)}\n`));
   return process.exit(1);
 }
 
@@ -50,7 +51,8 @@ async function choosePlan(plans: ResolutionPlan[]): Promise<ResolutionPlan | und
   return plan;
 }
 
-function printPlan(plan: ResolutionPlan): void {
+function printPlan(rawPlan: ResolutionPlan): void {
+  const plan = sanitizeForDisplay(rawPlan);
   const primaryChange = plan.changes[0];
   const problem = plan.findingsResolved[0]?.dependencyProblem;
   const advisoryCount = problem?.advisoryCount ?? 1;
@@ -114,7 +116,8 @@ async function confirmApply(): Promise<boolean> {
   return true;
 }
 
-function printVerification(result: ResolutionResult): void {
+function printVerification(rawResult: ResolutionResult): void {
+  const result = sanitizeForDisplay(rawResult);
   console.log("Verifying...");
   for (const step of result.verificationResults ?? []) {
     const icon = step.passed ? styleText("green", "✓") : styleText("red", "✗");
@@ -156,7 +159,7 @@ async function applyApprovedPlan(plan: ResolutionPlan, graph: DependencyGraph): 
 
   console.log("\nApplying approved resolution...");
   for (const c of plan.changes) {
-    console.log(styleText("green", `✓ ${c.packageName} ${c.currentVersion} → ${c.targetVersion}`));
+    console.log(styleText("green", `✓ ${escapeControls(`${c.packageName} ${c.currentVersion} → ${c.targetVersion}`)}`));
   }
 
   console.log("\nUpdating lockfile...");
@@ -172,18 +175,18 @@ async function applyApprovedPlan(plan: ResolutionPlan, graph: DependencyGraph): 
   console.log("");
 
   if (result.cancelled === true) {
-    console.log(styleText("yellow", `✗ ${result.message}`));
+    console.log(styleText("yellow", `✗ ${escapeControls(result.message)}`));
     process.exitCode = result.signal === "SIGTERM" ? EXIT_SIGTERM : EXIT_SIGINT;
     return;
   }
 
   if (result.status === "stale") {
-    console.log(styleText("red", `✗ ${result.message}`));
+    console.log(styleText("red", `✗ ${escapeControls(result.message)}`));
     return;
   }
 
   if (!result.applied) {
-    console.log(styleText("red", `✗ Failed to apply resolution: ${result.message}`));
+    console.log(styleText("red", `✗ Failed to apply resolution: ${escapeControls(result.message)}`));
     process.exitCode = 1;
     return;
   }
@@ -193,7 +196,7 @@ async function applyApprovedPlan(plan: ResolutionPlan, graph: DependencyGraph): 
   if (result.status === "applied") {
     console.log(styleText(["bold", "green"], "\nResolution completed successfully.\n"));
   } else {
-    console.log(styleText(["bold", "yellow"], `\n${result.message}\n`));
+    console.log(styleText(["bold", "yellow"], `\n${escapeControls(result.message)}\n`));
   }
   console.log(styleText("dim", RULE));
 }

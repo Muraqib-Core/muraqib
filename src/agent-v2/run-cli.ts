@@ -1,3 +1,4 @@
+import { escapeControls, sanitizeForDisplay } from "../utils/safe-output.js";
 import { TRUSTED_PROJECT_NOTICE } from "./fix/command-check.js";
 import { existsSync, mkdirSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -227,10 +228,10 @@ function suppressOptions(mode: FixSessionOptions["mode"], parsed: RunArgs, io: R
   return {
     async confirm(fix) {
       if (parsed.yes || !io.interactive) {
-        io.out(`  - not suppressed (needs your answer at a terminal; --yes does not give it): ${fix.title}\n`);
+        io.out(`  - not suppressed (needs your answer at a terminal; --yes does not give it): ${escapeControls(fix.title)}\n`);
         return false;
       }
-      io.out(`\n${fix.title}\n  ${fix.warnings.join("\n  ")}\n`);
+      io.out(`\n${escapeControls(fix.title)}\n  ${fix.warnings.map(escapeControls).join("\n  ")}\n`);
       return /^y(es)?$/i.test((await io.ask("Hide this finding with muraqib-ignore-secret (it is NOT fixed)? [y/N] ")).trim());
     },
   };
@@ -241,8 +242,8 @@ async function askDecisions(decisions: readonly FixDecision[], io: RunIo): Promi
   const answers = new Map<string, string>();
   for (const decision of decisions) {
     const keys = decision.options.map((o) => o.key);
-    const menu = decision.options.map((o) => `  ${o.key}: ${o.label}`).join("\n");
-    const answer = (await io.ask(`\n${decision.question}\n${menu}\nChoose ${keys.join("/")} (Enter to leave it): `)).trim();
+    const menu = decision.options.map((o) => `  ${o.key}: ${escapeControls(o.label)}`).join("\n");
+    const answer = (await io.ask(`\n${escapeControls(decision.question)}\n${menu}\nChoose ${keys.join("/")} (Enter to leave it): `)).trim();
     if (keys.includes(answer)) answers.set(decision.issueId, answer);
   }
   return answers;
@@ -254,14 +255,15 @@ function verifiedOf(result: FixSessionResult): FixSessionResult["outcomes"] {
 
 /** Findings `--offer-ignore-secret` could hide, listed apart from the fixes and labelled as hiding, never fixing. */
 function printSuppressible(result: FixSessionResult, io: RunIo): void {
-  const offered = (result.suppressions ?? []).filter((o) => o.status === "verified");
+  const offered = (sanitizeForDisplay(result.suppressions) ?? []).filter((o) => o.status === "verified");
   if (offered.length === 0) return;
   io.out(`Could be hidden with muraqib-ignore-secret (NOT fixes: the code stays as it is): ${offered.length}\n`);
   for (const o of offered.slice(0, MAX_LISTED)) io.out(`  - ${o.fix.title}\n      ${o.fix.warnings.join(" ")}\n`);
 }
 
 /** Prints the verified fixes, the rejected ones with their reasons and what was left, for one verification run. */
-function printVerification(result: FixSessionResult, io: RunIo, parsed: RunArgs): void {
+function printVerification(rawResult: FixSessionResult, io: RunIo, parsed: RunArgs): void {
+  const result = sanitizeForDisplay(rawResult);
   const verified = verifiedOf(result);
   const rejected = result.outcomes.filter((o) => o.status === "rejected");
   io.out(`Accepted fixes: ${verified.length}\n`);
@@ -279,7 +281,7 @@ function printVerification(result: FixSessionResult, io: RunIo, parsed: RunArgs)
 
 /** Prints the manual items with a reason (at most {@link MAX_LISTED}), the secret advice and the pointer to the rest. */
 function printLeft(plan: AgentPlan, io: RunIo): void {
-  const { listed, unexplained } = leftForYou(plan);
+  const { listed, unexplained } = leftForYou(sanitizeForDisplay(plan));
   io.out("Left for you:\n");
   if (listed.length === 0 && unexplained === 0) io.out("  nothing\n");
   for (const item of listed.slice(0, MAX_LISTED)) io.out(`  - [${item.severity}] ${item.code}${item.file === undefined ? "" : ` ${item.file}`}: ${item.note}\n`);
@@ -289,7 +291,7 @@ function printLeft(plan: AgentPlan, io: RunIo): void {
 
 /** Reminders that come with moved secrets (rotate them, set the variable, mind the type); nothing is printed when no secret moved. */
 function printRemember(result: FixSessionResult, io: RunIo): void {
-  const advice = secretAdvice(result);
+  const advice = secretAdvice(sanitizeForDisplay(result));
   if (advice.length > 0) io.out(`Remember:\n${advice.map((a) => `  - ${a}\n`).join("")}`);
 }
 
@@ -379,14 +381,14 @@ async function execute(parsed: RunArgs, io: RunIo): Promise<number> {
   if (parsed.aiFix) {
     const setup = setupAiFix(parsed.project, parsed.verifyCommands, parsed.dryRun);
     if ("blocked" in setup) {
-      io.err(`AI fix did not run: ${setup.blocked}\n`);
+      io.err(`AI fix did not run: ${escapeControls(setup.blocked)}\n`);
       return 1;
     }
     parsed.aiHook = setup.hook;
   }
   const code = await executeSteps(parsed, io);
   if (parsed.aiFailure === undefined) return code;
-  io.err(`AI fix did not do its job: ${parsed.aiFailure}\n`);
+  io.err(`AI fix did not do its job: ${escapeControls(parsed.aiFailure)}\n`);
   return Math.max(code, 1);
 }
 
@@ -397,7 +399,7 @@ async function executeSteps(parsed: RunArgs, io: RunIo): Promise<number> {
   if (!parsed.dryRun) {
     const blocker = applyBlocker(parsed.project, own === undefined ? [] : [own]);
     if (blocker !== undefined) {
-      io.err(`${blocker}\nTip: --dry-run shows what would be fixed without touching the project.\n`);
+      io.err(`${escapeControls(blocker)}\nTip: --dry-run shows what would be fixed without touching the project.\n`);
       return 1;
     }
   }
@@ -409,15 +411,15 @@ async function executeSteps(parsed: RunArgs, io: RunIo): Promise<number> {
   io.out("Step 1: audit and plan\n");
   const before = await auditNow(parsed);
   if (!before.plan.ok) {
-    io.err(`The audit could not run: ${before.plan.error ?? "unknown error"}\n`);
+    io.err(`The audit could not run: ${escapeControls(before.plan.error ?? "unknown error")}\n`);
     return 1;
   }
-  for (const line of planBrief(before.plan, parsed.all)) io.out(`  ${line}\n`);
+  for (const line of planBrief(sanitizeForDisplay(before.plan), parsed.all)) io.out(`  ${line}\n`);
 
   io.out("\nStep 2: verify the fixes on a temporary copy (your project is not touched)\n");
   const { result: dry, choices } = await verifyStep(parsed, io);
   if (!dry.ok) {
-    io.err(`The verification could not run: ${dry.error ?? "unknown error"}\n`);
+    io.err(`The verification could not run: ${escapeControls(dry.error ?? "unknown error")}\n`);
     return 1;
   }
   printVerification(dry, io, parsed);
@@ -482,17 +484,17 @@ async function confirmAndApply(parsed: RunArgs, io: RunIo, base: RunReportData, 
   const own = insideProject(parsed.project, report);
   const branch = createFixBranch(parsed.project, io.now(), own === undefined ? [] : [own]);
   if (!branch.ok) {
-    io.err(`${branch.reason}\n`);
+    io.err(`${escapeControls(branch.reason)}\n`);
     return 1;
   }
   io.out(`\nStep 4: apply on new branch ${branch.branch} (changes are not committed)\n`);
   const applied = await runFixSession(sessionOptions(parsed, "apply", choices, io));
   inheritTests(base.dry, applied);
   const done = applied.outcomes.filter((o) => o.status === "applied");
-  for (const o of done) io.out(`  - ${o.fix.title}\n`);
+  for (const o of done) io.out(`  - ${escapeControls(o.fix.title)}\n`);
   const failed = applied.outcomes.filter((x) => x.status === "rejected");
-  for (const o of failed) io.out(`  - NOT applied: ${o.fix.title}: ${o.note ?? "rejected by the verification"}\n`);
-  for (const o of (applied.suppressions ?? []).filter((x) => x.status === "applied")) io.out(`  - SUPPRESSED, not fixed: ${o.fix.title}\n`);
+  for (const o of failed) io.out(`  - NOT applied: ${escapeControls(`${o.fix.title}: ${o.note ?? "rejected by the verification"}`)}\n`);
+  for (const o of (applied.suppressions ?? []).filter((x) => x.status === "applied")) io.out(`  - SUPPRESSED, not fixed: ${escapeControls(o.fix.title)}\n`);
   return reaudit(parsed, io, { ...base, outcome: "applied", applied, branch: branch.branch, previous: branch.previous }, report, before, { applied: done.length, failed: failed.length, verified: count });
 }
 
@@ -511,7 +513,7 @@ async function reaudit(parsed: RunArgs, io: RunIo, data: RunReportData, report: 
   io.out("\nStep 5: audit the real project again\n");
   const after = await auditNow(parsed);
   if (!after.plan.ok) {
-    io.err(`The re-audit could not run: ${after.plan.error ?? "unknown error"}\n`);
+    io.err(`The re-audit could not run: ${escapeControls(after.plan.error ?? "unknown error")}\n`);
     return 1;
   }
   const introduced = newIssues(before.issues, after.issues, parsed.project);
@@ -527,7 +529,7 @@ async function reaudit(parsed: RunArgs, io: RunIo, data: RunReportData, report: 
   if (introduced.length > 0) {
     code = 1;
     io.out(`\n!! ${introduced.length} NEW ISSUE(S) APPEARED after the fixes:\n`);
-    for (const issue of introduced.slice(0, MAX_LISTED)) io.out(`   - [${issue.severity}] ${issue.code}${issue.file === undefined ? "" : ` ${issue.file}`}\n`);
+    for (const issue of sanitizeForDisplay(introduced.slice(0, MAX_LISTED))) io.out(`   - [${issue.severity}] ${issue.code}${issue.file === undefined ? "" : ` ${issue.file}`}\n`);
     io.out(`   Undo everything: git restore . && git clean -fd && git switch ${data.previous ?? "<previous branch>"}  (then git branch -D ${data.branch ?? "<branch>"})\n`);
   }
   if (counts.failed > 0) {

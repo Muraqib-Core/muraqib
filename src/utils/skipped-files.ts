@@ -12,11 +12,12 @@ import { toPosix } from "../shared/paths.js";
  * - `longLine`: a line over 2000 characters, minified or data rather than code
  * - `unreadable`: it could not be read (permissions, a broken symlink, deleted mid-scan)
  * - `undecodable`: it is not UTF-8 text (UTF-16, or binary content with NUL bytes)
+ * - `outsideProject`: a symbolic link leads to a file outside the project, which is not read
  */
-export type SkipReason = "tooLarge" | "longLine" | "unreadable" | "undecodable";
+export type SkipReason = "tooLarge" | "longLine" | "unreadable" | "undecodable" | "outsideProject";
 
 /** Reasons in the order the report lists them. */
-export const SKIP_REASONS: readonly SkipReason[] = ["tooLarge", "longLine", "unreadable", "undecodable"];
+export const SKIP_REASONS: readonly SkipReason[] = ["tooLarge", "longLine", "unreadable", "undecodable", "outsideProject"];
 
 /** How many files were skipped, in total and per reason (only reasons that occurred are present). */
 export interface SkippedSummary {
@@ -68,6 +69,7 @@ const REASON_LABELS: Readonly<Record<SkipReason, string>> = {
   longLine: "line over 2000 characters",
   unreadable: "unreadable",
   undecodable: "not UTF-8 text",
+  outsideProject: "link to a file outside the project",
 };
 
 /**

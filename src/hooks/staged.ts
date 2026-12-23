@@ -5,6 +5,7 @@
  * line numbers in the staged version); an unrelated old secret in a file you touch never matches.
  */
 import { runGit } from "../core/helpers/git-protection.js";
+import { NO_DIFF_PROGRAMS } from "../utils/git-safety.js";
 import type { SecretScanTarget } from "../core/secret-guard.js";
 
 /** Decodes a git-quoted path (`"a\tb"`, octal escapes) into the real path. */
@@ -76,7 +77,7 @@ export function parseAddedLines(patch: string): SecretScanTarget[] {
  */
 export function readStagedAdditions(gitRoot: string): SecretScanTarget[] {
   const { status, stdout } = runGit(
-    ["-c", "core.quotepath=off", "diff", "--cached", "-U0", "--no-color", "--no-ext-diff", "--diff-filter=ACMR", "--src-prefix=a/", "--dst-prefix=b/"],
+    ["-c", "core.quotepath=off", "diff", "--cached", "-U0", "--no-color", ...NO_DIFF_PROGRAMS, "--diff-filter=ACMR", "--src-prefix=a/", "--dst-prefix=b/"],
     gitRoot
   );
   if (status !== 0) throw new Error("git diff --cached failed");

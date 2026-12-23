@@ -1,3 +1,4 @@
+import { escapeControls, sanitizeForDisplay } from "../utils/safe-output.js";
 import { scanCoverageLines } from "./scan-coverage.js";
 /**
  * Interactive (Clack) presentation for the audit command.
@@ -64,7 +65,8 @@ export async function promptSecurityUrl(): Promise<string | undefined | null> {
 }
 
 /** Print the colour-coded report: overview, per-module issues, then next steps. */
-export function showReport(report: AuditReport, verbose = false): void {
+export function showReport(rawReport: AuditReport, verbose = false): void {
+  const report = sanitizeForDisplay(rawReport);
   const views = getModuleViews(report);
   x.note(renderOverview(views), "Results");
   const coverage = scanCoverageLines(report);
@@ -82,7 +84,7 @@ export function showReport(report: AuditReport, verbose = false): void {
 
 /** The de-duplicated fix list for the whole report, most severe first. */
 export function showFixes(report: AuditReport): void {
-  const fixes = groupFixes(collectIssues(report));
+  const fixes = groupFixes(collectIssues(sanitizeForDisplay(report)));
   if (fixes.length === 0) {
     x.log.info("No automatic recommendations were provided for these issues.");
     return;
@@ -104,7 +106,7 @@ export function showFixes(report: AuditReport): void {
 
 /** A paste-ready prompt for an AI assistant (Claude, ChatGPT, an IDE agent) to fix the findings. */
 export function showAssistantPrompt(report: AuditReport): void {
-  x.note(buildAssistantPrompt(report), "Paste this into your AI assistant");
+  x.note(buildAssistantPrompt(sanitizeForDisplay(report)), "Paste this into your AI assistant");
 }
 
 export type AfterReportAction = "fixes" | "ai" | "html" | "all" | "done";
@@ -149,7 +151,7 @@ export async function withSpinner<T>(label: string, task: () => Promise<T>): Pro
  */
 export function showIntro(projectRoot: string): void {
   x.intro("Muraqib audit");
-  x.log.info(`Project: ${projectRoot}`);
+  x.log.info(`Project: ${escapeControls(projectRoot)}`);
 }
 
 /**
