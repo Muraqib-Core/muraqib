@@ -9,6 +9,9 @@ import { compareVersions } from "../../../utils/version-compare.js";
 import { stripBom } from "../../../shared/json-text.js";
 import { readLockedVersions, type LockedVersionLookup } from "../../../utils/installed-version.js";
 
+import { findLockfile, readManifest, resolveLockedDependencies, type DeclaredDependency } from "./locked-dependencies.js";
+import { workspaceMembers } from "../../../shared/workspaces.js";
+
 interface PackageToScan {
   name: string;
   /** Name OSV is asked about: the real package behind an `npm:` alias. */
@@ -125,13 +128,9 @@ export class OsvScanner implements ScannerEngine {
       }
     }
 
-    const locked = readLockedPackages(context.projectPath);
-    const lockedVersion = readLockedVersions(context.projectPath);
-    const packagesToScan: PackageToScan[] = locked
-      ? this.fromLockfile(context.projectPath, packageMap, locked)
-      : Array.from(packageMap, ([name, meta]) => this.fromDeclaration(context.projectPath, name, meta, lockedVersion));
+    const { packagesToScan, unresolved, batched } = this.targets(context.projectPath, packageMap);
 
-    if (packagesToScan.length === 0) {
+    if (packagesToScan.length === 0 && unresolved.length === 0) {
       return {
         scanner: this.name,
         status: "success",
@@ -143,11 +142,13 @@ export class OsvScanner implements ScannerEngine {
     let hasNetworkErrors = false;
     let hasTimeouts = false;
     let successfulQueries = 0;
-    let skippedQueries = 0;
-    const diagnostics: string[] = [];
+    let skippedQueries = unresolved.length;
+    const diagnostics: string[] = unresolved.map(
+      (dep) => `Skipped ${dep.name}: '${dep.range}' did not resolve to an exact installed version.`
+    );
 
     let toQuery = packagesToScan;
-    if (locked) {
+    if (batched) {
       const narrowed = await this.withAdvisories(packagesToScan);
       if ("error" in narrowed) return { scanner: this.name, status: "failed", findings: [], error: narrowed.error };
       toQuery = narrowed.toQuery;
@@ -278,6 +279,70 @@ export class OsvScanner implements ScannerEngine {
       key: name,
       assumed: known === undefined,
     };
+  }
+
+  /** The versions to check, from whichever source knows them, and the declarations none of them settles. */
+  private targets(
+    projectPath: string,
+    declared: Map<string, { declaredVersion: string; dependencyType: DependencyType }>
+  ): { packagesToScan: PackageToScan[]; unresolved: DeclaredDependency[]; batched: boolean } {
+    // A workspace member has no lockfile of its own: the root one says what it installs.
+    const member = this.fromWorkspaceLockfile(projectPath);
+    if (member) return { packagesToScan: member.packages, unresolved: member.unresolved, batched: true };
+
+    const locked = readLockedPackages(projectPath);
+    if (locked) return { packagesToScan: this.fromLockfile(projectPath, declared, locked), unresolved: [], batched: true };
+
+    this.addWorkspaceMembers(projectPath, declared);
+    const lockedVersion = readLockedVersions(projectPath);
+    const packagesToScan = Array.from(declared, ([name, meta]) => this.fromDeclaration(projectPath, name, meta, lockedVersion));
+    return { packagesToScan, unresolved: [], batched: false };
+  }
+
+  /**
+   * What a workspace member installs according to the lockfile above it, direct and transitive;
+   * undefined when the project has its own lockfile or no ancestor lockfile lists it.
+   */
+  private fromWorkspaceLockfile(projectPath: string): { packages: PackageToScan[]; unresolved: DeclaredDependency[] } | undefined {
+    const root = path.resolve(projectPath);
+    const found = findLockfile(root);
+    if (!found || found.importer === ".") return undefined;
+    const lockfile = path.relative(root, found.file).split(path.sep).join("/");
+    const { packages, unresolved } = resolveLockedDependencies(root);
+    return {
+      unresolved,
+      packages: packages.map((locked) => {
+        // An alias is reported under its real name, which the root package.json does not declare as a key.
+        const direct = locked.declaredVersion !== undefined && !locked.declaredVersion.startsWith("npm:");
+        return {
+          name: locked.name,
+          registryName: locked.name,
+          declaredVersion: locked.declaredVersion ?? locked.version,
+          installedVersion: locked.version,
+          dependencyType: direct ? locked.dependencyType : "transitive",
+          file: direct ? "package.json" : lockfile,
+          key: direct ? locked.name : `${locked.name}@${locked.version}`,
+          assumed: false,
+        };
+      }),
+    };
+  }
+
+  /** Without a lockfile the workspace members' declarations are all that says what they use. */
+  private addWorkspaceMembers(
+    projectPath: string,
+    declared: Map<string, { declaredVersion: string; dependencyType: DependencyType }>
+  ): void {
+    for (const member of workspaceMembers(projectPath)) {
+      const manifest = readManifest(path.join(projectPath, member));
+      for (const type of ["dependencies", "devDependencies", "optionalDependencies"] as const) {
+        for (const [name, declaredVersion] of Object.entries(manifest?.[type] ?? {})) {
+          if (!declared.has(name) && !LOCAL_PROTOCOL.test(declaredVersion)) {
+            declared.set(name, { declaredVersion, dependencyType: type });
+          }
+        }
+      }
+    }
   }
 
   private installedCopy(projectPath: string, name: string): string | undefined {

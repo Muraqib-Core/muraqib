@@ -23,6 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `--osv` in a workspace member reads the root lockfile instead of guessing from the declared ranges; without a lockfile, the root also checks the members' declarations.
+- Circular imports through `tsconfig.json` `paths` are found.
+- Compose files with a suffix (`docker-compose.prod.yml`, `compose-dev.yaml`) are checked.
+- `FROM builder-${DEVICE}` is read as a stage reference, and Docker findings are no longer counted twice with the scan layer.
+- Decorated classes and default-exported declarations are no longer reported as unused exports.
+- Tracked env files that only hold `op://` or `$NAME` references are informational, and app store screenshots are not reported as large images.
 - **`muraqib-agent fix` no longer writes `engines.node >=18.0.0` as a default.** The range is derived from version files, Dockerfiles, CI configuration and dependencies; with no reliable source, or sources that disagree, the item is left to you. The audit's suggestion follows the same sources.
 - **`muraqib-agent fix` leaves passwords in seed and reset scripts that load no `.env` file.** Variables for a bare `password` are named after its user or object (`ADMIN_PASSWORD`), and a project with no visible `.env` loader gets a warning.
 - **A fix judged only by the re-audit now says so** (`accepted, re-audit only`). A secret fix in propose mode no longer reports `tests ok`: the tests never ran with it.

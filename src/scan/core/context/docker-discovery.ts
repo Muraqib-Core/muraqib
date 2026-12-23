@@ -11,16 +11,8 @@ export interface DockerDiscoveryResult {
 
 const IGNORE_DIRS: ReadonlySet<string> = new Set([...SKIPPED_DIR_NAMES, "vendor"]);
 
-const COMPOSE_NAMES = new Set([
-  "compose.yaml",
-  "compose.yml",
-  "docker-compose.yml",
-  "docker-compose.yaml",
-  "compose.override.yaml",
-  "compose.override.yml",
-  "docker-compose.override.yaml",
-  "docker-compose.override.yml",
-]);
+/** `compose.yml` and its variants (`docker-compose.prod.yml`, `compose.override.yaml`, `docker-compose-dev.yml`). */
+const COMPOSE_NAME = /^(?:docker-)?compose(?:[.-][\w.-]+)?\.ya?ml$/;
 
 const MAX_DEPTH = 10;
 
@@ -65,7 +57,7 @@ function readUnvisitedDir(dir: string, visited: Set<string>): fs.Dirent[] | unde
 function discoveryKind(lowerName: string): keyof DockerDiscoveryResult | undefined {
   if (lowerName === "dockerfile" || lowerName.startsWith("dockerfile.")) return "dockerfiles";
   if (lowerName === ".dockerignore") return "dockerignoreFiles";
-  if (COMPOSE_NAMES.has(lowerName)) return "composeFiles";
+  if (COMPOSE_NAME.test(lowerName)) return "composeFiles";
   return undefined;
 }
 
