@@ -1,4 +1,5 @@
 import type { SinkUse } from "./catalog.js";
+import type { CallStep } from "./summaries.js";
 
 /** Stable code of the finding: request input reaches SQL text without a check that makes it safe. */
 export const SQL_INJECTION_CODE = "SEC_SQL_INJECTION";
@@ -17,6 +18,8 @@ export interface SqlInjectionFinding {
   via: string[];
   /** A function on the way that was not followed. */
   through?: string;
+  /** Functions of the file the input was passed through, in order, with the line of each call. */
+  chain?: CallStep[];
 }
 
 /** The findings of one file. */

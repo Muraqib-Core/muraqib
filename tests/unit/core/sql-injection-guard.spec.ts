@@ -31,6 +31,23 @@ describe("SqlInjectionGuard", () => {
     expect(JSON.stringify(result)).not.toContain("secretcolumn");
   });
 
+  it("names the call chain from the controller to the SQL call, and never the query", async () => {
+    const code = [
+      "class UserRepository {",
+      "  findByName(name) { return db.query(`SELECT secretcolumn FROM users WHERE name = '${name}'`); }",
+      "}",
+      "const users = new UserRepository();",
+      "function lookup(filter) { return users.findByName(filter.name); }",
+      "export const list = (req, res) => lookup(req.query);",
+      "",
+    ].join("\n");
+    const result = await new SqlInjectionGuard(project({ "src/a.js": code })).run();
+    expect(result.issues).toHaveLength(1);
+    expect(result.issues[0]).toMatchObject({ location: { file: "src/a.js", line: 2 } });
+    expect(result.issues[0]?.message).toBe("src/a.js:2 request input from `req.query` (line 6) becomes part of the SQL text of `query()`; call chain: `lookup()` (line 6) -> `UserRepository.findByName()` (line 5)");
+    expect(JSON.stringify(result)).not.toContain("secretcolumn");
+  });
+
   it("names a function it did not follow", async () => {
     const result = await new SqlInjectionGuard(project({ "src/a.js": "function h(req) { db.query(`SELECT ${clean(req.query.c)} FROM t`); }\n" })).run();
     expect(result.issues[0]?.message).toContain("`clean()` on the way was not analysed");

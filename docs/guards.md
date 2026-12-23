@@ -108,7 +108,7 @@ Generated from every class that `extends BaseGuard` (the purpose comes from its 
 | `SecretGuard` | `src/core/secret-guard.ts` | Detects hardcoded secrets, in the added lines of a change or in a whole project, and reports them as {@link AuditIssue}s (see the file header). |
 | `SecurityGuard` | `src/core/security-guard.ts` | Probes a target URL for missing HTTP security headers and common web vulnerabilities. Severity levels used: error, warning, critical. |
 | `SecurityPatternsGuard` | `src/core/security-patterns-guard.ts` | Guard that reports insecure code patterns in a project's JavaScript and TypeScript source: disabled TLS verification, weak or default signing secrets, and `eval`, shell commands and SQL built from request input. Severity levels used: warning. |
-| `SqlInjectionGuard` | `src/core/sql-injection-guard.ts` | Guard that follows request input to SQL text with data-flow analysis inside each function (SQL injection, CWE-89). Severity levels used: warning. |
+| `SqlInjectionGuard` | `src/core/sql-injection-guard.ts` | Guard that follows request input to SQL text with data-flow analysis inside each function and through calls to functions of the same file (SQL injection, CWE-89). Severity levels used: warning. |
 <!-- AUTO:guards:end -->
 
 #### React guard in `muraqib audit`
@@ -147,7 +147,7 @@ It reads `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts` and `.cts` files a
 
 #### SQL injection guard (opt-in)
 
-`sql-injection-guard` follows request input through variables, branches and loops until it reaches SQL text (`SEC_SQL_INJECTION`, a `warning`). It is not part of a default audit; run it with `--modules sql-injection-guard`. Sources, sinks, accepted checks, limits and benchmark results: [[sql-injection]].
+`sql-injection-guard` follows request input through variables, branches, loops and calls to functions of the same file until it reaches SQL text (`SEC_SQL_INJECTION`, a `warning`). It is not part of a default audit; run it with `--modules sql-injection-guard`. Sources, sinks, accepted checks, limits and benchmark results: [[sql-injection]].
 
 #### Secret and env guards in `muraqib audit`
 
