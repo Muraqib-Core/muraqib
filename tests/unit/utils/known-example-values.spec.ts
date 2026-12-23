@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { isDocumentationOrTemplatePath, isKnownExampleValue, isPlaceholderToken, KNOWN_EXAMPLE_VALUES } from "../../../src/utils/known-example-values.js";
+import { isDocumentationOrTemplatePath, isFakeTestValue, isKnownExampleValue, isPlaceholderToken, KNOWN_EXAMPLE_VALUES } from "../../../src/utils/known-example-values.js";
 
 describe("known example values registry", () => {
   test.each([
@@ -55,5 +55,43 @@ describe("known example values registry", () => {
 
   test.each(["src/readme.ts", ".env", ".env.local", "src/config.ts", "docs/index.ts"])("%s is not", (file) => {
     expect(isDocumentationOrTemplatePath(file)).toBe(false);
+  });
+});
+
+const CYCLE = "1234567890abcdef".repeat(2);
+
+describe("self-declared fake values (test files only)", () => {
+  test.each([
+    `sk-test-${CYCLE}`,
+    `sk-fake-${"abc123".repeat(5)}`,
+    `sk-proj-dummy-${CYCLE}`,
+    `sk-ant-mock_${CYCLE}`,
+    `sk-test-key-${CYCLE}1234`,
+    `fake_api_key_${CYCLE}`,
+  ])("%s is made up", (value) => {
+    expect(isFakeTestValue(value)).toBe(true);
+  });
+
+  test("the test-only rule does not widen what is dropped outside tests", () => {
+    expect(isKnownExampleValue(`sk-test-${CYCLE}`)).toBe(false);
+    expect(isKnownExampleValue(`sk-ant-mock_${CYCLE}`)).toBe(false);
+  });
+
+  test.each([
+    "sk-test-" + "aB3dE5gH7jK9mN2pQ4rS6tU8vW0xYz",
+    "sk-test-" + "1234567890abcdef",
+    "sk-test-" + "abcdefghijklmnopqrstuvwxyz012345",
+    "sk-test-" + "1234567890abcdefg".repeat(2),
+    `sk-test-${CYCLE}Q`,
+    `sk-test-Zq8L2mVx9-${CYCLE}`,
+    `sk-${CYCLE}`,
+    `sk-testing-${CYCLE}`,
+    `sk-test${CYCLE}`,
+    `sk_test_${CYCLE}`,
+    `sk_live_${CYCLE}`,
+    `sk_live_test_${CYCLE}`,
+    `ghp_${CYCLE}abcd`,
+  ])("%s is not", (value) => {
+    expect(isFakeTestValue(value)).toBe(false);
   });
 });

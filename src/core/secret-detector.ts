@@ -14,7 +14,8 @@
 import { decodeBasicCredentials, MIN_BASIC_TOKEN_LENGTH, parseCredentialPair } from "./basic-credentials.js";
 import { TOKEN_FORMATS } from "./secret-formats.js";
 import { createLazyLineLocator, type LineLocator } from "../utils/line-index.js";
-import { isKnownExampleValue, isPlaceholderToken, KNOWN_EXAMPLE_VALUES } from "../utils/known-example-values.js";
+import { isKnownExampleValue, isPlaceholderToken, KNOWN_EXAMPLE_VALUES, isFakeTestValue } from "../utils/known-example-values.js";
+import { isTestOrFixturePath } from "../utils/non-production-path.js";
 import type { DetectedSecret, FindSecretsOptions, SecretMatch, SecretType } from "./secret-formats.js";
 import {
   isExposedEnvValue, isLocalDefaultCredentialUrl, isPlaceholder, isSamplePassword, isSensitiveKey, safeDecode, shannonEntropy, tryParseUrl,
@@ -277,13 +278,17 @@ function toMatch(rule: TextRule, match: RegExpMatchArray, lineAt: LineLocator, o
 
 /**
  * A documented example, an obvious placeholder or a local development URL with a default password is dropped when `ignorePlaceholders` is set (see `known-example-values.ts`):
- * a token-format match is judged as a whole, an assignment by its quoted value. A real-format key that is not a known example stays.
+ * a token-format match is judged as a whole, an assignment by its quoted value. In a test or fixture file (`options.file`)
+ * a self-declared dummy (`isFakeTestValue`) is dropped too. A real-format key that is not a known example stays.
  */
 function isDroppedPlaceholder(rule: TextRule, match: RegExpMatchArray, options: FindSecretsOptions): boolean {
   if (!options.ignorePlaceholders) return false;
-  if (rule.valueGroup === undefined) return rule.heuristic ? false : isKnownExampleValue(match[0]);
-  const value = match[rule.valueGroup];
-  return value !== undefined && (isPlaceholder(value) || KNOWN_EXAMPLE_VALUES.has(value) || isLocalDefaultCredentialUrl(value));
+  if (rule.heuristic && rule.valueGroup === undefined) return false;
+  const value = match[rule.valueGroup ?? 0];
+  if (value === undefined) return false;
+  if (options.file !== undefined && isTestOrFixturePath(options.file) && isFakeTestValue(value)) return true;
+  if (rule.valueGroup === undefined) return isKnownExampleValue(value);
+  return isPlaceholder(value) || KNOWN_EXAMPLE_VALUES.has(value) || isLocalDefaultCredentialUrl(value);
 }
 
 /**
