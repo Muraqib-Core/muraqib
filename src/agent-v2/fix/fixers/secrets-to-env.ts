@@ -213,6 +213,11 @@ const MANUAL_SECRET_CODES: ReadonlySet<string> = new Set(["SECRET_BEARER_TOKEN",
 /** The only files a `process.env` lookup can be written into; the audit also finds secrets in JSON, YAML, HTML, ... */
 const SCRIPT_FILE = /\.[cm]?[jt]sx?$/;
 
+/** Why one of the two files a secret fix edits is reached through a symbolic link in one of the trees, or `undefined`. */
+function linkedEditRefusal(file: string, roots: readonly string[]): string | undefined {
+  return roots.flatMap((root) => [linkRefusal(root, file), linkRefusal(root, ".env.example")]).find((reason) => reason !== undefined);
+}
+
 /**
  * Fixer for `hardcoded-secret` (severity critical/warning). Replaces the quoted secret literal on
  * the reported line with `process.env.NAME` and documents `NAME=` (empty) in `.env.example`.
@@ -271,7 +276,7 @@ export class SecretsToEnvFixer implements Fixer {
   private fixFor(step: PlanStep, projectRoot: string, taken: Set<string>, historyRoot: string): ProposedFix | string {
     if (step.file === undefined || step.line === undefined) return "the issue has no file/line";
     const file = step.file.replaceAll("\\", "/");
-    const refusal = [historyRoot, projectRoot].flatMap((root) => [linkRefusal(root, file), linkRefusal(root, ".env.example")]).find((reason) => reason !== undefined);
+    const refusal = linkedEditRefusal(file, [historyRoot, projectRoot]);
     if (refusal !== undefined) return refusal;
     const source = this.read(projectRoot, file);
     if (source === undefined) return `cannot read ${step.file}`;
