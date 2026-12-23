@@ -297,3 +297,17 @@ describe("ResolutionApplier.apply rollback", () => {
     expect(fs.readFileSync(path.join(dir, "package.json"), "utf8")).toBe(originalManifest);
   });
 });
+
+describe("ResolutionApplier.apply with a package.json written by a Windows editor", () => {
+  it("accepts a byte order mark and keeps it, with the CRLF line endings", async () => {
+    exec.mockResolvedValue("");
+    const { dir } = project({ dependencies: {} });
+    const file = path.join(dir, "package.json");
+    fs.writeFileSync(file, '\uFEFF{\r\n  "dependencies": {\r\n    "lodash": "^4.17.0"\r\n  }\r\n}\r\n', "utf8");
+
+    const result = await new ResolutionApplier(new DependencyGraph(dir)).apply(planFor([change("lodash", "4.17.0", "4.17.21")]), "approved");
+
+    expect(result.status).toBe("applied");
+    expect(fs.readFileSync(file, "utf8")).toBe('\uFEFF{\r\n  "dependencies": {\r\n    "lodash": "^4.17.21"\r\n  }\r\n}\r\n');
+  });
+});
