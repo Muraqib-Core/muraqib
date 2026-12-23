@@ -4,6 +4,7 @@
  */
 import type { AuditIssue, AuditResult } from "../core/types.js";
 import semver from "semver";
+import { warn } from "../shared/logger.js";
 import { createScanIssue, type DependencyProblemData, type OsvAdvisoryData } from "./core/findings/finding.js";
 import type { ValidationEngineName } from "./guard/core/engine-detector.js";
 import { createProjectContext } from "./core/context/project-context.js";
@@ -92,6 +93,7 @@ export async function runScanAudit(projectRoot: string, options: ScanAuditOption
     });
   } catch (error) {
     const diagnostic = error instanceof Error ? error.message : String(error);
+    if (options.enableAi === true) warn("[muraqib] AI advisory skipped: the scan layer did not complete.");
     report = {
       mode: options.mode ?? "build",
       engine: options.engine ?? "custom",

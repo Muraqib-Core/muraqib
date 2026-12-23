@@ -171,13 +171,19 @@ async function validateSemantics(
   }
 }
 
+/** How the AI review of unknown variables went: not asked, answered, or failed (the failure is already on stderr). */
+type EnvReview = "not-asked" | "answered" | "failed";
+
 /** Asks the AI fallback about variables the schema does not know. */
 async function addAiUnknownVariableFindings(
   unknownKeys: string[],
   parsed: ParsedEnvFiles,
   collector: FindingCollector
-): Promise<void> {
-  const aiErrors = await analyzeUnknownVariablesWithAi(unknownKeys, parsed.cleanEnv);
+): Promise<EnvReview> {
+  let review: EnvReview = "failed";
+  const aiErrors = await analyzeUnknownVariablesWithAi(unknownKeys, parsed.cleanEnv, () => {
+    review = "answered";
+  });
   for (const err of aiErrors) {
     const { field, meta } = locateField(err.path, parsed.registry);
     collector.add(createScanIssue({
@@ -193,6 +199,16 @@ async function addAiUnknownVariableFindings(
       key: field,
     }));
   }
+  return aiErrors.length > 0 ? "answered" : review;
+}
+
+/** Why `--ai-advisory` produced no advice although nothing failed. Silent after a failed review, which has its own line. */
+function reportNothingToAdvise(review: EnvReview, unknownCount: number): void {
+  if (review === "failed") return;
+  const sent = review === "not-asked"
+    ? "Nothing was sent to Gemini."
+    : `Gemini reviewed the metadata of ${unknownCount} unknown env variable(s) and flagged none.`;
+  warn(`[muraqib] AI advisory: no advice, because the scan layer found no security findings to advise on (only its .env and Docker security findings are used, not other findings or dependency vulnerabilities). ${sent}`);
 }
 
 /** How one scanner's failed/partial outcomes are reported. `partial` is absent when partial is not flagged. */
@@ -313,8 +329,9 @@ export class AuditRunner {
     if (options.enableAi === true && !canUseAi) {
       warn("[muraqib] AI advisory skipped: no API key found (set GEMINI_API_KEY or GOOGLE_API_KEY).");
     }
+    let review: EnvReview = "not-asked";
     if (unknownKeys.length > 0 && canUseAi) {
-      await addAiUnknownVariableFindings(unknownKeys, parsed, collector);
+      review = await addAiUnknownVariableFindings(unknownKeys, parsed, collector);
     }
 
     // 4. Scanner Engines (OSV + Compatibility + Docker)
@@ -342,6 +359,8 @@ export class AuditRunner {
         ...context.dependencies,
         ...context.devDependencies,
       });
+    } else if (canUseAi) {
+      reportNothingToAdvise(review, unknownKeys.length);
     }
 
     const mode = options.mode ?? "build";

@@ -278,13 +278,22 @@ export function shouldUseAI(
   return isAIAvailable && issueCount > 2;
 }
 
+function warnUnusableReview(): void {
+  warn("[muraqib] AI env review: Gemini's answer was not in the expected format. No advice was produced.");
+}
+
 /**
  * Ask the AI to review unknown env variables. Only structural metadata (name, classification, flags) is sent;
- * values and their lengths never leave the process. Fails closed (returns []) on any error.
+ * values and their lengths never leave the process. Fails closed (returns []) on any error, and says on stderr why.
+ *
+ * @param unknownKeys - Names the schema does not know
+ * @param runtimeEnv - The parsed environment, used only to derive the metadata
+ * @param onReviewed - Called when the model gave a usable answer, so a caller can tell "nothing flagged" from a failure
  */
 export async function analyzeUnknownVariablesWithAi(
   unknownKeys: string[],
-  runtimeEnv: Record<string, string>
+  runtimeEnv: Record<string, string>,
+  onReviewed?: () => void
 ): Promise<{ path: string[]; message: string }[]> {
   const apiKey = resolveApiKey();
   if (!apiKey || unknownKeys.length === 0) return [];
@@ -311,9 +320,15 @@ Respond with ONLY a raw JSON array: [{"path": ["VARIABLE_NAME"], "message": "exp
       ai.models.generateContent({ model, contents: prompt, config: { responseMimeType: "application/json" } }),
     { apiKey });
     const text = response.text?.trim();
-    if (!text) return [];
+    if (!text) {
+      warn("[muraqib] AI env review: Gemini returned an empty response. No advice was produced.");
+      return [];
+    }
     const parsed: unknown = JSON.parse(text);
-    if (!Array.isArray(parsed)) return [];
+    if (!Array.isArray(parsed)) {
+      warnUnusableReview();
+      return [];
+    }
     const out: { path: string[]; message: string }[] = [];
     for (const item of parsed) {
       if (
@@ -327,6 +342,8 @@ Respond with ONLY a raw JSON array: [{"path": ["VARIABLE_NAME"], "message": "exp
         });
       }
     }
+    if (out.length === 0 && parsed.length > 0) warnUnusableReview();
+    else onReviewed?.();
     return out;
   } catch (error) {
     const cause = error instanceof ModelRequestError ? error.cause : error;
