@@ -1,4 +1,5 @@
 import { describeLayers } from "./fix/capabilities.js";
+import type { AgentPlan } from "./types.js";
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { installAsciiOutput } from "../shared/ascii.js";
@@ -43,6 +44,8 @@ interface ParsedArgs {
   maxSteps?: number;
   explain: boolean;
   lang: ExplainLang;
+  /** True when `--lang` was typed. */
+  langGiven?: boolean;
   explainTop?: number;
   modules: string[];
   osv: boolean;
@@ -73,6 +76,7 @@ function parseArgs(args: readonly string[]): ParsedArgs | string {
       const v = value();
       if (v !== "ar" && v !== "en") return "--lang must be ar or en";
       parsed.lang = v;
+      parsed.langGiven = true;
     } else if (arg === "--explain-top") {
       const n = Number(value());
       if (!Number.isInteger(n) || n < 0) return "--explain-top needs a non-negative integer";
@@ -104,6 +108,18 @@ function planUsageProblem(parsed: ParsedArgs): { message: string } | undefined {
   return undefined;
 }
 
+/**
+ * What to say on stderr about `--explain`: why no model wrote the explanations, or that a flag which only shapes them was
+ * given without it. The text report already carries the note, so only a JSON run (or a failed audit) repeats it here.
+ */
+function explainNotice(parsed: ParsedArgs, plan: AgentPlan): string | undefined {
+  if (!parsed.explain) {
+    return parsed.explainTop === undefined && !parsed.langGiven ? undefined : "--lang and --explain-top have no effect without --explain.";
+  }
+  if (!plan.ok) return "nothing was explained and nothing was sent, because the audit could not run.";
+  return parsed.json ? plan.explainer?.notice : undefined;
+}
+
 /** `muraqib-agent plan`: returns the process exit code. */
 async function runPlanCli(args: readonly string[]): Promise<number> {
   if (args.includes("-h") || args.includes("--help")) {
@@ -130,6 +146,8 @@ async function runPlanCli(args: readonly string[]): Promise<number> {
   const finalPlan = parsed.explain && plan.ok ? await explainPlan(plan, { lang: parsed.lang, top: parsed.explainTop }) : plan;
   const shown = parsed.json && finalPlan.ok ? { ...finalPlan, verification: describeLayers(parsed.project) } : finalPlan;
   process.stdout.write(parsed.json ? formatPlanJson(shown) : formatPlanText(finalPlan, { all: parsed.all }));
+  const unexplained = explainNotice(parsed, finalPlan);
+  if (unexplained !== undefined) process.stderr.write(`[muraqib] AI explain: ${unexplained}\n`);
   return plan.ok ? 0 : 3;
 }
 
