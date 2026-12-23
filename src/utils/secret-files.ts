@@ -58,11 +58,10 @@ const isDirectory = (file: string): boolean => {
 
 /**
  * The tracked files plus the untracked ones git does not ignore, or `undefined` outside a git work tree (or when git
- * lists nothing, as in a folder the surrounding repository ignores). `core.fsmonitor` is switched off because the
- * audited repository's own configuration could otherwise make git run a command of its choosing.
+ * lists nothing, as in a folder the surrounding repository ignores).
  */
 function gitFiles(root: string): string[] | undefined {
-  const { status, stdout } = runGit(["-c", "core.fsmonitor=false", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], root);
+  const { status, stdout } = runGit(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], root);
   if (status !== 0 || stdout === "") return undefined;
   return [...new Set(stdout.split("\0").filter((file) => file !== ""))].flatMap((file) => {
     // A submodule is listed as one folder, an untracked nested repository as `folder/`: walk them.
