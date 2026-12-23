@@ -89,6 +89,12 @@ describe("runAuditWorkflow", () => {
     expect(mocked.runOptimizerAudit).not.toHaveBeenCalled();
   });
 
+  test("passes the given variables to the env and cache stages", async () => {
+    await runAuditWorkflow({ targetPath: "/p", silent: true, env: { PORT: "1" } });
+    expect(mocked.runEnvAudit).toHaveBeenCalledWith("/p", { env: { PORT: "1" } });
+    expect(mocked.runPerformanceAudit).toHaveBeenCalledWith({ PORT: "1" });
+  });
+
   test("the latency URL is used by every probe when it is the only one", async () => {
     const result = await runAuditWorkflow({ targetPath: "/p", latencyUrl: "http://localhost:3000", silent: true });
     expect(result.env.ok).toBe(true);

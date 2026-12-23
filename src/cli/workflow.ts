@@ -177,6 +177,7 @@ const WORKFLOW_STEPS: readonly WorkflowStep[] = [
         ...(ctx.options.presets ? { presets: ctx.options.presets } : {}),
         ...(ctx.options.schedule ? { schedule: ctx.options.schedule } : {}),
         ...(ctx.options.safe ? { safe: ctx.options.safe } : {}),
+        ...(ctx.options.env ? { env: ctx.options.env } : {}),
       }),
     report: reporter("Env validation", "All variables valid", "fail", "violation(s)"),
   },
@@ -184,7 +185,7 @@ const WORKFLOW_STEPS: readonly WorkflowStep[] = [
     key: "performance",
     title: "1️⃣1️⃣  PERFORMANCE CACHE",
     enabled: (o) => !o.skipPerformance,
-    run: () => runPerformanceAudit(),
+    run: (ctx) => runPerformanceAudit(ctx.options.env),
     report: reporter("Performance audit", "Cache performance optimal", "warn"),
   },
   {

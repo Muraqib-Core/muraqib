@@ -7,6 +7,7 @@ sources:
   - code: src/cli/index.ts
   - code: src/cli/commands.ts
   - code: src/cli/args.ts
+  - code: src/cli/audit-cli.ts
   - code: src/cli/workflow.ts
   - code: src/cli/audit-report.ts
   - code: src/cli/formatters.ts
@@ -33,9 +34,13 @@ old single file.
    resolved, and `runCommand` dispatches `audit`, `agent`, `context`, `tool-schema` and the
    interactive mode.
 
-## Which URLs the workflow runner probes
+## What the workflow runner takes from the project and the network
 
 The network latency, security-header and HTTP optimizer stages of the workflow runner (`src/cli/workflow.ts`) probe only a URL the user gave: `--url` serves all three, `--security-url` alone serves only the security stage. Without one they print `Skipped` and count as skipped, not passed. `runAuditWorkflow` and `runAudit` behave the same for library callers.
+
+The runner reads the `.env` files of the `--path` folder (or the working directory) as data for the env and cache stages (`src/cli/audit-cli.ts`, `AuditOptions.env`); real environment variables win.
+
+> ⚠️ The audited project is untrusted. Keep `preserveProcessEnv: true` in `src/cli/audit-cli.ts`: writing the project's `.env` into `process.env` lets it set `NODE_OPTIONS`, `PATH`, proxies or `NODE_TLS_REJECT_UNAUTHORIZED` for Muraqib and the commands it starts. A new stage that needs project variables must take them from `options.env`.
 
 ## `--skip-modules` is not a legacy flag
 
