@@ -12,7 +12,7 @@ sources:
   - code: src/scan/core/resolution/dependency-graph.ts
   - code: src/scan/core/resolution/resolution-applier.ts
   - code: tests/unit/utils/installed-version.spec.ts
-verified_at: 41c8b97
+verified_at: 5073412
 ---
 
 # Lock file reading
