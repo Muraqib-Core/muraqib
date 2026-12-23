@@ -41,6 +41,7 @@ async function runAgentCommand(options: ExtendedCliOptions): Promise<number> {
     failOnWarning: options.failOnWarning,
     failOn: options.failOn,
     maxIssues: options.maxIssues,
+    noIgnore: options.noIgnore,
   });
   const json = JSON.stringify(report, null, 2);
   if (options.output) writeFileSync(resolve(process.cwd(), options.output), json);

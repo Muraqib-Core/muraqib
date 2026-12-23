@@ -119,6 +119,7 @@ describe("SecretGuard (project scope)", () => {
     const root = makeTmpProject();
     roots.push(root);
     writeProjectFile(root, "src/aws.ts", `export const d = "${REAL_FORMAT_AWS}"; // ${SECRET_IGNORE_MARKER}\n`);
-    expect((await SecretGuard.forProject({ projectRoot: root }).execute()).issues).toEqual([]);
+    const issues = (await SecretGuard.forProject({ projectRoot: root, ci: false }).execute()).issues;
+    expect(issues.map((i) => i.code)).toEqual(["SECRET_SUPPRESSED"]);
   });
 });

@@ -2,7 +2,7 @@
 title: CLI usage
 type: reference
 created: 2026-11-04
-updated: 2026-12-21
+updated: 2026-12-23
 sources:
   - code: src/cli/args.ts
   - code: src/core/audit-exit-code.ts
@@ -52,6 +52,7 @@ muraqib audit --report -o "$GITHUB_STEP_SUMMARY"  # Markdown security scorecard
 | `--skip-modules <list>` | Comma-separated module names to leave out (same matching as `--modules`) |
 | `--fail-on <level>` | Lowest severity that exits `1`: `critical`, `error` (default), `warning` or `info`. Accepts `--fail-on x` and `--fail-on=x`. Any other value exits `2` and lists the valid ones. See [[ci]] for which level to pick |
 | `--fail-on-warning` | Synonym of `--fail-on warning`. With both flags the stricter (lower) level applies |
+| `--no-ignore` | Disregard `.muraqibignore` and `muraqib-ignore-secret`. Without it, suppressed secrets are still listed, and a critical one still fails the run in CI (see [[guards]]) |
 | `--baseline <file>` | Hide the findings the baseline file already accepts, so only new findings count (see [Baseline](#baseline-adopt-muraqib-on-an-existing-project)). A relative path is resolved against the project root. A missing or invalid file is an error (exit `1`) |
 | `--update-baseline` | Record the current findings as the baseline and exit `0`. Writes `.muraqib-baseline.json` in the project root, or the file named by `--baseline` |
 | `--prune` | With `--baseline <file>`: remove from the file the accepted findings that no longer occur. Adds nothing, and new findings still fail the run. Cannot be combined with `--update-baseline` (exit `2`) |
@@ -134,7 +135,7 @@ muraqib hook uninstall            # remove Muraqib's blocks (--pre-push: only th
 The hooks run whatever Muraqib git can find: the project's `node_modules/.bin/muraqib`, else a global `muraqib` on `PATH`. **Install it first** (`npm i -D @muraqib/core`): running `hook install` through `npx` alone writes the hooks but leaves nothing for them to run, and `install` warns you that secrets are not checked.
 
 - **Only staged content is scanned.** The pre-commit hook reads `git diff --cached` and inspects just the lines the commit adds, so the working tree and secrets committed long ago never get in the way. It runs in well under a second and exits `1` (blocking the commit) only for credentials that are almost certainly real: live Stripe/GitHub/AWS/Slack/`sk-` tokens, private keys, real values in a staged `.env`, and so on. Weaker or public-by-design matches (publishable keys, JWTs, `password = "..."`) are printed as warnings and never block. Secrets are masked in the output.
-- **False positive?** Add `muraqib-ignore-secret` to the line, bypass once with `git commit --no-verify`, or set `MURAQIB_SKIP_HOOKS=1`.
+- **False positive?** Add `muraqib-ignore-secret` to the line (`muraqib audit` in CI still fails on a critical secret on such a line, see [[guards]]), bypass once with `git commit --no-verify`, or set `MURAQIB_SKIP_HOOKS=1`.
 - **Pre-push** (opt-in) runs the security audit: leaked or tracked secrets in env files (config-guard) plus the scan layer (OSV vulnerabilities, Docker, env validation). Critical/error security findings block the push; other config hygiene and warnings are only counted. If a scanner cannot finish (for example offline) and nothing else blocks, it warns and lets the push through.
 - **Your existing hooks are safe.** Install never replaces a hook file: it adds one block between `# >>> muraqib <hook> >>>` and `# <<< muraqib <hook> <<<` markers (after the shebang, so a trailing `exec` cannot skip it), and uninstall removes exactly that block, restoring the file byte for byte. `core.hooksPath` is honoured, and with Husky the block goes into the editable `.husky/<hook>` file rather than the generated `.husky/_` stubs. A hook written in a non-shell language is left alone with a message.
 - **A broken hook never traps you.** Only findings block. A missing Muraqib binary, an unreadable index or a crash prints a warning and lets the git operation continue. A missing binary's warning says what was not checked and how to fix it; hooks installed by an older version get that message when you run `hook install` again.

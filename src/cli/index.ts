@@ -2,7 +2,7 @@
  * Muraqib CLI - Command Line Interface
  * Main entry point for running audits from the command line
  */
-import { FAIL_ON_FLAG, assertBaselineSupported, assertKnownArguments, expandInlineValues, ignoredPathWarning, parseArgs, resolveProjectRoot } from "./args.js";
+import { FAIL_ON_FLAG, NO_IGNORE_FLAG, assertBaselineSupported, assertKnownArguments, expandInlineValues, ignoredPathWarning, parseArgs, resolveProjectRoot } from "./args.js";
 import { runCommand, runScanLayer } from "./commands.js";
 import { installAsciiOutput } from "../shared/ascii.js";
 import { isMainModule } from "../shared/paths.js";
@@ -66,6 +66,9 @@ export async function runCli(typedArgs: string[]): Promise<number> {
       // The workflow runner judges whole modules (pass/fail) and has no severity levels, so a gate set with --fail-on would silently not apply
       if (args.includes(FAIL_ON_FLAG)) {
         throw new UsageError(usageMessage("--fail-on does not apply to the workflow runner (--skip-<module>, --url, --path, --upgrade, --safe, --presets, --schedule, --silent); run `muraqib audit` without those flags to use it."));
+      }
+      if (args.includes(NO_IGNORE_FLAG)) {
+        throw new UsageError(usageMessage("--no-ignore does not apply to the workflow runner; run `muraqib audit` without the workflow flags to use it."));
       }
       const { run: runWorkflowCli } = await import("./audit-cli.js");
       await runWorkflowCli();

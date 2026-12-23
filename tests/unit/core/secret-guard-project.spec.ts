@@ -52,17 +52,19 @@ describe("SecretGuard project scope", () => {
     expect(await scan(root)).toEqual([]);
   });
 
-  test("a line with muraqib-ignore-secret is skipped", async () => {
+  test("a line with muraqib-ignore-secret is only listed as suppressed outside CI", async () => {
     const root = project();
     writeProjectFile(root, "src/a.ts", `export const k = "${fakeSecret()}"; // muraqib-ignore-secret\n`);
-    expect(await scan(root)).toEqual([]);
+    const issues = (await SecretGuard.forProject({ projectRoot: root, ci: false }).execute()).issues;
+    expect(issues.map((i) => `${i.code}:${i.severity}:${i.location?.file}:${i.location?.line}`)).toEqual(["SECRET_SUPPRESSED:info:src/a.ts:1"]);
+    expect(JSON.stringify(issues)).not.toContain(fakeSecret().slice(0, 15));
   });
 
-  test("only .ts and .js are scanned by default", async () => {
+  test("every text file is scanned by default, and `extensions` narrows the scan", async () => {
     const root = project();
     writeProjectFile(root, "notes.md", `key: ${fakeSecret()}\n`);
     writeProjectFile(root, "src/a.ts", `export const k = "${fakeSecret()}";\n`);
-    expect(await scan(root)).toHaveLength(1);
+    expect(await scan(root)).toHaveLength(2);
     expect(await scan(root, { extensions: ["md"] })).toHaveLength(1);
   });
 

@@ -4,7 +4,7 @@
  * fixture (checked identical for the fixture, this repository and examples/ before the detectors were
  * removed). `.muraqibignore` is applied the way `collectAuditResults` applies it.
  */
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { EnvDocsGuard } from "../../../src/core/env-docs-guard.js";
 import { SecretGuard } from "../../../src/core/secret-guard.js";
 import type { AuditIssue } from "../../../src/core/types.js";
@@ -48,12 +48,14 @@ function fixture(): string {
 describe("project guards on a fixture project", () => {
   test("secrets: reports the key and the key in a comment, and a test file's key as a warning, not the weak example, certificate, marked or ignored files", async () => {
     const root = fixture();
-    const found = await secretFindings(root);
+    vi.stubEnv("CI", "");
+    const found = (await secretFindings(root)).filter((f) => !f.includes("SECRET_SUPPRESSED"));
     expect(found.map((f) => f.split(":").slice(0, 2).join(":"))).toEqual(["src/config.ts:1", "src/doc.ts:4", "tests/a.spec.ts:1"]);
     expect(found.every((f) => f.split(":")[2]?.startsWith("SECRET_"))).toBe(true);
     const issues = (await SecretGuard.forProject({ projectRoot: root }).execute()).issues;
     expect(issues.filter((issue) => issue.location?.file === "tests/a.spec.ts").map((issue) => issue.severity)).toEqual(["warning"]);
     expect(issues.filter((issue) => issue.location?.file === "src/config.ts").map((issue) => issue.severity)).toEqual(["critical"]);
+    vi.unstubAllEnvs();
   });
 
   test("env: reports undocumented variables at their first read, not marked, ignored or test usages", async () => {

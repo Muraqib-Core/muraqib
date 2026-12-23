@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { EnvDocsGuard } from "../../../src/core/env-docs-guard.js";
 import { SecretGuard } from "../../../src/core/secret-guard.js";
 import type { AuditIssue } from "../../../src/core/types.js";
@@ -26,10 +26,12 @@ async function envIssues(root: string): Promise<AuditIssue[]> {
 
 describe("secret marker", () => {
   test("a marked line is skipped, other lines are still reported with correct line numbers", async () => {
+    vi.stubEnv("CI", "");
     const root = project({
       "src/a.ts": `const a = "${fakeSecret()}"; // ${SECRET_MARKER}\nconst b = "${fakeSecret()}";\n`,
     });
-    expect((await secrets(root)).map((i) => i.location?.line)).toEqual([2]);
+    expect((await secrets(root)).filter((i) => i.code !== "SECRET_SUPPRESSED").map((i) => i.location?.line)).toEqual([2]);
+    vi.unstubAllEnvs();
   });
 
   test("without the marker the secret is reported", async () => {
@@ -37,11 +39,13 @@ describe("secret marker", () => {
     expect(await secrets(root)).toHaveLength(1);
   });
 
-  test("files in .muraqibignore are hidden from the audit, and counted", async () => {
+  test("a secret in a .muraqibignore'd file is listed as suppressed, not dropped", async () => {
+    vi.stubEnv("CI", "");
     const root = project({ "src/a.ts": `const a = "${fakeSecret()}";\n`, ".muraqibignore": "src/a.ts\n" });
     const { results, ignored } = await collectAuditResults({ projectRoot: root, modules: ["secret"] });
-    expect(results.flatMap((r) => r.issues)).toEqual([]);
-    expect(ignored).toEqual({ issues: 1, files: 1 });
+    expect(results.flatMap((r) => r.issues).map((i) => i.code)).toEqual(["SECRET_SUPPRESSED"]);
+    expect(ignored).toEqual({ issues: 0, files: 0 });
+    vi.unstubAllEnvs();
   });
 });
 
