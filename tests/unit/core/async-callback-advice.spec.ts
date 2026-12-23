@@ -54,10 +54,11 @@ describe("advice for a dropped call inside a plain callback in a .ts file", () =
     expect(finding?.recommendation).toBeUndefined();
   });
 
-  it("is not given for rules that are not about awaiting", () => {
+  it("is also given for the other rules, with what to write for them", () => {
     const [finding] = findings("src/d.ts", "export function f(): void {\n  new Promise((resolve, reject) => {\n    run(resolve, reject);\n  });\n}\n");
     expect(finding?.code).toBe("ASYNC_UNHANDLED_PROMISE");
-    expect(finding?.recommendation).toBeUndefined();
+    expect(finding?.recommendation).toContain(".catch(handleError)");
+    expect(finding?.recommendation).toContain("Do not make the callback async");
   });
 
   it("is only for .ts: a .mts file does not report a call in a plain callback at all", () => {
