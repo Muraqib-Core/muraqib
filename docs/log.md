@@ -92,3 +92,6 @@ Append-only. Newest entries at the bottom.
 ## [2026-12-23] update | website
 
 - New page [[website]], `index.md`.
+## [2026-12-23] update | agent-v2
+
+- [[agent-v2]], [[limitations]]: `engines.node` is derived from project files, seed scripts stay manual, fixes judged only by the re-audit say so.

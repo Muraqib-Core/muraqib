@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`muraqib-agent fix` no longer writes `engines.node >=18.0.0` as a default.** The range is derived from version files, Dockerfiles, CI configuration and dependencies; with no reliable source, or sources that disagree, the item is left to you. The audit's suggestion follows the same sources.
+- **`muraqib-agent fix` leaves passwords in seed and reset scripts that load no `.env` file.** Variables for a bare `password` are named after its user or object (`ADMIN_PASSWORD`), and a project with no visible `.env` loader gets a warning.
+- **A fix judged only by the re-audit now says so** (`accepted, re-audit only`). A secret fix in propose mode no longer reports `tests ok`: the tests never ran with it.
 - The OSV scan reads the installed version from `pnpm-lock.yaml`, `package-lock.json` or `yarn.lock` instead of taking the lowest version `package.json` allows.
 - `muraqib-agent` leaves a secret manual when the code compares it (a password hash, a key checked with `===`); moving it would change behaviour without an error.
 - Translation files, message keys such as `label.password` and `replace-me` values are no longer reported as passwords.
