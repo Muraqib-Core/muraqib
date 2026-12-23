@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- An audit no longer loads `typescript` from the audited project, so a planted package can no longer run code during `muraqib audit` or `muraqib-agent plan`.
+- The GitHub Action installs the CLI outside the workspace from the public npm registry; a planted package or `.npmrc` has no effect.
+- Secret detection reads every text file (JSON, YAML, `public/`, generated and long-line files) and typed declarations. With `CI` set, a suppressed critical secret still fails; `--no-ignore` disables suppression.
+- `--ai-fix` replaces the contents of literals and comments before anything is sent. `fix` and `run` no longer pass credential variables to the project's commands.
+- The workflow runner probes no URL unless one is given, no longer writes the project's `.env` into its own environment, and `npm --version` no longer runs from inside the project.
+
 ### Added
 
 - **`sql-injection-guard` follows functions of the same file.** A call to a function declared in the file (declarations, arrow functions in a `const`, exported functions, class methods through `this`, instances, fields and constructor parameter properties, static and inherited methods, object literal methods) is followed through a summary: the SQL calls each parameter reaches, the parameters it checks before returning normally (`assertColumn(col)` that throws, `if (!isColumn(col)) return;`), and what it returns. A controller that passes request input to a repository method of the same file is now reported at the repository's SQL call, and the message ends with the call chain (`; call chain: \`lookup()\` (line 6) -> \`UserRepository.findByName()\` (line 5)`), never the query. The documented `assertColumn` false positive is gone, and a function that returns a number or an allow-listed value no longer makes its result count as request input. Recursion is summarised to a fixed point (3 rounds at most); summaries have their own step budget, a depth limit of 20 and follow 8 parameters, and a file that reaches a limit is counted in the module message. BenchProctor development split unchanged (95 TP, 0 FP, 4 FN, 99 TN); held-out cases not rescored. Audit time on this repository about the same (1.41-1.48 s vs 1.38-1.44 s). Imports across files are not followed yet. See `docs/sql-injection.md`.
