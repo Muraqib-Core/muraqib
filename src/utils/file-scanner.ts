@@ -4,6 +4,7 @@ import { globSync } from "glob";
 import { SOURCE_SCAN_IGNORED_DIRS, STATIC_ASSET_DIR } from "../shared/constants.js";
 import { generatedSourceKind, MAX_SOURCE_FILE_BYTES } from "./generated-file.js";
 import { recordSkippedFile, type SkipReason } from "./skipped-files.js";
+import { outsideProjectCheck } from "../shared/fs-safe.js";
 import { isTestPath } from "./non-production-path.js";
 
 /**
@@ -136,6 +137,9 @@ export function listProjectFiles(targetPath: string, fileExtensions: readonly st
  * characters, unreadable, not UTF-8 text) are noted in the running audit's skipped-files ledger, which the
  * audit report prints; a file that is skipped on purpose (a generated banner, a `sourceMappingURL`) is not.
  *
+ * A symlink to a file outside the project is not read; it is noted in the ledger too. A link that stays inside the
+ * project is scanned.
+ *
  * @param targetPath - Project root
  * @param fileExtensions - Extensions without the dot, e.g. `["ts", "js"]`
  * @param options - Scan options
@@ -147,8 +151,13 @@ export function scanProjectFiles(
   options: ScanOptions = {}
 ): ScannedFile[] {
   const scannedFiles: ScannedFile[] = [];
+  const isOutside = outsideProjectCheck(targetPath);
 
   for (const { path: file, relativePath } of listProjectFiles(targetPath, fileExtensions, options)) {
+    if (isOutside(file)) {
+      recordSkippedFile(file, "outsideProject");
+      continue;
+    }
     const read = readSourceText(file);
     if ("skipped" in read) {
       recordSkippedFile(file, read.skipped);

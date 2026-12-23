@@ -40,7 +40,7 @@ old single file.
 
 ## What the text report adds below the summary
 
-`formatReport` (`src/cli/formatters.ts`) prints, only when they apply: `N issue(s) hidden by .muraqibignore`; a skipped-files line (files over 1 MB, a line over 2,000 characters, unreadable or not UTF-8; `src/utils/skipped-files.ts`); and the "not analysed" lines, for example `N .js file(s) not analysed by async-guard, dead-code-guard` (`src/orchestrator/not-analysed.ts`). The same data is in the JSON report as `ignored`, `skipped` and `notAnalysed`. These lines are information: they do not change the counts or the exit code, and a module marked `ok` next to such a line has not looked at those files.
+`formatReport` (`src/cli/formatters.ts`) prints, only when they apply: `N issue(s) hidden by .muraqibignore`; a skipped-files line (files over 1 MB, a line over 2,000 characters, unreadable, not UTF-8, or a symlink leading outside the project; `src/utils/skipped-files.ts`); and the "not analysed" lines, for example `N .js file(s) not analysed by async-guard, dead-code-guard` (`src/orchestrator/not-analysed.ts`). The same data is in the JSON report as `ignored`, `skipped` and `notAnalysed`. These lines are information: they do not change the counts or the exit code, and a module marked `ok` next to such a line has not looked at those files.
 
 ## How the findings are laid out
 

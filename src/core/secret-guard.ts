@@ -44,6 +44,8 @@ import { findSecrets, isExposedEnvValue } from "./secret-detector.js";
 import type { SecretMatch } from "./secret-detector.js";
 import type { AuditContext, AuditIssue, AuditResult } from "./types.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
+import { recordSkippedFile } from "../utils/skipped-files.js";
+import { outsideProjectCheck } from "../shared/fs-safe.js";
 import { blankMarkedLines } from "../utils/muraqib-ignore.js";
 import { isDocumentationOrTemplatePath } from "../utils/known-example-values.js";
 import { isNonProductionPath, isTestPath } from "../utils/non-production-path.js";
@@ -120,6 +122,7 @@ const MAX_ENV_FILE_BYTES = 1024 * 1024;
  * whether or not git tracks them. Test environments (`.env.test`) and files over 1 MB are left out.
  */
 function listEnvFiles(projectRoot: string): string[] {
+  const isOutside = outsideProjectCheck(projectRoot);
   let names: string[];
   try {
     names = readdirSync(projectRoot);
@@ -130,7 +133,12 @@ function listEnvFiles(projectRoot: string): string[] {
     .filter((name) => ENV_FILE_PATTERN.test(name) && !name.split(".").includes("test"))
     .filter((name) => {
       try {
-        const stats = statSync(path.join(projectRoot, name));
+        const file = path.join(projectRoot, name);
+        if (isOutside(file)) {
+          recordSkippedFile(file, "outsideProject");
+          return false;
+        }
+        const stats = statSync(file);
         return stats.isFile() && stats.size <= MAX_ENV_FILE_BYTES;
       } catch {
         return false;

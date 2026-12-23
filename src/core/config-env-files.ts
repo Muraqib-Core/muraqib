@@ -3,7 +3,8 @@
  */
 import { readFileSync } from "fs";
 import { join } from "path";
-import { readDirEntries } from "../shared/fs-safe.js";
+import { outsideProjectCheck, readDirEntries } from "../shared/fs-safe.js";
+import { recordSkippedFile } from "../utils/skipped-files.js";
 import { trackedEnvFiles, isGitIgnored } from "./helpers/git-protection.js";
 import { isExposedEnvValue, matchesSecretPattern } from "./secret-detector.js";
 import { isNonProductionPath } from "../utils/non-production-path.js";
@@ -55,7 +56,12 @@ export function checkEnvFiles(root: string, issues: ConfigIssue[], reports: stri
   const sensitiveKeys = new Set(getSensitiveMuraqibEnvKeys());
   const tracked = trackedEnvFiles(root, ENV_FILE_PATTERN, ENV_TEMPLATE_PATTERN);
 
+  const isOutside = outsideProjectCheck(root);
   for (const file of tracked) {
+    if (isOutside(join(root, file))) {
+      recordSkippedFile(join(root, file), "outsideProject");
+      continue;
+    }
     const entries = readEnvEntries(join(root, file));
     // An unreadable or empty env file exposes nothing, so it is not worth a finding.
     if (entries.length === 0) continue;

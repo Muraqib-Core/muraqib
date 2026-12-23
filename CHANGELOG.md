@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **`muraqib-agent fix` no longer writes through symbolic links.** The temporary project copy used to keep symlinks pointing at the original files, so even propose mode (without `--apply`) could change them. The copy now recreates links that stay inside the project as relative links and leaves out the others, and no fix reads or edits a path that goes through a symlink: the finding is left to you, with the reason.
+- **The audit no longer reads a symlinked file that leads outside the project.** It is counted in the skipped files (`outsideProject`, "link to a file outside the project"). Links that stay inside the project are still scanned.
+
 ### Added
 
 - **`async-guard` now reads plain JavaScript (`.js`, `.mjs`, `.cjs`).** `ASYNC_UNHANDLED_PROMISE`, `ASYNC_MISSING_AWAIT`, `ASYNC_FLOATING_PROMISE` and `ASYNC_THEN_WITHOUT_CATCH` run on them; an `error` rule is reported as a `warning` there. `ASYNC_CALLBACK_HELL` stays on TypeScript (it flagged a ternary in axios). `.then()` chains of Cypress (`cy.`) and Protractor (`browser.`) commands are not reported. Checked on axios, express, fastify, mocha, request, chalk and the Cypress kitchen-sink app: 3 findings, all real. The not-analysed notice no longer names `async-guard` for those files, only `dead-code-guard`; `async-guard` shows `ASYNC_CALLBACK_HELL` under rules not applied. `react-guard` still reads `.tsx` and `.jsx` only.
