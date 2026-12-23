@@ -20,27 +20,22 @@ exports[`the default text report on a large result > matches the snapshot 1`] = 
 ──────────────────────────────
   1. 🔴 [critical] Rule 0 problem - src/dir0/file0.ts:1 (+19 like it)
      → Fix rule 0
+     also: src/dir0/file200.ts:21, src/dir0/file400.ts:41  +17 more (use --all)
   2. 🔴 [critical] Rule 4 problem - src/dir14/file254.ts:75 (+19 like it)
      → Fix rule 4
+     also: src/dir14/file454.ts:5, src/dir14/file54.ts:55  +17 more (use --all)
   3. 🔴 [critical] Rule 8 problem - src/dir13/file133.ts:44 (+19 like it)
      → Fix rule 8
+     also: src/dir13/file333.ts:64, src/dir18/file258.ts:79  +17 more (use --all)
   4. 🔴 [critical] Rule 12 problem - src/dir12/file12.ts:13 (+19 like it)
      → Fix rule 12
+     also: src/dir12/file212.ts:33, src/dir12/file412.ts:53  +17 more (use --all)
   5. 🔴 [critical] Rule 16 problem - src/dir1/file241.ts:62 (+19 like it)
      → Fix rule 16
+     also: src/dir1/file41.ts:42, src/dir1/file441.ts:82  +17 more (use --all)
 
-🔍 Findings by rule
+🔍 Other findings
 ──────────────────────────────
-  🔴 [critical] Rule 0 problem x20
-     src/dir0/file0.ts:1, src/dir0/file200.ts:21, src/dir0/file400.ts:41  +17 more (use --all)
-  🔴 [critical] Rule 4 problem x20
-     src/dir14/file254.ts:75, src/dir14/file454.ts:5, src/dir14/file54.ts:55  +17 more (use --all)
-  🔴 [critical] Rule 8 problem x20
-     src/dir13/file133.ts:44, src/dir13/file333.ts:64, src/dir18/file258.ts:79  +17 more (use --all)
-  🔴 [critical] Rule 12 problem x20
-     src/dir12/file12.ts:13, src/dir12/file212.ts:33, src/dir12/file412.ts:53  +17 more (use --all)
-  🔴 [critical] Rule 16 problem x20
-     src/dir1/file241.ts:62, src/dir1/file41.ts:42, src/dir1/file441.ts:82  +17 more (use --all)
   🔴 [critical] Rule 20 problem x20
      src/dir0/file120.ts:31, src/dir0/file320.ts:51, src/dir10/file170.ts:81  +17 more (use --all)
   🔴 [critical] Rule 24 problem x20
@@ -57,16 +52,16 @@ exports[`the default text report on a large result > matches the snapshot 1`] = 
      src/dir12/file292.ts:23, src/dir12/file492.ts:43, src/dir12/file92.ts:3  +17 more (use --all)
   🟠 [error] Rule 21 problem x20
      src/dir1/file121.ts:32, src/dir1/file321.ts:52, src/dir11/file171.ts:82  +17 more (use --all)
-  +12 more rule(s), 240 finding(s) (120 warning, 120 info); --all lists everything, --max-lines <n> raises the limit
+  🟡 [warning] Rule 2 problem x20
+     src/dir12/file252.ts:73, src/dir12/file452.ts:3, src/dir12/file52.ts:53  +17 more (use --all)
+  🟡 [warning] Rule 6 problem x20
+     src/dir1/file281.ts:12, src/dir1/file481.ts:32, src/dir1/file81.ts:82  +17 more (use --all)
+  🟡 [warning] Rule 10 problem x20
+     src/dir0/file160.ts:71, src/dir0/file360.ts:1, src/dir10/file10.ts:11  +17 more (use --all)
+  +9 more rule(s), 180 finding(s) (60 warning, 120 info); --all lists everything, --max-lines <n> raises the limit
 
 ═══════════════════════════════════════════════
-Severity key (points each finding takes off the 0-100 score of --report)
-  critical          -25  and the score cannot exceed 59 while one exists in production code
-  error (high)      -10
-  warning (medium)   -4
-  low                -1  scan layer only (--osv, --docker)
-  info                0  listed, never scored
-  Findings in tests, e2e/, seeds, fixtures, examples and docs together cost at most down to 80.
+--all shows every message, recommendation and the severity key.
 
 End of Report"
 `;

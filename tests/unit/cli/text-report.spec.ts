@@ -60,16 +60,28 @@ describe("the default text report on a large result", () => {
     const lines = text.split("\n");
     const start = lines.indexOf("🔧 Fix first");
     expect(start).toBeGreaterThan(0);
-    const entries = lines.slice(start + 2, start + 12);
+    const entries = lines.slice(start + 2, start + 17); // title, action and other locations per entry
     expect(entries.filter((line) => /^ {2}\d\. /.test(line))).toHaveLength(5);
     expect(entries[0]).toMatch(/^ {2}1\. 🔴 \[critical\] Rule \d+ problem - src\/dir\d+\/file\d+\.ts:\d+ \(\+\d+ like it\)$/);
     expect(entries[1]).toBe(`     → Fix rule ${entries[0]?.match(/Rule (\d+)/)?.[1] ?? ""}`);
     expect(entries.filter((line) => line.includes("[critical]")).length).toBeGreaterThan(0);
   });
 
-  test("groups by rule with counts, three locations and +N more, and says what the budget cut", () => {
-    expect(text).toMatch(/\[critical\] Rule 0 problem x20\n {5}src\/.+, src\/.+, src\/.+ {2}\+17 more \(use --all\)/);
+  test("shows counts, three locations and +N more for every rule, and says what the budget cut", () => {
+    expect(text).toMatch(/\[critical\] Rule 0 problem - src\/.+ \(\+19 like it\)\n {5}→ Fix rule 0\n {5}also: src\/.+, src\/.+ {2}\+17 more \(use --all\)/);
+    expect(text).toMatch(/\[critical\] Rule 20 problem x20\n {5}src\/.+, src\/.+, src\/.+ {2}\+17 more \(use --all\)/);
     expect(text).toMatch(/\+\d+ more rule\(s\), \d+ finding\(s\) \(.+\); --all lists everything, --max-lines <n> raises the limit/);
+  });
+
+  test("lists each rule once, and keeps the severity key for --all", () => {
+    for (let rule = 0; rule < 25; rule += 1) expect(text.match(new RegExp(`Rule ${rule} problem`, "g"))?.length ?? 0).toBeLessThanOrEqual(1);
+    expect(text).toContain("🔍 Other findings");
+    expect(text).not.toContain("Severity key");
+    expect(text).toContain("--all shows every message, recommendation and the severity key.");
+    const all = formatText(big, { all: true });
+    expect(all).toContain("Severity key");
+    expect(all).not.toContain("--all shows every message");
+    expect(formatText(report({}))).not.toContain("--all shows every message");
   });
 
   test("--all lifts every limit and lists each of the 500 findings", () => {
@@ -148,9 +160,9 @@ describe("one cause, one finding", () => {
 
   test("a cycle seen from each of its files is listed once, as the cycle", () => {
     const text = formatText(cyclic);
-    expect(text.match(/src\/a\.ts → src\/b\.ts → src\/c\.ts → src\/a\.ts/g)).toHaveLength(2); // Fix first and the rule list
+    expect(text.match(/src\/a\.ts → src\/b\.ts → src\/c\.ts → src\/a\.ts/g)).toHaveLength(1);
     expect(text).not.toContain("src/b.ts → src/c.ts → src/a.ts → src/b.ts");
-    expect(text).toContain("Circular dependency x2");
+    expect(text).toContain("(+1 like it)");
     expect(text).toContain("2 duplicate finding(s) merged in this view (json keeps them all)");
     expect(collectFindings(cyclic.modules)).toMatchObject({ merged: 2 });
   });
@@ -217,8 +229,19 @@ describe("ranking", () => {
 
   test("a rule with several findings and no location prints no location line", () => {
     const text = formatText(report({ m: { issues: [f({}), f({ message: "two" })] } }));
-    expect(text).toContain("[warning] T x2\n");
-    expect(text).not.toContain("+1 more");
+    expect(text).toContain("[warning] T (+1 like it)\n     → m\n");
+    expect(text).not.toContain("also:");
+  });
+
+  test("a finding without a location shows its message after the title", () => {
+    const text = formatText(report({ m: { issues: [f({ recommendation: "do it" }), f({ code: "I", severity: "info", title: "N", message: "where it is" })] } }));
+    expect(text).toContain("[warning] T: m\n     → do it");
+    expect(text).toContain("[info] N: where it is");
+  });
+
+  test("a title that already names the file is not followed by it again", () => {
+    const text = formatText(report({ m: { issues: [f({ title: "Issue: a.json", location: { file: "a.json" } })] } }));
+    expect(text).toContain("[warning] Issue: a.json\n");
   });
 
   test("skipped-check notes and malformed issues are not findings", () => {
