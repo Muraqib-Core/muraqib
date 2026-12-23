@@ -98,13 +98,22 @@ async function collect(options: CollectOptions): Promise<CollectedResults> {
       ...(options.mode ? { mode: options.mode } : {}),
       ...(options.engine ? { engine: options.engine } : {}),
     });
-    results.push(outcome.result);
+    results.push(withoutDockerDuplicates(outcome.result, results));
     aiAdvisory = outcome.report.aiAdvisory;
   }
   const filtered = applyMuraqibIgnore(root, results);
   const baselined = applyBaselineOption(root, filtered.results, options.baseline);
   const notAnalysed = findNotAnalysed(root, baselined.results.map((r) => r.module));
   return { results: baselined.results, aiAdvisory, ignored: filtered.ignored, baselined: baselined.summary, skipped: skippedFiles, notAnalysed };
+}
+
+/** The scan layer runs the Docker rules too; a finding `docker-guard` already reported is not counted again. */
+function withoutDockerDuplicates(scan: AuditResult, others: readonly AuditResult[]): AuditResult {
+  const key = (issue: AuditResult["issues"][number]): string =>
+    JSON.stringify([issue.code, issue.location?.file, issue.location?.line, issue.message]);
+  const reported = new Set(others.filter((r) => r.module === "docker-guard").flatMap((r) => r.issues.map(key)));
+  const issues = scan.issues.filter((issue) => !reported.has(key(issue)));
+  return issues.length === scan.issues.length ? scan : { ...scan, issues };
 }
 
 /**

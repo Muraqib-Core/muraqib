@@ -44,6 +44,9 @@ function isIllustrationFile(file: string, entries: readonly EnvEntry[], secrets:
   return !entries.some((entry) => secrets.includes(entry.key) && matchesSecretPattern(entry.value.trim()));
 }
 
+/** A value that points at a secret instead of holding it: `op://vault/item`, `$NAME`, `${NAME}`. */
+const REFERENCE_VALUE = /^(?:(?:op|vault):\/\/\S+|\$\{?\w+\}?)?$/;
+
 /** Lists non-template env files directly inside `root`. */
 function localEnvFiles(root: string): string[] {
   return readDirEntries(root)
@@ -98,14 +101,15 @@ export function checkEnvFiles(root: string, issues: ConfigIssue[], reports: stri
       });
       reports.push(`🔴 Secrets committed in ${file}`);
     } else {
+      const referencesOnly = entries.every((entry) => REFERENCE_VALUE.test(entry.value.trim()));
       issues.push({
         type: "tracked_env_file",
         file,
-        severity: illustration ? "medium" : "high",
+        severity: referencesOnly ? "low" : illustration ? "medium" : "high",
         message: `Environment file ${file} is tracked by version control and defines ${entries.length} variable(s)`,
         suggestion: `Untrack it ("git rm --cached ${file}"), add it to .gitignore and commit a .env.example template instead`,
       });
-      reports.push(`🔴 Tracked environment file: ${file}`);
+      reports.push(`${referencesOnly ? "ℹ️" : "🔴"} Tracked environment file: ${file}`);
     }
   }
 

@@ -13,6 +13,15 @@ import { SENSITIVE, copySources, readBuildDockerfile, readIgnoreRules, resolveBu
 import { composeMembers, isSupersededOverride } from "./docker-compose-files.js";
 
 /**
+ * `FROM builder-${DEVICE}` with the `ARG` defaults filled in, so a reference to an earlier stage is recognised.
+ * A name that still holds a variable without a default is unknown and no tag rule applies to it.
+ */
+function expandImage(raw: string, args: ReadonlyMap<string, string>): string {
+  const expanded = raw.replace(/\$\{?(\w+)\}?/g, (match: string, key: string) => args.get(key)?.replace(/^["']|["']$/g, "") ?? match);
+  return expanded.includes("$") ? "unknown" : expanded;
+}
+
+/**
  * Docker scanner class.
  */
 export class DockerScanner implements ScannerEngine {
@@ -138,7 +147,7 @@ export class DockerScanner implements ScannerEngine {
       if (!isWithinRoot(root, real)) throw new Error("outside root");
       const content = await fs.readFile(real, "utf8");
       if (content.length > 1024 * 1024) throw new Error("too large");
-      const value = toComposeDocument(yaml.parse(content));
+      const value = toComposeDocument(yaml.parse(content, { logLevel: "error" }));
       state.scannedInputs.push(file);
       for (const additional of members.slice(1)) {
         await this.validateOverride(additional, root);
@@ -158,7 +167,7 @@ export class DockerScanner implements ScannerEngine {
     if (!isWithinRoot(root, resolved)) throw new Error("override outside root");
     const overrideContent = await fs.readFile(resolved, "utf8");
     if (overrideContent.length > 1024 * 1024) throw new Error("override too large");
-    yaml.parse(overrideContent);
+    yaml.parse(overrideContent, { logLevel: "error" });
   }
 
   /** Without a Docker CLI, overrides cannot be merged, so only a lone file is analysed for build contexts. */
@@ -236,7 +245,7 @@ export class DockerScanner implements ScannerEngine {
       state.stageUsers.set(state.stage.alias, state.stage.user);
       state.stageImages.set(state.stage.alias, state.stage.image);
     }
-    const image = rawImage.replace(/^\$\{?(\w+)\}?$/, (_, key: string) => state.args.get(key) ?? "unknown");
+    const image = expandImage(rawImage, state.args);
     const parent = image.toLowerCase();
     const isStageRef = state.aliases.has(parent);
     state.stage = {
