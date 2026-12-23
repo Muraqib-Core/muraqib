@@ -10,6 +10,8 @@ import { readLockedVersions } from "../../../utils/installed-version.js";
 
 interface PackageToScan {
   name: string;
+  /** The package OSV is asked about: differs from `name` for an `npm:` alias. */
+  registryName: string;
   declaredVersion: string;
   installedVersion: string;
   dependencyType: DependencyType;
@@ -126,7 +128,8 @@ export class OsvScanner implements ScannerEngine {
       ([name, meta]) => {
         const declaredVersion = nonEmpty(meta.declaredVersion, "latest");
         const locked = lockedVersion(name, declaredVersion);
-        let installedVersion = locked ?? declaredVersion.replace(/[\^~]/g, "");
+        const aliased = /^npm:(@?[^@]+)/.exec(declaredVersion)?.[1];
+        let installedVersion = locked?.version ?? declaredVersion.replace(/[\^~]/g, "");
         let assumed = locked === undefined;
 
         const installedPkgPath = path.join(
@@ -150,6 +153,7 @@ export class OsvScanner implements ScannerEngine {
 
         return {
           name,
+          registryName: locked?.name ?? aliased ?? name,
           declaredVersion,
           installedVersion,
           dependencyType: meta.dependencyType,
@@ -178,7 +182,7 @@ export class OsvScanner implements ScannerEngine {
           return;
         }
 
-        const queryResult = await queryOsv(pkg.name, pkg.installedVersion);
+        const queryResult = await queryOsv(pkg.registryName, pkg.installedVersion);
 
         if (queryResult.status === "timeout") {
           hasTimeouts = true;
@@ -202,7 +206,7 @@ export class OsvScanner implements ScannerEngine {
           findings.push({
             id: `osv-${pkg.name}`,
             title: `Dependency Problem: ${pkg.name}`,
-            message: `Package '${pkg.name}' (${pkg.installedVersion}) has ${vulns.length} known ${vulns.length > 1 ? "vulnerabilities" : "vulnerability"}.${pkg.assumed ? " No node_modules or lock file entry: this is the lowest version package.json allows." : ""}`,
+            message: `Package '${pkg.name}'${pkg.registryName === pkg.name ? "" : ` (npm alias of '${pkg.registryName}')`} (${pkg.installedVersion}) has ${vulns.length} known ${vulns.length > 1 ? "vulnerabilities" : "vulnerability"}.${pkg.assumed ? " No node_modules or lock file entry: this is the lowest version package.json allows." : ""}`,
             severity: "high",
             category: "security",
             source: this.name,

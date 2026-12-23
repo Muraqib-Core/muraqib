@@ -125,6 +125,14 @@ describe("ResolutionApplier (mocked package manager)", () => {
     expect((await a.apply(plan(), "approved")).message).toContain("does not match planned version");
   });
 
+  test("accepts the locked version when nothing is installed", async () => {
+    fs.writeFileSync(path.join(dir, "package-lock.json"), JSON.stringify({ packages: { "node_modules/lodash": { version: "4.17.19" } } }));
+    const change = { packageName: "lodash", currentVersion: "4.17.19", targetVersion: "4.17.21", direction: "upgrade" as const };
+
+    expect((await applier().apply(plan(), "approved")).message).toContain("(4.17.19) does not match");
+    expect((await applier().apply(plan({ changes: [change] }), "approved")).status).toBe("applied");
+  });
+
   test("reports stale when the installed version changed", async () => {
     const nm = path.join(dir, "node_modules", "lodash");
     fs.mkdirSync(nm, { recursive: true });
