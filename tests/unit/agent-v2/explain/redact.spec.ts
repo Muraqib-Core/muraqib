@@ -110,3 +110,32 @@ describe("redactText URL scheme bound", () => {
     expect(redactText(plain)).toBe(plain);
   });
 });
+
+describe("redactText cases that used to leak", () => {
+  const password = j("Xk9!mQ2", "#vL7pR4wT");
+  const weak = j("hunter2", "value");
+  const sendgrid = j("SG", ".", "A1b2C3d4E5f6G7h8I9j0K1", ".", "a1B2c3D4e5F6g7H8i9J0k1L2");
+  const webhook = j("https://hooks.", "slack.com/services/", "T00000000/B00000000/", "A1b2C3d4E5f6G7h8");
+
+  test.each([
+    ["typed constant", `const dbPassword: string = "${password}";`, password],
+    ["JSON property", `{"password": "${weak}"}`, weak],
+    ["positional argument", `db.open("admin", "${password}")`, password],
+    ["login argument", `login("admin", "${weak}")`, weak],
+    ["env fallback", `const apiKey = process.env.API_KEY || "${weak}";`, weak],
+    ["comparison", `if (password === "${weak}") {}`, weak],
+    ["SendGrid key", `send(${sendgrid})`, sendgrid],
+    ["Slack webhook", `post to ${webhook} now`, webhook],
+  ])("%s", (_name, text, secret) => {
+    expect(redactText(text)).not.toContain(secret);
+  });
+
+  test("the gate also knows SendGrid keys and webhook URLs", () => {
+    expect(containsSecret(sendgrid)).toBe(true);
+    expect(containsSecret(webhook)).toBe(true);
+  });
+
+  test("type annotations alone are not treated as values", () => {
+    for (const text of ["function f(password: string, token: boolean) {}", "const apiKey: string = load();", "import x from './Button2.js';"]) expect(redactText(text)).toBe(text);
+  });
+});

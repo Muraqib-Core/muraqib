@@ -67,7 +67,7 @@ export function noticeBeforeAiFixSend(what: string): void {
   if (aiFixNoticeShown) return;
   aiFixNoticeShown = true;
   warn(
-    `[muraqib] AI fix: sending ${what} to Gemini: the lines of code at the compiler errors with 3 lines of context each, the compiler messages and the file paths. Secrets are redacted first and nothing is sent if one is still found. No other file and no .env file is sent. ` +
+    `[muraqib] AI fix: sending ${what} to Gemini: the lines of code at the compiler errors with 3 lines of context each, the compiler messages and the file paths. The content of every string, comment and other literal is replaced by a token first, and nothing is sent if a secret is still found. No other file and no .env file is sent. ` +
       "On the Gemini free tier Google may use submitted data to improve its products; use a paid-tier key if that is not acceptable. Use --ai-fix --dry-run to see the exact request without sending it."
   );
 }

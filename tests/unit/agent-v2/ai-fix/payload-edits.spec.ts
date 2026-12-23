@@ -53,7 +53,7 @@ describe("buildPayload", () => {
     expect(built.ok).toBe(true);
     if (built.ok) {
       expect(built.prompt).not.toContain(key);
-      expect(built.prompt).toContain("[REDACTED]");
+      expect(built.prompt).toContain('const k = "__MQ1__";');
     }
   });
 
@@ -77,7 +77,7 @@ describe("buildPayload", () => {
   });
 
   test("a request over the size cap is not sent", () => {
-    const lines = Array.from({ length: 10 }, (_, i) => `function f${i}(a) { // ${"p".repeat(150)}`);
+    const lines = Array.from({ length: 10 }, (_, i) => `function f${i}_${"p".repeat(150)}(a) {}`);
     const root = dir({ "src/math.ts": `${lines.join("\n")}\n` });
     const big = buildPayload(root, parseTscErrors(lines.map((_, i) => `src/math.ts(${i + 1},1): error TS7006: ${"m".repeat(250)}`)));
     expect(big).toEqual({ ok: false, reason: expect.stringContaining("over 12000") });
