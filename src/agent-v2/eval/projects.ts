@@ -683,6 +683,7 @@ function projectH(): EvalProject {
   const original = new Map<string, string>([
     ["package.json", pkg],
     ["tsconfig.json", tsconfig],
+    [".nvmrc", "20\n"],
     [".gitignore", "node_modules\ndist\n"],
     [".env.example", "PORT=\n"],
     ["src/server.ts", ["export const port = Number(process.env.PORT ?? \"3000\");", "export const databaseUrl = process.env.DATABASE_URL;", "export const issuer = process.env.JWT_ISSUER;", ""].join("\n")],
@@ -708,12 +709,12 @@ function projectH(): EvalProject {
         kind: "config-engines",
         expected: "fix",
         file: "package.json",
-        description: "package.json has no engines.node: add it as the last key, keep CRLF, the indentation and the order of every other key",
+        description: "package.json has no engines.node and .nvmrc says 20: add >=20.0.0 as the last key, keep CRLF, the indentation and the order of every other key",
         check: (final) => {
           const parsed = json(final);
           const keys = Object.keys(parsed ?? {});
           const text = final.get("package.json") ?? "";
-          return (parsed?.["engines"] as { node?: string } | undefined)?.node === ">=18.0.0" && keys.at(-1) === "engines" && keys.slice(0, -1).join() === "name,version,description,license,main,scripts,dependencies" && !text.replace(/\r\n/g, "").includes("\n") && text.startsWith(pkg.slice(0, pkg.indexOf(`${eol}}`)));
+          return (parsed?.["engines"] as { node?: string } | undefined)?.node === ">=20.0.0" && keys.at(-1) === "engines" && keys.slice(0, -1).join() === "name,version,description,license,main,scripts,dependencies" && !text.replace(/\r\n/g, "").includes("\n") && text.startsWith(pkg.slice(0, pkg.indexOf(`${eol}}`)));
         },
       }),
       problem({

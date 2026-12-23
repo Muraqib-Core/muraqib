@@ -92,6 +92,7 @@ describe("run shows the layers per fix, in the terminal and in the report", () =
   test("--dry-run: accepted fixes with checked / not checked lines, never 'verified'", async () => {
     const root = project(false);
     put(root, "package.json", JSON.stringify({ name: "p", version: "1.0.0" }, null, 2));
+    put(root, ".nvmrc", "20\n");
     const report = join(root, "..", "run-report-vcli.md");
     expect(await runAgentCli(["run", "--dry-run", "--project", root, "--report", report])).toBe(0);
     const text = out.join("");

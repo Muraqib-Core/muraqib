@@ -41,6 +41,7 @@ function project(setup: Setup): string {
   if (setup.test === "always-fails") scripts["test"] = "node -e process.exit(1)";
   put(root, "package.json", JSON.stringify({ name: "api", version: "1.0.0", scripts, dependencies: { express: "^4.0.0" } }, null, 2));
   put(root, ".gitignore", "node_modules\n");
+  put(root, ".nvmrc", "18\n");
   put(root, "src/server.ts", SERVER);
   if (setup.test === "no-catch") put(root, "check.cjs", FAKE_TEST);
   if (setup.tsc !== undefined) {
