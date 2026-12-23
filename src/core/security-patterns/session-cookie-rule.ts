@@ -5,7 +5,7 @@
  * Not reported: `secure` set to anything but `false` (`secure: isProduction`, `"auto"`) or assigned later
  * (`cookie.secure = true`), and options that cannot be read from the file (imported or spread objects).
  */
-import { objectProperties, type Property } from "./expression-parts.js";
+import { escapeRegExp, objectProperties, type Property } from "./expression-parts.js";
 import { createBindings } from "./bindings.js";
 import type { SourceView, Span } from "./source-view.js";
 import type { SecurityPatternFinding, SecurityRule } from "./types.js";
@@ -37,7 +37,7 @@ function sessionCookie(view: SourceView, found: SecurityPatternFinding[]): void 
     const bound = /^[A-Za-z_$][\w$]*$/.test(code) ? flow.binding(code, at)?.span : undefined;
     return objectProperties(view, bound ?? span);
   };
-  for (const match of view.source.matchAll(new RegExp(`(?<![\\w$.])${name.replace(/\$/g, "\\$&")}\\s*\\(`, "g"))) {
+  for (const match of view.source.matchAll(new RegExp(`(?<![\\w$.])${escapeRegExp(name)}\\s*\\(`, "g"))) {
     if (!view.isCode(match.index)) continue;
     const argument = view.callArguments(match.index + match[0].length - 1)?.[0];
     const options = argument === undefined ? undefined : read(argument, match.index);

@@ -13,6 +13,7 @@
  * All are lexical: a value checked against an allow-list first is still reported (mark it with
  * `muraqib-ignore-security`), and input that passes through another function or file is not followed.
  */
+import { escapeRegExp } from "./expression-parts.js";
 import { createBindings, type Bindings } from "./bindings.js";
 import { createDirectInput } from "./direct-input.js";
 import { isBehindOptIn } from "./opt-in-guard.js";
@@ -149,7 +150,7 @@ function hashedData(view: SourceView, match: RegExpExecArray): Span | undefined 
   const end = match.index + match[0].length;
   const rest = view.source.slice(end, end + 500);
   const variable = /([A-Za-z_$][\w$]*)\s*=\s*(?:[\w$]+\s*\.\s*)?$/.exec(view.source.slice(Math.max(0, match.index - 60), match.index))?.[1];
-  const update = /^\s*\.\s*update\s*\(/.exec(rest) ?? (variable === undefined ? null : new RegExp(`(?<![\\w$.])${variable.replace(/\$/g, "\\$&")}\\s*\\.\\s*update\\s*\\(`).exec(rest));
+  const update = /^\s*\.\s*update\s*\(/.exec(rest) ?? (variable === undefined ? null : new RegExp(`(?<![\\w$.])${escapeRegExp(variable)}\\s*\\.\\s*update\\s*\\(`).exec(rest));
   return update === null ? undefined : view.callArguments(end + update.index + update[0].length - 1)?.[0];
 }
 

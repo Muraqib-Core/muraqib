@@ -1,6 +1,11 @@
 /** Small readers of one expression or object literal, shared by the rules. */
 import type { SourceView, Span } from "./source-view.js";
 
+/** `text` as a literal inside a `RegExp`. */
+export function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 /** The span without surrounding white space. */
 export function trimSpan(view: SourceView, span: Span): Span {
   const text = view.source.slice(span.start, span.end);
