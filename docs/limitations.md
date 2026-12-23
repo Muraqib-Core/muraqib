@@ -121,6 +121,7 @@ All three AI features are opt-in and need `@google/genai` and a key. `--ai-advis
 - **Windows and the new layers are untested.** The tsc, linter and test layers are exercised on Linux only; the linter file list quotes names for a POSIX shell and refuses names with shell metacharacters (those files are not linted).
 - **`--offer-ignore-secret` hides, it does not fix.** It covers only the findings the plan calls a likely false positive, needs a typed `y` for each at a terminal (`run --yes` never answers it), and `SEC_WEAK_SECRET` is not covered (its marker is `muraqib-ignore-security`, and it is a real weakness, not a false positive).
 - **Cost grows with the number of fixes**: every fix re-audits the project, so use `--max-fixes <n>` on large projects.
+- `fix --apply` runs `git status` and `git switch` with hooks and `core.fsmonitor` disabled, but a `filter.<name>.clean` or `smudge` program in the repository's own `.git/config` can still run (filters stay on for Git LFS). Use it only on repositories you trust.
 
 ## The demo
 

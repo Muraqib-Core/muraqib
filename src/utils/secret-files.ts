@@ -6,6 +6,7 @@
 import { lstatSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { globSync } from "glob";
+import { realFolder } from "./file-scanner.js";
 import { ENV_FILE_PATTERN, ENV_TEMPLATE_PATTERN } from "../core/helpers/env-parser.js";
 import { runGit } from "../core/helpers/git-protection.js";
 import { SKIPPED_DIR_NAMES } from "../shared/constants.js";
@@ -45,7 +46,7 @@ function isCandidate(relativePath: string): boolean {
 
 function walk(root: string, dir: string, dot: boolean): string[] {
   const ignore = [...EXCLUDED_DIRS].map((name) => `**/${name}/**`);
-  return globSync("**/*", { cwd: path.join(root, dir), nodir: true, dot, posix: true, ignore }).map((file) => (dir === "" ? file : `${dir}/${file}`));
+  return globSync("**/*", { cwd: realFolder(path.join(root, dir)), nodir: true, dot, posix: true, ignore }).map((file) => (dir === "" ? file : `${dir}/${file}`));
 }
 
 const isDirectory = (file: string): boolean => {

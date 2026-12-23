@@ -40,6 +40,18 @@ describe.skipIf(!canSymlink)("symlinks that lead outside the project", () => {
     expect(scanProjectFiles(path.join(baseLink, "project")).map((f) => f.relativePath).sort()).toEqual(["lib/inner.ts", "src/internal.ts"]);
   });
 
+  it("scans a project whose root folder is itself a link", async () => {
+    const linked = path.join(base, "linked-root");
+    fs.symlinkSync(project, linked, "dir");
+    const files = scanProjectFiles(linked);
+    expect(files.map((f) => f.relativePath).sort()).toEqual(["lib/inner.ts", "src/internal.ts"]);
+    expect(files.every((f) => f.path.startsWith(linked))).toBe(true);
+
+    fs.writeFileSync(path.join(project, "config.json"), `{"token": "ghp_${"a1B2".repeat(9)}"}\n`);
+    const result = await SecretGuard.forProject({ projectRoot: linked }).execute();
+    expect(JSON.stringify(result)).toContain("config.json");
+  });
+
   it.each(["config.json", "src/settings.ts"])("does not search %s for secrets when it is a link to outside", async (name) => {
     const token = `ghp_${"a1B2".repeat(9)}`;
     fs.writeFileSync(path.join(base, "outside-secret"), `{"token": "${token}"}\n`);
