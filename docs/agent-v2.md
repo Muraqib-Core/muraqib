@@ -15,6 +15,7 @@ sources:
   - code: src/agent-v2/fix/test-gate.ts
   - code: src/agent-v2/fix/capabilities.ts
   - code: src/agent-v2/fix/fixers/floating-promise.ts
+  - code: src/agent-v2/fix/console-rule.ts
   - code: src/agent-v2/fix/fixers/secrets-to-env.ts
   - code: src/agent-v2/fix/fixers/literal-position.ts
   - code: src/core/env-docs-guard.ts

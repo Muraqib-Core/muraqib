@@ -183,6 +183,11 @@ function collectResults(fixers: readonly Fixer[], steps: readonly PlanStep[], ro
   return results;
 }
 
+/** Lint is consulted about `console` only when the lint layer is on: it runs the project's ESLint configuration. */
+function consoleLookupFor(options: FixSessionOptions): FixContext["consoleMethod"] {
+  return options.skipLint === true ? undefined : consoleMethodLookup(options.projectRoot);
+}
+
 /**
  * The fix loop. Each round: re-plan the working tree, ask the fixers for proposals, take the
  * first one not yet tried, verify it by re-auditing a copy, and keep it only if accepted.
@@ -201,7 +206,7 @@ export async function runFixSession(options: FixSessionOptions): Promise<FixSess
   const tried = new Set<string>();
   const touched = new Set<string>();
   const checker = makeChecker(options);
-  const consoleMethod = options.skipLint === true ? undefined : consoleMethodLookup(options.projectRoot);
+  const consoleMethod = consoleLookupFor(options);
   let error: string | undefined;
   let issuesBefore: number | undefined;
   let issuesAfter: number | undefined;

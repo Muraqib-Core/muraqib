@@ -31,7 +31,7 @@ const effect = (body: string): string => `import { useEffect } from "react";\nex
 describe("no async rule advises async/await inside a non-async callback", () => {
   it.each([
     ["ASYNC_THEN_WITHOUT_CATCH", effect('fetch("/api/items").then((r) => r.json());')],
-    ["ASYNC_THEN_WITHOUT_CATCH", 'export function V() {\n  useEffect(() => {\n    load()\n      .then(use);\n  }, []);\n}\n'],
+    ["ASYNC_THEN_WITHOUT_CATCH", "export function V() {\n  useEffect(() => {\n    load()\n      .then(use);\n  }, []);\n}\n"],
     ["ASYNC_UNHANDLED_PROMISE", effect("new Promise((resolve, reject) => { run(resolve, reject); });").replace("useEffect(() => { ", "useEffect(() => {\n").replace(" }, []);", "\n  }, []);")],
     ["ASYNC_CALLBACK_HELL", "export function f(callback) {\n  db.find(q, function (a) { save(a, pick(map(a)), callback); });\n}\n"],
   ])("%s", async (code, source) => {
