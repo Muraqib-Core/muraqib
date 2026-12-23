@@ -5,6 +5,7 @@ created: 2026-12-23
 updated: 2026-12-23
 sources:
   - code: src/utils/installed-version.ts
+  - code: src/scan/scanners/dependency/installed-packages.ts
   - code: src/core/helpers/pnpm-lock.ts
   - code: src/core/helpers/lockfile-duplicates.ts
   - code: src/scan/scanners/dependency/osv-engine.ts
@@ -21,6 +22,7 @@ Two readers answer different questions.
 | Question | Code | Used by |
 |---|---|---|
 | Which packages are locked at more than one version? | `src/core/helpers/lockfile-duplicates.ts` | `dependency-guard` (see [[guards]]) |
+| Which packages are locked at all? | `readLockedPackages`, `src/scan/scanners/dependency/installed-packages.ts` | OSV scan |
 | What is locked for this direct dependency? | `readLockedVersions`, `src/utils/installed-version.ts` | OSV scan, `DependencyGraph`, `ResolutionApplier` |
 
 The lookup reads `package-lock.json` and `npm-shrinkwrap.json` (lockfileVersion 1 to 3), `yarn.lock` (classic and berry) and `pnpm-lock.yaml` (5.x, 6.0, 9.0). It returns the real package name, so an `npm:` alias is checked as the package it installs. A workspace member uses the lock file of a parent folder, up to the repository root. The declared package manager's lock file is tried first.

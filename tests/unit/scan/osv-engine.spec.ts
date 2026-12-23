@@ -72,9 +72,8 @@ describe("OsvScanner (mocked OSV client)", () => {
 
     const result = await scan();
 
-    expect(query.mock.calls.filter(([name]) => name === "lodash" || name === "my-lodash")).toEqual([
-      ["lodash", "4.17.20"],
-    ]);
+    expect(query.mock.calls).toContainEqual(["lodash", "4.17.20"]);
+    expect(query.mock.calls.map(([name]) => name)).not.toContain("my-lodash");
     const alias = result.findings.find((finding) => finding.message.includes("npm alias of 'lodash'"));
     expect(alias?.confidence).toBe("confirmed");
   });
