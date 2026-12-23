@@ -94,7 +94,7 @@ describe("ConfigGuard tsconfig handling (tsconfig-parser)", () => {
     it("reports a tracked .env of an examples folder as a medium finding, not critical or high", () => {
       expect(runGit(["init", "-q"], dir).status).toBe(0);
       mkdirSync(join(dir, "examples", "app"), { recursive: true });
-      writeFileSync(join(dir, "examples", "app", ".env"), "NEXTAUTH_SECRET=supersecret\n");
+      writeFileSync(join(dir, "examples", "app", ".env"), `NEXTAUTH_SECRET=${["Zq8rT2", "vLmN4x"].join("")}\n`);
       writeFileSync(join(dir, "examples", "app", ".env.local"), "URL=http://localhost\n");
       expect(runGit(["add", "examples/app/.env", "examples/app/.env.local"], dir).status).toBe(0);
       const issues = performConfigAudit(dir).issues.filter((i) => i.type === "exposed_secret" || i.type === "tracked_env_file");

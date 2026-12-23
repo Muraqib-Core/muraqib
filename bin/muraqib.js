@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { assertSupportedNode } from "./node-guard.js";
+
 const args = process.argv.slice(2);
 
 // Git hooks call `muraqib hook ...`; load only the small hook module so they start fast.
@@ -19,7 +21,7 @@ async function main() {
 
 // Use process.exitCode (not process.exit) so large stdout payloads are fully
 // flushed when piped; process.exit() truncates output at the 64KB pipe buffer.
-main()
+if (assertSupportedNode()) main()
   .then((code) => {
     process.exitCode = code;
   })

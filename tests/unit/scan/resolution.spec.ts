@@ -101,7 +101,7 @@ test("ResolutionEngine: generates real ResolutionPlan with candidate analysis an
   const topPlan = plans[0];
   assert.ok(topPlan);
 
-  assert.equal(topPlan.planName, "Plan A — Candidate Upgrade");
+  assert.equal(topPlan.planName, "Candidate Upgrade — axios 0.21.1 → 1.8.2");
   assert.equal(topPlan.changes.length, 1);
   assert.equal(topPlan.changes[0]?.packageName, "axios");
   assert.equal(topPlan.changes[0]?.currentVersion, "0.21.1");
@@ -142,12 +142,77 @@ test("ResolutionEngine: generates Coordinated Upgrade plan when related packages
   const engine = new ResolutionEngine(graph);
   const plans = engine.generatePlans([finding]);
 
-  // Should have both Safe Upgrade (Plan A) and Coordinated Upgrade (Plan B)
+  // Should have both Safe Upgrade (Candidate) and Coordinated Upgrade
   const coordinatedPlan = plans.find((p) => p.planName.includes("Coordinated Upgrade"));
   assert.ok(coordinatedPlan, "Should generate a Coordinated Upgrade plan for prisma family");
   assert.equal(coordinatedPlan?.changes.length, 2);
   assert.ok(coordinatedPlan?.changes.some((c) => c.packageName === "prisma" && c.targetVersion === "6.4.0"));
   assert.ok(coordinatedPlan?.changes.some((c) => c.packageName === "@prisma/client" && c.targetVersion === "6.4.0"));
+});
+
+test("ResolutionEngine: coordinated plan name is descriptive and carries packages and target version", () => {
+  const graph = createIsolatedFixture({
+    dependencies: { prisma: "^6.1.0", "@prisma/client": "^6.1.0" },
+  });
+  const finding = createScanIssue({
+    id: "osv-prisma",
+    title: "Dependency Problem: prisma",
+    message: "Package 'prisma' (6.1.0) has 1 known vulnerability.",
+    severity: "high",
+    category: "security",
+    source: "osv",
+    dependencyProblem: {
+      package: "prisma",
+      installedVersion: "6.1.0",
+      declaredVersion: "^6.1.0",
+      dependencyType: "dependencies",
+      advisoryCount: 1,
+      advisories: [],
+      affectedRanges: ["< 6.4.0"],
+      fixedVersions: ["6.4.0"],
+    },
+  });
+
+  const plans = new ResolutionEngine(graph).generatePlans([finding]);
+  const names = plans.map((p) => p.planName);
+  assert.ok(names.includes("Coordinated Upgrade — prisma + @prisma/client → 6.4.0"), names.join(" | "));
+  assert.ok(names.includes("Candidate Upgrade — prisma 6.1.0 → 6.4.0"), names.join(" | "));
+  assert.ok(names.every((n) => !n.startsWith("Plan ")));
+});
+
+test("ResolutionEngine: plans for two vulnerable packages have distinct planName values", () => {
+  const graph = createIsolatedFixture({
+    dependencies: { axios: "^0.21.1", lodash: "^4.17.20" },
+  });
+  const makeFinding = (pkg: string, installed: string, fixed: string): ReturnType<typeof createScanIssue> =>
+    createScanIssue({
+      id: `osv-${pkg}`,
+      title: `Dependency Problem: ${pkg}`,
+      message: `Package '${pkg}' (${installed}) has known vulnerabilities.`,
+      severity: "high",
+      category: "security",
+      source: "osv",
+      dependencyProblem: {
+        package: pkg,
+        installedVersion: installed,
+        declaredVersion: `^${installed}`,
+        dependencyType: "dependencies",
+        advisoryCount: 1,
+        advisories: [],
+        affectedRanges: [`< ${fixed}`],
+        fixedVersions: [fixed],
+      },
+    });
+
+  const plans = new ResolutionEngine(graph).generatePlans([
+    makeFinding("axios", "0.21.1", "1.8.2"),
+    makeFinding("lodash", "4.17.20", "4.17.21"),
+  ]);
+  const names = plans.map((p) => p.planName);
+  assert.ok(names.length > 1);
+  assert.equal(new Set(names).size, names.length, `planName values must be unique: ${names.join(" | ")}`);
+  assert.ok(names.includes("Candidate Upgrade — axios 0.21.1 → 1.8.2"));
+  assert.ok(names.includes("Candidate Upgrade — lodash 4.17.20 → 4.17.21"));
 });
 
 test("APPROVAL BOUNDARY: User NO / Rejection produces ZERO project mutation", async () => {
@@ -169,7 +234,7 @@ test("APPROVAL BOUNDARY: User NO / Rejection produces ZERO project mutation", as
   const plan: ResolutionPlan = {
     id: "plan-axios",
     title: "Safe Upgrade",
-    planName: "Plan A — Safe Upgrade",
+    planName: "Candidate Upgrade — axios 0.21.1 → 1.8.2",
     reason: "Resolves known vulnerabilities",
     changes: [
       {
@@ -216,7 +281,7 @@ test("APPROVAL BOUNDARY: Stale plan is rejected before mutation occurs", async (
   const stalePlan: ResolutionPlan = {
     id: "plan-axios",
     title: "Safe Upgrade",
-    planName: "Plan A — Safe Upgrade",
+    planName: "Candidate Upgrade — axios 0.21.1 → 1.8.2",
     reason: "Resolves known vulnerabilities",
     changes: [
       {
@@ -260,7 +325,7 @@ test("APPROVAL BOUNDARY: Approved YES mutates package.json with exact planned ch
   const plan: ResolutionPlan = {
     id: "plan-axios",
     title: "Safe Upgrade",
-    planName: "Plan A — Safe Upgrade",
+    planName: "Candidate Upgrade — axios 0.21.1 → 1.8.2",
     reason: "Resolves known vulnerabilities",
     changes: [
       {
@@ -308,7 +373,7 @@ test("STALE PLAN: lockfile changes invalidate a fingerprinted plan before mutati
   const plan: ResolutionPlan = {
     id: "plan-axios",
     title: "Candidate Upgrade",
-    planName: "Plan A — Candidate Upgrade",
+    planName: "Candidate Upgrade — axios 0.21.1 → 1.8.2",
     reason: "Candidate",
     changes: [{
       packageName: "axios",
@@ -338,7 +403,7 @@ test("MUTATION SAFETY: complex dependency ranges are rejected instead of rewritt
   const plan: ResolutionPlan = {
     id: "plan-axios",
     title: "Candidate Upgrade",
-    planName: "Plan A — Candidate Upgrade",
+    planName: "Candidate Upgrade — axios 0.21.1 → 1.8.2",
     reason: "Candidate",
     changes: [{
       packageName: "axios",

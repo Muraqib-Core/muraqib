@@ -44,6 +44,15 @@ const SECRET_VALUE = String.raw`(?<fallback>process\s*\.\s*env\s*(?:\.\s*[A-Za-z
 /** `name: <value>` or `name = <value>`, and nothing that continues the literal (`+`, `.`, `[`, `(`). */
 const NAMED_SECRET = new RegExp(String.raw`(?<![\w$])(?<name>[A-Za-z_$][\w$]*)\s*(?::|(?<![=!<>])=(?!=))\s*${SECRET_VALUE}(?!\s*(?:\+|\.|\[|\())`, "g");
 
+/** A secret as a quoted property name: `{ "secret": "keyboard cat" }`. */
+const QUOTED_SECRET = new RegExp(String.raw`(?<key>["'])(?<name>[A-Za-z_$][\w$-]*)\k<key>\s*:\s*${SECRET_VALUE}(?!\s*(?:\+|\.|\[|\())`, "g");
+
+/** `process.env.JWT_SECRET || "dev"`, whatever it is assigned to: group `name` is the environment variable. */
+const ENV_FALLBACK = new RegExp(
+  String.raw`(?<![\w$.])process\s*\.\s*env\s*(?:\.\s*|\[\s*["'])(?<name>[A-Za-z_$][\w$]*)(?:["']\s*\])?\s*(?:\|\||\?\?)\s*(?<quote>["'\`])(?<text>[^"'\`\\\n$]*)\k<quote>(?!\s*(?:\+|\.|\[|\())`,
+  "g"
+);
+
 /** `jwt.sign(` / `jwt.verify(` / `jsonwebtoken.sign(`. */
 const JWT_CALL = /(?<![\w$.])(?:jwt|jsonwebtoken|jsonWebToken)\s*\.\s*(?:sign|verify)\s*\(/g;
 /** A bare `sign(` / `verify(`, only used in a file that imports `jsonwebtoken`. */
@@ -81,13 +90,19 @@ function fromJwtCalls(view: SourceView, pattern: RegExp, found: SecurityPatternF
 }
 
 function fromNames(view: SourceView, found: SecurityPatternFinding[]): void {
-  for (const match of view.source.matchAll(NAMED_SECRET)) {
+  const report = (match: RegExpExecArray, fallback: string | undefined): void => {
     const name = (match.groups?.["name"] ?? "").toLowerCase().replace(/[_-]/g, "");
-    if (!SECRET_NAME.test(name) || !view.isCode(match.index)) continue;
     const value = match.groups?.["text"] ?? "";
-    if (!isWeakSecretValue(value)) continue;
-    found.push({ code: "SEC_WEAK_SECRET", line: view.lineAt(match.index), detail: describeSecret(match.groups?.["fallback"], value.length) });
+    if (!SECRET_NAME.test(name) || !isWeakSecretValue(value)) return;
+    found.push({ code: "SEC_WEAK_SECRET", line: view.lineAt(match.index), detail: describeSecret(fallback, value.length) });
+  };
+  for (const match of view.source.matchAll(NAMED_SECRET)) if (view.isCode(match.index)) report(match, match.groups?.["fallback"]);
+  for (const match of view.source.matchAll(QUOTED_SECRET)) {
+    // The name is a string, so the check is that it is a property of an object in code.
+    const before = view.previousSignificant(match.index);
+    if (before !== undefined && view.isCode(before) && "{,".includes(view.source.charAt(before))) report(match, match.groups?.["fallback"]);
   }
+  for (const match of view.source.matchAll(ENV_FALLBACK)) if (view.isCode(match.index)) report(match, "environment");
 }
 
 /** Reports weak or default signing secrets written in the code. */

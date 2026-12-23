@@ -2,12 +2,12 @@
 title: Commit identity check
 type: subsystem
 created: 2026-11-04
-updated: 2026-11-04
+updated: 2026-12-22
 sources:
   - code: scripts/check-commit-identity.mjs
   - code: .github/workflows/commit-identity.yml
   - code: tests/unit/check-commit-identity.spec.ts
-verified_at: f8df45f
+verified_at: 185e41e
 ---
 
 # Commit identity check

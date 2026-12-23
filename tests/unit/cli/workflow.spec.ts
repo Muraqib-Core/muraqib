@@ -58,8 +58,45 @@ describe("runAuditWorkflow", () => {
     vi.restoreAllMocks();
   });
 
-  test("runs every module and returns a passing result", async () => {
+  test("probes nothing when no URL is given and marks the URL stages skipped", async () => {
     const result = await runAuditWorkflow({ targetPath: "/p", silent: true });
+    expect(mocked.runNetworkAudit).not.toHaveBeenCalled();
+    expect(mocked.runSecurityAudit).not.toHaveBeenCalled();
+    expect(mocked.runOptimizerAudit).not.toHaveBeenCalled();
+    expect(result.network.skipped).toBe(true);
+    expect(result.security.skipped).toBe(true);
+    expect(result.security.score).toBeUndefined();
+    expect(result.optimizer.skipped).toBe(true);
+  });
+
+  test("an empty URL counts as no URL", async () => {
+    await runAuditWorkflow({ targetPath: "/p", latencyUrl: "", securityUrl: "", silent: true });
+    expect(mocked.runNetworkAudit).not.toHaveBeenCalled();
+    expect(mocked.runSecurityAudit).not.toHaveBeenCalled();
+  });
+
+  test("says which flag enables a skipped probe", async () => {
+    await runAuditWorkflow({ targetPath: "/p" });
+    const printed = vi.mocked(console.log).mock.calls.map((c) => String(c[0])).join("\n");
+    expect(printed).toContain("Latency check: Skipped — no URL given (pass --url)");
+    expect(printed).toContain("pass --url or --security-url");
+  });
+
+  test("a security URL alone runs only the security stage", async () => {
+    await runAuditWorkflow({ targetPath: "/p", securityUrl: "http://b", silent: true });
+    expect(mocked.runSecurityAudit).toHaveBeenCalledWith("http://b");
+    expect(mocked.runNetworkAudit).not.toHaveBeenCalled();
+    expect(mocked.runOptimizerAudit).not.toHaveBeenCalled();
+  });
+
+  test("passes the given variables to the env and cache stages", async () => {
+    await runAuditWorkflow({ targetPath: "/p", silent: true, env: { PORT: "1" } });
+    expect(mocked.runEnvAudit).toHaveBeenCalledWith("/p", { env: { PORT: "1" } });
+    expect(mocked.runPerformanceAudit).toHaveBeenCalledWith({ PORT: "1" });
+  });
+
+  test("the latency URL is used by every probe when it is the only one", async () => {
+    const result = await runAuditWorkflow({ targetPath: "/p", latencyUrl: "http://localhost:3000", silent: true });
     expect(result.env.ok).toBe(true);
     expect(mocked.runImageAudit).toHaveBeenCalledWith("/p");
     expect(mocked.runNetworkAudit).toHaveBeenCalledWith("http://localhost:3000");
@@ -145,7 +182,7 @@ describe("runAuditWorkflow", () => {
     mocked.runOptimizerAudit.mockResolvedValue(bad("opt"));
     mocked.runRenderBlockingAudit.mockResolvedValue(bad("rb"));
 
-    const result = await runAuditWorkflow({ targetPath: "/p", silent: true });
+    const result = await runAuditWorkflow({ targetPath: "/p", latencyUrl: "http://a", silent: true });
     expect(result.images.errors).toEqual(["big.png"]);
     expect(result.security.score).toBe(20);
     expect(result.renderBlocking.ok).toBe(false);
@@ -156,7 +193,7 @@ describe("runAuditWorkflow", () => {
 
   test("treats a mid-range security score as a warning, not a failure", async () => {
     mocked.runSecurityAudit.mockResolvedValue({ ...bad("weak"), score: 70 });
-    const result = await runAuditWorkflow({ targetPath: "/p", silent: true });
+    const result = await runAuditWorkflow({ targetPath: "/p", securityUrl: "http://b", silent: true });
     expect(result.security.score).toBe(70);
   });
 

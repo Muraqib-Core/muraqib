@@ -31,7 +31,7 @@ describe("dependency-guard (import graph, lock files, patterns)", () => {
     });
 
     test("detects a cycle through a multi-line import", () => {
-      write("src/a.ts", `import {\n  x,\n  y,\n} from "./b.js";\nexport const a = 1;\n`);
+      write("src/a.ts", `import {\n  x,\n  y,\n} from "./b.js";\nexport const a = [x, y];\n`);
       write("src/b.ts", `import {\n  a\n} from "./a.js";\nexport const x = a;\n`);
       expect(performDependencyAudit(dir).circularDependencies).toHaveLength(1);
     });

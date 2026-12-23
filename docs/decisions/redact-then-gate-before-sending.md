@@ -29,6 +29,6 @@ verified_at: b665e43
 ## Consequences
 
 - A skipped send is not an error: the exit code and the findings are the same with or without the advisory.
-- `--ai-fix` is the exception to "no code is sent". It has its own payload, its own gate and its own notice, and `--dry-run` shows the request without sending it.
+- `--ai-fix` is the exception to "no code is sent". It hides every literal and comment behind tokens (patterns miss too much in source code), and has its own payload, its own gate and its own notice, and `--dry-run` shows the request without sending it.
 
 > ⚠️ Run the gate on the final string, after the prompt is assembled, not on the inputs. A secret can come in through any field of the template, and checking the pieces separately would skip the text the template adds.

@@ -13,9 +13,12 @@
 
 import { decodeBasicCredentials, MIN_BASIC_TOKEN_LENGTH, parseCredentialPair } from "./basic-credentials.js";
 import { TOKEN_FORMATS } from "./secret-formats.js";
+import { createLazyLineLocator, type LineLocator } from "../utils/line-index.js";
 import { isKnownExampleValue, isPlaceholderToken, KNOWN_EXAMPLE_VALUES } from "../utils/known-example-values.js";
 import type { DetectedSecret, FindSecretsOptions, SecretMatch, SecretType } from "./secret-formats.js";
-import { isExposedEnvValue, isPlaceholder, isSensitiveKey, safeDecode, shannonEntropy, tryParseUrl } from "./secret-values.js";
+import {
+  isExposedEnvValue, isLocalDefaultCredentialUrl, isPlaceholder, isSamplePassword, isSensitiveKey, safeDecode, shannonEntropy, tryParseUrl,
+} from "./secret-values.js";
 
 export type { DetectedSecret, FindSecretsOptions, SecretMatch, SecretType } from "./secret-formats.js";
 export {
@@ -51,14 +54,33 @@ interface AssignmentRule {
   qualifies?: (value: string, match: RegExpMatchArray) => boolean;
   /** Drops the match when an earlier rule already reported text that contains its value, so one secret yields one match. */
   skipWhenCovered?: boolean;
+  /**
+   * The rule is keyed by a word such as `password`, so its value may be a UI label (`"password": "Password"`). Holds the
+   * capture group of the quote closing a quoted key: such a match, like any match under `skipLabelValues`, is dropped
+   * when its value reads as a label.
+   */
+  quotedKeyGroup?: number;
 }
 
+/** Shortest value of a quoted or data-file key that counts as a credential. */
+const MIN_DATA_PASSWORD_LENGTH = 6;
+/** Letters and separators only: a translation, a field type or a message key (`Password`, `auth.password.label`). */
+const LABEL_VALUE = /^[\p{L}\p{M}_.:-]*$/u;
 
-/** Passwords that appear in documentation and local setups rather than in production. */
-const SAMPLE_CREDENTIALS = new Set([
-  "password", "pass", "passwd", "secret", "changeme", "change-me", "123456", "12345678",
-  "postgres", "root", "admin", "test", "example", "user", "username", "mysecret", "hunter2",
-]);
+/** Whether a value stored under a `password`-like key is a label or a sample rather than a credential. */
+const isLabelValue = (value: string): boolean =>
+  value.length < MIN_DATA_PASSWORD_LENGTH || isPlaceholder(value) || isSampleCredential(value) || LABEL_VALUE.test(value);
+
+/**
+ * A quote or bracket closing a key (`"password":`, `data["password"] =`), then an optional TypeScript `string`
+ * annotation (`password: string =`). The quote is captured. No two adjacent parts can match the same text, so it
+ * stays linear.
+ */
+const KEY_SUFFIX = `(["']?)\\]?(?:(?:\\s*[?!])?\\s*:\\s*[Ss]tring(?:\\s*\\|\\s*(?:null|undefined))*)?`;
+
+const PASSWORD_ASSIGNMENT = new RegExp(`(password|passwd|pwd)${KEY_SUFFIX}\\s*[=:]\\s*(['"])([^'"]+)\\3`, "gi");
+const DATABASE_ASSIGNMENT = new RegExp(`(DATABASE_URL|DB_PASSWORD|DATABASE_PASSWORD)${KEY_SUFFIX}\\s*[=:]\\s*(['"])([^'"]+)\\3`, "gi");
+
 
 /** The credential part of a value: the password of a URL, otherwise the value itself. */
 function credentialOf(value: string): string {
@@ -68,7 +90,7 @@ function credentialOf(value: string): string {
 
 const isSampleCredential = (value: string): boolean => {
   const credential = credentialOf(value).toLowerCase();
-  return SAMPLE_CREDENTIALS.has(credential) || /^(.)\1+$/.test(credential);
+  return isSamplePassword(credential);
 };
 
 /** A quoted assignment is blocking when its value is long, not a placeholder and not a sample. */
@@ -121,7 +143,7 @@ const BASIC_FROM_BTOA = /\bbtoa\(\s*(['"])([^'"\n]+)\1\s*\)/g;
  * `scheme://user:password@host` (the user may be empty, as in `redis://:password@host`): user and password without `$ { } < > [ ] *` (a template or a mask is not a
  * credential), a host after the `@`. Group 2 is the password.
  */
-const URL_CREDENTIAL = /\b[a-z][a-z0-9+.-]*:\/\/([^\s:/@'"`${}<>[\]*]*):([^\s/@'"`${}<>[\]*]+)@(?=[^\s'"`/?#@])/gi;
+const URL_CREDENTIAL = /(?<![a-z0-9+.-])[0-9+.-]*[a-z][a-z0-9+.-]*:\/\/([^\s:/@'"`${}<>[\]*]*):([^\s/@'"`${}<>[\]*]+)@(?=[^\s'"`/?#@])/gi;
 
 /** Shortest literal that counts as key material for a secret-named assignment: below it, words and short ids are far more common than keys. */
 const MIN_SECRET_LITERAL_LENGTH = 32;
@@ -151,10 +173,10 @@ const SECRET_NAMED_ASSIGNMENT = /(?<![\w$-])([A-Za-z_$][\w$-]*)(['"]?)\s*(?::\s*
 
 const ASSIGNMENT_RULES: readonly AssignmentRule[] = [
   { regex: BEARER_TOKEN, type: "bearer_token", confidence: 0.75, description: "Bearer authentication token" },
-  { regex: /(password|passwd|pwd)\s*[=:]\s*(['"])([^'"]+)\2/gi, type: "password", confidence: 0.7, description: "Password assignment", valueGroup: 3 },
+  { regex: PASSWORD_ASSIGNMENT, type: "password", confidence: 0.7, description: "Password assignment", valueGroup: 4, quotedKeyGroup: 2 },
   {
-    regex: /(DATABASE_URL|DB_PASSWORD|DATABASE_PASSWORD)\s*[=:]\s*(['"])([^'"]+)\2/gi,
-    type: "db_credential", confidence: 0.85, description: "Database connection credential", valueGroup: 3,
+    regex: DATABASE_ASSIGNMENT,
+    type: "db_credential", confidence: 0.85, description: "Database connection credential", valueGroup: 4,
     blocking: (value, match) => isExposedEnvValue(match[1] ?? "DATABASE_URL", value, new Set()) && !isSampleCredential(value),
   },
   {
@@ -200,6 +222,7 @@ interface TextRule {
   verify?: ((match: string) => boolean) | undefined;
   qualifies?: ((value: string, match: RegExpMatchArray) => boolean) | undefined;
   skipWhenCovered?: boolean | undefined;
+  quotedKeyGroup?: number | undefined;
 }
 
 /** Token formats first (most specific), then assignments, in a stable order. */
@@ -223,23 +246,23 @@ const TEXT_RULES: readonly TextRule[] = [
     heuristic: rule.heuristic ?? false,
     qualifies: rule.qualifies,
     skipWhenCovered: rule.skipWhenCovered,
+    quotedKeyGroup: rule.quotedKeyGroup,
   })),
 ];
+
+/** Longest run of stars in a masked value, so a match of thousands of characters cannot flood a report. */
+const MAX_MASK_STARS = 40;
 
 /** Mask a secret so only its edges remain (short values are masked completely). */
 export function maskSecret(secret: string): string {
   if (secret.length <= 8) return "*".repeat(secret.length);
-  return `${secret.substring(0, 2)}${"*".repeat(Math.max(3, secret.length - 5))}${secret.substring(secret.length - 3)}`;
+  return `${secret.substring(0, 2)}${"*".repeat(Math.min(MAX_MASK_STARS, Math.max(3, secret.length - 5)))}${secret.substring(secret.length - 3)}`;
 }
 
-function lineOf(content: string, index: number): number {
-  return content.substring(0, index).split("\n").length;
-}
-
-function toMatch(rule: TextRule, match: RegExpMatchArray, content: string, options: FindSecretsOptions): SecretMatch {
+function toMatch(rule: TextRule, match: RegExpMatchArray, lineAt: LineLocator, options: FindSecretsOptions): SecretMatch {
   const matchedText = match[0];
   const value = rule.valueGroup === undefined ? matchedText : (match[rule.valueGroup] ?? matchedText);
-  const line = options.line ?? (match.index === undefined ? undefined : lineOf(content, match.index));
+  const line = options.line ?? (match.index === undefined ? undefined : lineAt(match.index));
   return {
     type: rule.type,
     pattern: maskSecret(matchedText),
@@ -253,14 +276,14 @@ function toMatch(rule: TextRule, match: RegExpMatchArray, content: string, optio
 }
 
 /**
- * A documented example or an obvious placeholder is dropped when `ignorePlaceholders` is set (see `known-example-values.ts`):
+ * A documented example, an obvious placeholder or a local development URL with a default password is dropped when `ignorePlaceholders` is set (see `known-example-values.ts`):
  * a token-format match is judged as a whole, an assignment by its quoted value. A real-format key that is not a known example stays.
  */
 function isDroppedPlaceholder(rule: TextRule, match: RegExpMatchArray, options: FindSecretsOptions): boolean {
   if (!options.ignorePlaceholders) return false;
   if (rule.valueGroup === undefined) return rule.heuristic ? false : isKnownExampleValue(match[0]);
   const value = match[rule.valueGroup];
-  return value !== undefined && (isPlaceholder(value) || KNOWN_EXAMPLE_VALUES.has(value));
+  return value !== undefined && (isPlaceholder(value) || KNOWN_EXAMPLE_VALUES.has(value) || isLocalDefaultCredentialUrl(value));
 }
 
 /**
@@ -274,6 +297,7 @@ export function findSecrets(content: string, options: FindSecretsOptions = {}): 
   const found: SecretMatch[] = [];
   const seen = new Set<string>();
   const reportedText: string[] = [];
+  const lineAt = createLazyLineLocator(content);
   for (const rule of TEXT_RULES) {
     if (rule.heuristic && options.includeHeuristics === false) continue;
     for (const match of content.matchAll(rule.regex)) {
@@ -281,12 +305,13 @@ export function findSecrets(content: string, options: FindSecretsOptions = {}): 
       if (isDroppedPlaceholder(rule, match, options)) continue;
       const value = rule.valueGroup === undefined ? match[0] : (match[rule.valueGroup] ?? match[0]);
       if (rule.qualifies && !rule.qualifies(value, match)) continue;
+      if (rule.quotedKeyGroup !== undefined && (options.skipLabelValues === true || match[rule.quotedKeyGroup] !== "") && isLabelValue(value)) continue;
       if (rule.skipWhenCovered && reportedText.some((text) => text.includes(value))) continue;
       const key = `${rule.type}:${match[0]}`;
       if (seen.has(key)) continue;
       seen.add(key);
       reportedText.push(match[0]);
-      found.push(toMatch(rule, match, content, options));
+      found.push(toMatch(rule, match, lineAt, options));
     }
   }
   return found;

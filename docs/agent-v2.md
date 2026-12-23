@@ -2,7 +2,7 @@
 title: Agent v2
 type: reference
 created: 2026-11-04
-updated: 2026-12-20
+updated: 2026-12-22
 sources:
   - code: src/agent-v2/cli.ts
   - code: src/agent-v2/fix/suppress.ts
@@ -15,18 +15,22 @@ sources:
   - code: src/agent-v2/fix/test-gate.ts
   - code: src/agent-v2/fix/capabilities.ts
   - code: src/agent-v2/fix/fixers/floating-promise.ts
+  - code: src/agent-v2/fix/fixers/secrets-to-env.ts
+  - code: src/agent-v2/fix/fixers/literal-position.ts
   - code: src/core/env-docs-guard.ts
   - code: src/agent-v2/ai-fix/propose.ts
   - code: src/agent-v2/ai-fix/payload.ts
+  - code: src/agent-v2/ai-fix/mask.ts
+  - code: src/agent-v2/fix/command-check.ts
   - code: src/agent-v2/ai-fix/guardrails.ts
-verified_at: 5f03f70
+verified_at: 185e41e
 ---
 
 # 🛠️ Agent v2: ranked plan, verified fixes, optional Gemini
 
 > Part of the [Muraqib documentation](../README.md). See also [ai.md](ai.md) and [cli.md](cli.md).
 
-`muraqib-agent` is a separate command. **It detects nothing itself:** problems are found by the v1 audit (`muraqib`, read through `src/agent`, the read-only audit API for external AI agents) and `muraqib-agent` only plans, fixes (with verification), explains and writes the PR text. It turns the audit into an ordered plan and, for three problem types, into fixes that are proven by re-running the audit. Hardcoded secrets and undocumented environment variables are found by the v1 audit itself (`secret-guard`, `env-docs-guard`), which also reads `.muraqibignore`; the agent only plans and fixes them. See [`src/agent-v2/README.md`](../src/agent-v2/README.md) for details and [`EVALUATION.md`](../src/agent-v2/EVALUATION.md) for measured results.
+`muraqib-agent` is a separate command. **It detects nothing itself:** problems are found by the v1 audit (`muraqib`, read through `src/agent`, the read-only audit API for external AI agents) and `muraqib-agent` only plans, fixes (with verification), explains and writes the PR text. It turns the audit into an ordered plan and, for three problem types, into fixes that are proven by re-running the audit. Hardcoded secrets and undocumented environment variables are found by the v1 audit itself (`secret-guard`, `env-docs-guard`), which also reads `.muraqibignore`; the agent only plans and fixes them. In a monorepo, `env-docs-guard` judges a variable read inside an app against that app's own `.env.example` (searched up to 4 folders deep), and treats variables the platform provides (for example `INIT_CWD`, Vitest/Jest worker variables, Next.js, Vercel, Netlify, Cloudflare Pages and AWS Lambda ones) as documented-by-platform (`src/core/env-docs-guard.ts`, `PLATFORM_VARIABLES`, `readNestedExamples`). See [`src/agent-v2/README.md`](../src/agent-v2/README.md) for details and [`EVALUATION.md`](../src/agent-v2/EVALUATION.md) for measured results.
 
 ```bash
 muraqib-agent run                        # the whole loop: plan, verified fixes, ONE question, apply on a new branch, re-audit, report
@@ -43,7 +47,7 @@ muraqib-agent plan --osv --docker        # also list dependency advisories and D
 ### `muraqib-agent run`: the one-command loop
 
 1. **Audit and plan** (`--module`, `--all`, `--osv`, `--docker` as in `plan`): counts by severity, fixable against manual, hidden info items.
-2. **Verify** every fix on a temporary copy with the same layers as `fix` (see [Verification layers](#verification-layers)): the accepted fixes are listed one per line with what was and was not checked, and a note when they change run-time behaviour (a secret read from `process.env`, a `.catch` that logs, an added `await`), and the rejected ones with the reason. A decision that needs a choice is asked in a terminal, or answered with `--choose` (a call outside an async function offers `async`, `catch` and `void`).
+2. **Verify** every fix on a temporary copy with the same layers as `fix` (see [Verification layers](#verification-layers)): the accepted fixes are listed one per line with what was and was not checked, and a note when they change run-time behaviour (a secret read from `process.env`, a `.catch` that logs, an added `await`), and the rejected ones with the reason. A decision that needs a choice is asked in a terminal, or answered with `--choose` (a call outside an async function offers `async`, `catch` and `void`; inside a React hook callback such as `useEffect` the `async` option is not offered, because the callback must not be async, and the fixer points to `void` or `.catch()` instead, `src/agent-v2/fix/fixers/floating-promise.ts`).
 3. **One question:** `Apply N accepted fix(es) on a new branch? [y/N]`. `--yes` skips it. With no terminal and no `--yes` it changes nothing and exits 2. `--dry-run` stops after step 2.
 4. **Apply** with the same safety checks as `fix --apply` (git repository, clean working tree, a new branch `agent/fix-<time>`, never your current branch). It never commits, pushes or runs `git rm`.
 5. **Re-audit the real project** and print before/after by severity, the fixes applied, any NEW issue (loudly, with the way back) and what is left for you with reasons (a tracked `.env`, secrets to rotate).
@@ -114,11 +118,11 @@ If it prints `fallback`, the `Note:` line under it gives the reason (no key, pac
 
 Off by default. It acts on one case: turning on `noImplicitAny` (changing `false` to `true`, or adding it when only `"strict": false` is written) was tried and left manual because it adds compiler errors. `fix --ai-fix` and `run --ai-fix` then ask Gemini for a type annotation at each place the compiler complains (at most 10 places; more stays manual).
 
-**What leaves your machine:** for each place, the error line with 3 lines of code around it, the compiler message and the file path, in one request. Secrets are redacted first; if one is still found, or the error line is longer than 200 characters, is in a `.d.ts` file or looks like it holds a secret, nothing is sent. No other file and no `.env` is sent. A one-time notice on stderr names the files and says that on the Gemini free tier Google may use submitted data to improve its products. `--ai-fix --dry-run` prints the exact request and sends nothing, with or without a key.
+**What leaves your machine:** for each place, the error line with 3 lines of code around it, the compiler message and the file path, in one request. The content of every string, template, regex, JSX text, long number (6+ characters) and comment is replaced by a token such as `__MQ1__`, also string literal types in the compiler messages; the tokens are swapped back on your machine, and a reply that changes one is discarded. The rest is redacted by pattern; if a secret is still found, or the error line is longer than 200 characters, is in a `.d.ts` file or looks like it holds a secret, nothing is sent. No other file and no `.env` is sent. A one-time notice on stderr names the files and says that on the Gemini free tier Google may use submitted data to improve its products. `--ai-fix --dry-run` prints the exact request and sends nothing, with or without a key.
 
 **What it will not keep:** the flag change plus the annotations are checked as one unit on a temporary copy. The audit must stay clean, `tsc --noEmit` must report no more errors than before, the project's own `npm run lint` must not get worse (when it has a lint script), and the project's tests (`npm test`, or the `--verify-cmd` commands) must pass, with tests that already fail counting as a refusal. An edit is refused outright if it changes anything but inserting a type on the line it was sent, adds `any`, `as any`, `@ts-ignore`, `@ts-expect-error`, `eslint-disable` or more than 80 characters, or refers to a line that was not sent. In apply mode you still answer the usual `[y/N]`; changes stay uncommitted on the new branch.
 
-**When it cannot run** (no `GEMINI_API_KEY`, no test command, every model answering HTTP 404, a failed request) the report has an `AI fix (--ai-fix)` section starting with `FAILED:` and the command exits `1`: a requested step that did nothing is never a quiet success. The default model alias can answer 404 (Google retires models); then the other names in `src/ai/model-config.ts` are tried, unless `MURAQIB_AI_MODEL` (or `MURAQIB_AGENT_MODEL`) is set, which is never replaced. The fallback names are unverified guesses: they were not checked against the live service.
+**When it cannot run** (no `GEMINI_API_KEY`, no test command, every model answering HTTP 404, a failed request) the report has an `AI fix (--ai-fix)` section starting with `FAILED:` and the command exits `1`: a requested step that did nothing is never a quiet success. The default model alias can answer 404 (Google retires models); then the other names in `src/ai/model-config.ts` are tried, and when they all answer 404 the key's live model list is asked (the report notes `found in your key's live model list`), unless `MURAQIB_AI_MODEL` (or `MURAQIB_AGENT_MODEL`) is set, which is never replaced. The fallback names are unverified guesses: they were not checked against the live service.
 
 > ⚠️ `--ai-fix` is the only code path that sends source lines to a model. Any change to `ai-fix/payload.ts` must keep the redaction, the secret gate and the size caps in `ai-fix/config.ts`, and the notice in `src/ai/gemini-client.ts` must name whatever is added (`tests/unit/agent-v2/ai-fix`).
 
@@ -126,4 +130,10 @@ Off by default. It acts on one case: turning on `noImplicitAny` (changing `false
 
 > ⚠️ A layer that did not run is reported as skipped with its reason, never as passed: do not add a code path that leaves `FixOutcome.checks` unset on a kept fix, and do not call a fix "verified" unless `fullyVerified(checks)` (`src/agent-v2/fix/layers.ts`) says so.
 
+> ⚠️ `fix` and `run` execute the project's own code (`tsc`, its `lint` and `test` scripts, `--verify-cmd`), also with `--dry-run`: use them only on projects you trust. Variables that look like credentials (token, secret, password, private/API/access key, credential and similar names, or a URL with a password; proxy variables excepted) are removed from the environment of those commands, but the code can still read your files (for example `~/.npmrc` or `~/.aws`). A test suite that needs such a variable fails before the fix, so it cannot judge it.
+
+> ⚠️ Literal hiding (`ai-fix/mask.ts`) uses Muraqib's own `typescript`, never the audited project's. A file that does not parse is not sent.
+
 > ⚠️ The lint gate runs `npm run lint` on a copy of the tree, so a lint that reads files outside the project or needs a build step may fail before and after for reasons unrelated to the fix. That case is reported as "could not be compared", never as a rejection: do not turn it into one without a way to tell a broken lint from a worse one.
+
+> ⚠️ A fixer that replaces text found line by line must check where it sits in the syntax tree: `type K = "..."` became `process.env.NAME`, which parses, so only `tsc` could reject it and a project without it got broken code (`src/agent-v2/fix/fixers/literal-position.ts`).

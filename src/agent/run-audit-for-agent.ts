@@ -104,6 +104,7 @@ export async function runAuditForAgent(options: AgentAuditOptions = {}): Promise
       projectRoot,
       modules: options.modules,
       skipModules: options.skipModules,
+      noIgnore: options.noIgnore,
       securityUrl: options.securityUrl,
       scan: Boolean(options.osv || options.docker || options.aiAdvisory),
       aiAdvisory: options.aiAdvisory,

@@ -37,10 +37,30 @@ function ifCondition(view: SourceView, close: number): string | undefined {
   return /(?:^|[^\w$])if$/.test(before) ? view.source.slice(open + 1, close) : undefined;
 }
 
+/**
+ * The part of a line that can control what comes after it: earlier items of the same list are dropped, so a ternary
+ * in a sibling property (`{ port: tls ? 443 : 80, rejectUnauthorized: false }`) does not count.
+ */
+function controllingText(prefix: string): string {
+  let kept = "";
+  let closed = 0;
+  let skipping = false;
+  for (let i = prefix.length - 1; i >= 0; i--) {
+    const ch = prefix.charAt(i);
+    if (")]}".includes(ch)) closed++;
+    else if ("([{".includes(ch)) {
+      if (closed > 0) closed--;
+      else skipping = false;
+    } else if (ch === "," && closed === 0) skipping = true;
+    if (!skipping) kept = ch + kept;
+  }
+  return kept;
+}
+
 /** A ternary or `&&` before the setting on its line, or an `if (...)` on an opt-in flag. */
 function guardedOnSameLine(view: SourceView, index: number): boolean {
   const lineStart = view.source.lastIndexOf("\n", index - 1) + 1;
-  const prefix = view.codeText({ start: lineStart, end: index });
+  const prefix = controllingText(view.codeText({ start: lineStart, end: index }));
   return TERNARY.test(prefix) || prefix.includes("&&") || (/\bif\s*\(/.test(prefix) && OPT_IN_CONDITION.test(prefix));
 }
 

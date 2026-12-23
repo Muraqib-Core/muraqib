@@ -74,6 +74,19 @@ function topLevelShape(text: string): { assignment: boolean; chain: boolean } {
   return { assignment, chain };
 }
 
+/** A statement that opens a block or a declaration, not a call: `export function f() {`, `if (x) {`. */
+const NOT_A_CALL_STATEMENT = /^(?:export|function|class|const|let|var|if|for|while|switch|do|try|else)\b/;
+
+/**
+ * Whether the line holds more than the one call that starts it (`{ save(); }`, `log(); save();`). A finding names a
+ * line, not a column, so which call of such a line was reported is not known and the first one must not be edited.
+ */
+function sharesItsLine(masked: string, statement: Statement): boolean {
+  const lineEnd = masked.indexOf("\n", statement.end);
+  const rest = masked.slice(statement.end, lineEnd === -1 ? masked.length : lineEnd);
+  return NOT_A_CALL_STATEMENT.test(masked.slice(statement.start, statement.end)) || !/^\s*;?\s*$/.test(rest);
+}
+
 /** `Promise.all(...)`, `allSettled`, `race`, `any`: a combined promise, whose handling is a design decision. */
 const PROMISE_COMBINATOR = /^Promise\s*\.\s*(?:all|allSettled|race|any)\b/;
 
@@ -389,7 +402,7 @@ function buildContext(step: PlanStep, projectRoot: string): StepContext | FixerR
   const statement = locateStatement(masked, step.line);
   if (statement === undefined) return skip(step, `no statement starts at ${step.file}:${step.line}`);
   const text = masked.slice(statement.start, statement.end);
-  const reason = rejectReason(text);
+  const reason = sharesItsLine(masked, statement) ? "the call shares its line with other code; put it on its own line or fix it by hand" : rejectReason(text);
   if (reason !== undefined) return skip(step, reason);
   const typed = !PLAIN_JAVASCRIPT.has(extensionOf(step.file));
   return { step, file: step.file, line: step.line, source, statement, text, fn: findEnclosingFunction(masked, statement.start), typed };

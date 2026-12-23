@@ -64,6 +64,8 @@ export interface AgentAuditOptions {
   modules?: string[] | undefined;
   /** Module-name filters to leave out, e.g. ["secret-guard"]. */
   skipModules?: string[] | undefined;
+  /** Disregard `.muraqibignore` and `muraqib-ignore-secret`. */
+  noIgnore?: boolean | undefined;
   securityUrl?: string | undefined;
   /** Include the scan layer: OSV vulnerabilities, Docker, compatibility, env files. */
   osv?: boolean | undefined;

@@ -1,8 +1,10 @@
 import { execFileSync } from "node:child_process";
+import { commandEnv } from "./command-check.js";
 import path from "node:path";
 
 function git(cwd: string, args: string[]): string {
-  return execFileSync("git", args, { cwd, encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] });
+  // Git can run the repository's own hooks, so it gets the same stripped environment as the other commands.
+  return execFileSync("git", args, { cwd, env: commandEnv(), encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] });
 }
 
 /** Name older versions of `fix` wrote into the project folder; a leftover of it must not block `--apply`. */

@@ -10,7 +10,6 @@
  * contract. The two sets share no logic, so they are not merged.
  */
 
-import { type } from "arktype";
 import type { Type } from "arktype";
 import { nonEmpty } from "../../utils/defaults.js";
 
@@ -24,6 +23,14 @@ export interface ArktypeValidationResult {
   data?: unknown;
   errors: ValidationIssue[];
   raw?: string;
+}
+
+/**
+ * ArkType marks its error result with this key. Reading it avoids a runtime import of `arktype`,
+ * an optional peer: the package must load for users who have not installed it.
+ */
+function isArkErrors(result: unknown): boolean {
+  return typeof result === "object" && result !== null && (result as { " arkKind"?: unknown })[" arkKind"] === "errors";
 }
 
 /**
@@ -52,7 +59,7 @@ export class ArktypeEngine {
       // custom schemas may return a bare string or an object with a message.
       if (
         typeof result === "string" ||
-        result instanceof type.errors ||
+        isArkErrors(result) ||
         (result && typeof result === "object" && "message" in result)
       ) {
         return {

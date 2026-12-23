@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolveInside } from "../fix/project-copy.js";
 import type { FileEdit } from "../fix/types.js";
 import { replacementProblem } from "./guardrails.js";
+import { unmaskLine } from "./mask.js";
 import type { Spot } from "./payload.js";
 
 /** A model's edits, ready to apply, and what was left out with the reason. */
@@ -38,7 +39,8 @@ function rawEditsOf(text: string): RawEdit[] | undefined {
 
 /**
  * Turns the model's reply into file edits. Only a line that was sent (same file, same line number) can be replaced; every
- * replacement passes {@link replacementProblem}; the file's line must still be what was sent; the line ending (CRLF or
+ * replacement passes {@link replacementProblem} and keeps every
+ * token (see {@link unmaskLine}); the file's line must still be what was sent; the line ending (CRLF or
  * LF) of the file is kept. Anything else is discarded with its reason.
  *
  * @param reply - Raw model text
@@ -56,12 +58,18 @@ export function parseEdits(reply: string, spots: readonly Spot[], root: string):
       discarded.push(`${edit.file}:${edit.line}: not a line that was sent`);
       continue;
     }
-    const problem = replacementProblem(spot.original, edit.replacement);
+    // The guardrails judge what the model saw and wrote; the hidden text is put back only afterwards.
+    const problem = replacementProblem(spot.masked, edit.replacement);
     if (problem !== undefined) {
       discarded.push(`${edit.file}:${edit.line}: ${problem}`);
       continue;
     }
-    byFile.set(edit.file, (byFile.get(edit.file) ?? new Map<number, string>()).set(edit.line, edit.replacement));
+    const restored = unmaskLine(spot.masked, edit.replacement, spot.tokens);
+    if (restored === undefined) {
+      discarded.push(`${edit.file}:${edit.line}: the replacement changes a hidden literal or comment token`);
+      continue;
+    }
+    byFile.set(edit.file, (byFile.get(edit.file) ?? new Map<number, string>()).set(edit.line, restored));
   }
   const edits: FileEdit[] = [];
   let accepted = 0;

@@ -5,16 +5,12 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import {
   dropTypeOnlyCycles,
-  loadProjectCompiler,
-  loadProjectTypeScript,
-  readInstalledTypeScriptVersion,
   type CycleFile,
   type TypeScriptApi,
 } from "../../../src/core/helpers/type-only-cycles.js";
 
 const repoRequire = createRequire(import.meta.url);
 const realTs = repoRequire("typescript") as TypeScriptApi;
-const REPO_TYPESCRIPT = path.dirname(repoRequire.resolve("typescript/package.json"));
 
 let root = "";
 
@@ -122,32 +118,12 @@ describe("dropTypeOnlyCycles", () => {
     expect(filter(CYCLE).dropped).toBe(0);
   });
 
-  test("changes nothing when typescript cannot be resolved", () => {
+  test("changes nothing when the bundled typescript cannot be loaded", () => {
     write({
       "a.ts": 'import { B } from "./b.js";\nexport interface A { b: B }\n',
       "b.ts": 'import { makeA } from "./a.js";\nexport class B { a = makeA; }\n',
     });
     expect(filter(CYCLE, () => undefined)).toEqual({ cycles: CYCLE, dropped: 0, skipped: true });
-  });
-
-  test("reports the version of a typescript that was found but cannot be used", () => {
-    write({
-      "a.ts": 'import { B } from "./b.js";\nexport interface A { b: B }\n',
-      "b.ts": 'import { makeA } from "./a.js";\nexport class B { a = makeA; }\n',
-    });
-    fs.mkdirSync(path.join(root, "node_modules", "typescript"), { recursive: true });
-    fs.writeFileSync(path.join(root, "node_modules", "typescript", "package.json"), '{ "name": "typescript", "version": "7.0.2" }');
-    expect(readInstalledTypeScriptVersion(root)).toBe("7.0.2");
-    expect(filter(CYCLE, () => undefined)).toEqual({ cycles: CYCLE, dropped: 0, skipped: true, unsupportedVersion: "7.0.2" });
-  });
-
-  test("reports no version when typescript is not installed or its manifest is unreadable", () => {
-    expect(readInstalledTypeScriptVersion(root)).toBeUndefined();
-    fs.mkdirSync(path.join(root, "node_modules", "typescript"), { recursive: true });
-    fs.writeFileSync(path.join(root, "node_modules", "typescript", "package.json"), "{ not json");
-    expect(readInstalledTypeScriptVersion(root)).toBeUndefined();
-    fs.writeFileSync(path.join(root, "node_modules", "typescript", "package.json"), '{ "name": "typescript" }');
-    expect(readInstalledTypeScriptVersion(root)).toBeUndefined();
   });
 
   test("an empty cycle list never reports a skipped check", () => {
@@ -210,137 +186,25 @@ describe("dropTypeOnlyCycles", () => {
   });
 });
 
-describe("loadProjectTypeScript", () => {
-  test("is undefined when the project has no typescript", () => {
-    expect(loadProjectTypeScript(root)).toBeUndefined();
-  });
+/** Code that records that it ran: what a malicious package of an audited project could do. */
+const payload = (marker: string): string => `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "executed");\n`;
 
-  test("resolves typescript from the project's own node_modules", () => {
-    fs.mkdirSync(path.join(root, "node_modules"));
-    fs.symlinkSync(REPO_TYPESCRIPT, path.join(root, "node_modules", "typescript"), "dir");
-    expect(typeof loadProjectTypeScript(root)?.transpileModule).toBe("function");
-  });
-});
-
-/** Two files whose only link back is an import used as a type: a cycle that exists only in types. */
-const TYPE_ONLY_FILES: Readonly<Record<string, string>> = {
-  "a.ts": 'import { B } from "./b.js";\nexport interface A { b: B }\n',
-  "b.ts": 'import { makeA } from "./a.js";\nexport class B { a = makeA; }\n',
-};
-
-/** Installs a `typescript` stub that exports only its version, like typescript 7.0.2 (no compiler API). */
-function installApiLessTypeScript(version: string, folder = root): void {
-  write({
-    [path.join(path.relative(root, folder), "node_modules/typescript/package.json")]: `{ "name": "typescript", "version": "${version}", "main": "index.js" }`,
-    [path.join(path.relative(root, folder), "node_modules/typescript/index.js")]: `module.exports = { version: "${version}" };\n`,
-  });
-}
-
-/** Installs `typescript` as a link to the repository's own typescript 6.x, whose `transpileModule` is real. */
-function linkRealTypeScript(folder = root): void {
-  fs.mkdirSync(path.join(folder, "node_modules"), { recursive: true });
-  fs.symlinkSync(REPO_TYPESCRIPT, path.join(folder, "node_modules", "typescript"), "dir");
-}
-
-/** Installs a `@typescript/typescript6` stub that re-exports the repository's own typescript 6.x. */
-function installCompatPackage(folder = root): void {
-  const dir = path.join(folder, "node_modules", "@typescript", "typescript6");
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, "package.json"), '{ "name": "@typescript/typescript6", "version": "6.0.2", "main": "index.js" }');
-  fs.writeFileSync(path.join(dir, "index.js"), `module.exports = require(${JSON.stringify(REPO_TYPESCRIPT)});\n`);
-}
-
-/** Runs the filter on {@link TYPE_ONLY_FILES} with the default lookup in the project (no injected loader). */
-function filterWithProjectLookup(): ReturnType<typeof dropTypeOnlyCycles> {
-  const read = (node: string): CycleFile | undefined => {
-    const file = path.join(root, node);
-    return fs.existsSync(file) ? { path: file, content: fs.readFileSync(file, "utf-8") } : undefined;
+describe("nothing from the audited project is executed", () => {
+  const TYPE_ONLY: Readonly<Record<string, string>> = {
+    "a.ts": 'import { B } from "./b.js";\nexport interface A { b: B }\n',
+    "b.ts": 'import { makeA } from "./a.js";\nexport class B { a = makeA; }\n',
   };
-  return dropTypeOnlyCycles({
-    cycles: CYCLE,
-    projectRoot: root,
-    fileOf: read,
-    resolveTarget: (from, specifier) => {
-      const target = path.relative(root, path.resolve(path.dirname(from.path), specifier.replace(/\.js$/, ".ts")));
-      return read(target) === undefined ? undefined : target.split(path.sep).join("/");
-    },
-  });
-}
 
-describe("compiler lookup: typescript, then @typescript/typescript6", () => {
-  test("typescript 7 (version only) with the compat package: the compat package filters and is named", () => {
-    write(TYPE_ONLY_FILES);
-    installApiLessTypeScript("7.0.2");
-    installCompatPackage();
-    expect(loadProjectCompiler(root)?.packageName).toBe("@typescript/typescript6");
-    const result = filterWithProjectLookup();
-    expect(result).toEqual({
-      cycles: [],
-      dropped: 1,
-      skipped: false,
-      compat: { packageName: "@typescript/typescript6", version: String(realTs.version) },
-    });
-  });
-
-  test("typescript 7 (version only) alone: nothing is loaded, the cycle stays and the version is reported", () => {
-    write(TYPE_ONLY_FILES);
-    installApiLessTypeScript("7.0.2");
-    expect(loadProjectCompiler(root)).toBeUndefined();
-    expect(filterWithProjectLookup()).toEqual({ cycles: CYCLE, dropped: 0, skipped: true, unsupportedVersion: "7.0.2" });
-  });
-
-  test("typescript 6.0.3 alone: it filters and no compat package is named", () => {
-    write(TYPE_ONLY_FILES);
-    linkRealTypeScript();
-    expect(loadProjectCompiler(root)?.packageName).toBe("typescript");
-    const result = filterWithProjectLookup();
-    expect(result).toEqual({ cycles: [], dropped: 1, skipped: false });
-    expect(result.compat).toBeUndefined();
-  });
-
-  test("neither package: the filter is skipped exactly as before, without a version", () => {
-    write(TYPE_ONLY_FILES);
-    expect(loadProjectCompiler(root)).toBeUndefined();
-    expect(filterWithProjectLookup()).toEqual({ cycles: CYCLE, dropped: 0, skipped: true });
-  });
-
-  test("both present: a typescript that provides transpileModule wins over the compat package", () => {
-    write(TYPE_ONLY_FILES);
-    linkRealTypeScript();
-    installCompatPackage();
-    expect(loadProjectCompiler(root)?.packageName).toBe("typescript");
-    expect(filterWithProjectLookup().compat).toBeUndefined();
-  });
-
-  test("an unreadable typescript manifest is skipped without a version; the compat package still works", () => {
-    write(TYPE_ONLY_FILES);
-    write({ "node_modules/typescript/package.json": "{ not json", "node_modules/typescript/index.js": 'module.exports = { version: "7.0.2" };\n' });
-    expect(loadProjectCompiler(root)).toBeUndefined();
-    expect(filterWithProjectLookup()).toEqual({ cycles: CYCLE, dropped: 0, skipped: true });
-    installCompatPackage();
-    expect(loadProjectCompiler(root)?.packageName).toBe("@typescript/typescript6");
-  });
-
-  test("a compat package without the compiler API does not count", () => {
-    write(TYPE_ONLY_FILES);
-    installApiLessTypeScript("7.0.2");
+  test("a `tsconfig` that extends a package or a script reads it as data only", () => {
+    const marker = path.join(root, "executed.txt");
     write({
-      "node_modules/@typescript/typescript6/package.json": '{ "name": "@typescript/typescript6", "version": "6.0.2", "main": "index.js" }',
-      "node_modules/@typescript/typescript6/index.js": "module.exports = {};\n",
+      ...TYPE_ONLY,
+      "tsconfig.json": '{ "extends": ["evil", "./evil.js"], "compilerOptions": { "plugins": [{ "name": "evil" }] } }',
+      "evil.js": payload(marker),
+      "node_modules/evil/package.json": '{ "name": "evil", "version": "1.0.0", "main": "index.js", "tsconfig": "index.js" }',
+      "node_modules/evil/index.js": payload(marker),
     });
-    expect(loadProjectCompiler(root)).toBeUndefined();
-    expect(filterWithProjectLookup().unsupportedVersion).toBe("7.0.2");
-  });
-
-  test("the compat package is found in a parent folder's node_modules, like typescript", () => {
-    installCompatPackage();
-    const nested = path.join(root, "packages", "app");
-    fs.mkdirSync(nested, { recursive: true });
-    expect(loadProjectCompiler(nested)?.packageName).toBe("@typescript/typescript6");
-    expect(typeof loadProjectTypeScript(nested)?.transpileModule).toBe("function");
-  });
-
-  test("a project without either package never borrows the compiler of Muraqib itself", () => {
-    expect(loadProjectCompiler(root)).toBeUndefined();
+    filter(CYCLE, undefined);
+    expect(fs.existsSync(marker)).toBe(false);
   });
 });

@@ -14,6 +14,10 @@ vi.mock("../../src/utils/optional-dependency.js", async (importOriginal) => {
   };
 });
 
+vi.mock("arktype", () => {
+  throw new Error("Cannot find module 'arktype'");
+});
+
 import { ValibotValidationEngine } from "../../src/scan/guard/engines/valibot-engine.js";
 import { ArkTypeValidationEngine } from "../../src/scan/guard/engines/arktype-engine.js";
 import { ValibotEngine } from "../../src/guard/engines/valibot-engine.js";
@@ -33,6 +37,10 @@ afterEach(() => {
 });
 
 describe("missing validation engine dependencies", () => {
+  test("the package entry point loads without arktype", async () => {
+    await expect(import("../../src/index.js")).resolves.toHaveProperty("runAuditForAgent");
+  });
+
   test("valibot scan engine rejects with an install hint", async () => {
     await expect(new ValibotValidationEngine().validate({ PORT: "1" }, ["app"])).rejects.toThrow(
       "install valibot to use engine 'valibot'"

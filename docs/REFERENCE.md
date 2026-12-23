@@ -18,7 +18,7 @@ verified_at: b665e43
 | Fact | Value |
 |------|-------|
 | Package | `@muraqib/core` |
-| Version | `1.6.0` |
+| Version | `1.7.1` |
 | License | ISC |
 | Node.js | `>=20.12.0` |
 | TypeScript (dev) | `n/a` |
@@ -88,7 +88,7 @@ Run `muraqib --help` for the description of each flag.
 | `SecretGuard` | `src/core/secret-guard.ts` | Detects hardcoded secrets, in the added lines of a change or in a whole project, and reports them as {@link AuditIssue}s (see the file header). |
 | `SecurityGuard` | `src/core/security-guard.ts` | Probes a target URL for missing HTTP security headers and common web vulnerabilities. Severity levels used: error, warning, critical. |
 | `SecurityPatternsGuard` | `src/core/security-patterns-guard.ts` | Guard that reports insecure code patterns in a project's JavaScript and TypeScript source: disabled TLS verification, weak or default signing secrets, and `eval`, shell commands and SQL built from request input. Severity levels used: warning. |
-| `SqlInjectionGuard` | `src/core/sql-injection-guard.ts` | Guard that follows request input to SQL text with data-flow analysis inside each function (SQL injection, CWE-89). Severity levels used: warning. |
+| `SqlInjectionGuard` | `src/core/sql-injection-guard.ts` | Guard that follows request input to SQL text with data-flow analysis inside each function and through calls to functions of the same file (SQL injection, CWE-89). Severity levels used: warning. |
 
 ## CI/CD workflows
 
@@ -112,7 +112,7 @@ Run `muraqib --help` for the description of each flag.
 - **Self-Audit (muraqib audit)** (`self-audit`)
 - **VS Code extension** (`extension`)
 - **Install Smoke (npm pack)** (`install-smoke`)
-- **${{ matrix.os }} / Node ${{ matrix.node-version }}** (`cross-platform`) (matrix: os windows-latest, macos-latest; node-version 22.x, 20.12.0; exclude [object Object], [object Object])
+- **${{ matrix.os }} / Node ${{ matrix.node-version }}** (`cross-platform`) (matrix: os windows-latest, macos-15-intel; node-version 22.x, 20.12.0; exclude [object Object], [object Object])
 - **GitHub Action (action.yml)** (`action-smoke`)
 - **Quality Gate** (`quality-gate`) - needs: `lint-and-build`, `test-and-coverage`, `cross-platform`, `self-audit`, `package-contents`, `security-scan`, `docs-check`, `extension`, `install-smoke`, `action-smoke`
 - **Package Contents** (`package-contents`)
@@ -148,7 +148,7 @@ Run `muraqib --help` for the description of each flag.
 | `SecretGuard` | Detects hardcoded secrets, in the added lines of a change or in a whole project, and reports them as {@link AuditIssue}s (see the file header). | `src/core/secret-guard.ts` |
 | `SecurityGuard` | Probes a target URL for missing HTTP security headers and common web vulnerabilities. Severity levels used: error, warning, critical. | `src/core/security-guard.ts` |
 | `SecurityPatternsGuard` | Guard that reports insecure code patterns in a project's JavaScript and TypeScript source: disabled TLS verification, weak or default signing secrets, and `eval`, shell commands and SQL built from request input. Severity levels used: warning. | `src/core/security-patterns-guard.ts` |
-| `SqlInjectionGuard` | Guard that follows request input to SQL text with data-flow analysis inside each function (SQL injection, CWE-89). Severity levels used: warning. | `src/core/sql-injection-guard.ts` |
+| `SqlInjectionGuard` | Guard that follows request input to SQL text with data-flow analysis inside each function and through calls to functions of the same file (SQL injection, CWE-89). Severity levels used: warning. | `src/core/sql-injection-guard.ts` |
 | `ValibotEngine` | Valibot Validation Engine - Unified validation interface for Valibot schemas | `src/guard/engines/valibot-engine.ts` |
 | `ZodEngine` | Zod Validation Engine - Unified validation interface for Zod schemas | `src/guard/engines/zod-engine.ts` |
 
@@ -225,7 +225,7 @@ Run `muraqib --help` for the description of each flag.
 | `gradeFor` | Letter grade for a 0-100 score. | `src/core/scorecard.ts` |
 | `installHooks` | Install the Muraqib hooks (idempotent). | `src/hooks/install.ts` |
 | `isFrameworkEntry` | Whether a file is loaded by a framework convention rather than imported (backslash paths work too). | `src/rules/dead-code-guard.ts` |
-| `isLocalHostname` | Whether a hostname (as produced by `new URL().hostname`, brackets allowed) is a loopback host: `localhost`, `*.localhost`, `::1` / `[::1]` and the whole `127.0.0.0/8` block. | `src/core/security-guard.ts` |
+| `isLocalHostname` | Whether a hostname (as produced by `new URL().hostname`, brackets allowed) is a loopback host: `localhost`, `*.localhost`, `::1` / `[::1]` and the whole `127.0.0.0/8` block. | `src/utils/local-host.ts` |
 | `isPlainVersionRange` | True when a dependency spec is only a semver version or range (`^1.2.3`, `>=1 <2`, `1.x \|\| 2.x`, `*`). | `src/ai/safe-metadata.ts` |
 | `isScannableFile` | Whether a file's content is worth scanning (lockfiles, minified bundles and binaries are not). Backslash paths work like POSIX ones. | `src/core/secret-guard.ts` |
 | `isSensitiveKey` | Is sensitive key. | `src/ai/safe-metadata.ts` |

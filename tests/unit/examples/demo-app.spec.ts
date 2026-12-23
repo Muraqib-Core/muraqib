@@ -8,6 +8,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import v8 from "node:v8";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { runRunCli, type RunIo } from "../../../src/agent-v2/run-cli.js";
 import { makeTmpProject, removeProject } from "../agent-v2/support.js";
@@ -158,7 +159,9 @@ describe("examples/demo-app fixed by muraqib-agent run --yes", () => {
     // memory-guard measures this very process, so under a loaded CI run it can add a MEMORY_HEAP_FRAGMENTATION warning
     // that has nothing to do with the demo project. Pin the reading so the counts below are about the project only.
     const MB = 1024 * 1024;
+    // The fragmentation warning reads the V8 heap statistics, not `process.memoryUsage()`, so pin those too.
     const memory = vi.spyOn(process, "memoryUsage").mockReturnValue({ rss: 80 * MB, heapTotal: 100 * MB, heapUsed: 20 * MB, external: 1 * MB, arrayBuffers: 0 });
+    const heap = vi.spyOn(v8, "getHeapStatistics").mockReturnValue({ total_heap_size: 100 * MB, used_heap_size: 20 * MB } as ReturnType<typeof v8.getHeapStatistics>);
 
     const io = silentIo();
     const started = Date.now();
@@ -167,6 +170,7 @@ describe("examples/demo-app fixed by muraqib-agent run --yes", () => {
       code = await runRunCli(["--yes", "--project", copy], io);
     } finally {
       memory.mockRestore();
+      heap.mockRestore();
     }
     try {
       expect((Date.now() - started) / 1000).toBeLessThan(MAX_SECONDS);
