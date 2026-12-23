@@ -19,7 +19,7 @@ import { isKnownExampleValue, isPlaceholderToken, KNOWN_EXAMPLE_VALUES, isFakeTe
 import { isTestOrFixturePath } from "../utils/non-production-path.js";
 import type { DetectedSecret, FindSecretsOptions, SecretMatch, SecretType } from "./secret-formats.js";
 import {
-  isExposedEnvValue, isLocalDefaultCredentialUrl, isPlaceholder, isSamplePassword, isSensitiveKey, safeDecode,
+  isExposedEnvValue, isLocalDefaultCredentialUrl, isPlaceholder, isSamplePassword, isSensitiveKey, isVariableReference, safeDecode,
   shannonEntropy, tryParseUrl,
 } from "./secret-values.js";
 
@@ -319,7 +319,7 @@ function isDroppedPlaceholder(rule: TextRule, match: RegExpMatchArray, options: 
   if (value === undefined) return false;
   if (options.file !== undefined && isTestOrFixturePath(options.file) && isFakeTestValue(value)) return true;
   if (rule.valueGroup === undefined) return isKnownExampleValue(value);
-  return isPlaceholder(value) || KNOWN_EXAMPLE_VALUES.has(value) || isLocalDefaultCredentialUrl(value);
+  return isPlaceholder(value) || isVariableReference(value) || KNOWN_EXAMPLE_VALUES.has(value) || isLocalDefaultCredentialUrl(value);
 }
 
 /**

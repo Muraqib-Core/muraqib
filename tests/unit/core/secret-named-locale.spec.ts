@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { findSecrets } from "../../../src/core/secret-detector.js";
 import { isKeyMaterialName, looksLikeNamedKeyValue } from "../../../src/core/secret-named-keys.js";
+import { isVariableReference } from "../../../src/core/secret-values.js";
 
 const scan = (text: string, file = "config/env/all.js"): string[] =>
   findSecrets(text, { file, includeHeuristics: false, ignorePlaceholders: true }).map((match) => match.type);
@@ -39,5 +40,24 @@ describe("values of names that only hold a key", () => {
     expect(isKeyMaterialName("apikey")).toBe(true);
     expect(isKeyMaterialName("primaryKey")).toBe(false);
     expect(looksLikeNamedKeyValue("aaaaaaaaaaaaaaa1")).toBe(false);
+  });
+});
+
+describe("variable placeholders", () => {
+  it("is silent for SQL shown in documentation", () => {
+    const html = "<pre>SELECT * FROM accounts WHERE username = '$username' AND password = '$password'</pre>";
+    expect(scan(html, "app/views/tutorial/a1.html")).toEqual([]);
+  });
+
+  it.each(["$password", "$userPassword", "$DB_PASS", "${pwd}", "{{ password }}", "{password}", ":password", "%s", "%PASSWORD%"])(
+    "treats %s as a variable",
+    (value) => {
+      expect(isVariableReference(value)).toBe(true);
+      expect(scan(`password = '${value}'`)).toEqual([]);
+    }
+  );
+
+  it.each(["$ummer2019x", "$Tr0ub4dor", "p@$$word-9182"])("still reports %s", (value) => {
+    expect(scan(`password = '${value}'`)).toEqual(["password"]);
   });
 });

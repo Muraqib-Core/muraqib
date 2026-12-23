@@ -19,6 +19,8 @@
  * real-format key in documentation (`*.md`) or an `.env.example` template is demoted to `warning`. In a test or fixture
  * file only, a value that says `test` / `fake` / `dummy` / `mock` followed by a short cycled pattern is not reported.
  *
+ * A value that is only a variable (`'$password'`, `{{password}}`) is not reported.
+ *
  * A line containing `muraqib-ignore-secret` acknowledges a false positive in the code that triggers it. The hook skips
  * it; the project scope lists the finding as suppressed (location only), and in CI a critical secret still blocks (see
  * `secret-suppression.ts`).
