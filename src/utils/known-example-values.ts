@@ -15,7 +15,7 @@
  *   body made of words (`your-key-here`, `replace-me`) split on `-` or `_`. An ascending run such as
  *   `ABCDEFGHIJKLMNOP` is deliberately NOT accepted: test fixtures use it as a stand-in for a real key.
  * - {@link isFakeTestValue} is for test and fixture files only (the caller checks the path): the value says
- *   `test` / `fake` / `dummy` / `mock` AND the rest is one short pattern cycled (`sk-test-1234567890abcdef1234567890abcdef`).
+ *   `test` / `fake` / `dummy` / `mock` AND the rest is one short pattern cycled (`sk-test-` followed by `1234567890abcdef` twice).
  * - A real-format key that matches none of these is never touched.
  *
  * Callers decide what to do with a hit (skip it, or demote it); this module has no I/O and no state.
