@@ -50,7 +50,7 @@ export interface AgentReport {
   truncated: number;
   /** Present only when `.muraqibignore` hid something: issues dropped and distinct files they were in. */
   ignored?: { issues: number; files: number };
-  /** Present only when some source files could not be analysed: how many, and per reason (`tooLarge`, `longLine`, `unreadable`, `undecodable`). Added in 1.2. */
+  /** Present only when some source files could not be analysed: how many, and per reason (`tooLarge`, `longLine`, `unreadable`, `undecodable`, `outsideProject`). Added in 1.2. */
   skipped?: SkippedSummary;
   /** Present only when a module did not analyse some project source files: per module, `files` and per-extension counts (`async-guard: { files: 12, extensions: { js: 12 } }`). Not an issue and not counted. Added in 1.3. */
   notAnalysed?: NotAnalysedSummary;

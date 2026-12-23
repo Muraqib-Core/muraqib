@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { collectUsages, readDocumentedKeys } from "../../../core/env-docs-guard.js";
 import type { AgentIssue } from "../../../agent/types.js";
 import type { PlanStep } from "../../types.js";
-import { resolveInside } from "../project-copy.js";
+import { linkRefusal, resolveInside } from "../project-copy.js";
 import type { FixContext, Fixer, FixerResult } from "../types.js";
 
 const ENV_EXAMPLE = ".env.example";
@@ -75,6 +75,8 @@ export class EnvExampleFixer implements Fixer {
    */
   propose(steps: readonly PlanStep[], context: FixContext): FixerResult[] {
     if (steps.length === 0) return [];
+    const refusal = linkRefusal(context.originalRoot ?? context.projectRoot, ENV_EXAMPLE) ?? linkRefusal(context.projectRoot, ENV_EXAMPLE);
+    if (refusal !== undefined) return steps.map((s) => ({ kind: "skip" as const, issueId: s.issueId, reason: refusal }));
     const plan = planEnvExample(context.projectRoot);
     if (plan.added.length === 0) {
       return steps.map((s) => ({ kind: "skip" as const, issueId: s.issueId, reason: "nothing to add to .env.example" }));

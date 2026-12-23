@@ -74,7 +74,13 @@ export function parseEdits(reply: string, spots: readonly Spot[], root: string):
   const edits: FileEdit[] = [];
   let accepted = 0;
   for (const [file, changes] of byFile) {
-    const source = readFileSync(resolveInside(root, file), "utf-8");
+    let source: string;
+    try {
+      source = readFileSync(resolveInside(root, file), "utf-8");
+    } catch {
+      discarded.push(`${file}: cannot be read (missing, or reached through a symbolic link)`);
+      continue;
+    }
     const lines = source.split("\n");
     let changed = 0;
     for (const [line, replacement] of changes) {

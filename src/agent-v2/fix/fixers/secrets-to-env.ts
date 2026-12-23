@@ -7,7 +7,7 @@ import { commentOnlyLines } from "../../../utils/source-code-mask.js";
 import { collectUsages, readDocumentedKeys } from "../../../core/env-docs-guard.js";
 import type { AgentIssue } from "../../../agent/types.js";
 import type { PlanStep } from "../../types.js";
-import { resolveInside } from "../project-copy.js";
+import { linkRefusal, resolveInside } from "../project-copy.js";
 import type { FixContext, Fixer, FixerResult, ProposedFix } from "../types.js";
 import { clientSideReason } from "./client-side.js";
 import { buildEnvExample } from "./env-example.js";
@@ -213,6 +213,13 @@ const MANUAL_SECRET_CODES: ReadonlySet<string> = new Set(["SECRET_BEARER_TOKEN",
 /** The only files a `process.env` lookup can be written into; the audit also finds secrets in JSON, YAML, HTML, ... */
 const SCRIPT_FILE = /\.[cm]?[jt]sx?$/;
 
+/** Why one of the two files a secret fix edits is reached through a symbolic link in one of the trees, or `undefined`. */
+function linkedEditRefusal(stepFile: string | undefined, roots: readonly string[]): string | undefined {
+  if (stepFile === undefined) return undefined;
+  const file = stepFile.replaceAll("\\", "/");
+  return roots.flatMap((root) => [linkRefusal(root, file), linkRefusal(root, ".env.example")]).find((reason) => reason !== undefined);
+}
+
 /**
  * Fixer for `hardcoded-secret` (severity critical/warning). Replaces the quoted secret literal on
  * the reported line with `process.env.NAME` and documents `NAME=` (empty) in `.env.example`.
@@ -245,6 +252,8 @@ export class SecretsToEnvFixer implements Fixer {
   screen(issue: AgentIssue, projectRoot: string): string | undefined {
     if (issue.file === undefined || issue.line === undefined) return undefined;
     const file = issue.file.replaceAll("\\", "/");
+    const refusal = linkRefusal(projectRoot, file);
+    if (refusal !== undefined) return refusal;
     const source = this.read(projectRoot, file);
     if (source === undefined) return undefined;
     return falsePositiveReason(issue, source) ?? clientSideReason(file, source);
@@ -260,7 +269,8 @@ export class SecretsToEnvFixer implements Fixer {
   propose(steps: readonly PlanStep[], context: FixContext): FixerResult[] {
     const taken = new Set<string>([...collectUsages(context.projectRoot).keys(), ...(readDocumentedKeys(context.projectRoot) ?? [])]);
     return steps.map((step): FixerResult => {
-      const fix = this.fixFor(step, context.projectRoot, taken, context.originalRoot ?? context.projectRoot);
+      const historyRoot = context.originalRoot ?? context.projectRoot;
+      const fix = linkedEditRefusal(step.file, [historyRoot, context.projectRoot]) ?? this.fixFor(step, context.projectRoot, taken, historyRoot);
       return typeof fix === "string" ? { kind: "skip", issueId: step.issueId, reason: fix } : { kind: "fix", fix };
     });
   }

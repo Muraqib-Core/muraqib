@@ -6,7 +6,7 @@ import { lintStep, lintTreeChanged, testLayerFor, testLayerOf, typeCheckStep } f
 import type { FixChecks, LayerResult } from "./layers.js";
 import type { TestGateResult } from "./test-gate.js";
 import { makeSafePatch } from "./patch.js";
-import { applyEdits, copyProject, removeCopy } from "./project-copy.js";
+import { applyEdits, copyProject, linkRefusal, removeCopy } from "./project-copy.js";
 import { suppressionFor } from "./suppress.js";
 import { verifyFixDetailed, type VerifyDeps, type VerifyOutcome } from "./verify.js";
 import type { AiFixHook, AiRunInfo, FixDecision, FixMode, Fixer, FixerResult, ProposedFix } from "./types.js";
@@ -547,6 +547,9 @@ interface Handled {
 }
 
 async function handleFix(fix: ProposedFix, workRoot: string, options: FixSessionOptions, touched: Set<string>, baseline: readonly AgentIssue[] | undefined, checker?: CommandChecker): Promise<Handled> {
+  // Checked on the real project: its copy leaves external links out, so an edit there would look like a new file.
+  const refusal = fix.edits.map((edit) => linkRefusal(options.projectRoot, edit.file)).find((reason) => reason !== undefined);
+  if (refusal !== undefined) return { outcome: { fix, status: "rejected", note: refusal, verification: { accepted: false, reason: refusal, stillPresent: [], introduced: [] } } };
   const { outcome: verification, after } = await verifyFixDetailed(workRoot, fix, { ...options.verifyDeps, baseline });
   if (!verification.accepted) return { outcome: { fix, status: "rejected", note: verification.reason, verification } };
   const tsc = await typeCheckStep(fix, workRoot, options);

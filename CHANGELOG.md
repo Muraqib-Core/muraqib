@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Secret detection reads every text file (JSON, YAML, `public/`, generated and long-line files) and typed declarations. With `CI` set, a suppressed critical secret still fails; `--no-ignore` disables suppression.
 - `--ai-fix` replaces the contents of literals and comments before anything is sent. `fix` and `run` no longer pass credential variables to the project's commands.
 - The workflow runner probes no URL unless one is given, no longer writes the project's `.env` into its own environment, and `npm --version` no longer runs from inside the project.
+- **`muraqib-agent fix` no longer writes through symbolic links.** The temporary project copy used to keep symlinks pointing at the original files, so even propose mode (without `--apply`) could change them. The copy now recreates links that stay inside the project as relative links and leaves out the others, and no fix reads or edits a path that goes through a symlink: the finding is left to you, with the reason.
+- **The audit no longer reads a symlinked file that leads outside the project.** It is counted in the skipped files (`outsideProject`, "link to a file outside the project"). Links that stay inside the project are still scanned.
 
 ### Added
 

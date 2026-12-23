@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AgentIssue } from "../../../agent/types.js";
 import type { PlanStep } from "../../types.js";
-import { resolveInside } from "../project-copy.js";
+import { linkRefusal, resolveInside } from "../project-copy.js";
 import type { FixContext, Fixer, FixerResult } from "../types.js";
 import { eolOf } from "../json-text.js";
 import { configSettingOf } from "./engines-node.js";
@@ -160,6 +160,8 @@ export class TsconfigFlagFixer implements Fixer {
    */
   screen(issue: AgentIssue, projectRoot: string, originalRoot?: string): string | undefined {
     const flag = flagOf(issue);
+    const refusal = linkRefusal(projectRoot, TSCONFIG);
+    if (refusal !== undefined) return refusal;
     const source = readTsconfig(projectRoot);
     if (flag === "strict" && canAddNoImplicitAny(source)) return hasCompiler(originalRoot ?? projectRoot) ? undefined : NO_COMPILER("noImplicitAny");
     if (flag === undefined || !FLIPPABLE.has(flag)) return STRICT_REASON;
@@ -182,7 +184,7 @@ export class TsconfigFlagFixer implements Fixer {
       const flag = step.title.split(" › ")[1]?.trim();
       if (flag === "strict" && canAddNoImplicitAny(source)) return this.addNoImplicitAny(step, source ?? "", context);
       if (flag === undefined || !FLIPPABLE.has(flag)) return { kind: "skip", issueId: step.issueId, reason: STRICT_REASON };
-      if (source === undefined) return { kind: "skip", issueId: step.issueId, reason: "cannot read tsconfig.json" };
+      if (source === undefined) return { kind: "skip", issueId: step.issueId, reason: linkRefusal(context.projectRoot, TSCONFIG) ?? "cannot read tsconfig.json" };
       const edit = enableFlag(source, flag);
       if (!edit.ok) return { kind: "skip", issueId: step.issueId, reason: edit.reason };
       if (!hasCompiler(context.originalRoot ?? context.projectRoot)) return { kind: "skip", issueId: step.issueId, reason: `typescript is not installed in node_modules, so "${flag}" cannot be tried` };
