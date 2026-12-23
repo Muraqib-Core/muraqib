@@ -2,6 +2,7 @@
  * Programmatic audit report creation used by the CLI and the public API.
  */
 import type { CliOptions, AuditReport } from "./types.js";
+import { ADVISORY_MODULE } from "./advisory.js";
 import { auditExitCode, resolveFailOn } from "../core/audit-exit-code.js";
 import { DEFAULT_BASELINE_FILE, type BaselineOptions } from "../orchestrator/baseline.js";
 import { collectAuditResults } from "../orchestrator/collect-results.js";
@@ -49,7 +50,7 @@ export async function createAuditReport(
 
   const modules: Record<string, unknown> = {};
   for (const r of scanned) modules[r.module] = r;
-  if (aiText) modules["ai-advisory"] = { advisory: aiText };
+  if (aiText) modules[ADVISORY_MODULE] = { advisory: aiText };
 
   return {
     timestamp: Date.now(),

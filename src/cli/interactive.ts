@@ -9,6 +9,7 @@ import { scanCoverageLines } from "./scan-coverage.js";
 import * as x from "@clack/prompts";
 import chalk from "chalk";
 import type { AuditReport } from "./types.js";
+import { ADVISORY_HEADING, advisoryText } from "./advisory.js";
 import { AUDIT_CATEGORIES, resolveCategoryModules, type AuditCategoryId } from "./interactive-policy.js";
 import { buildAssistantPrompt, collectIssues, groupFixes, type SeverityName } from "./interactive-actions.js";
 import { buildNextSteps, getModuleViews, renderModuleIssues, renderOverview } from "./interactive-report.js";
@@ -72,6 +73,8 @@ export function showReport(report: AuditReport, verbose = false): void {
   for (const view of views.filter((v) => v.issues.length > 0)) {
     x.log.message(`${view.name}\n${renderModuleIssues(view, verbose ? Number.POSITIVE_INFINITY : 5)}`);
   }
+  const advice = advisoryText(report.modules);
+  if (advice !== undefined) x.note(advice, ADVISORY_HEADING);
   const steps = buildNextSteps(report);
   if (steps.length === 0) return;
   const body = steps

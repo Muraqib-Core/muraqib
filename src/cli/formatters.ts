@@ -2,6 +2,7 @@
  * Output Formatters for different formats (JSON, Text, HTML, CSV, Markdown, SARIF)
  */
 import { scanCoverageLines } from "./scan-coverage.js";
+import { ADVISORY_HEADING, advisoryText } from "./advisory.js";
 import { escapeHtml } from "../webview/render/escape.js";
 import { formatSarif } from "./sarif.js";
 import { formatMarkdown } from "./scorecard-markdown.js";
@@ -109,7 +110,10 @@ export function formatText(report: AuditReport, options: TextOptions = {}): stri
     fixFirst: options.fixFirst ?? DEFAULT_FIX_FIRST,
   };
   const { findings, merged } = collectFindings(report.modules);
-  if (limits.quiet) return renderQuiet(findings, quietSummary(report), limits).join("\n");
+  // Asked for explicitly and paid for with a request, so it is printed even with --quiet and outside the line budget.
+  const advice = advisoryText(report.modules);
+  const adviceLines = advice === undefined ? [] : ["", `🤖 ${ADVISORY_HEADING}`, "──────────────────────────────", advice];
+  if (limits.quiet) return [...renderQuiet(findings, quietSummary(report), limits), ...adviceLines].join("\n");
 
   const lines: string[] = [
     "╔════════════════════════════════════════════╗",
@@ -124,6 +128,8 @@ export function formatText(report: AuditReport, options: TextOptions = {}): stri
   ];
   // The blank line before the footer counts toward the budget.
   lines.push(...renderFindings(findings, { ...limits, maxLines: limits.maxLines - 1 }, lines.length));
+
+  lines.push(...adviceLines);
 
   lines.push("", "═══════════════════════════════════════════════");
   const coverage = scanCoverageLines(report);
@@ -144,6 +150,7 @@ export function formatHtml(report: AuditReport): string {
   const errorColor = "#ea580c";
   const warningColor = "#eab308";
   const infoColor = "#0ea5e9";
+  const advice = advisoryText(report.modules);
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -363,6 +370,7 @@ export function formatHtml(report: AuditReport): string {
       </div>
 
       ${scanCoverageLines(report).length ? `<section><h2>Scanner Coverage</h2><pre>${escapeHtml(scanCoverageLines(report).join("\n"))}</pre></section>` : ""}
+      ${advice === undefined ? "" : `<section><h2>${ADVISORY_HEADING}</h2><pre style="white-space: pre-wrap">${escapeHtml(advice)}</pre></section>`}
       <div class="modules">
         <h2>Module Results</h2>
         ${Object.entries(report.modules)
