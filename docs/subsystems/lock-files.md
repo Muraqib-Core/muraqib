@@ -1,0 +1,34 @@
+---
+title: Lock file reading
+type: subsystem
+created: 2026-12-23
+updated: 2026-12-23
+sources:
+  - code: src/utils/installed-version.ts
+  - code: src/core/helpers/pnpm-lock.ts
+  - code: src/core/helpers/lockfile-duplicates.ts
+  - code: src/scan/scanners/dependency/osv-engine.ts
+  - code: src/scan/core/resolution/dependency-graph.ts
+  - code: src/scan/core/resolution/resolution-applier.ts
+  - code: tests/unit/utils/installed-version.spec.ts
+verified_at: 41c8b97
+---
+
+# Lock file reading
+
+Two readers answer different questions.
+
+| Question | Code | Used by |
+|---|---|---|
+| Which packages are locked at more than one version? | `src/core/helpers/lockfile-duplicates.ts` | `dependency-guard` (see [[guards]]) |
+| What is locked for this direct dependency? | `readLockedVersions`, `src/utils/installed-version.ts` | OSV scan, `DependencyGraph`, `ResolutionApplier` |
+
+The lookup reads `package-lock.json` and `npm-shrinkwrap.json` (lockfileVersion 1 to 3), `yarn.lock` (classic and berry) and `pnpm-lock.yaml` (5.x, 6.0, 9.0). It returns the real package name, so an `npm:` alias is checked as the package it installs. A workspace member uses the lock file of a parent folder, up to the repository root. The declared package manager's lock file is tried first.
+
+> ⚠️ pnpm 11 can write two YAML documents in one `pnpm-lock.yaml`; the first locks pnpm itself. A single-document `yaml.parse` throws on it, and counting its packages reports false duplicates. Read through `pnpmDocuments` (`src/core/helpers/pnpm-lock.ts`).
+
+> ⚠️ The same pnpm reference has a different shape per version: `1.0.0_peer@2` and `/name/1.0.0` (v5), `/name@1.0.0` (v6), `name@1.0.0(peers)` (v9). v5 peer suffixes contain `@`, so test the slash form first.
+
+> ⚠️ A plan's current version and the check in `ResolutionApplier` must come from the same order (`node_modules`, lock file, declared range). Otherwise `resolve` rejects every plan as stale when nothing is installed.
+
+> ⚠️ `.gitignore` ignores `pnpm-lock.yaml` and `yarn.lock` everywhere except `tests/fixtures/locks/`. A lock file fixture elsewhere passes locally and is missing in CI.

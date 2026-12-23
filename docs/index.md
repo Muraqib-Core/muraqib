@@ -25,6 +25,7 @@ _None yet._
 ## subsystems
 
 - [[cli-routing]] -- CLI entry, routing and module map
+- [[lock-files]] -- what is read from npm, yarn and pnpm lock files, and by whom
 - [[git-hooks]] -- where `muraqib hook install` writes hooks
 - [[ci-commit-identity]] -- PR check that rejects Claude identity or attribution
 - [[config-audit]] -- which config files are requested and which are only noted
