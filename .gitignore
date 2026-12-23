@@ -58,3 +58,6 @@ extension/*.vsix
 
 # CLI shim must be committed
 !bin/*.js
+
+# Lock files used as test fixtures
+!tests/fixtures/locks/**
