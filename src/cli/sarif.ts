@@ -27,6 +27,8 @@ const CWE_BY_CODE: Readonly<Record<string, number>> = {
   SEC_OPEN_REDIRECT: 601,
   SEC_XSS: 79,
   SEC_WEAK_HASH: 916,
+  SEC_PLAINTEXT_PASSWORD: 256,
+  SEC_SESSION_COOKIE: 614,
 };
 
 const LEVELS: Readonly<Record<AuditIssue["severity"], "error" | "warning" | "note">> = {

@@ -17,8 +17,10 @@
  *   `execute`, `raw`, `$queryRawUnsafe` or `$executeRawUnsafe`.
  * - `SEC_NOSQL_INJECTION` / `SEC_NOSQL_OPERATOR`: request input in a MongoDB `$where`, or a body value as a filter.
  * - `SEC_SSRF` / `SEC_OPEN_REDIRECT`: the caller chooses the URL the server requests or redirects to.
- * - `SEC_XSS`: request input in an HTML response, or Angular's sanitizer bypassed.
+ * - `SEC_XSS`: request input in an HTML response, Angular's sanitizer bypassed, or template escaping turned off.
  * - `SEC_WEAK_HASH`: a password hashed with MD5 or SHA-1.
+ * - `SEC_PLAINTEXT_PASSWORD`: a password compared or stored as text.
+ * - `SEC_SESSION_COOKIE`: an `express-session` cookie without `secure` or `maxAge`, or with `httpOnly: false`.
  *
  * What it deliberately does NOT do: it is a lexical check on source text, not a taint tracker or a type checker,
  * so a value that reaches a sink through a function parameter, a function call or another file is not followed. See the README's
@@ -72,7 +74,7 @@ const RULE_TEXT: Readonly<Record<SecurityPatternCode, { severity: "error" | "war
   SEC_NOSQL_INJECTION: {
     severity: "error",
     title: "NoSQL injection through $where",
-    what: "puts request input into a $where expression, which the database runs as JavaScript",
+    what: "builds a $where expression from input, which the database runs as JavaScript",
     fix: `Drop $where and compare fields with a normal filter after checking the value is a string or a number. Add \`${SECURITY_MARKER}\` to the line to keep it as is.`,
   },
   SEC_NOSQL_OPERATOR: {
@@ -104,6 +106,18 @@ const RULE_TEXT: Readonly<Record<SecurityPatternCode, { severity: "error" | "war
     title: "Password hashed with a fast, broken hash",
     what: "hashes a password with MD5 or SHA-1, which can be cracked quickly",
     fix: `Use bcrypt, scrypt or argon2. Add \`${SECURITY_MARKER}\` to the line to keep it as is.`,
+  },
+  SEC_PLAINTEXT_PASSWORD: {
+    severity: "warning",
+    title: "Password handled as plain text",
+    what: "compares or stores a password without hashing it",
+    fix: `Store a bcrypt, argon2 or scrypt hash and check it with the library's compare function. Add \`${SECURITY_MARKER}\` to the line to keep it as is.`,
+  },
+  SEC_SESSION_COOKIE: {
+    severity: "warning",
+    title: "Unsafe session cookie settings",
+    what: "sets up a session cookie that is easier to steal or lives too long",
+    fix: `Set \`cookie: { httpOnly: true, secure: true, sameSite: "lax", maxAge: ... }\` (behind a proxy also \`app.set("trust proxy", 1)\`). Add \`${SECURITY_MARKER}\` to the line to keep it as is.`,
   },
 };
 

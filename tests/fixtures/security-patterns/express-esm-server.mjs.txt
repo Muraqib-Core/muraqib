@@ -11,6 +11,7 @@ app.use(express.json());
 
 // expect: SEC_WEAK_SECRET
 const SECRET = process.env.SESSION_SECRET || 'change-me';
+// expect: SEC_SESSION_COOKIE
 app.use(session({ secret: SECRET, resave: false, saveUninitialized: false }));
 
 const pool = mysql.createPool(process.env.DATABASE_URL);
