@@ -2,6 +2,7 @@
  * Muraqib CLI - Command Line Interface
  * Main entry point for running audits from the command line
  */
+import { escapeControls } from "../utils/safe-output.js";
 import { FAIL_ON_FLAG, assertBaselineSupported, assertKnownArguments, expandInlineValues, ignoredPathWarning, parseArgs, resolveProjectRoot } from "./args.js";
 import { runCommand, runScanLayer } from "./commands.js";
 import { installAsciiOutput } from "../shared/ascii.js";
@@ -89,7 +90,7 @@ export async function runCli(typedArgs: string[]): Promise<number> {
     }
     console.error(
       "❌ Error:",
-      error instanceof Error ? error.message : String(error)
+      escapeControls(error instanceof Error ? error.message : String(error))
     );
     return 1;
   }

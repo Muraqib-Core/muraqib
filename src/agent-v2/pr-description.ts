@@ -1,3 +1,4 @@
+import { sanitizeForDisplay } from "../utils/safe-output.js";
 import { createPlan } from "./planner.js";
 import { DEFAULT_FIXERS } from "./fix/registry.js";
 import { runFixSession, type FixOutcome, type FixSessionResult } from "./fix/session.js";
@@ -132,7 +133,9 @@ function testingSection(result: FixSessionResult): string[] {
  * Pure formatter: turns the plan and the verification result into a PR description.
  * Contains only titles, files, lines, counts and warnings - never a secret value, and no attribution lines.
  */
-export function formatPrDescription(plan: AgentPlan, result: FixSessionResult): PrDescription {
+export function formatPrDescription(rawPlan: AgentPlan, rawResult: FixSessionResult): PrDescription {
+  const plan = sanitizeForDisplay(rawPlan);
+  const result = sanitizeForDisplay(rawResult);
   if (!plan.ok || !result.ok) {
     const reason = plan.error ?? result.error ?? "the audit could not run";
     return { title: "fix: audit could not run", body: `## المشكلة / Problem\n\nThe audit failed: ${reason}\n` };

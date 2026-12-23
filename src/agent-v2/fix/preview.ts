@@ -1,3 +1,4 @@
+import { escapeBlock, escapeControls } from "../../utils/safe-output.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -73,9 +74,9 @@ function safeLine(line: string, removesSecret: boolean): string {
 }
 
 function renderFile(file: string, diff: FileDiff | undefined, removesSecret: boolean): string[] {
-  const out = [`--- ${file}${diff?.isNew === true ? " (new file)" : ""}`];
+  const out = [`--- ${escapeControls(file)}${diff?.isNew === true ? " (new file)" : ""}`];
   if (diff === undefined || diff.lines.length === 0) return [...out, "  (no changes)"];
-  for (const line of diff.lines.slice(0, MAX_LINES_PER_FILE)) out.push(safeLine(line, removesSecret));
+  for (const line of diff.lines.slice(0, MAX_LINES_PER_FILE)) out.push(escapeBlock(safeLine(line, removesSecret)));
   const more = diff.lines.length - MAX_LINES_PER_FILE;
   if (more > 0) out.push(`... ${more} more line(s)`);
   return out;
