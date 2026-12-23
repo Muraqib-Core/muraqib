@@ -63,3 +63,7 @@ Append-only. Newest entries at the bottom.
 ## [2026-12-21] update | decisions and custom guards
 
 - New pages in `decisions/`: [[guards-extend-baseguard]], [[ai-is-opt-in-and-never-breaks-the-audit]], [[redact-then-gate-before-sending]]. Prose changed: [[guards]] (running your own guard through `AuditOrchestrator`), `index.md`. New option `OrchestratorConfig.customGuards` and `GuardFactory.registerGuard`. The missing-key warning for `--ai-advisory` was checked: it already exists in `AuditRunner`, so nothing was added.
+
+## [2026-12-23] update | type-only filter uses Muraqib's own TypeScript
+
+- Prose changed: [[limitations]], [[install]], [[validation]]. The cycle filter never loads a compiler from the audited project; `VALIDATION_TYPESCRIPT` was removed from `validation/run.sh`.
