@@ -38,3 +38,39 @@ export function notAnExpressionReason(fileName: string, source: string, offset: 
   if (api.isJsxAttribute(parent)) return "the literal is a JSX attribute value: move it by hand and rotate the credential";
   return undefined;
 }
+
+/** Properties of the same object that say whose credential it is, best first. */
+const IDENTITY_KEYS: readonly string[] = ["userName", "username", "user", "login", "email", "name"];
+/** Names of enclosing objects that say nothing about the credential. */
+const VAGUE_NAMES: ReadonlySet<string> = new Set(["config", "cfg", "conf", "options", "opts", "settings", "data", "default", "params", "auth", "credentials", "env", "exports"]);
+
+function nameText(api: typeof ts, name: ts.Node | undefined): string | undefined {
+  return name !== undefined && (api.isIdentifier(name) || api.isStringLiteralLike(name)) ? name.text : undefined;
+}
+
+/**
+ * Words that say whose credential the literal at `offset` is: the user or name written next to it in the same object
+ * (`{ userName: "admin", password: "..." }`), else the name of the object itself (`database: { password: "..." }`).
+ *
+ * @param fileName - The file's name
+ * @param source - Full text of the file
+ * @param offset - Offset of the literal's opening quote
+ * @returns The words, or `undefined` when the code does not say
+ */
+export function ownerOfLiteral(fileName: string, source: string, offset: number): string | undefined {
+  const api = load("typescript") as typeof ts;
+  const file = api.createSourceFile(fileName, source, api.ScriptTarget.Latest, true);
+  const property = literalAt(api, file, offset)?.parent;
+  if (property === undefined || !api.isPropertyAssignment(property)) return undefined;
+  const object = property.parent;
+  for (const key of IDENTITY_KEYS) {
+    for (const sibling of object.properties) {
+      if (sibling === property || !api.isPropertyAssignment(sibling) || nameText(api, sibling.name) !== key || !api.isStringLiteralLike(sibling.initializer)) continue;
+      const value = sibling.initializer.text.split("@")[0] ?? "";
+      if (/^[A-Za-z][\w .-]{0,30}$/.test(value)) return value;
+    }
+  }
+  const holder = object.parent;
+  const holderName = api.isPropertyAssignment(holder) || api.isVariableDeclaration(holder) ? nameText(api, holder.name) : undefined;
+  return holderName === undefined || VAGUE_NAMES.has(holderName.toLowerCase()) ? undefined : holderName;
+}
