@@ -5,6 +5,8 @@ created: 2026-11-04
 updated: 2026-12-22
 sources:
   - code: src/core/base-guard.ts
+  - code: src/core/security-patterns/request-input.ts
+  - code: src/core/security-patterns/sql-rule.ts
 verified_at: b665e43
 ---
 
@@ -132,12 +134,14 @@ Silence a finding with `muraqib-ignore-react` on the call's line or on the line 
 | `SEC_TLS_DISABLED` | TLS certificate verification turned off: `rejectUnauthorized: false`, or `process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"` (also `'0'`, `0` and the `["..."]` form). |
 | `SEC_WEAK_SECRET` | A weak or default signing secret written in the code: `jwt.sign(x, "secret")`, `session({ secret: "keyboard cat" })`, `JwtModule.register({ secret: "secretKey" })`, `process.env.JWT_SECRET \|\| "supersecret"`. A literal is weak when it is shorter than 32 characters or a known default or placeholder; the message gives its length only. |
 | `SEC_EVAL_INPUT` | `eval(...)` of request input (`req.body`, `req.query`, `request.nextUrl`, `ctx.query`, `c.req`, a bare `body` / `query` / `params` / `formData`, or a variable assigned from them in the same file). |
-| `SEC_EXEC_INPUT` | `exec`, `execSync` (also `child_process.exec` and a `promisify(exec)` name) or `spawn` / `spawnSync` with `shell: true`, whose command is built from request input. |
+| `SEC_EXEC_INPUT` | `exec`, `execSync` (also `child_process.exec` and a `promisify(exec)` name) or `spawn` / `spawnSync` / `execFile` with `shell: true` or a shell given a command (`spawn("sh", ["-c", ...])`), also under a renamed import, whose command is built from request input. |
 | `SEC_SQL_CONCAT` | SQL built from request input by concatenation or interpolation and passed to `.query`, `.execute`, `.raw`, `.$queryRawUnsafe` or `.$executeRawUnsafe` (pg, mysql2, sequelize, knex, TypeORM, Prisma). A values array next to an interpolated `ORDER BY ${req.query.sort}` is still reported. |
 
 Not reported, on purpose: a setting behind an explicit opt-in or development-only condition (`allowInsecureSsl ? { rejectUnauthorized: false } : ...`, `if (process.env.NODE_ENV !== "production")`, `case "no-verify":`); a secret read from the environment with no fallback, an empty literal, a computed secret and a long random-looking literal (that is `secret-guard`'s hardcoded-secret finding); a static command, a constant interpolation, a number made with `Number(...)`, `execFile` and `spawn` without a shell, `regex.exec(...)` and `.eval(...)` method calls, a file that never imports `child_process`; a parameterized query (`$1`, `?`) with no interpolation, a tagged template (`sql\`...\``, `prisma.$queryRaw\`...\``), constants, arithmetic, placeholder lists (`ids.map(() => "?").join(",")`), `escape(...)` and digest calls, and an interpolated value that is only a parameter of the enclosing function.
 
 It reads `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts` and `.cts` files and no other guard's extension list changes. It skips everything `isNonProductionPath` skips (tests, mocks, fixtures, benchmarks, examples, docs), plus `integration/` and `scripts/` folders and `test-environment*` files; build output, minified and generated files; files over 200,000 characters; and a `.js`, `.jsx`, `.mjs` or `.cjs` file that has a TypeScript source of the same name next to it. Silence a finding with `muraqib-ignore-security` on its line or on the line above it, or list the file in `.muraqibignore`. Leave the guard out with `--skip-modules security-patterns-guard`; `--skip-security` only turns off the HTTP headers check. The agent keeps every `SEC_*` issue as a `manual` step.
+
+> ⚠️ When widening a rule in `src/core/security-patterns/`: a `const` declared with a literal stays constant even if another variable of the same name holds request input (`request-input.ts` taints names for the whole file), and a placeholder list built from `req.body.ids` is safe although its name is tainted (`sql-rule.ts`). The fixtures in `tests/fixtures/security-patterns/` catch both.
 
 **Not detected** (a lexical check has no data flow or types): a value that reaches the call through a function parameter, another function or another file; SQL built into a variable and passed later (`const q = ...; db.query(q)`); `eval`-like APIs other than `eval` (`new Function`, `vm`); `execa`, `shelljs` and other shell wrappers; weak hashes (`md5`, `sha1`), `Math.random()` for tokens, `createCipher`; CORS settings, cookie flags, helmet, open redirects and path traversal; TLS settings in `.env`, Docker or CI files.
 

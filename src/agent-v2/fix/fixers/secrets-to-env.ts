@@ -11,6 +11,7 @@ import { resolveInside } from "../project-copy.js";
 import type { FixContext, Fixer, FixerResult, ProposedFix } from "../types.js";
 import { clientSideReason } from "./client-side.js";
 import { buildEnvExample } from "./env-example.js";
+import { notAnExpressionReason } from "./literal-position.js";
 
 const SCAN = { includeHeuristics: false, ignorePlaceholders: true } as const;
 const GIT_MAX_BUFFER = 512 * 1024 * 1024;
@@ -278,6 +279,9 @@ export class SecretsToEnvFixer implements Fixer {
     if (ordinary !== undefined) return ordinary;
     const client = clientSideReason(file, source);
     if (client !== undefined) return client;
+    const offset = lines.slice(0, step.line - 1).reduce((total, earlier) => total + earlier.length + 1, 0) + literal.start;
+    const position = notAnExpressionReason(file, source, offset);
+    if (position !== undefined) return position;
     const schemeMatch = SCHEME_LITERAL.exec(literal.inner);
     const decision = schemeMatch?.[1] === undefined || schemeMatch[2] === undefined ? undefined : decideScheme(literal.inner, schemeMatch[1], schemeMatch[2]);
     if (decision?.kind === "skip") return decision.reason;

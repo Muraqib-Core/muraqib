@@ -32,7 +32,7 @@ import type { SecurityPatternFinding, SecurityRule } from "./types.js";
 
 const QUERY_CALL = /\.\s*(?:query|execute|raw|\$queryRawUnsafe|\$executeRawUnsafe)\s*\(/g;
 /** The start of a SQL statement, looked for at the beginning of the first literal. */
-const SQL_START = /^\s*(?:select|insert|update|delete|with|drop|truncate|alter|create|replace|merge|call)\b/i;
+const SQL_START = /^(?:\s|\(|\/\*(?:[^*]|\*(?!\/))*\*\/|--[^\n]*\n)*(?:select|insert|update|delete|with|drop|truncate|alter|create|replace|merge|call)\b/i;
 /** `const NAME = "literal"` / a number / a template with no `${}`. */
 const CONSTANT_DECLARATION = /\bconst\s+([A-Za-z_$][\w$]*)\s*(?::\s*[^=\n;]+)?=\s*(?:"[^"\n]*"|'[^'\n]*'|`[^`$]*`|-?\d+(?:\.\d+)?)\s*(?:as\s+const\s*)?[;,\n]/g;
 const QUOTES = "\"'`";
@@ -70,23 +70,31 @@ function isNumericArithmetic(expression: string): boolean {
 }
 
 /** Whether a dynamic part of a statement cannot carry user input: a constant, a number, a placeholder list, an escaped value. */
-function isConstantPart(raw: string, constants: ReadonlySet<string>): boolean {
+function isConstantPart(raw: string, constants: ReadonlySet<string>, input: RequestInput): boolean {
   let expression = raw.trim();
   while (expression.startsWith("(") && expression.endsWith(")") && !expression.slice(1, -1).includes("(")) expression = expression.slice(1, -1).trim();
   if (expression === "" || NUMBER_LITERAL.test(expression) || isNumericCoercion(expression) || isNumericArithmetic(expression)) return true;
-  if (CONSTANT_CASE.test(expression) || constants.has(expression) || ENUM_MEMBER.test(expression) || PLACEHOLDER_NAME.test(expression)) return true;
+  // A name that looks constant is not one when the file assigns it request input.
+  const holdsInput = input.isTaintedName(/^[A-Za-z_$][\w$]*/.exec(expression)?.[0] ?? "");
+  if (PLACEHOLDER_NAME.test(expression) || constants.has(expression)) return true;
+  if (!holdsInput && (CONSTANT_CASE.test(expression) || ENUM_MEMBER.test(expression))) return true;
   if (SQL_FRAGMENT.test(expression) || (ESCAPED.test(expression) && expression.endsWith(")"))) return true;
   return /\.map\s*\(/.test(expression) && /\.join\s*\(/.test(expression) && /["'`][?$]/.test(expression);
 }
 
-/** A `${ expression }` of a template literal; the same shape the code classifier reads, so an expression with braces is not matched. */
-const TEMPLATE_EXPRESSION = /\$\{([^{}]*)\}/g;
-
-/** The `${...}` expressions of a template literal. An expression that holds braces cannot be read and counts as non-constant. */
+/** The `${...}` expressions of a template literal; braces inside an expression are matched. */
 function templateExpressions(literal: string): string[] {
-  const expressions = [...literal.matchAll(TEMPLATE_EXPRESSION)].map((match) => match[1] ?? "");
-  const opened = literal.split("${").length - 1;
-  return opened > expressions.length ? [...expressions, "{}"] : expressions;
+  const expressions: string[] = [];
+  for (let open = literal.indexOf("${"); open !== -1; open = literal.indexOf("${", open + 2)) {
+    let depth = 1;
+    let end = open + 2;
+    for (; end < literal.length; end++) {
+      if (literal.charAt(end) === "{") depth++;
+      else if (literal.charAt(end) === "}" && --depth === 0) break;
+    }
+    expressions.push(literal.slice(open + 2, end));
+  }
+  return expressions;
 }
 
 /** The parts of an argument that are joined with a top-level `+`, as `[start, end)` spans. */
@@ -110,7 +118,7 @@ function operands(view: SourceView, span: Span): Span[] {
 
 /** The non-constant parts of a statement given as the argument `span`, and how they are joined. */
 function dynamicParts(view: SourceView, span: Span, constants: ReadonlySet<string>, input: RequestInput): { how: string } | undefined {
-  const tainted = (expression: string): boolean => !isConstantPart(expression, constants) && input.isDerivedText(expression);
+  const tainted = (expression: string): boolean => !isConstantPart(expression, constants, input) && input.isDerivedText(expression);
   const parts = operands(view, span);
   for (const part of parts) {
     const text = view.source.slice(part.start, part.end);
@@ -139,7 +147,7 @@ export const sqlRule: SecurityRule = (view) => {
     const text = view.source.slice(span.start, span.end);
     const at = span.start + (text.length - text.trimStart().length);
     if (!QUOTES.includes(view.source.charAt(at)) || view.isCode(at)) continue;
-    if (!SQL_START.test(view.source.slice(at + 1, at + 40))) continue;
+    if (!SQL_START.test(view.source.slice(at + 1, at + 300))) continue;
     constants ??= declaredConstants(view);
     input ??= createRequestInput(view);
     const dynamic = dynamicParts(view, span, constants, input);
