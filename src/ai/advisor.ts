@@ -329,8 +329,8 @@ export async function generateAuditAdvisory(
 
 /**
  * Generate a plain-text compliance advisory for deterministic findings.
- * Returns null when no key is configured, there are no findings, or the call fails
- * (the advisor is optional and must never break the audit).
+ * Returns null when no key is configured, there are no findings, the call fails or the model answers with no text
+ * (the advisor is optional and must never break the audit). A failed or empty answer is reported on stderr.
  */
 export async function generateFindingsAdvisory(
   findings: ReadonlyArray<AuditIssue>,
@@ -375,7 +375,12 @@ Generate the compliance advice now as plain text.`;
       (model) => ai.models.generateContent({ model, contents }),
       { explicit: config.model, apiKey }
     );
-    return response.text?.trim() ?? null;
+    const advice = response.text?.trim();
+    if (advice === undefined || advice === "") {
+      warn("[muraqib] AI advisory: Gemini returned an empty response. No advice was produced.");
+      return null;
+    }
+    return advice;
   } catch (error) {
     reportAdvisoryError(error);
     return null;

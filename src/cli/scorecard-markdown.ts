@@ -13,6 +13,7 @@ import {
   calculateScorecard,
   classifyIssue,
 } from "../core/scorecard.js";
+import { ADVISORY_HEADING, advisoryText } from "./advisory.js";
 import type {
   ClassifiableIssue,
   DomainBreakdown,
@@ -267,5 +268,14 @@ export function renderScorecardMarkdown(data: ScorecardReportData): string {
  * @returns GitHub-flavoured Markdown
  */
 export function formatMarkdown(report: AuditReport): string {
-  return renderScorecardMarkdown(scorecardFromReport(report));
+  const scorecard = renderScorecardMarkdown(scorecardFromReport(report));
+  const advice = advisoryText(report.modules);
+  return advice === undefined ? scorecard : `${scorecard}\n${advisorySection(advice)}`;
+}
+
+/** The advisory in a code block whose fence is longer than any backtick run inside, so model text cannot break out of it. */
+function advisorySection(advice: string): string {
+  const longest = Math.max(2, ...(advice.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = "`".repeat(longest + 1);
+  return `## ${ADVISORY_HEADING}\n\n${fence}text\n${advice}\n${fence}\n`;
 }

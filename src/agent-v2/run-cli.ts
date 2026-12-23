@@ -15,7 +15,7 @@ import { unknownModuleMessage } from "./modules.js";
 import { createPlan } from "./planner.js";
 import { formatPrDescription } from "./pr-description.js";
 import { buildRunReport, type RunReportData } from "./run/report.js";
-import { AI_FIX_USAGE, aiFailed, aiLines, setupAiFix } from "./ai-fix/cli.js";
+import { AI_FIX_USAGE, aiFailed, aiIdleNotice, aiLines, setupAiFix } from "./ai-fix/cli.js";
 import { suppressedSentence, suppressionTotals, attribution } from "./fix/suppress.js";
 import { MAX_LISTED, SEVERITIES, fixLines, leftForYou, newIssues, onlyModules, planBrief, secretAdvice, severityCounts } from "./run/summary.js";
 import type { AgentPlan } from "./types.js";
@@ -94,6 +94,8 @@ interface RunArgs {
   aiHook?: AiFixHook;
   /** Set when `--ai-fix` did not do its job: the run then exits with 1. */
   aiFailure?: string | undefined;
+  /** Set once the AI step's result was looked at, so a run that stops earlier can say the step never ran. */
+  aiSeen?: boolean;
 }
 
 /** Everything `run` needs from its surroundings; tests replace it, the real CLI uses {@link processIo}. */
@@ -273,6 +275,11 @@ function printVerification(result: FixSessionResult, io: RunIo, parsed: RunArgs)
   printSuppressible(result, io);
   for (const line of aiLines(result.ai)) io.out(`${line}\n`);
   if (aiFailed(result.ai)) parsed.aiFailure = result.ai?.failure;
+  if (parsed.aiFix && result.ai !== undefined) {
+    parsed.aiSeen = true;
+    const idle = aiIdleNotice(result.ai);
+    if (idle !== undefined) io.err(`${idle}\n`);
+  }
   for (const d of result.decisions.slice(0, MAX_LISTED)) io.out(`Decision needed: ${d.question}\n    ${d.options.map((opt) => `--choose ${d.issueId}=${opt.key}`).join("   ")}\n`);
   if (result.decisions.length > MAX_LISTED) io.out(`... and ${result.decisions.length - MAX_LISTED} more decision(s): run muraqib-agent fix to see them all\n`);
 }
@@ -385,6 +392,7 @@ async function execute(parsed: RunArgs, io: RunIo): Promise<number> {
     parsed.aiHook = setup.hook;
   }
   const code = await executeSteps(parsed, io);
+  if (parsed.aiFix && parsed.aiSeen !== true) io.err(`${aiIdleNotice(undefined) ?? ""}\n`);
   if (parsed.aiFailure === undefined) return code;
   io.err(`AI fix did not do its job: ${parsed.aiFailure}\n`);
   return Math.max(code, 1);

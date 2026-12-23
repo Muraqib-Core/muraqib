@@ -36,6 +36,19 @@ export function aiFailed(info: AiRunInfo | undefined): boolean {
   return info?.failure !== undefined;
 }
 
+/**
+ * The stderr line for a `--ai-fix` run in which nothing went wrong and there was still nothing to ask the model, or
+ * the run stopped before the AI step (`info` undefined).
+ *
+ * @param info - What the AI step reported
+ * @returns The line, or `undefined` when a request was sent, printed (dry run), reused or reported as failed
+ */
+export function aiIdleNotice(info: AiRunInfo | undefined): string | undefined {
+  if (info === undefined) return "[muraqib] AI fix did not run: the command stopped before the AI step. Nothing was sent to Gemini.";
+  if (info.sent || info.failure !== undefined || info.payload !== undefined || info.snippetsSent > 0) return undefined;
+  return "[muraqib] AI fix had nothing to do: no noImplicitAny change was rejected for adding compiler errors. Nothing was sent to Gemini.";
+}
+
 /** The AI section of a report: what was sent, what came back, what was kept or discarded, and loudly why it did not run. */
 export function aiLines(info: AiRunInfo | undefined): string[] {
   if (info === undefined) return [];

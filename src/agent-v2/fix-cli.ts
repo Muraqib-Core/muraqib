@@ -11,7 +11,7 @@ import { runFixSession, type FixSessionResult } from "./fix/session.js";
 import { DEFAULT_TEST_TIMEOUT_MS, testGateNotice, testGatePlan } from "./fix/test-gate.js";
 import type { FixMode, ProposedFix } from "./fix/types.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
-import { AI_FIX_USAGE, aiFailed, setupAiFix } from "./ai-fix/cli.js";
+import { AI_FIX_USAGE, aiFailed, aiIdleNotice, setupAiFix } from "./ai-fix/cli.js";
 import { applyVerifyFlag } from "./verify-flags.js";
 
 /** Help text printed for `muraqib-agent fix --help` and after a usage error. */
@@ -218,6 +218,8 @@ function report(result: FixSessionResult, parsed: FixArgs): number {
     writeFileSync(patchPath, result.patch, "utf-8");
   }
   process.stdout.write(formatFixReport(result, patchPath));
+  const idle = parsed.aiFix ? aiIdleNotice(result.ai) : undefined;
+  if (idle !== undefined) process.stderr.write(`${idle}\n`);
   if (!result.ok) return 3;
   if (parsed.mode === "apply" && result.testGate?.state === "failed") {
     process.stderr.write(`The tests fail with the fixes applied: ${result.testGate.reason ?? ""}\nThe fixes are on the new branch, uncommitted: review them or undo with git restore . && git clean -fd\n`);
