@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-23
+
 ### Security
 
 - An audit no longer loads `typescript` from the audited project, so a planted package can no longer run code during `muraqib audit` or `muraqib-agent plan`.

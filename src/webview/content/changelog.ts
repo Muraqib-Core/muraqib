@@ -8,6 +8,34 @@ export interface ChangelogRelease {
 /** Newest first. Keep the top entry in sync with `package.json` (a unit test enforces it). */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: "1.8.0",
+    date: "2026-12-23",
+    groups: [
+      {
+        title: "Security",
+        items: [
+          "An audit no longer loads `typescript` from the audited project, so a planted package can no longer run code during an audit",
+          "The GitHub Action installs the CLI outside the workspace, so a planted package or `.npmrc` has no effect",
+          "`muraqib-agent fix` no longer writes through symbolic links, and the audit no longer reads a linked file outside the project",
+          "A project's `.git/config` can no longer run a program during an audit or `fix` (Git `filter` programs still run in apply mode)",
+          "Secret detection reads every text file, and `--ai-fix` replaces literals and comments before anything is sent",
+        ],
+      },
+      {
+        title: "Added",
+        items: ["`sql-injection-guard` follows functions declared in the same file and ends the message with the call chain"],
+      },
+      {
+        title: "Fixed",
+        items: [
+          "Fewer false results from the async, secret and config checks, and insecure code that was missed is now reported",
+          "`muraqib-agent fix` no longer breaks a file when it moves a secret",
+          "The default text report lists each finding once; `--all` adds the severity key",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.7.1",
     date: "2026-12-22",
     groups: [
