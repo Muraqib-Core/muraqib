@@ -1,6 +1,7 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import type { ChildProcess, SpawnOptions } from "node:child_process";
-import { managerCommand } from "./package-manager-command.js";
+import path from "node:path";
+import { commandLine, managerCommand } from "./package-manager-command.js";
 
 /** Default time a package-manager command may run before its whole process tree is killed. */
 export const DEFAULT_PM_TIMEOUT_MS = 300_000;
@@ -13,6 +14,7 @@ const MAX_CAPTURE = BYTES_PER_KIB * BYTES_PER_KIB;
 /** After the child exits, how long to wait for its pipes to drain before giving up on them. */
 const PIPE_GRACE_MS = 500;
 const MS_PER_SECOND = 1000;
+const TASKKILL_TIMEOUT_MS = 10_000;
 
 /** Why a run did not finish normally. */
 export type RunFailureKind = "timeout" | "cancelled" | "exit" | "spawn";
@@ -70,22 +72,31 @@ export function resolveTimeoutMs(explicit?: number, env: NodeJS.ProcessEnv = pro
   return Number.isInteger(parsed) && parsed > 0 ? parsed : DEFAULT_PM_TIMEOUT_MS;
 }
 
+/** Full path of `taskkill`: a bare name is looked up in the current folder (the project) before `PATH`. */
+function taskkillPath(env: NodeJS.ProcessEnv = process.env): string {
+  return path.win32.join(env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
+}
+
 /**
- * Kills `pid` and every descendant. Win32: `taskkill /pid <pid> /T /F`. POSIX: SIGKILL to the process group
+ * Kills `pid` and every descendant. Win32: `taskkill /pid <pid> /T /F`, waited for, so that the tree is dead before the
+ * caller restores files it may still be writing. POSIX: SIGKILL to the process group
  * (the child is started detached, so its pid is the group id).
  *
  * @param pid - Child pid
  * @param platform - Platform to behave as
- * @param spawnFn - Used to start `taskkill`; replaceable in tests
+ * @param spawnFn - Replaces the waited-for `taskkill` with an asynchronous start (tests)
  */
 export function killProcessTree(
   pid: number,
   platform: NodeJS.Platform = process.platform,
-  spawnFn: (command: string, args: string[], options: SpawnOptions) => ChildProcess = spawn,
+  spawnFn?: (command: string, args: string[], options: SpawnOptions) => ChildProcess,
 ): void {
   try {
     if (platform === "win32") {
-      spawnFn("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true }).on("error", () => undefined);
+      const args = ["/pid", String(pid), "/T", "/F"];
+      const options = { stdio: "ignore" as const, windowsHide: true };
+      if (spawnFn === undefined) spawnSync(taskkillPath(), args, { ...options, timeout: TASKKILL_TIMEOUT_MS });
+      else spawnFn(taskkillPath(), args, options).on("error", () => undefined);
     } else {
       process.kill(-pid, "SIGKILL");
     }
@@ -115,7 +126,8 @@ function describeFailure(label: string, kind: RunFailureKind, timeoutMs: number,
 export function runManager(name: string, args: string[], options: RunManagerOptions): Promise<string> {
   const platform = options.platform ?? process.platform;
   const timeoutMs = resolveTimeoutMs(options.timeoutMs);
-  const launcher = managerCommand(name, platform);
+  const launcher = managerCommand(name, platform, options.env === undefined ? {} : { env: options.env });
+  const line = commandLine(launcher, args);
   const label = `${name} ${args.join(" ")}`.trim();
   const spawnFn = options.spawnFn ?? spawn;
   const killTree: TreeKiller = options.killTree ?? ((pid, plat) => killProcessTree(pid, plat));
@@ -144,6 +156,12 @@ export function runManager(name: string, args: string[], options: RunManagerOpti
     const onAbort = (): void => stop("cancelled");
     const timer = setTimeout(() => stop("timeout"), timeoutMs);
 
+    // cmd.exe cannot use a network path as its current folder: it would run the command in the Windows folder instead.
+    if (launcher.shell && options.cwd.startsWith("\\\\")) {
+      finish(() => reject(new ManagerCommandError(`${label} cannot run in a network (UNC) folder on Windows; map it to a drive letter first`, "spawn", "", null)));
+      return;
+    }
+
     if (options.signal?.aborted === true) {
       stop("cancelled");
       return;
@@ -151,7 +169,7 @@ export function runManager(name: string, args: string[], options: RunManagerOpti
     options.signal?.addEventListener("abort", onAbort, { once: true });
 
     try {
-      child = spawnFn(launcher.command, args, {
+      child = spawnFn(line.command, line.args, {
         cwd: options.cwd,
         env: options.env ?? process.env,
         shell: launcher.shell,

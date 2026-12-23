@@ -13,6 +13,7 @@ import {
   resolveTimeoutMs,
   runManager,
 } from "../../../src/utils/run-manager.js";
+import * as launcher from "../../../src/utils/package-manager-command.js";
 
 interface FakeChild extends EventEmitter {
   pid: number;
@@ -75,7 +76,7 @@ describe("killProcessTree", () => {
     const { spawnFn, calls } = fakeSpawn(taskkill);
     killProcessTree(77, "win32", spawnFn);
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.command).toBe("taskkill");
+    expect(calls[0]?.command).toMatch(/^[A-Za-z]:\\.*\\System32\\taskkill\.exe$/);
     expect(calls[0]?.args).toEqual(["/pid", "77", "/T", "/F"]);
     expect(calls[0]?.options.windowsHide).toBe(true);
     expect(() => taskkill.emit("error", new Error("missing"))).not.toThrow();
@@ -99,16 +100,39 @@ describe("killProcessTree", () => {
 
 describe("runManager with a fake child", () => {
   beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
 
-  test("win32 launches the .cmd shim through a shell, hidden, not detached", async () => {
+  test("win32 launches npm in the project folder, hidden, not detached", async () => {
     const child = fakeChild();
     const { spawnFn, calls } = fakeSpawn(child);
-    const run = runManager("npm", ["install"], { cwd: "C:\\app", platform: "win32", spawnFn, killTree: vi.fn() });
+    const env = { PATH: "" };
+    const run = runManager("npm", ["install"], { cwd: "C:\\app", env, platform: "win32", spawnFn, killTree: vi.fn() });
     child.stdout.write("added 1 package");
     child.emit("close", 0);
     await expect(run).resolves.toContain("added 1 package");
-    expect(calls[0]).toMatchObject({ command: "npm.cmd", args: ["install"], options: { shell: true, windowsHide: true, detached: false, cwd: "C:\\app" } });
+    expect(calls[0]?.command).toMatch(/npm/);
+    expect(calls[0]).toMatchObject({ options: { windowsHide: true, detached: false, cwd: "C:\\app" } });
+  });
+
+  test("a shell launch puts the arguments in the command line, so Node does not warn (DEP0190)", async () => {
+    vi.spyOn(launcher, "managerCommand").mockReturnValue({ command: '"C:\\Program Files\\nodejs\\npm.cmd"', shell: true });
+    const child = fakeChild();
+    const { spawnFn, calls } = fakeSpawn(child);
+    const run = runManager("npm", ["install"], { cwd: "C:\\my app", platform: "win32", spawnFn, killTree: vi.fn() });
+    child.emit("close", 0);
+    await run;
+    expect(calls[0]).toMatchObject({ command: '"C:\\Program Files\\nodejs\\npm.cmd" install', args: [], options: { shell: true, cwd: "C:\\my app" } });
+  });
+
+  test("a shell launch is refused in a network folder, where cmd.exe would run in the Windows folder", async () => {
+    vi.spyOn(launcher, "managerCommand").mockReturnValue({ command: '"C:\\npm.cmd"', shell: true });
+    const spawnFn = vi.fn();
+    const error = await failure(runManager("npm", ["install"], { cwd: "\\\\server\\share\\app", platform: "win32", spawnFn }));
+    expect(error.message).toContain("network (UNC) folder");
+    expect(spawnFn).not.toHaveBeenCalled();
   });
 
   test("POSIX launches the child detached so its group can be killed", async () => {

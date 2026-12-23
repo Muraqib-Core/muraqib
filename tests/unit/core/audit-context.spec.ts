@@ -39,13 +39,13 @@ describe("buildAuditContext probing", () => {
   it("caches npm version across calls but not git", () => {
     buildAuditContext("/a");
     buildAuditContext("/b");
-    const npmCalls = exec.mock.calls.filter((c) => String(c[0]).startsWith("npm"));
+    const npmCalls = exec.mock.calls.filter((c) => String(c[0]).includes("npm"));
     const gitCalls = exec.mock.calls.filter((c) => c[0] === "git");
     expect(npmCalls).toHaveLength(1);
     expect(gitCalls).toHaveLength(4);
     expect(buildAuditContext("/c").npmVersion).toBe("1.2.3");
   });
-  it("uses npm.cmd with shell on win32 and keeps timeout", () => {
+  it("runs npm on win32 by a full path and keeps the timeout", () => {
     const orig = Object.getOwnPropertyDescriptor(process, "platform")!;
     Object.defineProperty(process, "platform", { value: "win32" });
     try {
@@ -53,9 +53,9 @@ describe("buildAuditContext probing", () => {
     } finally {
       Object.defineProperty(process, "platform", orig);
     }
-    const call = exec.mock.calls.find((c) => c[0] === "npm.cmd");
-    expect(call).toBeDefined();
-    expect(call?.[2]).toMatchObject({ shell: true, timeout: 5000 });
+    const call = exec.mock.calls.find((c) => String(c[0]).includes("npm"));
+    expect(String(call?.[0])).toMatch(/[\\/]npm\.(?:exe|cmd)/i);
+    expect(call?.[2]).toMatchObject({ timeout: 5000 });
   });
   it("falls back to unknown/undefined when probes fail and does not cache failure", () => {
     exec.mockImplementation(() => { throw new Error("nope"); });
@@ -63,6 +63,6 @@ describe("buildAuditContext probing", () => {
     expect(ctx.npmVersion).toBe("unknown");
     expect(ctx.gitBranch).toBeUndefined();
     buildAuditContext("/a");
-    expect(exec.mock.calls.filter((c) => String(c[0]).startsWith("npm"))).toHaveLength(2);
+    expect(exec.mock.calls.filter((c) => String(c[0]).includes("npm"))).toHaveLength(2);
   });
 });
