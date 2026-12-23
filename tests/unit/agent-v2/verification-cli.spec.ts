@@ -96,13 +96,15 @@ describe("run shows the layers per fix, in the terminal and in the report", () =
     const report = join(root, "..", "run-report-vcli.md");
     expect(await runAgentCli(["run", "--dry-run", "--project", root, "--report", report])).toBe(0);
     const text = out.join("");
-    expect(text).toContain("Accepted fixes:");
+    expect(text).toContain("Accepted fixes: 1 (1 only checked by re-audit)");
+    expect(text).toContain("only checked by re-audit: not type-checked, linted or tested");
     expect(text).toContain("      checked: audit ok, tsc skipped (no tsconfig.json)");
     expect(text).toContain("  not checked: tests (no test script in package.json) [1 of 1 fix]");
     expect(text).not.toMatch(/Verified fixes|\[verified\]/);
     const md = readFileSync(report, "utf-8");
     expect(md).toContain("Accepted fixes (not applied)");
     expect(md).toContain("  - checked: audit ok");
+    expect(md).toContain("- Accepted fixes: 1 (1 only checked by re-audit); applied: 0");
     expect(md).toContain("- tests: not run (no test script in package.json)");
     rmSync(report, { force: true });
   });

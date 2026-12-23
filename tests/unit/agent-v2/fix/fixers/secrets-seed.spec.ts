@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { SecretsToEnvFixer } from "../../../../../src/agent-v2/fix/fixers/secrets-to-env.js";
+import { DEFAULT_FIXERS } from "../../../../../src/agent-v2/fix/registry.js";
+import { runFixSession } from "../../../../../src/agent-v2/fix/session.js";
 import type { FixerResult } from "../../../../../src/agent-v2/fix/types.js";
 import { createPlan } from "../../../../../src/agent-v2/planner.js";
 import { makeTmpProject, removeProject, writeProjectFile } from "../../support.js";
@@ -57,5 +59,14 @@ describe("outside seed scripts", () => {
   test("no loader warning when a dependency loads .env", async () => {
     const { results } = await run(project({ "src/config.js": `const password = "${PW(1)}";\n` }, { dependencies: { dotenv: "^16.0.0" } }));
     expect(results.flatMap((r) => (r.kind === "fix" ? r.fix.warnings : [])).join(" ")).not.toContain("No .env loader");
+  });
+});
+
+describe("the test layer and a secret fix in propose mode", () => {
+  test("passing tests do not count for a fix that was never applied to the copy they ran on", async () => {
+    const root = project({ "src/config.js": `const password = "${PW(1)}";\nmodule.exports = password;\n` }, { scripts: { test: "node -e 0" } });
+    const result = await runFixSession({ projectRoot: root, mode: "propose", fixers: DEFAULT_FIXERS });
+    const secret = result.outcomes.find((o) => o.fix.removesSecret);
+    expect(secret?.checks?.tests).toEqual({ status: "skipped", reason: "a secret fix is not applied to the copy the tests run on" });
   });
 });

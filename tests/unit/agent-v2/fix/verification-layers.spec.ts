@@ -130,7 +130,7 @@ describe("the test layer runs once on the batch", () => {
     const kept = result.outcomes.filter((o) => o.status === "verified");
     expect(kept.length).toBeGreaterThan(0);
     for (const o of kept) expect(o.checks?.tests.status).toBe("skipped");
-    expect(formatFixReport(result)).toContain("[accepted]");
+    expect(formatFixReport(result)).toContain("[accepted, re-audit only]");
   });
 
   test("no test script (or npm's placeholder): tests are skipped with the reason and no process is started", async () => {

@@ -1,7 +1,7 @@
 import { sanitizeForDisplay } from "../../utils/safe-output.js";
 import type { FixOutcome, FixSessionResult } from "./session.js";
 import { aiLines } from "../ai-fix/cli.js";
-import { acceptanceWord, checksLine, notCheckedSummary, testGateLine } from "./layers.js";
+import { acceptanceWord, auditOnlyNote, checksLine, notCheckedSummary, testGateLine } from "./layers.js";
 import { attribution, suppressedSentence, suppressionTotals } from "./suppress.js";
 
 function plural(n: number, one: string, many: string): string {
@@ -17,7 +17,7 @@ function issuesLine(result: FixSessionResult, before: number, after: number): st
 }
 
 function keptLine(result: FixSessionResult, kept: readonly FixOutcome[]): string {
-  const base = `  Kept:     ${plural(kept.length, "fix", "fixes")}`;
+  const base = `  Kept:     ${plural(kept.length, "fix", "fixes")}${auditOnlyNote(kept.map((o) => o.checks))}`;
   const notInPatch = kept.filter((o) => o.status === "verified" && o.fix.removesSecret).length;
   if (notInPatch === 0 || result.mode !== "propose") return base;
   return `${base}; ${notInPatch} of them remove${notInPatch === 1 ? "s" : ""} a secret, so ${notInPatch === 1 ? "it is" : "they are"} not in the patch file (use --apply)`;
@@ -106,7 +106,7 @@ export function formatFixReport(rawResult: FixSessionResult, patchPath?: string)
   const lines = [`Muraqib agent fix (${result.mode})`, ""];
   if (result.outcomes.length === 0) lines.push("No fixes were produced.");
   for (const o of result.outcomes) lines.push(...outcomeLines(o));
-  for (const o of result.suppressions ?? []) lines.push(`[${o.status}] ${o.fix.title}`, ...(o.note === undefined ? [] : [`   ${o.note}`]), ...o.fix.warnings.map((w) => `   WARNING: ${w}`));
+  for (const o of result.suppressions ?? []) lines.push(`[${o.status === "verified" ? acceptanceWord(o.checks) : o.status}] ${o.fix.title}`, ...(o.note === undefined ? [] : [`   ${o.note}`]), ...o.fix.warnings.map((w) => `   WARNING: ${w}`));
   for (const d of result.decisions) {
     lines.push("", `Decision needed for ${d.issueId}: ${d.question}`);
     for (const option of d.options) lines.push(`   ${option.key}: ${option.label}   (--choose ${d.issueId}=${option.key})`);

@@ -6,7 +6,8 @@
  * - `lint`: the project's `npm run lint`, or its local ESLint/Biome on the changed files, before/after.
  * - `tests`: the project's `npm test` (or the `--verify-cmd` commands) on the batch of kept fixes.
  *
- * A layer that did not run is `skipped` with a reason. A report never calls a fix "verified" unless all four ran.
+ * A layer that did not run is `skipped` with a reason. A report never calls a fix "verified" unless all four ran, and
+ * says "re-audit only" when the audit was the only one that did.
  */
 export type LayerName = "audit" | "tsc" | "lint" | "tests";
 
@@ -31,7 +32,8 @@ function layerWord(result: LayerResult): string {
 
 /** `checked: audit ok, tsc ok, lint ok, tests skipped (no test script)`. */
 export function checksLine(checks: FixChecks): string {
-  return `checked: ${LAYER_NAMES.map((name) => `${name} ${layerWord(checks[name])}`).join(", ")}`;
+  const layers = `checked: ${LAYER_NAMES.map((name) => `${name} ${layerWord(checks[name])}`).join(", ")}`;
+  return auditOnly(checks) ? `${layers} - only checked by re-audit: not type-checked, linted or tested` : layers;
 }
 
 /** True only when every layer ran and passed: the one case in which a report may say "verified". */
@@ -39,9 +41,21 @@ export function fullyVerified(checks: FixChecks | undefined): boolean {
   return checks !== undefined && LAYER_NAMES.every((name) => checks[name].status === "ok");
 }
 
-/** `verified` when all four layers passed, else `accepted`: kept by the layers that did run (see {@link checksLine}). */
-export function acceptanceWord(checks: FixChecks | undefined): "verified" | "accepted" {
-  return fullyVerified(checks) ? "verified" : "accepted";
+/** True when the re-audit was the only layer that judged the fix: nothing compiled, linted or tested it. */
+export function auditOnly(checks: FixChecks | undefined): boolean {
+  return checks !== undefined && checks.audit.status === "ok" && LAYER_NAMES.every((name) => name === "audit" || checks[name].status === "skipped");
+}
+
+/** `verified` when all four layers passed, `accepted, re-audit only` when only the audit ran, else `accepted` (see {@link checksLine}). */
+export function acceptanceWord(checks: FixChecks | undefined): "verified" | "accepted" | "accepted, re-audit only" {
+  if (fullyVerified(checks)) return "verified";
+  return auditOnly(checks) ? "accepted, re-audit only" : "accepted";
+}
+
+/** ` (2 only checked by re-audit)` after a count of accepted fixes; empty when every one was checked further. */
+export function auditOnlyNote(all: readonly (FixChecks | undefined)[]): string {
+  const n = all.filter(auditOnly).length;
+  return n === 0 ? "" : ` (${n} only checked by re-audit)`;
 }
 
 /**
