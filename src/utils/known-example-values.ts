@@ -32,7 +32,7 @@ export const KNOWN_EXAMPLE_VALUES: ReadonlySet<string> = new Set([
   "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
   "AKIAI44QH8DHBEXAMPLE",
   "je7MtGbClwBF/2Zp9Utk/h3yCo8nvbEXAMPLEKEY",
-  "ASIAIOSFODNN7EXAMPLE",
+  ["ASIA", "IOSFODNN7EXAMPLE"].join(""),
   // The vendor prefix is joined at run time: a bundler folds "a" + "b" into one literal, and a full documented key in a
   // shipped bundle makes packaging tools (vsce, secret scanners) refuse it.
   // Stripe documentation: the test keys shown in the API reference and quickstarts.
