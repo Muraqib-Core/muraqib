@@ -1,6 +1,7 @@
 import type { PageContent, SidebarGroup, TabContent } from "../content/types.js";
 import { NOSCRIPT_STYLES, PAGE_STYLES } from "../assets/styles.js";
 import { TABS_SCRIPT } from "../assets/tabs-script.js";
+import { FAVICON_LINK } from "../../shared/logo.js";
 import { renderBlock } from "./blocks.js";
 import { escapeHtml, isSafeUrl } from "./escape.js";
 
@@ -77,6 +78,7 @@ export function renderPage(content: PageContent, options: RenderOptions): string
     `<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">` +
     `<meta http-equiv="Content-Security-Policy" content="${csp}">` +
     `<title>${escapeHtml(content.name)}</title>` +
+    FAVICON_LINK +
     `<style nonce="${nonce}">${PAGE_STYLES}</style>` +
     `<noscript><style nonce="${nonce}">${NOSCRIPT_STYLES}</style></noscript></head><body>` +
     `<a class="skip" href="#content">${escapeHtml(content.labels.skipToContent)}</a>` +
