@@ -23,6 +23,8 @@ export interface Span {
 export interface SourceView {
   /** The text with JSX text blanked; same length and line breaks as the file. */
   readonly source: string;
+  /** The file name the view was made for. */
+  readonly file: string;
   /** Whether the character at `index` is code (not a comment, a string or a regex). */
   isCode(index: number): boolean;
   /** 1-based line of an offset. */
@@ -131,5 +133,5 @@ export function createSourceView(content: string, file: string): SourceView {
     return undefined;
   };
 
-  return { source, isCode, lineAt, callArguments, codeText, codeRuns, enclosingBrace, previousSignificant };
+  return { source, file, isCode, lineAt, callArguments, codeText, codeRuns, enclosingBrace, previousSignificant };
 }

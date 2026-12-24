@@ -19,6 +19,16 @@ const ROOT_BASE_ID = "PROJECTROOT";
 const CWE_BY_CODE: Readonly<Record<string, number>> = {
   SEC_SQL_CONCAT: 89,
   SEC_SQL_INJECTION: 89,
+  SEC_EVAL_INPUT: 95,
+  SEC_EXEC_INPUT: 78,
+  SEC_NOSQL_INJECTION: 943,
+  SEC_NOSQL_OPERATOR: 943,
+  SEC_SSRF: 918,
+  SEC_OPEN_REDIRECT: 601,
+  SEC_XSS: 79,
+  SEC_WEAK_HASH: 916,
+  SEC_PLAINTEXT_PASSWORD: 256,
+  SEC_SESSION_COOKIE: 614,
 };
 
 const LEVELS: Readonly<Record<AuditIssue["severity"], "error" | "warning" | "note">> = {

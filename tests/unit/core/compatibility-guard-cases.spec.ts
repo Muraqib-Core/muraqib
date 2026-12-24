@@ -64,7 +64,7 @@ describe("Compatibility Guard", () => {
     writeFileSync(join(tempDir, "package.json"), JSON.stringify(packageJson));
     const result = performCompatibilityAudit(tempDir);
 
-    expect(result.reports.some((r) => r.includes("Deprecated"))).toBe(true);
+    expect(result.reports.some((r) => r.includes("Replaceable package"))).toBe(true);
   });
 
   it("scans dependencies without errors", () => {

@@ -26,7 +26,8 @@ export class ResolutionEngine {
   public generatePlans(findings: ScanIssue[]): ResolutionPlan[] {
     const plans: ResolutionPlan[] = [];
     const dependencyFindings = findings.filter(
-      (f) => f.dependencyProblem !== undefined
+      // A plan edits the root package.json, so a version that file does not declare gets no plan.
+      (f) => f.dependencyProblem !== undefined && f.dependencyProblem.dependencyType !== "transitive"
     );
 
     for (const finding of dependencyFindings) {

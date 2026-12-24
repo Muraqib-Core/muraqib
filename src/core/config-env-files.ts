@@ -1,8 +1,8 @@
 /**
  * Environment-file audit: tracked or unignored `.env` files holding secret-looking values.
  */
-import { readFileSync } from "fs";
-import { join } from "path";
+import { lstatSync, readFileSync, realpathSync } from "fs";
+import { join, relative } from "path";
 import { outsideProjectCheck, readDirEntries } from "../shared/fs-safe.js";
 import { recordSkippedFile } from "../utils/skipped-files.js";
 import { trackedEnvFiles, isGitIgnored } from "./helpers/git-protection.js";
@@ -44,11 +44,27 @@ function isIllustrationFile(file: string, entries: readonly EnvEntry[], secrets:
   return !entries.some((entry) => secrets.includes(entry.key) && matchesSecretPattern(entry.value.trim()));
 }
 
+/** A value that points at a secret instead of holding it: `op://vault/item`, `$NAME`, `${NAME}`. */
+const REFERENCE_VALUE = /^(?:(?:op|vault):\/\/\S+|\$\{?\w+\}?)?$/;
+
 /** Lists non-template env files directly inside `root`. */
 function localEnvFiles(root: string): string[] {
   return readDirEntries(root)
     .filter((d) => d.isFile() && ENV_FILE_PATTERN.test(d.name) && !ENV_TEMPLATE_PATTERN.test(d.name))
     .map((d) => d.name);
+}
+
+/**
+ * Whether the tracked path is a symbolic link to an ignored file (`packages/db/.env -> ../../.env`): version control
+ * holds the link only, so the values it leads to are not committed.
+ */
+function linksToIgnoredFile(root: string, file: string): boolean {
+  try {
+    if (!lstatSync(join(root, file)).isSymbolicLink()) return false;
+    return isGitIgnored(root, relative(realpathSync(root), realpathSync(join(root, file))).replaceAll("\\", "/"));
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -65,6 +81,7 @@ export function checkEnvFiles(root: string, issues: ConfigIssue[], reports: stri
 
   const isOutside = outsideProjectCheck(root);
   for (const file of tracked) {
+    if (linksToIgnoredFile(root, file)) continue;
     if (isOutside(join(root, file))) {
       recordSkippedFile(join(root, file), "outsideProject");
       continue;
@@ -84,14 +101,15 @@ export function checkEnvFiles(root: string, issues: ConfigIssue[], reports: stri
       });
       reports.push(`🔴 Secrets committed in ${file}`);
     } else {
+      const referencesOnly = entries.every((entry) => REFERENCE_VALUE.test(entry.value.trim()));
       issues.push({
         type: "tracked_env_file",
         file,
-        severity: illustration ? "medium" : "high",
+        severity: referencesOnly ? "low" : illustration ? "medium" : "high",
         message: `Environment file ${file} is tracked by version control and defines ${entries.length} variable(s)`,
         suggestion: `Untrack it ("git rm --cached ${file}"), add it to .gitignore and commit a .env.example template instead`,
       });
-      reports.push(`🔴 Tracked environment file: ${file}`);
+      reports.push(`${referencesOnly ? "ℹ️" : "🔴"} Tracked environment file: ${file}`);
     }
   }
 

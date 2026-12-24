@@ -28,7 +28,7 @@ const NEST_PARAMETER = /@(?:Query|Param|Body|Headers|Req|Request)\s*\([^)]*\)\s*
 const NUMERIC_COERCION = /^(?:Number|parseInt|parseFloat|Boolean)\s*\(/;
 
 /** The names a destructuring pattern binds: `a, b: c, d = 1, ...rest` gives `a`, `c`, `d`, `rest`. */
-function boundNames(pattern: string): string[] {
+export function boundNames(pattern: string): string[] {
   return pattern
     .split(",")
     .map((part) => part.trim().replace(/^\.\.\./, ""))

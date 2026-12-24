@@ -106,7 +106,7 @@ describe.skipIf(process.platform === "win32")("a fix that adds console.* in a pr
     expect(outcome?.checks?.lint).toEqual({ status: "skipped", reason: "skipped with --no-lint-gate" });
     expect(fullyVerified(outcome?.checks)).toBe(false);
     const text = formatFixReport(result);
-    expect(text).toContain("[accepted]");
+    expect(text).toContain("[accepted, re-audit only]");
     expect(text).not.toContain("[verified]");
     expect(text).toContain("not checked: lint (skipped with --no-lint-gate)");
   });

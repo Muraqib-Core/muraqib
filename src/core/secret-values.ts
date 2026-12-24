@@ -26,7 +26,7 @@ const NON_SECRET_KEY_SUFFIXES = new Set([
 
 const PLACEHOLDER_PATTERNS: readonly RegExp[] = [
   /^<.*>$/, /^\$\{.*\}$/, /^\{\{.*\}\}$/,
-  /^(?:your|my)[-_ ].+/i, /^(?:change|replace)[-_ ]?me$/i,
+  /^(?:your|my)[-_ ].+/i, /^(?:change|replace)[-_ ]?me(?:[-_ ].*)?$/i,
   /^x{3,}$/i, /^\*{3,}$/, /^(?:example|placeholder|todo|tbd|null|undefined|none|redacted)$/i,
 ];
 
@@ -116,6 +116,30 @@ export function isSensitiveKey(key: string, muraqibKeys: ReadonlySet<string>): b
  */
 export function isPlaceholder(value: string): boolean {
   return PLACEHOLDER_PATTERNS.some((pattern) => pattern.test(value));
+}
+
+/**
+ * Text that stands for a value filled in elsewhere: `$password`, `${pwd}`, `{{password}}`, `{password}`, `:password`,
+ * `%s`, `%PASSWORD%`. A bare `$word` counts only when it is upper case or names a credential field, so a password
+ * that merely starts with `$` stays reported.
+ */
+const VARIABLE_REFERENCES: readonly RegExp[] = [
+  /^\$(?:\{[A-Za-z_][\w.]*\}|\([^()]*\)|\d)$/,
+  /^\$[A-Z_][A-Z0-9_]*$/,
+  /^\$_?[A-Za-z_]*(?:[Pp]ass(?:word|wd)?|[Pp]wd|[Ss]ecret|[Tt]oken|[Uu]ser(?:[Nn]ame)?)$/,
+  /^\{\{?\s*[A-Za-z_][\w.]*\s*\}?\}$/,
+  /^:[A-Za-z_]\w*$/,
+  /^%(?:s|[A-Za-z_]\w*%|\([A-Za-z_]\w*\)s)$/,
+];
+
+/**
+ * Whether a value is only a variable placeholder, as in `WHERE password = '$password'`.
+ *
+ * @param value - Whole value
+ * @returns True when the value refers to something else and holds no credential
+ */
+export function isVariableReference(value: string): boolean {
+  return VARIABLE_REFERENCES.some((pattern) => pattern.test(value));
 }
 
 /**

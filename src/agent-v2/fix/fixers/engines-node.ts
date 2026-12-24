@@ -1,15 +1,12 @@
 import { readFileSync } from "node:fs";
 import type { AgentIssue } from "../../../agent/types.js";
 import type { PlanStep } from "../../types.js";
-import { deriveEnginesRange, FALLBACK_ENGINES_NODE, type EnginesDerivation } from "../engines-range.js";
+import { decideEnginesRange, type EnginesDecision } from "../engines-range.js";
 import { eolOf, indentOf } from "../json-text.js";
 import { linkRefusal, resolveInside } from "../project-copy.js";
 import type { FixContext, Fixer, FixerResult } from "../types.js";
 
 const PACKAGE_JSON = "package.json";
-/** The range written only when no dependency sets a minimum (see {@link deriveEnginesRange}). */
-export const DEFAULT_ENGINES_NODE = FALLBACK_ENGINES_NODE;
-
 /** Why `package.json` text cannot be edited safely, or the new text. */
 export type EnginesEdit = { ok: true; content: string } | { ok: false; reason: string };
 
@@ -27,10 +24,10 @@ function isObject(value: unknown): value is Record<string, unknown> {
  * existing `engines` is left to a person), or when the file has no indentation to copy (a one-line file).
  *
  * @param source - Current `package.json` text
- * @param range - The range to write; by default the one {@link deriveEnginesRange} chooses for this file
+ * @param range - The range to write (see {@link decideEnginesRange})
  * @returns The new text, or why it cannot be written
  */
-export function addEnginesNode(source: string, range?: string): EnginesEdit {
+export function addEnginesNode(source: string, range: string): EnginesEdit {
   let parsed: unknown;
   try {
     parsed = JSON.parse(source.replace(/^\uFEFF/, ""));
@@ -45,8 +42,7 @@ export function addEnginesNode(source: string, range?: string): EnginesEdit {
   const close = source.lastIndexOf("}");
   const head = source.slice(0, close).replace(/\s+$/, "");
   const empty = head.endsWith("{");
-  const value = range ?? deriveEnginesRange(parsed).range;
-  const block = `${unit}"engines": {${eol}${unit}${unit}"node": ${JSON.stringify(value)}${eol}${unit}}`;
+  const block = `${unit}"engines": {${eol}${unit}${unit}"node": ${JSON.stringify(range)}${eol}${unit}}`;
   const content = `${head}${empty ? "" : ","}${eol}${block}${eol}${source.slice(close)}`;
   try {
     JSON.parse(content.replace(/^\uFEFF/, ""));
@@ -71,16 +67,6 @@ export function configSettingOf(issue: AgentIssue, code: "CONFIG_MISSING_CONFIG"
   return at < 0 ? undefined : issue.title.slice(at + SETTING_SEPARATOR.length).trim();
 }
 
-/** The derivation for the package.json text, or undefined when it is not a JSON object. */
-function derivationOf(source: string): EnginesDerivation | undefined {
-  try {
-    const parsed: unknown = JSON.parse(source.replace(/^\uFEFF/, ""));
-    return isObject(parsed) ? deriveEnginesRange(parsed) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 function readPackage(root: string): string | undefined {
   try {
     return readFileSync(resolveInside(root, PACKAGE_JSON), "utf-8");
@@ -89,13 +75,30 @@ function readPackage(root: string): string | undefined {
   }
 }
 
+/** The new `package.json` text and the range in it, or why the field is left to a person. */
+function planEdit(source: string, projectRoot: string): { ok: true; content: string; decision: EnginesDecision & { ok: true } } | { ok: false; reason: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(source.replace(/^\uFEFF/, ""));
+  } catch {
+    parsed = undefined;
+  }
+  // The edit is checked first, so a package.json that cannot be edited gets that reason; the range is filled in after.
+  const editable = addEnginesNode(source, "0");
+  if (!editable.ok || !isObject(parsed)) return { ok: false, reason: editable.ok ? "package.json is not a JSON object" : editable.reason };
+  const decision = decideEnginesRange(projectRoot, parsed);
+  if (!decision.ok) return decision;
+  const edit = addEnginesNode(source, decision.range);
+  return edit.ok ? { ok: true, content: edit.content, decision } : edit;
+}
+
 /**
  * Fixer for `CONFIG_MISSING_CONFIG` about `engines.node` (the audit's rule: no Node.js version in `package.json`;
  * checked against the real audit, which types the package.json rules `missing_config`).
  * It adds `"engines": { "node": "<range>" }` with {@link addEnginesNode}. It never edits an existing `engines` object.
- * The range is DERIVED from the project's dependencies ({@link deriveEnginesRange}: Vite and Next.js are known); when no
- * dependency sets a minimum it writes {@link DEFAULT_ENGINES_NODE} and the plan says it is a fallback. The verification
- * gate checks the audit and any `--verify-cmd`, not that the project runs on that range, so check it.
+ * The range is DERIVED from the project's version files, Dockerfiles, CI configuration and dependencies
+ * ({@link decideEnginesRange}); with no reliable source, or sources that disagree, the issue stays manual. The
+ * verification gate checks the audit and any `--verify-cmd`, not that the project runs on that range, so check it.
  */
 export class EnginesNodeFixer implements Fixer {
   readonly fixClass = "config-engines" as const;
@@ -105,17 +108,18 @@ export class EnginesNodeFixer implements Fixer {
   }
 
   /**
-   * Why `package.json` cannot be edited, or `undefined` when it can.
+   * Why `package.json` cannot be edited or no range can be derived, or `undefined`.
    *
    * @param _issue - The engines issue
    * @param projectRoot - Project folder
+   * @param originalRoot - The real project when `projectRoot` is a temporary copy
    * @returns The reason shown on the plan's `why:` line
    */
-  screen(_issue: AgentIssue, projectRoot: string): string | undefined {
+  screen(_issue: AgentIssue, projectRoot: string, originalRoot?: string): string | undefined {
     const source = readPackage(projectRoot);
     if (source === undefined) return undefined;
-    const edit = addEnginesNode(source);
-    return edit.ok ? undefined : edit.reason;
+    const planned = planEdit(source, originalRoot ?? projectRoot);
+    return planned.ok ? undefined : planned.reason;
   }
 
   /**
@@ -129,19 +133,19 @@ export class EnginesNodeFixer implements Fixer {
     const source = readPackage(context.projectRoot);
     return steps.map((step, index): FixerResult => {
       if (source === undefined) return { kind: "skip", issueId: step.issueId, reason: linkRefusal(context.projectRoot, PACKAGE_JSON) ?? "cannot read package.json" };
-      const derivation = derivationOf(source);
-      const edit = addEnginesNode(source, derivation?.range);
-      if (!edit.ok || derivation === undefined) return { kind: "skip", issueId: step.issueId, reason: edit.ok ? "package.json is not a JSON object" : edit.reason };
+      const planned = planEdit(source, context.originalRoot ?? context.projectRoot);
+      if (!planned.ok) return { kind: "skip", issueId: step.issueId, reason: planned.reason };
       if (index > 0) return { kind: "skip", issueId: step.issueId, reason: "same edit as the first engines step" };
+      const { range, explanation } = planned.decision;
       return {
         kind: "fix",
         fix: {
           id: "config-engines|Add engines.node to package.json",
           fixClass: "config-engines",
-          title: `Add "engines": { "node": "${derivation.range}" } to package.json (${derivation.origin})`,
+          title: `Add "engines": { "node": "${range}" } to package.json (derived)`,
           resolves: steps.map((s) => s.issueId),
-          edits: [{ file: PACKAGE_JSON, content: edit.content }],
-          warnings: [`engines.node ${derivation.range}: ${derivation.explanation}. Check that your code runs on it`],
+          edits: [{ file: PACKAGE_JSON, content: planned.content }],
+          warnings: [`engines.node ${range}: ${explanation}. Check that your code runs on it`],
           removesSecret: false,
         },
       };

@@ -397,6 +397,24 @@ function isExportUsed(
   return files.size > 1 || !files.has(file.path);
 }
 
+/** Whether the declaration starting at `index` has a decorator (`@Name` or `@Name(...)`) in front of it. */
+function isDecorated(code: string, index: number): boolean {
+  let end = index - 1;
+  while (end >= 0 && /\s/.test(code.charAt(end))) end -= 1;
+  if (code.charAt(end) === ")") {
+    let depth = 0;
+    for (; end >= 0; end -= 1) {
+      if (code.charAt(end) === ")") depth += 1;
+      else if (code.charAt(end) === "(") depth -= 1;
+      if (depth === 0) break;
+    }
+    end -= 1;
+  }
+  let start = end;
+  while (start >= 0 && /[\w$.]/.test(code.charAt(start))) start -= 1;
+  return start < end && code.charAt(start) === "@";
+}
+
 function findUnusedExports(
   file: ScannedFile,
   lineAt: LineLocator,
@@ -404,10 +422,15 @@ function findUnusedExports(
 ): Array<{ name: string; line: number }> {
   const unused: Array<{ name: string; line: number }> = [];
   const exportRegex = /export\s+(?:async\s+)?(function|class|const|interface|type)\s+([A-Za-z_$][\w$]*)/g;
+  // Collected once: a search per export is quadratic on a file with thousands of them.
+  const defaults = new Set([...file.code.matchAll(/export\s+default\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1]));
   let match: RegExpExecArray | null;
   while ((match = exportRegex.exec(file.code)) !== null) {
     const exportedName = match[2];
     if (!exportedName || exportedName === "default") continue;
+    // A class decorator can register the class (`@ExtraModel()`), and a default export publishes it under another name.
+    if (isDecorated(file.code, match.index)) continue;
+    if (defaults.has(exportedName)) continue;
     if (!isExportUsed(file, match[1], exportedName, filesByIdentifier)) {
       unused.push({ name: exportedName, line: lineAt(match.index) });
     }
@@ -465,6 +488,14 @@ function performDeadCodeAuditInternal(targetPath: string): DeadCodeAuditResult {
 
 export { performDeadCodeAuditInternal as performDeadCodeAudit };
 
+/** `src/a.ts:12 (name)` or `src/a.ts:12`: the path, then the line. */
+const SUMMARY_POSITION = /^(.+?):(\d+)(?: \(|$)/;
+
+function locationOf(summary: string): { file: string; line: number } | undefined {
+  const [, file, line] = SUMMARY_POSITION.exec(summary) ?? [];
+  return file === undefined ? undefined : { file, line: Number(line) };
+}
+
 /**
  * Dead code guard class.
  * Detects empty functions, unreachable branches and unused exports.
@@ -489,7 +520,7 @@ export class DeadCodeGuard extends BaseGuard {
           "warning",
           "Empty Function Detected",
           `Dead code detected: ${emptyFunc}`,
-          undefined,
+          locationOf(emptyFunc),
           "Remove unused functions or add implementation",
           ["dead-code", "code-quality"]
         )
@@ -503,7 +534,7 @@ export class DeadCodeGuard extends BaseGuard {
           "warning",
           "Unreachable Code",
           `Code after control flow statement: ${unreachable}`,
-          undefined,
+          locationOf(unreachable),
           "Remove or refactor unreachable code paths",
           ["dead-code", "control-flow"]
         )
@@ -517,8 +548,8 @@ export class DeadCodeGuard extends BaseGuard {
           "info",
           "Potentially Unused Export",
           `Export not used elsewhere: ${unused}`,
-          undefined,
-          "Remove if truly unused or import in dependent modules",
+          locationOf(unused),
+          "If the file uses it itself, remove only the `export` keyword; delete the code only when nothing uses it",
           ["dead-code", "exports"]
         )
       );

@@ -107,7 +107,7 @@ Generated from every class that `extends BaseGuard` (the purpose comes from its 
 | `RenderBlockingGuard` | `src/core/performance/render-blocking-guard.ts` | Checks the project's root index.html for scripts and stylesheets in `<head>` that block rendering. Severity levels used: error (synchronous script), warning (stylesheet). No index.html means skipped. |
 | `SecretGuard` | `src/core/secret-guard.ts` | Detects hardcoded secrets, in the added lines of a change or in a whole project, and reports them as {@link AuditIssue}s (see the file header). |
 | `SecurityGuard` | `src/core/security-guard.ts` | Probes a target URL for missing HTTP security headers and common web vulnerabilities. Severity levels used: error, warning, critical. |
-| `SecurityPatternsGuard` | `src/core/security-patterns-guard.ts` | Guard that reports insecure code patterns in a project's JavaScript and TypeScript source: disabled TLS verification, weak or default signing secrets, and `eval`, shell commands and SQL built from request input. Severity levels used: warning. |
+| `SecurityPatternsGuard` | `src/core/security-patterns-guard.ts` | Guard that reports insecure code patterns in a project's JavaScript and TypeScript source: disabled TLS verification, weak or default signing secrets, and `eval`, shell commands and SQL built from request input. Severity levels used: error, warning. |
 | `SqlInjectionGuard` | `src/core/sql-injection-guard.ts` | Guard that follows request input to SQL text with data-flow analysis inside each function and through calls to functions of the same file (SQL injection, CWE-89). Severity levels used: warning. |
 <!-- AUTO:guards:end -->
 
@@ -127,7 +127,7 @@ Silence a finding with `muraqib-ignore-react` on the call's line or on the line 
 
 #### Security patterns guard in `muraqib audit`
 
-`security-patterns-guard` looks for insecure code that AI assistants (and people in a hurry) often write in Node, TypeScript, JavaScript and React projects. It runs by default, reports every finding as a non-blocking `warning` (it never fails an audit on its own) and never prints a secret value, a query or a command: a finding carries a rule description and a length at most.
+`security-patterns-guard` looks for insecure code that AI assistants (and people in a hurry) often write in Node, TypeScript, JavaScript and React projects. It runs by default, reports request input that runs as code or becomes part of a query (`SEC_EVAL_INPUT`, `SEC_EXEC_INPUT`, `SEC_SQL_CONCAT`, `SEC_NOSQL_INJECTION`) as an `error`, which fails the audit, and everything else as a `warning` and never prints a secret value, a query or a command: a finding carries a rule description and a length at most.
 
 | Code | What it reports |
 |------|-----------------|
@@ -136,18 +136,28 @@ Silence a finding with `muraqib-ignore-react` on the call's line or on the line 
 | `SEC_EVAL_INPUT` | `eval(...)` of request input (`req.body`, `req.query`, `request.nextUrl`, `ctx.query`, `c.req`, a bare `body` / `query` / `params` / `formData`, or a variable assigned from them in the same file). |
 | `SEC_EXEC_INPUT` | `exec`, `execSync` (also `child_process.exec` and a `promisify(exec)` name) or `spawn` / `spawnSync` / `execFile` with `shell: true` or a shell given a command (`spawn("sh", ["-c", ...])`), also under a renamed import, whose command is built from request input. |
 | `SEC_SQL_CONCAT` | SQL built from request input by concatenation or interpolation and passed to `.query`, `.execute`, `.raw`, `.$queryRawUnsafe` or `.$executeRawUnsafe` (pg, mysql2, sequelize, knex, TypeORM, Prisma). A values array next to an interpolated `ORDER BY ${req.query.sort}` is still reported. |
+| `SEC_NOSQL_INJECTION` | Request input or a function parameter inside a MongoDB `$where` string, which the database runs as JavaScript. |
+| `SEC_NOSQL_OPERATOR` | A `req.body.x` value, or a whole `req.body` / `req.query`, used as is in a MongoDB filter (in a file that imports a Mongo library), so `{"$ne": null}` matches every record. |
+| `SEC_SSRF` | `fetch`, `axios`, `got`, `http.get` ... of a URL whose host comes straight from the request, also when more text is appended to it (server files only). |
+| `SEC_OPEN_REDIRECT` | `redirect(...)` to a target that comes straight from the request. |
+| `SEC_XSS` | Request input written into an HTML `res.send`, Angular's `bypassSecurityTrust*` on a value that is not a constant, or template escaping turned off (`autoescape: false`, `noEscape: true`). |
+| `SEC_WEAK_HASH` | A password-named value hashed with `createHash("md5" \| "sha1")`, `md5()` or `sha1()`. |
+| `SEC_PLAINTEXT_PASSWORD` | A stored password compared as text, or a password inserted (`insert` / `insertOne`) in a file that never calls a password hash. |
+| `SEC_SESSION_COOKIE` | An `express-session` cookie with `httpOnly: false`, without `secure`, or without `maxAge` / `expires`. |
 
 Not reported, on purpose: a setting behind an explicit opt-in or development-only condition (`allowInsecureSsl ? { rejectUnauthorized: false } : ...`, `if (process.env.NODE_ENV !== "production")`, `case "no-verify":`); a secret read from the environment with no fallback, an empty literal, a computed secret and a long random-looking literal (that is `secret-guard`'s hardcoded-secret finding); a static command, a constant interpolation, a number made with `Number(...)`, `execFile` and `spawn` without a shell, `regex.exec(...)` and `.eval(...)` method calls, a file that never imports `child_process`; a parameterized query (`$1`, `?`) with no interpolation, a tagged template (`sql\`...\``, `prisma.$queryRaw\`...\``), constants, arithmetic, placeholder lists (`ids.map(() => "?").join(",")`), `escape(...)` and digest calls, and an interpolated value that is only a parameter of the enclosing function.
 
 It reads `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts` and `.cts` files and no other guard's extension list changes. It skips everything `isNonProductionPath` skips (tests, mocks, fixtures, benchmarks, examples, docs), plus `integration/` and `scripts/` folders and `test-environment*` files; build output, minified and generated files; files over 200,000 characters; and a `.js`, `.jsx`, `.mjs` or `.cjs` file that has a TypeScript source of the same name next to it. Silence a finding with `muraqib-ignore-security` on its line or on the line above it, or list the file in `.muraqibignore`. Leave the guard out with `--skip-modules security-patterns-guard`; `--skip-security` only turns off the HTTP headers check. The agent keeps every `SEC_*` issue as a `manual` step.
 
+> ⚠️ The new request rules are lexical. A target checked against an allow-list is still reported, and a value passed through a helper is not followed: `security.hash(password)` calling MD5 in another function or file is not seen (`src/core/security-patterns/web-rules.ts`).
+
 > ⚠️ When widening a rule in `src/core/security-patterns/`: a `const` declared with a literal stays constant even if another variable of the same name holds request input (`request-input.ts` taints names for the whole file), and a placeholder list built from `req.body.ids` is safe although its name is tainted (`sql-rule.ts`). The fixtures in `tests/fixtures/security-patterns/` catch both.
 
-**Not detected** (a lexical check has no data flow or types): a value that reaches the call through a function parameter, another function or another file; SQL built into a variable and passed later (`const q = ...; db.query(q)`); `eval`-like APIs other than `eval` (`new Function`, `vm`); `execa`, `shelljs` and other shell wrappers; weak hashes (`md5`, `sha1`), `Math.random()` for tokens, `createCipher`; CORS settings, cookie flags, helmet, open redirects and path traversal; TLS settings in `.env`, Docker or CI files.
+**Not detected** (a lexical check has no data flow or types): a value that reaches the call through a function parameter, another function or another file; SQL built into a variable and passed later (`const q = ...; db.query(q)`); `eval`-like APIs other than `eval` (`new Function`, `vm`); `execa`, `shelljs` and other shell wrappers; a fast or unsalted hash other than MD5 / SHA-1, `Math.random()` for tokens, `createCipher`; CORS settings, CSRF, helmet, `cookie-session` and `res.cookie` flags, path traversal; unescaped output written in a template file, `marked` settings; a password handed to a data-access function of another file and compared by the database there; TLS settings in `.env`, Docker or CI files.
 
 #### SQL injection guard (opt-in)
 
-`sql-injection-guard` follows request input through variables, branches, loops and calls to functions of the same file until it reaches SQL text (`SEC_SQL_INJECTION`, a `warning`). It is not part of a default audit; run it with `--modules sql-injection-guard`. Sources, sinks, accepted checks, limits and benchmark results: [[sql-injection]].
+`sql-injection-guard` follows request input through variables, branches, loops and calls to functions of the same file until it reaches SQL text (`SEC_SQL_INJECTION`, an `error`). It is not part of a default audit; run it with `--modules sql-injection-guard`. Sources, sinks, accepted checks, limits and benchmark results: [[sql-injection]].
 
 #### Secret and env guards in `muraqib audit`
 

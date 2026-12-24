@@ -100,14 +100,24 @@ export interface EnvUsage {
   line: number;
 }
 
-/** Variable names declared in `.env.example` (a `KEY=` or `# KEY=` line counts as documented). */
+/** Another template beside `.env.example`: `.env.appStore.example`, `.env.sample` match, `.env.local` does not. */
+const SIBLING_TEMPLATE = /^\.env(?:\.[\w-]+)*\.(?:example|sample|template)$/i;
+
+/**
+ * Variable names declared in `.env.example` and in the other templates beside it (a `KEY=` or `# KEY=` line counts as
+ * documented); undefined when there is no `.env.example`.
+ */
 export function readDocumentedKeys(projectRoot: string): Set<string> | undefined {
-  const path = join(projectRoot, ENV_EXAMPLE);
-  if (!existsSync(path)) return undefined;
+  if (!existsSync(join(projectRoot, ENV_EXAMPLE))) return undefined;
+  const siblings = readDirEntries(projectRoot)
+    .filter((entry) => entry.isFile() && entry.name !== ENV_EXAMPLE && SIBLING_TEMPLATE.test(entry.name))
+    .map((entry) => entry.name);
   const keys = new Set<string>();
-  for (const raw of readFileSync(path, "utf-8").split(/\r?\n/)) {
-    const match = /^\s*#?\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(raw);
-    if (match?.[1] !== undefined) keys.add(match[1]);
+  for (const name of [ENV_EXAMPLE, ...siblings]) {
+    for (const raw of readFileSync(join(projectRoot, name), "utf-8").split(/\r?\n/)) {
+      const match = /^\s*#?\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(raw);
+      if (match?.[1] !== undefined) keys.add(match[1]);
+    }
   }
   return keys;
 }

@@ -19,11 +19,14 @@ export interface ImageAuditResult {
   violations: ImageViolation[];
 }
 
+/** App store listing screenshots: the stores need PNG or JPEG and the app never loads them. */
+const STORE_LISTING = /(?:^|[\\/])(?:fastlane|metadata[\\/][^\\/]+[\\/]images)(?:[\\/]|$)/;
+
 const scanDirectoryForImages = (
   dirPath: string,
   violations: ImageViolation[] = []
 ): ImageViolation[] => {
-  if (SKIPPED_DIR_NAMES.has(path.basename(dirPath))) {
+  if (SKIPPED_DIR_NAMES.has(path.basename(dirPath)) || STORE_LISTING.test(dirPath)) {
     return violations;
   }
 
