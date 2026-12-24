@@ -4,6 +4,8 @@ Run security, performance, dependency, Docker and configuration audits on your p
 
 Muraqib is built to catch the mistakes that AI-generated code tends to leave behind: hardcoded secrets, missing `await`, environment variables that are used but never documented, risky configuration, and vulnerable dependencies.
 
+![Muraqib audit report on the demo project: 1 critical, 4 errors, 6 warnings and 3 info](https://raw.githubusercontent.com/Muraqib-Core/muraqib/main/docs/assets/extension-report-en.png)
+
 ## Get started
 
 1. Install **Muraqib** from the Extensions view (or run `ext install muraqib-core.muraqib-vscode`).
@@ -32,6 +34,10 @@ A default run has 12 modules:
 | `memory-guard` | Memory of the process running Muraqib (not your application) |
 
 `.muraqibignore` and the `muraqib-ignore-*` comments work here as in the command line tool. Baseline files and the 0-100 scorecard are command line features; the extension does not use them.
+
+In an Arabic VS Code the report is right-to-left (finding texts stay in English):
+
+![The same report with Arabic headings and a right-to-left layout](https://raw.githubusercontent.com/Muraqib-Core/muraqib/main/docs/assets/extension-report-ar.png)
 
 ## Commands
 

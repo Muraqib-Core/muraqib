@@ -21,7 +21,7 @@
     "url": "https://github.com/Muraqib-Core/muraqib/issues"
   },
   "categories": ["Linters", "Other"],
-  "keywords": ["audit", "security", "performance", "muraqib"],
+  "keywords": ["audit", "security", "performance", "muraqib", "secrets", "typescript", "nodejs", "docker", "linter", "code quality"],
   "engines": {
     "vscode": "^1.85.0",
     "node": ">=18.0.0"
