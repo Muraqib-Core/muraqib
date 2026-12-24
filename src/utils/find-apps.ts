@@ -8,7 +8,7 @@ import { isNonProductionPath } from "./non-production-path.js";
 const MANIFEST = "package.json";
 
 /** How {@link findApps} names the project root. */
-const ROOT_APP = ".";
+export const ROOT_APP = ".";
 
 /** How many folder levels below the root are searched: `backend` is one, `apps/web` is two. */
 const APP_SEARCH_DEPTH = 2;
