@@ -6,6 +6,7 @@ import type { AuditResult, AuditIssue, AuditContext } from "./types.js";
 import { CompatibilityEngine } from "../scan/scanners/compatibility/compatibility-engine.js";
 import { enrichIssue } from "../scan/bridge.js";
 import { nonEmpty } from "../utils/defaults.js";
+import { findApps, ROOT_APP } from "../utils/find-apps.js";
 import { stripBom } from "../shared/json-text.js";
 
 /** A single structured compatibility finding. */
@@ -256,13 +257,13 @@ export class CompatibilityGuard extends BaseGuard {
   }
 
   /**
-   * Execute.
+   * Every check on one folder that holds a package.json.
    *
-   * @returns Execute result
+   * @param dir - Folder to check
+   * @returns The issues found and whether any came from a cross-package rule
    */
-  async execute(): Promise<AuditResult> {
-    const root = nonEmpty(this.projectRoot, process.cwd());
-    const result = performCompatibilityAuditInternal(root);
+  private async checkApp(dir: string): Promise<{ issues: AuditIssue[]; found: boolean }> {
+    const result = performCompatibilityAuditInternal(dir);
     const auditIssues: AuditIssue[] = result.findings.map((finding) =>
       this.createIssue(
         finding.code,
@@ -275,9 +276,32 @@ export class CompatibilityGuard extends BaseGuard {
       )
     );
 
-    const scan = await this.scanCrossPackage(root);
-    auditIssues.push(...scan.issues);
-    const scanFound = scan.found;
+    const scan = await this.scanCrossPackage(dir);
+    return { issues: [...auditIssues, ...scan.issues], found: scan.found };
+  }
+
+  /**
+   * Checks the root package.json, or every nested app (`backend`, `apps/web`) when the root has none. Findings of a
+   * nested app are located at its package.json, relative to the project root. Root findings keep the location they
+   * always had, because it is part of their baseline fingerprint.
+   *
+   * @returns One result for the whole project
+   */
+  async execute(): Promise<AuditResult> {
+    const root = nonEmpty(this.projectRoot, process.cwd());
+    const apps = findApps(root);
+    const checks: Array<{ issues: AuditIssue[]; found: boolean }> = [];
+    if (apps.length === 0 || apps.includes(ROOT_APP)) {
+      checks.push(await this.checkApp(root));
+    } else {
+      for (const app of apps) {
+        const { issues, found } = await this.checkApp(join(root, app));
+        const location = { file: `${app}/package.json` };
+        checks.push({ issues: issues.map((issue) => ({ ...issue, location })), found });
+      }
+    }
+    const auditIssues = checks.flatMap((check) => check.issues);
+    const scanFound = checks.some((check) => check.found);
 
     if (auditIssues.length === 0) {
       return this.ok("✅ All dependencies compatible");
