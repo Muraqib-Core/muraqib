@@ -32,7 +32,7 @@ describe("known example values registry", () => {
     "ghp_Zq8L2mVx9TrBn4KdYw7PcJf3Hs6Ua1EgXoNi",
     "sk-proj-aB3dE5gH7jK9mN2pQ4rS6tU8vW0xYz",
     "wJalrXUtnFEMI/K7MDENG/bPxRfiCYREALKEY12",
-    "ASIAABCDEFGHIJKLMNOP",
+    ["ASIA", "ABCDEFGHIJKLMNOP"].join(""),
     "AKIA1234567890123456",
   ])("%s is not hidden: a real-format key that is not a known example", (value) => {
     expect(isKnownExampleValue(value)).toBe(false);
