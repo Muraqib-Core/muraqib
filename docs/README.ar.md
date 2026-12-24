@@ -98,7 +98,7 @@ npx -p @muraqib/core muraqib audit --no-interactive
 | `image-guard` | صور كبيرة الحجم وصيغ غير مثلى | تحذير |
 | `memory-guard` | الذاكرة (heap وRSS والخارجية) لعملية مراقب نفسها | تحذير، خطأ، حرجة |
 
-وحدات اختيارية أو تعتمد على URL: `bundle-budget-guard` (ميزانية 14 كيلوبايت لأول رحلة)، `security-guard`، `network-latency-guard`، `http-optimizer-guard`، `render-blocking-guard`، `cache-performance-guard`، `env-guard`؛ وطبقة الفحص خلف `--osv` و`--docker` و`--ai-advisory`.
+وحدات اختيارية أو تعتمد على URL: `sql-injection-guard` (انظر [sql-injection.md](sql-injection.md))، `bundle-budget-guard` (ميزانية 14 كيلوبايت لأول رحلة)، `security-guard`، `network-latency-guard`، `http-optimizer-guard`، `render-blocking-guard`، `cache-performance-guard`، `env-guard`؛ وطبقة الفحص خلف `--osv` و`--docker` و`--ai-advisory`.
 
 ## رموز الخروج
 
@@ -130,7 +130,7 @@ npx -p @muraqib/core muraqib audit --no-interactive
 
 ## الجودة
 
-يفرض CI حدًا أدنى 85% للتغطية (الأسطر والدوال والفروع والعبارات). في الإصدار 1.5.0 تضم المجموعة 5,180 اختبارًا في 312 ملفًا، بتغطية 97.8% للأسطر و91.2% للفروع. أعد القياس بـ `npm run test:coverage`.
+يفرض CI حدًا أدنى 85% للتغطية (الأسطر والدوال والفروع والعبارات). بتاريخ 2026-12-24 ضمّت المجموعة 6,211 اختبارًا في 375 ملفًا، بتغطية 97.8% للأسطر و90.6% للفروع. أعد القياس بـ `npm run test:coverage`.
 
 - **دون اتصال:** الفحص الافتراضي لا يفتح أي اتصال شبكي (تم التحقق، انظر [validation.md](validation.md))؛ أما الخيارات `--osv` و`--docker` و`--env` و`--engine` فتفعّل طبقة الفحص وتحتاج شبكة.
 - **التحقق:** فحوص لـ 8 مستودعات عامة مثبّتة، والأدلة دون اتصال، وفرز يدوي للنتائج، موصوفة في [validation.md](validation.md).
@@ -141,13 +141,13 @@ npx -p @muraqib/core muraqib audit --no-interactive
 - `image-guard` يعرض مسارات الملفات نسبةً إلى المجلد الحالي لا إلى `--project`.
 - فحوص صور Docker تحتاج `docker` و`trivy`؛ و`--osv` يحتاج شبكة.
 - Linux هي المنصة التي أُثبتت عليها تشغيلات CI. يُتوقع أن يعمل مراقب على Windows وmacOS، ويشغّل CI مجموعة الاختبارات كاملة عليهما (Node 22 فقط) وقد نجحت على main، لكنه لم يُلاحَظ بعد على جهاز Windows أو Mac حقيقي (التفاصيل: [windows.md](windows.md)).
-- التحليل قائم على regex لا على تتبّع تدفق البيانات: قيمة تصل إلى `eval` أو SQL عبر دالة أخرى لا تُرى.
+- فحوص الأمان افتراضيًا نصية (regex) لا تتتبّع تدفق البيانات. الوحدة الاختيارية `--modules sql-injection-guard` تتتبّع مدخلات الطلب حتى SQL داخل الملف الواحد فقط.
 
 القائمة الكاملة مع الملف المسؤول عن كل بند في [limitations.md](limitations.md).
 
 ## الموقع بين الأدوات
 
-مراقب يكمّل ESLint وCodeQL و`npm audit` ولا يحلّ محلها. يضيف تقريرًا واحدًا يغطي أيضًا الإعدادات وDocker ومتغيرات البيئة وصحة المشروع، مع رموز خروج للتكامل المستمر وتقرير JSON لوكلاء الذكاء الاصطناعي. لا يحلل تدفق البيانات، ويغطي Node.js وTypeScript وJavaScript فقط.
+مراقب يكمّل ESLint وCodeQL و`npm audit` ولا يحلّ محلها. يضيف تقريرًا واحدًا يغطي أيضًا الإعدادات وDocker ومتغيرات البيئة وصحة المشروع، مع رموز خروج للتكامل المستمر وتقرير JSON لوكلاء الذكاء الاصطناعي. وباستثناء وحدة حقن SQL الاختيارية لا يحلل تدفق البيانات، ويغطي Node.js وTypeScript وJavaScript فقط.
 
 ## أين يوضع في عملك
 
@@ -170,7 +170,20 @@ npx -p @muraqib/core muraqib audit --no-interactive
 
 - ثبّت مراقب قبل الخطاف (`npm i -D @muraqib/core`): تشغيله عبر `npx` وحده لا يترك للخطاف ما يستدعيه، و`hook install` ينبّه إلى ذلك.
 - خطاف الإيداع لا يمنع عندما يتعذر تشغيل مراقب نفسه: غياب الملف التنفيذي أو رمز الخروج 2 أو 3 أو 127 يُسمح به مع تحذير.
-- [إضافة VS Code](../extension/README.md) تشغّل المحرك نفسه وتملأ لوحة المشكلات. ولا تعدّل شيفرتك أبدًا.
+
+## إضافة VS Code
+
+المحرك نفسه داخل VS Code: النتائج في لوحة المشكلات، وعدّاد في شريط الحالة، وتقرير بالعربية أو الإنجليزية. ولا تعدّل شيفرتك أبدًا.
+
+</div>
+
+```bash
+code --install-extension muraqib-core.muraqib-vscode
+```
+
+<div dir="rtl" align="right">
+
+أو ابحث عن **Muraqib** في تبويب Extensions، ثم شغّل **Muraqib: Run Audit** من لوحة الأوامر. التفاصيل: [extension/README.md](../extension/README.md).
 
 ## الوكيل: إصلاحات موثَّقة
 

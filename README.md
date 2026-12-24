@@ -18,7 +18,7 @@
 
 <br>
 
-[Install](#install-in-30-seconds) &nbsp;·&nbsp; [Demo](#demo-walkthrough) &nbsp;·&nbsp; [Checks](#what-it-checks) &nbsp;·&nbsp; [Exit codes](#exit-codes) &nbsp;·&nbsp; [Limitations](#limitations) &nbsp;·&nbsp; [Docs](#documentation)
+[Install](#install-in-30-seconds) &nbsp;·&nbsp; [Demo](#demo-walkthrough) &nbsp;·&nbsp; [Checks](#what-it-checks) &nbsp;·&nbsp; [Exit codes](#exit-codes) &nbsp;·&nbsp; [VS Code](#vs-code-extension) &nbsp;·&nbsp; [Limitations](#limitations) &nbsp;·&nbsp; [Docs](#documentation)
 
 </div>
 
@@ -83,7 +83,7 @@ Exit code `1` is expected here: the demo is built to contain one critical findin
 
 ## Demo walkthrough
 
-`examples/demo-app` is an audit target with 14 deliberately seeded findings. It is not meant to compile. From a clone of this repository, after `npm ci && npm run build`:
+`examples/demo-app` is an audit target with 14 deliberately seeded findings. It is not meant to compile. From a clone of this repository (the `main` branch, which can be ahead of the published package), after `npm ci && npm run build`:
 
 **1. Audit it.**
 
@@ -95,8 +95,8 @@ node ../../bin/muraqib.js audit --no-interactive
 ```text
   Total Issues:  14
   🔴 Critical:   1
-  🟠 Error:      3
-  🟡 Warning:    7
+  🟠 Error:      4
+  🟡 Warning:    6
   🔵 Info:       3
 ```
 
@@ -123,7 +123,7 @@ node /path/to/muraqib/bin/muraqib.js audit --report
 
 ```text
 Issues: 14 -> 10  (critical 1 -> 0, error 4 -> 3, warning 6 -> 4, info 3 -> 3)
-Fixes applied: 3 of 4 verified (1 no longer needed: an applied fix already covered it)
+Fixes applied: 3 of 4 accepted (1 no longer needed: an applied fix already covered it)
 ```
 
 ```text
@@ -151,7 +151,7 @@ A plain `muraqib audit` runs 12 modules. The rest need a URL, a flag or an envir
 | `image-guard` | Oversized images and non-optimal formats | warning |
 | `memory-guard` | Heap, RSS and external memory of the Muraqib process | warning, error, critical |
 
-Opt-in or URL-based: `bundle-budget-guard` (14 KB first-round-trip budget), `security-guard`, `network-latency-guard`, `http-optimizer-guard`, `render-blocking-guard`, `cache-performance-guard`, `env-guard`; and the scan layer behind `--osv`, `--docker` and `--ai-advisory`.
+Opt-in or URL-based: `sql-injection-guard` (`--modules sql-injection-guard`, [docs/sql-injection.md](docs/sql-injection.md)), `bundle-budget-guard` (14 KB first-round-trip budget), `security-guard`, `network-latency-guard`, `http-optimizer-guard`, `render-blocking-guard`, `cache-performance-guard`, `env-guard`; and the scan layer behind `--osv`, `--docker` and `--ai-advisory`.
 
 ## Exit codes
 
@@ -181,7 +181,7 @@ Output formats (`--format json|text|html|csv|md|sarif`, `--report` for the 0-100
 
 ## Quality
 
-CI enforces a minimum of 85% coverage (lines, functions, branches, statements). At v1.5.0 the suite has 5,180 tests in 312 files, with 97.8% line and 91.2% branch coverage. Reproduce with `npm run test:coverage`.
+CI enforces a minimum of 85% coverage (lines, functions, branches, statements). On 2026-12-24 the suite had 6,211 tests in 375 files, with 97.8% line and 90.6% branch coverage. Reproduce with `npm run test:coverage`.
 
 - **Offline:** A default audit makes no network connection (verified, see [docs/validation.md](docs/validation.md)); the flags `--osv`, `--docker`, `--env`, and `--engine` enable the scan layer and need network access.
 - **Validation:** audits of 8 pinned public repositories, the offline evidence and a manual triage of findings are described in [docs/validation.md](docs/validation.md).
@@ -192,13 +192,13 @@ CI enforces a minimum of 85% coverage (lines, functions, branches, statements). 
 - `image-guard` reports file paths relative to the current working directory, not to `--project`.
 - Docker image checks need `docker` and `trivy`; `--osv` needs network access.
 - Linux is the platform with proven CI runs. Windows and macOS are expected to work and a CI job now runs the full test suite on both, but it has not yet been observed green on a real Windows machine (details: [docs/windows.md](docs/windows.md)).
-- Analysis is regex-based, not data-flow: a value that reaches `eval` or SQL through another function is not seen.
+- Security checks are lexical (regex), not data-flow, by default. The opt-in `--modules sql-injection-guard` follows request input to SQL within one file; imports across files are not followed.
 
 The full list, with the file behind each item, is in [docs/limitations.md](docs/limitations.md).
 
 ## Positioning
 
-Muraqib complements ESLint, CodeQL and `npm audit`; it does not replace them. It adds one report that also covers configuration, Docker, environment variables and project health, with exit codes for CI and a JSON report for AI agents. It does not do data-flow analysis and it covers only Node.js, TypeScript and JavaScript.
+Muraqib complements ESLint, CodeQL and `npm audit`; it does not replace them. It adds one report that also covers configuration, Docker, environment variables and project health, with exit codes for CI and a JSON report for AI agents. Apart from the opt-in SQL injection module it does no data-flow analysis, and it covers only Node.js, TypeScript and JavaScript.
 
 ## Fits where you work
 
@@ -219,7 +219,16 @@ Muraqib complements ESLint, CodeQL and `npm audit`; it does not replace them. It
 - The pre-commit hook does not block when Muraqib itself cannot run: a missing binary or exit status 2, 3 or 127 is allowed with a warning (`tests/unit/hooks/hook-script.spec.ts`).
 - AI features are opt-in. `--ai-advisory` and `muraqib-agent --explain` never send file contents; `muraqib-agent fix --ai-fix` does send a few lines of code around compiler errors (redacted, with a notice, never without the flag; `--ai-fix --dry-run` prints the request instead). `--explain` sends the file path and line number of each finding, `--ai-advisory` sends no file paths. Both redact text before sending and abort the call, sending nothing, if a secret still survives redaction (`tests/unit/ai/advisor.spec.ts`, `tests/unit/agent-v2/explain/explainer.spec.ts`). `--ai-advisory` also sends dependency names with plain version ranges and env variable names; the exact fields per flag are listed in [docs/limitations.md](docs/limitations.md#what-is-sent-to-gemini).
 - If an AI feature does not answer, run `muraqib ai doctor`: it checks key, `@google/genai`, network and the models your key can use, and when the built-in Gemini names are dead the AI features pick a working model from your key's own list (untested with a real key; see [docs/ai.md](docs/ai.md#which-model-is-used-and-muraqib-ai-doctor)).
-- The [VS Code extension](extension/README.md) runs the same engine and fills the Problems panel. It never edits your code.
+
+## VS Code extension
+
+The same engine inside VS Code: findings in the Problems panel, a status bar counter and a report view (English and Arabic). It never edits your code.
+
+```bash
+code --install-extension muraqib-core.muraqib-vscode
+```
+
+Or search **Muraqib** in the Extensions view, then run **Muraqib: Run Audit** from the Command Palette. Details: [extension/README.md](extension/README.md).
 
 ## Documentation
 
