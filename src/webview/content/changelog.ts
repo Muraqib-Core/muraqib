@@ -8,6 +8,31 @@ export interface ChangelogRelease {
 /** Newest first. Keep the top entry in sync with `package.json` (a unit test enforces it). */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: "1.8.1",
+    date: "2026-12-24",
+    groups: [
+      {
+        title: "Changed",
+        items: ["SQL, `eval`, shell commands and `$where` built from request input are now errors, so a project that passed before can fail"],
+      },
+      {
+        title: "Security",
+        items: ["`--osv` checks the lockfile, including workspaces and indirect dependencies", "A baseline no longer hides a different secret"],
+      },
+      {
+        title: "Added",
+        items: [
+          "Rules for NoSQL injection, SSRF, open redirect, XSS, plain-text or weakly hashed passwords and unsafe session cookies",
+          "A new logo, and a pointer to the VS Code extension in VS Code terminals",
+        ],
+      },
+      {
+        title: "Fixed",
+        items: ["Image findings show the path inside the project", "Fewer false secret and unused-export findings, and better lock file and workspace support"],
+      },
+    ],
+  },
+  {
     version: "1.8.0",
     date: "2026-12-23",
     groups: [

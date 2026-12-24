@@ -69,13 +69,13 @@ cd muraqib/examples/demo-app
 npx -p @muraqib/core muraqib audit --no-interactive
 ```
 
-Expected result (checked from a fresh clone against the `@muraqib/core` 1.5.0 package): the exit code is `1` and the summary reads:
+Expected result (checked against the `@muraqib/core` 1.8.1 package): the exit code is `1` and the summary reads:
 
 ```text
   Total Issues:  14
   🔴 Critical:   1
-  🟠 Error:      3
-  🟡 Warning:    7
+  🟠 Error:      4
+  🟡 Warning:    6
   🔵 Info:       3
 ```
 
@@ -83,7 +83,7 @@ Exit code `1` is expected here: the demo is built to contain one critical findin
 
 ## Demo walkthrough
 
-`examples/demo-app` is an audit target with 14 deliberately seeded findings. It is not meant to compile. From a clone of this repository (the `main` branch, which can be ahead of the published package), after `npm ci && npm run build`:
+`examples/demo-app` is an audit target with 14 deliberately seeded findings. It is not meant to compile. From a clone of this repository, after `npm ci && npm run build`:
 
 **1. Audit it.**
 

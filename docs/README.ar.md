@@ -63,15 +63,15 @@ npx -p @muraqib/core muraqib audit --no-interactive
 
 <div dir="rtl" align="right">
 
-النتيجة المتوقعة (جُرّبت من نسخة جديدة على حزمة `@muraqib/core` 1.5.0): رمز الخروج `1` والملخص:
+النتيجة المتوقعة (جُرّبت على حزمة `@muraqib/core` 1.8.1): رمز الخروج `1` والملخص:
 
 </div>
 
 ```text
   Total Issues:  14
   🔴 Critical:   1
-  🟠 Error:      3
-  🟡 Warning:    7
+  🟠 Error:      4
+  🟡 Warning:    6
   🔵 Info:       3
 ```
 

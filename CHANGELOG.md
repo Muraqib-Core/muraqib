@@ -7,9 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed (image paths)
+## [1.8.1] - 2026-12-24
 
-- `image-guard` reports paths relative to the audited project, not to the current directory. A baseline entry for an image recorded from another directory needs `--update-baseline` once.
+Stricter security rules: a project that passed with 1.8.0 can now fail. See **Changed**.
 
 ### Security
 
@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `image-guard` reports paths relative to the audited project, not to the current directory. A baseline entry for an image recorded from another directory needs `--update-baseline` once.
 - `--osv` in a workspace member reads the root lockfile instead of guessing from the declared ranges; without a lockfile, the root also checks the members' declarations.
 - Circular imports through `tsconfig.json` `paths` are found.
 - Compose files with a suffix (`docker-compose.prod.yml`, `compose-dev.yaml`) are checked.
