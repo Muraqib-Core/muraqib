@@ -1,11 +1,11 @@
 /**
  * Product facts shown on the site. Every entry names the file in the Muraqib repository it was checked
- * against, so drift can be found by reading that file. Facts describe the @muraqib/core 1.8.0.
+ * against, so drift can be found by reading that file. Facts describe the @muraqib/core 1.8.1.
  */
 
 export const PACKAGE = {
   name: "@muraqib/core",
-  version: "1.8.0",
+  version: "1.8.1",
   license: "ISC",
   node: ">=20.12.0",
   repository: "https://github.com/Muraqib-Core/muraqib",
@@ -53,7 +53,7 @@ export interface GuardGroup {
 /**
  * The 12 modules a plain `muraqib audit` runs, grouped for reading.
  * Source: README.md "What it checks", docs/REFERENCE.md (generated from the guard classes), and the module list
- * of a real 1.8.0 run on examples/demo-app ("Modules: 12 ran").
+ * of a real 1.8.1 run on examples/demo-app ("Modules: 12 ran").
  */
 export const DEFAULT_GUARDS: readonly GuardGroup[] = [
   {

@@ -1,7 +1,7 @@
 /**
  * Documentation pages. Each page is a list of sections; the sidebar, the "On this page" outline, search and the
  * previous/next links are all derived from this list. Facts are taken from the Muraqib repository (README.md,
- * docs/cli.md, docs/limitations.md, src/core/*) as of @muraqib/core 1.8.0.
+ * docs/cli.md, docs/limitations.md, src/core/*) as of @muraqib/core 1.8.1.
  */
 import type { ReactNode } from "react";
 import {
