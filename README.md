@@ -189,7 +189,6 @@ CI enforces a minimum of 85% coverage (lines, functions, branches, statements). 
 ## Limitations
 
 - `memory-guard` measures the Muraqib process itself, not your application.
-- `image-guard` reports file paths relative to the current working directory, not to `--project`.
 - Docker image checks need `docker` and `trivy`; `--osv` needs network access.
 - Linux is the platform with proven CI runs. Windows and macOS are expected to work and a CI job now runs the full test suite on both, but it has not yet been observed green on a real Windows machine (details: [docs/windows.md](docs/windows.md)).
 - Security checks are lexical (regex), not data-flow, by default. The opt-in `--modules sql-injection-guard` follows request input to SQL within one file; imports across files are not followed.

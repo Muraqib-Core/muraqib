@@ -2,12 +2,12 @@
   "name": "muraqib-vscode",
   "displayName": "Muraqib",
   "description": "Run Muraqib security, performance and configuration audits from VS Code, with results in the Problems panel and an RTL-friendly report view.",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "publisher": "muraqib-core",
   "icon": "images/icon.png",
   "preview": true,
   "galleryBanner": {
-    "color": "#0f172a",
+    "color": "#101012",
     "theme": "dark"
   },
   "license": "ISC",
@@ -27,6 +27,7 @@
     "node": ">=18.0.0"
   },
   "main": "./dist/host/extension.js",
+  "activationEvents": ["onStartupFinished"],
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false,
@@ -38,6 +39,24 @@
     }
   },
   "contributes": {
+    "icons": {
+      "muraqib-logo": {
+        "description": "Muraqib logo",
+        "default": { "fontPath": "images/muraqib-icons.woff", "fontCharacter": "\\E001" }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [{ "id": "muraqib", "title": "Muraqib", "icon": "images/activity-bar.svg" }]
+    },
+    "views": {
+      "muraqib": [{ "id": "muraqib.overview", "name": "Audit" }]
+    },
+    "viewsWelcome": [
+      {
+        "view": "muraqib.overview",
+        "contents": "Audit this project for secrets, async bugs, configuration and Docker problems.\n[Run Audit](command:muraqib.runAudit)\n[Documentation](command:muraqib.showDocumentation)"
+      }
+    ],
     "commands": [
       { "command": "muraqib.runAudit", "title": "Run Audit", "category": "Muraqib" },
       { "command": "muraqib.showDocumentation", "title": "Show Documentation", "category": "Muraqib" },
@@ -46,6 +65,11 @@
     "configuration": {
       "title": "Muraqib",
       "properties": {
+        "muraqib.runOnOpen": {
+          "type": "boolean",
+          "default": false,
+          "description": "Run an audit when a folder is opened."
+        },
         "muraqib.modules": {
           "type": "array",
           "items": { "type": "string" },

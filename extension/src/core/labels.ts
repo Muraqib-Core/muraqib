@@ -10,6 +10,7 @@ export interface Labels {
   title: string;
   runAudit: string;
   showDocs: string;
+  showReport: string;
   running: string;
   verdictPass: string;
   verdictFail: string;
@@ -44,6 +45,7 @@ const EN: Labels = {
   title: "Muraqib audit report",
   runAudit: "Run audit",
   showDocs: "Documentation",
+  showReport: "Open report",
   running: "Audit running...",
   verdictPass: "Pass",
   verdictFail: "Fail",
@@ -78,6 +80,7 @@ const AR: Labels = {
   title: "تقرير تدقيق مراقب",
   runAudit: "تشغيل التدقيق",
   showDocs: "التوثيق",
+  showReport: "فتح التقرير",
   running: "جارٍ التدقيق...",
   verdictPass: "ناجح",
   verdictFail: "فاشل",

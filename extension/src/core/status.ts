@@ -21,20 +21,20 @@ export interface StatusView {
 export function formatStatus(state: StatusState): StatusView {
   switch (state.kind) {
     case "idle":
-      return { text: "$(shield) Muraqib", tooltip: "Muraqib: click to run an audit", level: "none" };
+      return { text: "$(muraqib-logo) Muraqib", tooltip: "Muraqib: click to run an audit", level: "none" };
     case "running":
       return { text: "$(sync~spin) Muraqib", tooltip: "Muraqib: audit running", level: "none" };
     case "failed":
-      return { text: "$(alert) Muraqib: failed", tooltip: `Muraqib: audit could not run (${state.message})`, level: "error" };
+      return { text: "$(muraqib-logo) $(alert) Muraqib: failed", tooltip: `Muraqib: audit could not run (${state.message})`, level: "error" };
     case "done": {
       const { critical, error, warning, info, total } = state.report.summary;
       const blocking = critical + error;
       const unreliable = state.report.ok !== true;
       const text = unreliable
-        ? `$(alert) Muraqib: ${total} (unreliable)`
+        ? `$(muraqib-logo) $(alert) Muraqib: ${total} (unreliable)`
         : total === 0
-          ? "$(pass) Muraqib: 0"
-          : `$(error) ${blocking} $(warning) ${warning} $(info) ${info}`;
+          ? "$(muraqib-logo) $(pass) Muraqib: 0"
+          : `$(muraqib-logo) $(error) ${blocking} $(warning) ${warning} $(info) ${info}`;
       const tooltip =
         `Muraqib: ${total} issue(s) - ${critical} critical, ${error} error, ${warning} warning, ${info} info` +
         (unreliable ? "; the audit did not complete reliably" : "");

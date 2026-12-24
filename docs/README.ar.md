@@ -138,7 +138,6 @@ npx -p @muraqib/core muraqib audit --no-interactive
 ## القيود
 
 - `memory-guard` يقيس عملية مراقب نفسها لا تطبيقك.
-- `image-guard` يعرض مسارات الملفات نسبةً إلى المجلد الحالي لا إلى `--project`.
 - فحوص صور Docker تحتاج `docker` و`trivy`؛ و`--osv` يحتاج شبكة.
 - Linux هي المنصة التي أُثبتت عليها تشغيلات CI. يُتوقع أن يعمل مراقب على Windows وmacOS، ويشغّل CI مجموعة الاختبارات كاملة عليهما (Node 22 فقط) وقد نجحت على main، لكنه لم يُلاحَظ بعد على جهاز Windows أو Mac حقيقي (التفاصيل: [windows.md](windows.md)).
 - فحوص الأمان افتراضيًا نصية (regex) لا تتتبّع تدفق البيانات. الوحدة الاختيارية `--modules sql-injection-guard` تتتبّع مدخلات الطلب حتى SQL داخل الملف الواحد فقط.

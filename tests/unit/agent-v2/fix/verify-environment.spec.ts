@@ -95,9 +95,9 @@ describe("the key does not depend on where the audited folder is", () => {
     const keys = (list: AgentIssue[], at: string): string[] => list.filter((i) => i.module !== "memory-guard").map((i) => stableKey(i, at)).sort();
     expect(new Set(original.issues.map((i) => i.module)).size).toBeGreaterThan(4);
     expect(keys(copied.issues, copy)).toEqual(keys(original.issues, root));
-    // Read as plain text (the old key) the two audits differ: the bug this guards against.
+    // Paths are relative to the audited folder, so even as plain text the two audits now agree.
     const plain = (list: AgentIssue[]): string[] => list.filter((i) => i.module !== "memory-guard").map((i) => stableKey(i)).sort();
-    expect(plain(copied.issues)).not.toEqual(plain(original.issues));
+    expect(plain(copied.issues)).toEqual(plain(original.issues));
   });
 
   test("Windows spellings of the same folder give the same key", () => {

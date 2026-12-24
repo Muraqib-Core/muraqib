@@ -7,6 +7,7 @@ import { resolveOpenRequest } from "../core/open-request.js";
 import type { PathIo } from "../core/path-safety.js";
 import { renderPlaceholderHtml, renderReportHtml } from "../core/report-html.js";
 import { AuditSession } from "../core/session.js";
+import { sidebarRows, type SidebarRow } from "../core/sidebar.js";
 import { toAuditOptions } from "../core/settings.js";
 import { formatStatus, type StatusState } from "../core/status.js";
 import { lazyEngine } from "./engine.js";
@@ -138,16 +139,41 @@ class DocsView implements vscode.Disposable {
   }
 }
 
+/** The side bar view; empty until the first audit, when VS Code shows the welcome button. */
+class Sidebar implements vscode.TreeDataProvider<SidebarRow> {
+  private rows: SidebarRow[] = [];
+  private readonly changed = new vscode.EventEmitter<void>();
+  readonly onDidChangeTreeData = this.changed.event;
+
+  update(state: StatusState): void {
+    this.rows = sidebarRows(state, vscode.env.language);
+    this.changed.fire();
+  }
+
+  getTreeItem(row: SidebarRow): vscode.TreeItem {
+    const item = new vscode.TreeItem(row.label);
+    item.iconPath = new vscode.ThemeIcon(row.icon);
+    item.command = { command: row.command, title: row.label };
+    return item;
+  }
+
+  getChildren(row?: SidebarRow): SidebarRow[] {
+    return row === undefined ? this.rows : [];
+  }
+}
+
 /** Extension entry point. */
 export function activate(context: vscode.ExtensionContext): void {
   const diagnostics = vscode.languages.createDiagnosticCollection("muraqib");
   const statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
   statusItem.command = "muraqib.showLastReport";
   const docs = new DocsView();
+  const sidebar = new Sidebar();
   // Assigned after the session exists because the session's onState callback re-renders the view.
   const ui: { view: ReportView | undefined } = { view: undefined };
 
   const applyStatus = (state: StatusState): void => {
+    sidebar.update(state);
     const status = formatStatus(state);
     statusItem.text = status.text;
     statusItem.tooltip = status.tooltip;
@@ -201,6 +227,7 @@ export function activate(context: vscode.ExtensionContext): void {
     statusItem,
     docs,
     view,
+    vscode.window.registerTreeDataProvider("muraqib.overview", sidebar),
     vscode.commands.registerCommand("muraqib.runAudit", async () => {
       ui.view?.show();
       await runAudit();
@@ -208,6 +235,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("muraqib.showDocumentation", () => docs.show()),
     vscode.commands.registerCommand("muraqib.showLastReport", () => ui.view?.show())
   );
+
+  if (vscode.workspace.getConfiguration("muraqib").get("runOnOpen") === true && pickWorkspaceRoot() !== undefined) void runAudit();
 }
 
 /** Extension exit point; disposables registered in {@link activate} clean up everything. */
