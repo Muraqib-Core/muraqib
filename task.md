@@ -88,7 +88,7 @@ Covered by unit tests for one app, two apps and no app.
 ### المرحلة 1: الاكتشاف والمشاريع المنفصلة
 الفرع: `feature/multi-app-projects`
 
-- [ ] 1.1 دالة اكتشاف التطبيقات في `src/utils/`، مع اختباراتها.
+- [x] 1.1 دالة اكتشاف التطبيقات في `src/utils/`، مع اختباراتها.
 - [ ] 1.2 `compatibility-guard`: يمر على كل تطبيق، وكل نتيجة فيها مسار الملف (اليوم بدون مسار).
 - [ ] 1.3 `dependency-guard`: يقرا ملف القفل لكل تطبيق. الاستيراد الدائري والـ deprecated API بضلوا مرة وحدة.
 - [ ] 1.4 `config-guard`: إعدادات كل تطبيق مع قواعد الوراثة.
@@ -105,6 +105,7 @@ Covered by unit tests for one app, two apps and no app.
 الفرع: `feature/workspaces-flag`
 
 - [ ] 2.1 قراءة تعريف workspaces من npm وyarn وpnpm.
+  - ملاحظة: المجلد المعرّف بإعدادات workspaces لازم ينفحص حتى لو اسمه بيشبه `docs` أو `examples` (مثل `apps/docs`). بالمرحلة 1 `findApps` بتتخطى هاي الأسماء.
 - [ ] 2.2 إضافة `--workspaces` للـ CLI و`--help`.
 - [ ] 2.3 تشغيل الفحوصات الثلاثة على الحزم الداخلية مع قواعد الوراثة.
 - [ ] 2.4 تحديث سطر التنبيه: `ℹ️ 2 packages not checked, use --workspaces`.
