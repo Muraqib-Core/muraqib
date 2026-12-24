@@ -40,7 +40,8 @@ export function toAuditOptions(settings: SettingsReader, projectRoot: string): A
   return {
     projectRoot,
     modules: modules.length > 0 ? modules : undefined,
-    skipModules: skipModules.length > 0 ? skipModules : undefined,
+    // memory-guard measures the process running the audit, which here is VS Code, not the project.
+    skipModules: [...skipModules, "memory-guard"],
     securityUrl,
     osv: bool(settings.get("osv")),
     docker: bool(settings.get("docker")),

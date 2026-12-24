@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.8.1
+
+- New logo: an eye between code brackets.
+- Muraqib has its own icon in the Activity Bar, with a Run Audit button and a summary of the last audit.
+- The status bar item shows the Muraqib logo and appears as soon as VS Code starts.
+- New setting `muraqib.runOnOpen` (off by default) audits a folder when it is opened.
+- Image findings show the path inside the project, so they reach the Problems panel and open on click.
+- `memory-guard` no longer runs in the extension: it measured VS Code, not your project.
+
 ## 1.8.0
 
 The version now follows the Muraqib engine it ships with.

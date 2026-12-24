@@ -5,7 +5,7 @@ import { makeReport } from "./fixtures.js";
 
 describe("formatStatus", () => {
   it("covers idle, running and failed", () => {
-    expect(formatStatus({ kind: "idle" })).toMatchObject({ text: "$(shield) Muraqib", level: "none" });
+    expect(formatStatus({ kind: "idle" })).toMatchObject({ text: "$(muraqib-logo) Muraqib", level: "none" });
     expect(formatStatus({ kind: "running" }).text).toContain("sync~spin");
     const failed = formatStatus({ kind: "failed", message: "no engine" });
     expect(failed).toMatchObject({ level: "error" });
@@ -14,7 +14,7 @@ describe("formatStatus", () => {
 
   it("shows issue counts and error emphasis for blocking issues", () => {
     const view = formatStatus({ kind: "done", report: makeReport() });
-    expect(view.text).toBe("$(error) 2 $(warning) 1 $(info) 1");
+    expect(view.text).toBe("$(muraqib-logo) $(error) 2 $(warning) 1 $(info) 1");
     expect(view.tooltip).toContain("4 issue(s) - 1 critical, 1 error, 1 warning, 1 info");
     expect(view.level).toBe("error");
   });
@@ -28,7 +28,7 @@ describe("formatStatus", () => {
 
   it("shows a clean pass", () => {
     const clean = makeReport({ verdict: "pass", summary: { total: 0, critical: 0, error: 0, warning: 0, info: 0 } });
-    expect(formatStatus({ kind: "done", report: clean }).text).toBe("$(pass) Muraqib: 0");
+    expect(formatStatus({ kind: "done", report: clean }).text).toBe("$(muraqib-logo) $(pass) Muraqib: 0");
   });
 
   it("flags an unreliable (ok:false) audit instead of a clean result", () => {
@@ -56,7 +56,7 @@ describe("toAuditOptions", () => {
     ).toEqual({
       projectRoot: "/p",
       modules: ["security", "memory"],
-      skipModules: ["secret-guard"],
+      skipModules: ["secret-guard", "memory-guard"],
       securityUrl: "http://localhost:3000",
       osv: true,
       docker: true,
@@ -73,7 +73,7 @@ describe("toAuditOptions", () => {
     expect(options).toEqual({
       projectRoot: "/p",
       modules: undefined,
-      skipModules: undefined,
+      skipModules: ["memory-guard"],
       securityUrl: undefined,
       osv: false,
       docker: false,

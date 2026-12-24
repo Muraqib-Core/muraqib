@@ -24,6 +24,7 @@ const STORE_LISTING = /(?:^|[\\/])(?:fastlane|metadata[\\/][^\\/]+[\\/]images)(?
 
 const scanDirectoryForImages = (
   dirPath: string,
+  rootDir: string,
   violations: ImageViolation[] = []
 ): ImageViolation[] => {
   if (SKIPPED_DIR_NAMES.has(path.basename(dirPath)) || STORE_LISTING.test(dirPath)) {
@@ -52,14 +53,14 @@ const scanDirectoryForImages = (
     }
 
     if (stat.isDirectory()) {
-      scanDirectoryForImages(fullPath, violations);
+      scanDirectoryForImages(fullPath, rootDir, violations);
     } else if (stat.isFile()) {
       const ext = path.extname(fullPath).toLowerCase();
       if (IMAGE_EXTENSIONS.includes(ext)) {
         if (stat.size > MAX_IMAGE_SIZE_BYTES) {
           const sizeKB = Math.round(stat.size / 1024);
           violations.push({
-            filePath: relativePosix(process.cwd(), fullPath),
+            filePath: relativePosix(rootDir, fullPath),
             sizeKB,
             recommendation: `Convert this image to '.webp' or compress it. WebP files are usually smaller than PNG or JPEG for the same image.`,
           });
@@ -73,7 +74,7 @@ const scanDirectoryForImages = (
 
 function performImageAuditInternal(targetPath?: string): ImageAuditResult {
   const rootDir = targetPath ?? process.cwd();
-  return { violations: scanDirectoryForImages(rootDir) };
+  return { violations: scanDirectoryForImages(rootDir, rootDir) };
 }
 
 export { performImageAuditInternal as runImagePerformanceAudit };

@@ -10,13 +10,13 @@ Muraqib is built to catch the mistakes that AI-generated code tends to leave beh
 
 1. Install **Muraqib** from the Extensions view (or run `ext install muraqib-core.muraqib-vscode`).
 2. Open a project folder and trust the workspace when VS Code asks.
-3. Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and run **Muraqib: Run Audit**.
+3. Click the Muraqib icon in the Activity Bar and press **Run Audit** (or run **Muraqib: Run Audit** from the Command Palette).
 
 The audit opens a report, fills the Problems panel with findings you can click to jump to the code, and shows a counter in the status bar. Click the status bar item to reopen the last report.
 
 ## What it checks
 
-A default run has 12 modules:
+A default run has 11 modules:
 
 | Module | Looks for |
 | --- | --- |
@@ -31,7 +31,6 @@ A default run has 12 modules:
 | `dead-code-guard` | Empty functions, unreachable branches, unused exports |
 | `react-guard` | `async` callback given to `useEffect` |
 | `image-guard` | Oversized images and non-optimal formats |
-| `memory-guard` | Memory of the process running Muraqib (not your application) |
 
 `.muraqibignore` and the `muraqib-ignore-*` comments work here as in the command line tool. Baseline files and the 0-100 scorecard are command line features; the extension does not use them.
 
@@ -53,6 +52,7 @@ A failing verdict, or an audit that could not run reliably, is shown in the repo
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
+| `muraqib.runOnOpen` | `false` | Run an audit when a folder is opened. |
 | `muraqib.modules` | `[]` | Only run modules whose name contains one of these strings (`security`, `memory`, `docker`, ...). Empty runs everything. |
 | `muraqib.skipModules` | `[]` | Leave out modules whose name contains one of these strings. |
 | `muraqib.osv` | `false` | Run the extra scan layer: dependency vulnerabilities (contacts the OSV service), compatibility, env files and Dockerfiles. |
