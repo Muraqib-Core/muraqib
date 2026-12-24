@@ -58,7 +58,6 @@ verified_at: d89f527
 ## Guards that measure the machine
 
 - **`memory-guard` measures its own process.** It reads `process.memoryUsage()` (`src/core/memory-guard.ts:82`), so it reports the memory of the Muraqib run, not of your application.
-- **`image-guard` paths are relative to the working directory.** The folder to scan is `--project`/`--path` (it reaches the guard through `targetPath`, `src/cli/workflow.ts:110`), but each reported file path is made relative to `process.cwd()` (`src/core/performance/image-guard.ts:58`). Run from another directory and the paths in the report start with `../`. Without a target the scan root is the working directory (`:71`).
 - **URL-based guards need a live server and a URL.** `security-guard`, network latency and the HTTP checks probe only the URL you pass (`--url`, `--security-url`); there is no default, and without one they are skipped, not passed ([[cli-routing]]). With a URL and nothing listening, the HTTP optimizer reports it as an error rather than a pass. `npm run audit` passes `http://localhost:3000` and assumes such a server ([[development]]).
 
 ## External tools and network
