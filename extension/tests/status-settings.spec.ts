@@ -50,12 +50,13 @@ describe("toAuditOptions", () => {
   it("maps valid settings", () => {
     expect(
       toAuditOptions(
-        reader({ modules: [" security ", "memory"], osv: true, docker: true, securityUrl: " http://localhost:3000 ", failOnWarning: true, maxIssues: 50 }),
+        reader({ modules: [" security ", "memory"], skipModules: [" secret-guard ", ""], osv: true, docker: true, securityUrl: " http://localhost:3000 ", failOnWarning: true, maxIssues: 50 }),
         "/p"
       )
     ).toEqual({
       projectRoot: "/p",
       modules: ["security", "memory"],
+      skipModules: ["secret-guard"],
       securityUrl: "http://localhost:3000",
       osv: true,
       docker: true,
@@ -72,6 +73,7 @@ describe("toAuditOptions", () => {
     expect(options).toEqual({
       projectRoot: "/p",
       modules: undefined,
+      skipModules: undefined,
       securityUrl: undefined,
       osv: false,
       docker: false,

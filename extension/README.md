@@ -12,6 +12,27 @@ Muraqib is built to catch the mistakes that AI-generated code tends to leave beh
 
 The audit opens a report, fills the Problems panel with findings you can click to jump to the code, and shows a counter in the status bar. Click the status bar item to reopen the last report.
 
+## What it checks
+
+A default run has 12 modules:
+
+| Module | Looks for |
+| --- | --- |
+| `secret-guard` | Hardcoded secrets |
+| `async-guard` | Floating promises, missing `await`, callback hell |
+| `security-patterns-guard` | `eval`, shell and SQL built from request input, disabled TLS, SSRF, open redirect, XSS, weak password handling and more |
+| `dependency-guard` | Circular imports, duplicate and outdated packages, deprecated APIs |
+| `compatibility-guard` | Node engine ranges, end-of-life runtimes, peer dependencies |
+| `config-guard` | Missing or unsafe configuration |
+| `env-docs-guard` | Variables read in code but missing from `.env.example` |
+| `docker-guard` | Dockerfile, compose and `.dockerignore` rules |
+| `dead-code-guard` | Empty functions, unreachable branches, unused exports |
+| `react-guard` | `async` callback given to `useEffect` |
+| `image-guard` | Oversized images and non-optimal formats |
+| `memory-guard` | Memory of the process running Muraqib (not your application) |
+
+`.muraqibignore` and the `muraqib-ignore-*` comments work here as in the command line tool. Baseline files and the 0-100 scorecard are command line features; the extension does not use them.
+
 ## Commands
 
 | Command | What it does |
@@ -27,8 +48,9 @@ A failing verdict, or an audit that could not run reliably, is shown in the repo
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `muraqib.modules` | `[]` | Only run modules whose name contains one of these strings (`security`, `memory`, `docker`, ...). Empty runs everything. |
-| `muraqib.osv` | `false` | Include dependency vulnerability scanning (contacts the OSV service). |
-| `muraqib.docker` | `false` | Include Docker discovery and Dockerfile analysis. |
+| `muraqib.skipModules` | `[]` | Leave out modules whose name contains one of these strings. |
+| `muraqib.osv` | `false` | Run the extra scan layer: dependency vulnerabilities (contacts the OSV service), compatibility, env files and Dockerfiles. |
+| `muraqib.docker` | `false` | Runs the same scan layer, so it also contacts the OSV service. Dockerfile rules already run without it. |
 | `muraqib.securityUrl` | `""` | `http(s)` URL of a running service to check its HTTP security headers. Empty skips the check. |
 | `muraqib.failOnWarning` | `false` | Treat warnings as a failing verdict (same as `muraqib.failOn: "warning"`). |
 | `muraqib.failOn` | `"error"` | Lowest severity that gives a failing verdict: `critical`, `error`, `warning` or `info`. With `failOnWarning` the stricter applies. `info` is not recommended. |
@@ -36,7 +58,7 @@ A failing verdict, or an audit that could not run reliably, is shown in the repo
 
 ## Privacy and safety
 
-- **Your code stays on your machine.** Audits run locally. The only network requests are the ones you turn on: `muraqib.osv` contacts the OSV vulnerability service, and `muraqib.securityUrl` contacts the URL you give it.
+- **Your code stays on your machine.** Audits run locally. The only network requests are the ones you turn on: `muraqib.osv` or `muraqib.docker` contacts the OSV vulnerability service, and `muraqib.securityUrl` contacts the URL you give it.
 - **No AI service is contacted.** The AI advisory option of the Muraqib engine is deliberately not exposed in this extension.
 - **It never edits your code.** The extension only reads files and reports findings.
 - **Trusted, local workspaces only.** Muraqib reads project files, so it does not run in untrusted or virtual workspaces.

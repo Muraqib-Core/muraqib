@@ -31,6 +31,10 @@ export interface Labels {
   openFile: string;
   project: string;
   module: string;
+  notCovered: string;
+  ignoredNote: string;
+  skippedNote: string;
+  notAnalysedNote: string;
   severity: Record<AgentSeverity, string>;
 }
 
@@ -61,6 +65,10 @@ const EN: Labels = {
   openFile: "Open",
   project: "Project",
   module: "Module",
+  notCovered: "What this audit did not cover",
+  ignoredNote: "Issues hidden by .muraqibignore",
+  skippedNote: "Source files that could not be analysed",
+  notAnalysedNote: "Files of a type this module does not read",
   severity: { critical: "Critical", error: "Error", warning: "Warning", info: "Info" },
 };
 
@@ -91,6 +99,10 @@ const AR: Labels = {
   openFile: "فتح",
   project: "المشروع",
   module: "الوحدة",
+  notCovered: "ما لم يغطّه هذا التدقيق",
+  ignoredNote: "مشكلات أخفاها ملف .muraqibignore",
+  skippedNote: "ملفات مصدرية تعذّر تحليلها",
+  notAnalysedNote: "ملفات من نوع لا تقرؤه هذه الوحدة",
   severity: { critical: "حرجة", error: "خطأ", warning: "تحذير", info: "معلومة" },
 };
 

@@ -218,3 +218,27 @@ describe("renderPlaceholderHtml", () => {
     expect(html).toContain('class="busy"');
   });
 });
+
+describe("renderReportHtml coverage notes", () => {
+  const options = { nonce: NONCE, language: "en" };
+
+  it("is absent when the audit covered everything", () => {
+    expect(renderReportHtml(makeReport(), options)).not.toContain('id="h-cov"');
+  });
+
+  it("lists hidden issues, skipped files and unread file types, escaped", () => {
+    const html = renderReportHtml(
+      makeReport({
+        ignored: { issues: 3, files: 1 },
+        skipped: { files: 2, reasons: { tooLarge: 2 } },
+        notAnalysed: { "<img>": { files: 5, extensions: { js: 5 } } },
+      }),
+      options
+    );
+    const section = html.slice(html.indexOf('id="h-cov"'), html.indexOf('id="h-sev"'));
+    expect(section).toContain("<strong>3</strong>");
+    expect(section).toContain("(tooLarge 2)");
+    expect(section).toContain("&lt;img&gt;");
+    expect(section).not.toContain("<img>");
+  });
+});
