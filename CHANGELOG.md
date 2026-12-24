@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **`--osv` now checks the lockfile.** It read only the root `package.json`, so dependencies of workspaces and indirect dependencies were never checked, and a `^` range was checked at its lowest version instead of the installed one. Expect more findings. A version the root `package.json` does not declare is reported against the lockfile and gets no `resolve` plan.
+- **A baseline no longer hides a different secret** that masks to the same text. Run `--update-baseline` once to protect the entries of an existing baseline.
+
+### Changed
+
+- **SQL injection, `eval`, shell commands and `$where` built from request input are now `error`, not `warning`** (`SEC_SQL_CONCAT`, `SEC_SQL_INJECTION`, `SEC_EVAL_INPUT`, `SEC_EXEC_INPUT`). A project that passed before can now fail; a baseline or `muraqib-ignore-security` keeps a known finding from blocking.
+
+### Added
+
+- Rules for NoSQL injection, SSRF, open redirect, XSS and MD5/SHA-1 password hashes in `security-patterns-guard`.
+- **`security-patterns-guard` reports passwords handled as plain text (`SEC_PLAINTEXT_PASSWORD`) and unsafe `express-session` cookie settings (`SEC_SESSION_COOKIE`)**, both as a `warning`. The request rules also cover: a `$where` built from a function parameter, a whole `req.body` / `req.query` as a MongoDB filter, a server request to a URL built by appending to request input, template auto-escaping turned off (`SEC_XSS`), and MD5 / SHA-1 of a password through a separate `.update()`, `md5()` or `sha1()`.
+
+### Fixed
+
+- `--osv` in a workspace member reads the root lockfile instead of guessing from the declared ranges; without a lockfile, the root also checks the members' declarations.
+- Circular imports through `tsconfig.json` `paths` are found.
+- Compose files with a suffix (`docker-compose.prod.yml`, `compose-dev.yaml`) are checked.
+- `FROM builder-${DEVICE}` is read as a stage reference, and Docker findings are no longer counted twice with the scan layer.
+- Decorated classes and default-exported declarations are no longer reported as unused exports.
+- Tracked env files that only hold `op://` or `$NAME` references are informational, and app store screenshots are not reported as large images.
+- **`muraqib-agent fix` no longer writes `engines.node >=18.0.0` as a default.** The range is derived from version files, Dockerfiles, CI configuration and dependencies; with no reliable source, or sources that disagree, the item is left to you. The audit's suggestion follows the same sources.
+- **`muraqib-agent fix` leaves passwords in seed and reset scripts that load no `.env` file.** Variables for a bare `password` are named after its user or object (`ADMIN_PASSWORD`), and a project with no visible `.env` loader gets a warning.
+- **A fix judged only by the re-audit now says so** (`accepted, re-audit only`). A secret fix in propose mode no longer reports `tests ok`: the tests never ran with it.
+- The OSV scan reads the installed version from `pnpm-lock.yaml`, `package-lock.json` or `yarn.lock` instead of taking the lowest version `package.json` allows.
+- Lock files are read more completely: pnpm 11 multi-document files, git and URL entries, `npm:` aliases (OSV is asked about the real package), workspace members, and `resolve` no longer rejects a locked version as stale.
+- HTML and CSV reports list the findings; before, they held the counts only, and HTML coloured every module as having issues.
+- A tracked symlink to a git-ignored `.env` is no longer reported as a committed secret.
+- A monorepo whose workspaces have their own `tsconfig.json` is no longer told to add one at the root.
+- `env-docs-guard` also reads templates beside `.env.example`, such as `.env.appStore.example`.
+- Dead-code findings carry a file and line, so SARIF consumers can place them.
+- Translated sentences, message keys such as `label.password`, `replace-me` values and `MOCK_`/`FAKE_`/`DUMMY_` stand-ins are no longer reported as secrets.
+- Without a lockfile entry or `node_modules`, an OSV finding says that the version is only assumed.
+- `muraqib-agent` leaves a secret manual when the code compares it (a password hash, a key checked with `===`); moving it would change behaviour without an error.
+- `node-fetch` is no longer called deprecated.
+
 ## [1.8.0] - 2026-12-23
 
 ### Security

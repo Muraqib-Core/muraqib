@@ -1,0 +1,72 @@
+const express = require("express");
+const crypto = require("crypto");
+const mongoose = require("mongoose");
+
+const app = express();
+
+app.get("/go", (req, res) => {
+  // expect: SEC_OPEN_REDIRECT
+  res.redirect(req.query.to);
+});
+
+app.get("/go2", (req, res) => {
+  const { next } = req.query;
+  // expect: SEC_OPEN_REDIRECT
+  res.redirect(302, next);
+});
+
+app.get("/safe-redirect", (req, res) => {
+  res.redirect(`/users/${req.params.id}`);
+  res.redirect(process.env.BASE_PATH + "/profile");
+  res.redirect("/login");
+});
+
+app.post("/avatar", async (req, res) => {
+  const url = req.body.imageUrl;
+  // expect: SEC_SSRF
+  const response = await fetch(url);
+  // expect: SEC_SSRF
+  await axios.get(`${req.query.base}/health`);
+  res.send(response.status);
+});
+
+app.get("/safe-fetch", async (req, res) => {
+  await fetch(`https://api.internal/items/${req.params.id}`);
+  await fetch("https://api.internal/items?q=" + req.query.q);
+  const target = buildUrl(req.body.plan);
+  await fetch(target);
+});
+
+app.get("/hello", (req, res) => {
+  // expect: SEC_XSS
+  res.send(`<h1>Hello ${req.query.name}</h1>`);
+  res.send("<h1>Hello</h1>");
+  res.send({ name: req.query.name });
+});
+
+app.get("/reviews/:id", (req, res) => {
+  const id = req.params.id;
+  // expect: SEC_NOSQL_INJECTION
+  db.reviews.find({ $where: "this.product == " + id });
+  // expect: SEC_NOSQL_INJECTION
+  db.orders.find({ $where: `this.orderId === '${req.params.id}'` });
+  db.orders.find({ $where: "this.total > 10" });
+});
+
+app.post("/login", async (req, res) => {
+  // expect: SEC_NOSQL_OPERATOR
+  const user = await User.findOne({ email: req.body.email });
+  await User.findOne({ email: String(req.body.email) });
+  await Wallet.findOne({ where: { UserId: req.body.UserId } });
+  // expect: SEC_NOSQL_OPERATOR
+  db.reviews.update(
+    // only the author should reach this
+    { _id: req.body.id },
+    { $set: { message: "x" } }
+  );
+  res.json(user);
+});
+
+// expect: SEC_WEAK_HASH
+const hashPassword = (password) => crypto.createHash("md5").update(password).digest("hex");
+const etag = (body) => crypto.createHash("md5").update(body).digest("hex");

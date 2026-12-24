@@ -114,9 +114,9 @@ function checkDeprecatedPackages(names: Iterable<string>): CheckOutput {
     out.findings.push({
       code: "COMPATIBILITY_DEPRECATED_PACKAGE",
       severity: "warning",
-      message: `Package '${pkg}' is deprecated. Consider ${entry.alternative} instead. ${entry.reason}`,
+      message: `Package '${pkg}' may not be needed: consider ${entry.alternative} instead. ${entry.reason}`,
     });
-    out.reports.push(`⚠️ Deprecated package: ${pkg}`);
+    out.reports.push(`⚠️ Replaceable package: ${pkg}`);
   }
   return out;
 }

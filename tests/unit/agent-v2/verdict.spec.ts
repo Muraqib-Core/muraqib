@@ -76,7 +76,7 @@ describe("why real projects get their verdict", () => {
     expect(verdictLine(plan)).toMatch(/^Verdict: fail - 1 critical\/error issue blocks; warnings never block/);
   });
 
-  test("an app with SQL built from the request and a default secret passes, and the line still counts its warnings", async () => {
+  test("SQL built from the request blocks, while a default secret next to it stays a warning", async () => {
     const root = project({
       "package.json": PKG,
       "tsconfig.json": "{}",
@@ -96,7 +96,7 @@ describe("why real projects get their verdict", () => {
     });
     const plan = await createPlan({ projectRoot: root });
     expect(plan.steps.filter((s) => s.code.startsWith("SEC_")).length).toBeGreaterThanOrEqual(2);
-    expect(plan.verdict).toBe("pass");
-    expect(verdictLine(plan)).toMatch(/^Verdict: pass - no critical\/error issue, but \d+ warnings still need attention$/);
+    expect(plan.verdict).toBe("fail");
+    expect(verdictLine(plan)).toMatch(/^Verdict: fail - 1 critical\/error issue blocks; warnings never block/);
   });
 });

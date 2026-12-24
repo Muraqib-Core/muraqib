@@ -22,6 +22,7 @@ function project(lint: string | undefined, baseline = 0): string {
   const scripts = lint === undefined ? "" : `,\n  "scripts": { "lint": "${lint}" }`;
   put(root, "package.json", `{\n  "name": "api",\n  "version": "1.0.0"${scripts}\n}\n`);
   put(root, ".gitignore", "node_modules\n");
+  put(root, ".nvmrc", "18\n");
   if (lint !== undefined) put(root, "lint.cjs", LINTER(baseline));
   return root;
 }

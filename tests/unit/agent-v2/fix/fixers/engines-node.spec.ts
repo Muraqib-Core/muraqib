@@ -16,6 +16,7 @@ function project(packageJson: string): string {
   roots.push(root);
   put(root, "package.json", packageJson);
   put(root, ".gitignore", "node_modules\n");
+  put(root, ".nvmrc", "18\n");
   return root;
 }
 
@@ -23,7 +24,7 @@ const PLAIN = '{\n  "name": "api",\n  "version": "1.0.0",\n  "scripts": {\n    "
 
 describe("addEnginesNode", () => {
   test("appends engines as the last key and keeps every other byte", () => {
-    const edit = addEnginesNode(PLAIN);
+    const edit = addEnginesNode(PLAIN, ">=18.0.0");
     expect(edit).toEqual({ ok: true, content: expect.any(String) });
     if (!edit.ok) return;
     expect(edit.content).toBe('{\n  "name": "api",\n  "version": "1.0.0",\n  "scripts": {\n    "test": "vitest"\n  },\n  "engines": {\n    "node": ">=18.0.0"\n  }\n}\n');
@@ -32,7 +33,7 @@ describe("addEnginesNode", () => {
 
   test("keeps CRLF line endings and the final newline", () => {
     const crlf = PLAIN.replace(/\n/g, "\r\n");
-    const edit = addEnginesNode(crlf);
+    const edit = addEnginesNode(crlf, ">=18.0.0");
     if (!edit.ok) throw new Error(edit.reason);
     expect(edit.content.replace(/\r\n/g, "")).not.toContain("\n");
     expect(edit.content.endsWith("}\r\n")).toBe(true);
@@ -40,26 +41,26 @@ describe("addEnginesNode", () => {
   });
 
   test("keeps tabs, four spaces, a missing final newline and a BOM", () => {
-    const tabs = addEnginesNode('{\n\t"name": "a"\n}');
+    const tabs = addEnginesNode('{\n\t"name": "a"\n}', ">=18.0.0");
     if (!tabs.ok) throw new Error(tabs.reason);
     expect(tabs.content).toBe('{\n\t"name": "a",\n\t"engines": {\n\t\t"node": ">=18.0.0"\n\t}\n}');
-    const four = addEnginesNode('{\n    "name": "a"\n}\n');
+    const four = addEnginesNode('{\n    "name": "a"\n}\n', ">=18.0.0");
     if (!four.ok) throw new Error(four.reason);
     expect(four.content).toContain('    "engines": {\n        "node"');
-    const bom = addEnginesNode(`\uFEFF${PLAIN}`);
+    const bom = addEnginesNode(`\uFEFF${PLAIN}`, ">=18.0.0");
     if (!bom.ok) throw new Error(bom.reason);
     expect(bom.content.startsWith("\uFEFF{")).toBe(true);
   });
 
   test("an empty object has no indentation to copy, so it is left to a person", () => {
-    expect(addEnginesNode("{\n  \n}\n")).toEqual({ ok: false, reason: expect.stringContaining("no indentation") });
+    expect(addEnginesNode("{\n  \n}\n", ">=18.0.0")).toEqual({ ok: false, reason: expect.stringContaining("no indentation") });
   });
 
   test("refuses what it cannot edit safely, with a reason", () => {
-    expect(addEnginesNode("{ nope")).toEqual({ ok: false, reason: expect.stringContaining("not valid JSON") });
-    expect(addEnginesNode("[1]")).toEqual({ ok: false, reason: expect.stringContaining("not a JSON object") });
-    expect(addEnginesNode('{\n  "engines": { "npm": ">=9" }\n}\n')).toEqual({ ok: false, reason: expect.stringContaining('already has an "engines"') });
-    expect(addEnginesNode('{"name":"a"}')).toEqual({ ok: false, reason: expect.stringContaining("one line") });
+    expect(addEnginesNode("{ nope", ">=18.0.0")).toEqual({ ok: false, reason: expect.stringContaining("not valid JSON") });
+    expect(addEnginesNode("[1]", ">=18.0.0")).toEqual({ ok: false, reason: expect.stringContaining("not a JSON object") });
+    expect(addEnginesNode('{\n  "engines": { "npm": ">=9" }\n}\n', ">=18.0.0")).toEqual({ ok: false, reason: expect.stringContaining('already has an "engines"') });
+    expect(addEnginesNode('{"name":"a"}', ">=18.0.0")).toEqual({ ok: false, reason: expect.stringContaining("one line") });
   });
 });
 

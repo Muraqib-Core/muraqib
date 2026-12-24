@@ -11,6 +11,10 @@ describe("verification layers wording", () => {
     expect(acceptanceWord({ ...all, tests: { status: "skipped", reason: "no test script" } })).toBe("accepted");
     expect(acceptanceWord({ ...all, lint: { status: "failed", reason: "worse" } })).toBe("accepted");
     expect(acceptanceWord(undefined)).toBe("accepted");
+    const skipped = { status: "skipped" as const };
+    const auditOnlyChecks = { ...all, tsc: skipped, lint: skipped, tests: skipped };
+    expect(acceptanceWord(auditOnlyChecks)).toBe("accepted, re-audit only");
+    expect(checksLine(auditOnlyChecks)).toContain("only checked by re-audit: not type-checked, linted or tested");
   });
 
   test("the checked line names every layer and the reason of each skipped one", () => {

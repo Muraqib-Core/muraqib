@@ -1,3 +1,5 @@
+import { readPnpmPackages } from "./pnpm-lock.js";
+
 /** Map of package name to the distinct versions found in lock files. */
 export type PackageVersions = Map<string, Set<string>>;
 
@@ -18,7 +20,8 @@ function walkLegacyDependencies(deps: unknown, into: PackageVersions): void {
     if (!isRecord(entry)) continue;
     const version = entry["version"];
     if (typeof version === "string" && !/^(?:file|link|git(?:\+[a-z]+)?|github|https?):/.test(version)) {
-      addVersion(into, name, version);
+      const alias = /^npm:(@?[^@]+)@(.+)$/.exec(version);
+      addVersion(into, alias?.[1] ?? name, alias?.[2] ?? version);
     }
     walkLegacyDependencies(entry["dependencies"], into);
   }
@@ -56,9 +59,11 @@ export function collectNpmLockVersions(content: string, into: PackageVersions): 
   walkLegacyDependencies(parsed["dependencies"], into);
 }
 
-/** Extract the package name from a yarn descriptor such as `@scope/pkg@^1.0.0` or `pkg@npm:^1`. */
+/** The real package name of a yarn descriptor such as `@scope/pkg@^1.0.0`, `pkg@npm:^1` or `alias@npm:pkg@^1`. */
 function yarnDescriptorName(descriptor: string): string {
   const unquoted = descriptor.trim().replace(/^["']|["']$/g, "");
+  const aliased = /^.+?@npm:(@?[^@]+)@/.exec(unquoted)?.[1];
+  if (aliased !== undefined) return aliased;
   const at = unquoted.indexOf("@", 1);
   return at === -1 ? unquoted : unquoted.slice(0, at);
 }
@@ -92,40 +97,13 @@ export function collectYarnLockVersions(content: string, into: PackageVersions):
 }
 
 /**
- * Collect package versions from a `pnpm-lock.yaml` (`packages:` section; v5 to v9 key styles).
+ * Collect package versions from a `pnpm-lock.yaml` (`packages:` section; lockfileVersion 5.x, 6.0 and 9.0).
  *
  * @param content - Raw lock file text
  * @param into - Map to add to
  */
 export function collectPnpmLockVersions(content: string, into: PackageVersions): void {
-  let inPackages = false;
-  for (const line of content.split(/\r?\n/)) {
-    if (/^\S/.test(line)) {
-      inPackages = /^packages:\s*$/.test(line);
-      continue;
-    }
-    if (!inPackages) continue;
-    const keyMatch = /^ {2}(?:'([^']+)'|"([^"]+)"|([^\s'"][^:]*?)):\s*(?:\{\}\s*)?$/.exec(line);
-    const raw = keyMatch?.[1] ?? keyMatch?.[2] ?? keyMatch?.[3];
-    if (raw === undefined) continue;
-
-    const key = raw.replace(/^\//, "").replace(/\(.*$/, "");
-    // v5 keys (`name/1.2.3_peer@4`) can contain `@` in the peer suffix, so try them before the `name@version` form.
-    const legacy = /^(.+)\/(\d+\.[^/_@]*)(?:_.*)?$/.exec(key);
-    if (legacy !== null) {
-      addVersion(into, legacy[1] ?? "", legacy[2] ?? "");
-      continue;
-    }
-    const modern = /^(@?[^@]+)@(.+)$/.exec(key);
-    if (modern !== null) {
-      addVersion(into, modern[1] ?? "", modern[2] ?? "");
-      continue;
-    }
-    const slash = key.lastIndexOf("/");
-    if (slash > 0) {
-      addVersion(into, key.slice(0, slash), (key.slice(slash + 1).split("_")[0]) ?? "");
-    }
-  }
+  for (const { name, version } of readPnpmPackages(content)) addVersion(into, name, version);
 }
 
 /**

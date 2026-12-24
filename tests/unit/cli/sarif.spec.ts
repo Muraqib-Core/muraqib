@@ -46,9 +46,9 @@ describe("SARIF output", () => {
     expect(tool.driver.rules.map((rule) => rule.id)).toEqual(["SEC_SQL_CONCAT", "X"]);
   });
 
-  test("names the CWE of the SQL rules only", () => {
-    const { rules } = run([issue("SEC_SQL_CONCAT", "warning"), issue("SEC_SQL_INJECTION", "warning"), issue("SEC_EVAL_INPUT", "warning")]).tool.driver;
-    expect(rules.map((rule) => rule.properties?.tags.at(-1))).toEqual(["external/cwe/cwe-089", "external/cwe/cwe-089", undefined]);
+  test("names the CWE of a code that has one, and none otherwise", () => {
+    const { rules } = run([issue("SEC_SQL_CONCAT", "warning"), issue("SEC_SQL_INJECTION", "warning"), issue("SEC_EVAL_INPUT", "error"), issue("SOME_OTHER_CODE", "warning")]).tool.driver;
+    expect(rules.map((rule) => rule.properties?.tags.at(-1))).toEqual(["external/cwe/cwe-089", "external/cwe/cwe-089", "external/cwe/cwe-095", undefined]);
   });
 
   test("paths are relative to the project root; a file outside it keeps its full address", () => {

@@ -2,7 +2,7 @@ import { sanitizeForDisplay } from "../../utils/safe-output.js";
 import type { AgentIssue, AgentSeverity } from "../../agent/types.js";
 import { redactText } from "../explain/redact.js";
 import type { FixOutcome, FixSessionResult } from "../fix/session.js";
-import { checksLine, notCheckedSummary, testGateLine } from "../fix/layers.js";
+import { acceptanceWord, auditOnlyNote, checksLine, notCheckedSummary, testGateLine } from "../fix/layers.js";
 import type { AgentPlan } from "../types.js";
 import { attribution, suppressedSentence, suppressionTotals } from "../fix/suppress.js";
 import { SEVERITIES, behaviorNote, leftForYou, secretAdvice, severityCounts } from "./summary.js";
@@ -56,7 +56,7 @@ function splitNote(data: RunReportData): string {
 function suppressedSection(data: RunReportData): string[] {
   const all = data.applied?.suppressions ?? data.dry?.suppressions;
   if (all === undefined) return [];
-  const lines = all.map((o) => `- [${o.status}] ${o.fix.title}${o.note === undefined ? "" : ` (${o.note})`}`);
+  const lines = all.map((o) => `- [${o.status === "verified" ? acceptanceWord(o.checks) : o.status}] ${o.fix.title}${o.note === undefined ? "" : ` (${o.note})`}`);
   return section("Suppressed with muraqib-ignore-secret (not fixed)", lines.length === 0 ? ["None."] : lines);
 }
 
@@ -118,7 +118,7 @@ export function buildRunReport(rawData: RunReportData): string {
   const summary = [
     `- Project: ${fence(data.projectRoot)}`,
     `- Result: ${data.outcome}${data.branch === undefined ? "" : ` on branch ${fence(data.branch)}`}`,
-    `- Accepted fixes: ${verified}; applied: ${applied}`,
+    `- Accepted fixes: ${verified}${auditOnlyNote((data.dry?.outcomes ?? []).filter((o) => o.status === "verified").map((o) => o.checks))}; applied: ${applied}`,
     ...testSummary(data),
     `- Issues: ${data.planBefore.summary.total} -> ${data.planAfter === undefined ? "not re-audited" : data.planAfter.summary.total}${splitNote(data)}`,
     ...(data.applied?.suppressions === undefined && data.dry?.suppressions === undefined ? [] : [`- Hidden: ${suppressedSentence(suppressionTotals(data.applied?.suppressions).suppressed)}`]),

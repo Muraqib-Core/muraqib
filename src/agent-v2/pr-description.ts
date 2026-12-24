@@ -2,7 +2,7 @@ import { sanitizeForDisplay } from "../utils/safe-output.js";
 import { createPlan } from "./planner.js";
 import { DEFAULT_FIXERS } from "./fix/registry.js";
 import { runFixSession, type FixOutcome, type FixSessionResult } from "./fix/session.js";
-import { LAYER_NAMES, testGateLine, type LayerName } from "./fix/layers.js";
+import { LAYER_NAMES, auditOnlyNote, testGateLine, type LayerName } from "./fix/layers.js";
 import type { Fixer } from "./fix/types.js";
 import type { AgentPlan, FixClass, PlanStep, ScanFlags } from "./types.js";
 
@@ -112,7 +112,7 @@ function testingSection(result: FixSessionResult): string[] {
   const accepted = result.outcomes.filter((o) => o.status === "verified" || o.status === "applied");
   const rejected = result.outcomes.filter((o) => o.status === "rejected").length;
   const lines = ["## الاختبار / Testing", ""];
-  lines.push(`- Every fix was applied to a temporary copy of the project and the audit was re-run: ${accepted.length} accepted, ${rejected} rejected. A fix is accepted only when its issue disappears and no new issue appears.`);
+  lines.push(`- Every fix was applied to a temporary copy of the project and the audit was re-run: ${accepted.length} accepted${auditOnlyNote(accepted.map((o) => o.checks))}, ${rejected} rejected. A fix is accepted only when its issue disappears and no new issue appears.`);
   if (result.issuesBefore !== undefined && result.issuesAfter !== undefined) {
     lines.push(`- Issues reported: ${result.issuesBefore} before, ${result.issuesAfter} after the accepted fixes${result.outcomes.some((o) => o.fix.removesSecret && o.status === "verified") ? " (secret fixes are not applied in propose mode, so they still count)" : ""}.`);
   }

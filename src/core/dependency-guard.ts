@@ -18,6 +18,7 @@ import { isCommonJsFile, isEsModuleFile } from "../utils/module-kind.js";
 import { isCommonJsTypeScriptFile } from "./helpers/ts-module-kind.js";
 import type { TsModuleCache } from "./helpers/ts-module-kind.js";
 import { BaseGuard } from "./base-guard.js";
+import { createAliasExpander } from "./helpers/path-aliases.js";
 import { extractImportSpecifiers, findCycles, resolveImportTarget } from "./helpers/import-graph.js";
 import { dropTypeOnlyCycles } from "./helpers/type-only-cycles.js";
 import {
@@ -212,16 +213,22 @@ function performDependencyAuditInternal(targetPath: string): DependencyAuditResu
   const graph: Map<string, Set<string>> = new Map();
   const moduleKindCaches: ModuleKindCaches = { packageType: new Map<string, boolean>(), tsModule: new Map<string, string | undefined>() };
 
+  const expandAlias = createAliasExpander(targetPath);
+  const resolveFile = (fromFile: string, specifier: string): string | undefined => {
+    for (const candidate of [specifier, ...expandAlias(fromFile, specifier)]) {
+      const resolved = resolveImportTarget(fromFile, candidate, (file) => relativeByAbsolute.has(path.normalize(file)));
+      if (resolved !== undefined) return relativeByAbsolute.get(path.normalize(resolved));
+    }
+    return undefined;
+  };
+
   for (const file of analysed) {
     const edges = new Set<string>();
     graph.set(file.posix, edges);
 
     const specifiers = extractImportSpecifiers(file.content, { includeTypeOnly: false });
     for (const specifier of specifiers) {
-      const resolved = resolveImportTarget(file.path, specifier, (candidate) =>
-        relativeByAbsolute.has(path.normalize(candidate))
-      );
-      const target = resolved === undefined ? undefined : relativeByAbsolute.get(path.normalize(resolved));
+      const target = resolveFile(file.path, specifier);
       if (target !== undefined) edges.add(target);
     }
 
@@ -244,12 +251,7 @@ function performDependencyAuditInternal(targetPath: string): DependencyAuditResu
     cycles: findCycles(graph),
     projectRoot: targetPath,
     fileOf: (node) => fileByNode.get(node),
-    resolveTarget: (from, specifier) => {
-      const resolved = resolveImportTarget(from.path, specifier, (candidate) =>
-        relativeByAbsolute.has(path.normalize(candidate))
-      );
-      return resolved === undefined ? undefined : relativeByAbsolute.get(path.normalize(resolved));
-    },
+    resolveTarget: (from, specifier) => resolveFile(from.path, specifier),
   });
   const circularDependencies = typeOnly.cycles;
   for (const cycle of circularDependencies) {

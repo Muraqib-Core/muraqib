@@ -1,7 +1,7 @@
 import type { SourceView } from "./source-view.js";
 
-/** Stable codes of the security-pattern findings. Every one is a `warning`: this guard never fails an audit on its own. */
-export const SECURITY_PATTERN_CODES = ["SEC_TLS_DISABLED", "SEC_WEAK_SECRET", "SEC_EVAL_INPUT", "SEC_EXEC_INPUT", "SEC_SQL_CONCAT"] as const;
+/** Stable codes of the security-pattern findings. Request input that reaches a database query or runs as code is an `error`, the rest are `warning`. */
+export const SECURITY_PATTERN_CODES = ["SEC_TLS_DISABLED", "SEC_WEAK_SECRET", "SEC_EVAL_INPUT", "SEC_EXEC_INPUT", "SEC_SQL_CONCAT", "SEC_NOSQL_INJECTION", "SEC_NOSQL_OPERATOR", "SEC_SSRF", "SEC_OPEN_REDIRECT", "SEC_XSS", "SEC_WEAK_HASH", "SEC_PLAINTEXT_PASSWORD", "SEC_SESSION_COOKIE"] as const;
 
 /** One of {@link SECURITY_PATTERN_CODES}. */
 export type SecurityPatternCode = (typeof SECURITY_PATTERN_CODES)[number];

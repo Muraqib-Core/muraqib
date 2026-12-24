@@ -2,8 +2,8 @@
 title: SQL injection analysis
 type: reference
 created: 2026-12-19
-updated: 2026-12-22
-verified_at: 7278829
+updated: 2026-12-23
+verified_at: ee14a3a
 sources:
   - code: src/core/sql-injection-guard.ts
   - code: src/core/sql-injection/analyzer.ts
@@ -23,7 +23,7 @@ muraqib audit --modules sql-injection-guard
 muraqib audit --modules sql-injection-guard --format sarif -o results.sarif
 ```
 
-Every finding is a `warning`, reported on the line of the SQL call. The message names the expression that read the input, its line, the variables on the way and, when the input went through functions of the file, the call chain (function names and call lines); never the query. Silence one with `muraqib-ignore-security` on its line or the line above.
+Every finding is an `error`, so it fails the audit; it is reported on the line of the SQL call. The message names the expression that read the input, its line, the variables on the way and, when the input went through functions of the file, the call chain (function names and call lines); never the query. Silence one with `muraqib-ignore-security` on its line or the line above.
 
 ```text
 src/users.js:2 request input from `req.query` (line 6) becomes part of the SQL text of `query()`; call chain: `lookup()` (line 6) -> `UserRepository.findByName()` (line 5)

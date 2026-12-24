@@ -381,7 +381,7 @@ describe("one token table serves text scanning and whole-value checks", () => {
     fake("sk_live_", 24),
     fake("ghp_", 36),
     fake("github_pat_", 40),
-    "ASIAABCDEFGHIJKLMNOP", // muraqib-ignore-secret
+    ["ASIA", "ABCDEFGHIJKLMNOP"].join(""), // muraqib-ignore-secret
     fake("sk-", 32),
     "-----BEGIN PRIVATE KEY-----",
   ])("%s is a secret both in text and as an env value", (token) => {

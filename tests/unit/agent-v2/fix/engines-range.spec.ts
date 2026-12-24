@@ -72,11 +72,10 @@ describe("engines.node written by the fixer (real audit, apply mode)", () => {
     expect((await applied('"dependencies": { "next": "^16.0.1" }')).engines).toEqual({ node: ">=20.9.0" });
   });
 
-  test("a project with no known dependency gets the fallback and the plan says so", async () => {
+  test("a project with no known dependency and no file naming a version is left manual: no default is written", async () => {
     const out = await applied('"dependencies": { "express": "^4.19.0" }');
-    expect(out.engines).toEqual({ node: ">=18.0.0" });
-    expect(out.titles[0]).toContain("(fallback)");
-    expect(out.warnings.join(" ")).toContain("FALLBACK, not derived");
+    expect(out.engines).toBeUndefined();
+    expect(out.titles).toEqual([]);
   });
 });
 

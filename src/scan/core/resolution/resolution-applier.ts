@@ -11,6 +11,7 @@ import type {
 import { DependencyGraph } from "./dependency-graph.js";
 import type { PackageManifest } from "./dependency-graph.js";
 import { runVerification } from "./resolution-verifier.js";
+import { readLockedVersions } from "../../../utils/installed-version.js";
 import { stripBom } from "../../../shared/json-text.js";
 
 /**
@@ -173,6 +174,7 @@ export class ResolutionApplier {
       ...(pkg.optionalDependencies ?? {}),
     };
 
+    const lockedVersion = readLockedVersions(this.graph.projectPath);
     for (const change of plan.changes) {
       const declared = allDeps[change.packageName];
       if (!declared) {
@@ -182,7 +184,8 @@ export class ResolutionApplier {
         };
       }
 
-      const cleanDeclared = declared.replace(/[\^~]/g, "");
+      // The same order the plan's current version came from: what is installed, locked, then declared.
+      const expected = lockedVersion(change.packageName, declared)?.version ?? declared.replace(/[\^~]/g, "");
       const installedMeta = this.graph.getInstalledMeta(change.packageName);
 
       if (installedMeta) {
@@ -192,10 +195,10 @@ export class ResolutionApplier {
             reason: `Installed version for '${change.packageName}' changed from ${change.currentVersion} to ${installedMeta.version}`,
           };
         }
-      } else if (cleanDeclared !== change.currentVersion) {
+      } else if (expected !== change.currentVersion) {
         return {
           valid: false,
-          reason: `Declared version for '${change.packageName}' (${cleanDeclared}) does not match planned version (${change.currentVersion})`,
+          reason: `Declared version for '${change.packageName}' (${expected}) does not match planned version (${change.currentVersion})`,
         };
       }
     }

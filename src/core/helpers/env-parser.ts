@@ -12,6 +12,12 @@ export const ENV_FILE_PATTERN = /^\.env(?:\..+)?$/;
  */
 export const ENV_TEMPLATE_PATTERN = /\.(?:example|sample|template|dist|defaults?)(?:[-_][\w.-]{1,32})?$/i;
 
+/**
+ * The `KEY=` head of an assignment (group 1 is the key). The value is sliced off by the caller: matching it here
+ * with `\s*(.*)$` backtracks quadratically on a long run of spaces.
+ */
+const ENV_ASSIGNMENT = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=/;
+
 export interface EnvEntry {
   key: string;
   value: string;
@@ -29,6 +35,12 @@ function findClosingQuote(text: string, quote: string): number {
   return -1;
 }
 
+/** Drops an unquoted value's ` # comment` tail. One whitespace only in the pattern, so it stays linear. */
+function stripInlineComment(value: string): string {
+  const start = value.search(/\s#/);
+  return (start < 0 ? value : value.slice(0, start)).trim();
+}
+
 /**
  * Parse env entries.
  *
@@ -43,10 +55,10 @@ export function parseEnvEntries(content: string): EnvEntry[] {
     const trimmed = (lines[i] ?? "").trim();
     if (trimmed === "" || trimmed.startsWith("#")) continue;
 
-    const match = trimmed.match(/^(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=\s*(.*)$/);
+    const match = ENV_ASSIGNMENT.exec(trimmed);
     const key = match?.[1];
     if (!key) continue;
-    const rest = match?.[2] ?? "";
+    const rest = trimmed.slice(match[0].length).trimStart();
 
     const quote = rest[0];
     if (quote === '"' || quote === "'" || quote === "`") {
@@ -67,7 +79,7 @@ export function parseEnvEntries(content: string): EnvEntry[] {
       continue;
     }
 
-    entries.push({ key, value: rest.replace(/\s+#.*$/, "").trim() });
+    entries.push({ key, value: stripInlineComment(rest) });
   }
 
   return entries;

@@ -52,6 +52,20 @@ describe("parseEnvEntries", () => {
   });
 });
 
+describe("parseEnvEntries on hostile input", () => {
+  // Quadratic backtracking needs minutes for this length; a linear parse needs milliseconds.
+  const run = " ".repeat(500_000);
+
+  it.each([
+    ["before a value that does not end the line", `A=${run}x\u2028y`],
+    ["inside an unquoted value", `A=x${run}y`],
+  ])("stays fast with a long run of spaces %s", { timeout: 2000 }, (_label, line) => {
+    const start = performance.now();
+    expect(parseEnvEntries(line).map((entry) => entry.key)).toEqual(["A"]);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+});
+
 describe("ENV_TEMPLATE_PATTERN", () => {
   it.each([".env.example", ".env.sample", ".env.template", ".env.dist", ".env.defaults", ".env.example-e2e", ".env.sample_ci", ".env.example-staging.local"])("%s is a template", (name) => {
     expect(ENV_TEMPLATE_PATTERN.test(name)).toBe(true);

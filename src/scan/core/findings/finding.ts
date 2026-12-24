@@ -19,7 +19,9 @@ export type DependencyType =
   | "dependencies"
   | "devDependencies"
   | "peerDependencies"
-  | "optionalDependencies";
+  | "optionalDependencies"
+  /** In the lockfile but not declared by the root `package.json` (a workspace or an indirect dependency). */
+  | "transitive";
 
 export type FindingConfidence =
   | "confirmed"
