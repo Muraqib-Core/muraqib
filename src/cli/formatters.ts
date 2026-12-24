@@ -6,6 +6,7 @@ import { scanCoverageLines } from "./scan-coverage.js";
 import { ADVISORY_HEADING, advisoryText } from "./advisory.js";
 import { escapeHtml } from "../webview/render/escape.js";
 import { findingRows, type FindingRow } from "./finding-rows.js";
+import { FAVICON_LINK } from "../shared/logo.js";
 import { formatSarif } from "./sarif.js";
 import { formatMarkdown } from "./scorecard-markdown.js";
 import { formatNotAnalysedLines } from "../orchestrator/not-analysed.js";
@@ -196,6 +197,7 @@ export function formatHtml(rawReport: AuditReport): string {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Muraqib Audit Report</title>
+  ${FAVICON_LINK}
   <style>
     * {
       margin: 0;
