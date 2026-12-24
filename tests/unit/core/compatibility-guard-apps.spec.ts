@@ -74,7 +74,7 @@ describe("CompatibilityGuard on projects with nested apps", () => {
     writeApp(".", { dependencies: { ...OLD_FETCH.dependencies, ...OLD_NEXT.dependencies }, peerDependencies: { react: "^18.0.0" } });
     const result = await audit();
     expect(result.issues.map((issue) => [issue.code, issue.location, fingerprintIssue(project, result.module, issue)])).toEqual([
-      ["COMPATIBILITY_DEPRECATED_PACKAGE", undefined, "55f0509e7fb53ae9"],
+      ["COMPATIBILITY_DEPRECATED_PACKAGE", undefined, "02263a3329dba180"],
       ["COMPATIBILITY_PEER_CONFLICT", undefined, "e4361e34231dc493"],
       ["compat-react-next", { file: "package.json" }, "560d6cdbaa850e3c"],
     ]);
