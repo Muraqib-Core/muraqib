@@ -2,7 +2,7 @@
   "name": "muraqib-vscode",
   "displayName": "Muraqib",
   "description": "Run Muraqib security, performance and configuration audits from VS Code, with results in the Problems panel and an RTL-friendly report view.",
-  "version": "0.1.0",
+  "version": "1.8.0",
   "publisher": "muraqib-core",
   "icon": "images/icon.png",
   "preview": true,
@@ -21,7 +21,7 @@
     "url": "https://github.com/Muraqib-Core/muraqib/issues"
   },
   "categories": ["Linters", "Other"],
-  "keywords": ["audit", "security", "performance", "muraqib"],
+  "keywords": ["audit", "security", "performance", "muraqib", "secrets", "typescript", "nodejs", "docker", "linter", "code quality"],
   "engines": {
     "vscode": "^1.85.0",
     "node": ">=18.0.0"
@@ -52,15 +52,21 @@
           "default": [],
           "markdownDescription": "Only run modules whose name contains one of these strings (for example `security`, `memory`, `docker`). Empty runs every module."
         },
+        "muraqib.skipModules": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "markdownDescription": "Leave out modules whose name contains one of these strings (for example `secret-guard`)."
+        },
         "muraqib.osv": {
           "type": "boolean",
           "default": false,
-          "description": "Include OSV dependency vulnerability scanning (contacts the OSV service)."
+          "description": "Run the extra scan layer: OSV dependency vulnerabilities (contacts the OSV service), compatibility, env files and Dockerfiles."
         },
         "muraqib.docker": {
           "type": "boolean",
           "default": false,
-          "description": "Include Docker discovery and Dockerfile analysis."
+          "description": "Run the same extra scan layer as `muraqib.osv`, so it also contacts the OSV service. Dockerfile rules already run without it."
         },
         "muraqib.securityUrl": {
           "type": "string",

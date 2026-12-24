@@ -27,6 +27,10 @@ export function toAuditOptions(settings: SettingsReader, projectRoot: string): A
   const modules = Array.isArray(rawModules)
     ? rawModules.filter((m): m is string => typeof m === "string" && m.trim() !== "").map((m) => m.trim())
     : [];
+  const rawSkip = settings.get("skipModules");
+  const skipModules = Array.isArray(rawSkip)
+    ? rawSkip.filter((m): m is string => typeof m === "string" && m.trim() !== "").map((m) => m.trim())
+    : [];
   const rawUrl = settings.get("securityUrl");
   const securityUrl = typeof rawUrl === "string" && isSafeUrl(rawUrl.trim()) ? rawUrl.trim() : undefined;
   const rawMax = settings.get("maxIssues");
@@ -36,6 +40,7 @@ export function toAuditOptions(settings: SettingsReader, projectRoot: string): A
   return {
     projectRoot,
     modules: modules.length > 0 ? modules : undefined,
+    skipModules: skipModules.length > 0 ? skipModules : undefined,
     securityUrl,
     osv: bool(settings.get("osv")),
     docker: bool(settings.get("docker")),

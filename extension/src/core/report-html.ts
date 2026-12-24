@@ -153,6 +153,24 @@ function renderByModule(report: AgentReport, labels: Labels): string {
   return `<section aria-labelledby="h-mod"><h2 id="h-mod">${escapeHtml(labels.byModule)}</h2>${sections}</section>`;
 }
 
+/** What the engine says it left out, so a clean report is not read as "everything was checked". */
+function renderNotCovered(report: AgentReport, labels: Labels): string {
+  const rows: string[] = [];
+  const row = (label: string, count: unknown, detail = ""): void => {
+    rows.push(
+      `<li><span>${escapeHtml(label)}</span>${detail === "" ? "" : ` <bdi dir="ltr">${escapeHtml(detail)}</bdi>`}: <strong>${escapeHtml(str(count))}</strong></li>`
+    );
+  };
+  if (report.ignored !== undefined) row(labels.ignoredNote, report.ignored.issues);
+  if (report.skipped !== undefined) {
+    const reasons = Object.entries(report.skipped.reasons).map(([reason, count]) => `${reason} ${count}`);
+    row(labels.skippedNote, report.skipped.files, `(${reasons.join(", ")})`);
+  }
+  for (const [module, entry] of Object.entries(report.notAnalysed ?? {})) row(labels.notAnalysedNote, entry.files, module);
+  if (rows.length === 0) return "";
+  return `<section aria-labelledby="h-cov"><h2 id="h-cov">${escapeHtml(labels.notCovered)}</h2><ul class="not-covered">${rows.join("")}</ul></section>`;
+}
+
 /**
  * Render a complete audit report document. Every dynamic value (messages, titles, paths,
  * module names, scanner diagnostics) is escaped; the only script is a constant that reads
@@ -182,7 +200,7 @@ export function renderReportHtml(report: AgentReport, options: RenderReportOptio
     `<p class="project"><span>${escapeHtml(labels.project)}:</span> <bdi dir="ltr">${escapeHtml(str(report.projectRoot))}</bdi></p>` +
     `<p class="verdict ${report.verdict === "pass" ? "pass" : "fail"}">${escapeHtml(verdict)}</p>` +
     `<ul class="chips">${chips}</ul></header>${renderToolbar(labels, options.busy === true)}` +
-    `${banner}${truncated}${renderBySeverity(report.issues, labels)}${renderByModule(report, labels)}</main>`;
+    `${banner}${truncated}${renderNotCovered(report, labels)}${renderBySeverity(report.issues, labels)}${renderByModule(report, labels)}</main>`;
   return documentShell(body, options, labels);
 }
 

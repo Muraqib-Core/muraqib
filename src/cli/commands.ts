@@ -12,6 +12,7 @@ import { AGENT_TOOL_DEFINITIONS } from "../agent/tool-definitions.js";
 import { shouldUseInteractive } from "./interactive-policy.js";
 import type { ExtendedCliOptions } from "./args.js";
 import { createAuditReport } from "./audit-report.js";
+import { extensionHint } from "./extension-hint.js";
 import { DEFAULT_FAIL_ON, FAIL_ON_LEVELS, meetsFailOn, resolveFailOn } from "../core/audit-exit-code.js";
 import { DEFAULT_BASELINE_FILE, resolveBaselinePath } from "../orchestrator/baseline.js";
 import type { FailOnLevel } from "../core/audit-exit-code.js";
@@ -193,6 +194,14 @@ async function runAuditCommand(options: ExtendedCliOptions, load: InteractiveUiL
 
   announceBaselineWrite(options, report);
   announceUnshownAdvisory(auditOptions.format, report);
+  const hint = extensionHint({
+    format: auditOptions.format ?? "text",
+    hasOutputFile: Boolean(options.output),
+    quiet: options.quiet === true,
+    stdoutIsTTY: Boolean(process.stdout.isTTY),
+    env: process.env,
+  });
+  if (hint !== undefined) console.error(hint);
   if (ui) ui.showOutro(report);
   if (options.verbose) {
     console.log("✅ Audit completed successfully");

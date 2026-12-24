@@ -114,6 +114,8 @@ FORMATS:
   md     - Markdown security scorecard (0-100 score, README badge, CI step summary)
   sarif  - SARIF 2.1.0 for code-scanning tools
 
+VS Code extension: code --install-extension muraqib-core.muraqib-vscode
+
 For more information, visit: https://github.com/Muraqib-Core/muraqib
 `);
   }

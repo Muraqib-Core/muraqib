@@ -61,7 +61,7 @@ extension/
 ```bash
 cd extension
 npm run package
-code --install-extension muraqib-vscode-0.1.0.vsix   # smoke-test in a clean profile
+code --install-extension muraqib-vscode-<version>.vsix   # smoke-test in a clean profile
 ```
 
 Releases are published by `.github/workflows/extension-release.yml` when a tag `extension-v<version>` is pushed (the version must match `extension/package.json` and the tagged commit must be part of `main`):
