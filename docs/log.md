@@ -103,3 +103,7 @@ Append-only. Newest entries at the bottom.
 ## [2026-12-23] update | secret detection
 
 - New page [[secret-detection]], `index.md`.
+
+## [2026-12-25] update | website link preview
+
+- New page [[website]], `index.md`.
