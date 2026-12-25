@@ -76,10 +76,13 @@ const server = createServer((request, response) => {
   reply({ error: "not found" });
 });
 
+/** `resolve` only asks in a terminal, so the piped child is told that its stdin is one. */
+const AS_TERMINAL = "data:text/javascript,process.stdin.isTTY=true;process.stdin.setRawMode=()=>process.stdin;";
+
 /** Runs `muraqib resolve` through pipes and answers its approval prompt once it is shown. */
 function resolve(env) {
   return new Promise((done) => {
-    const child = spawn(process.execPath, [cli, "resolve"], { cwd: project, env, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(process.execPath, ["--import", AS_TERMINAL, cli, "resolve"], { cwd: project, env, stdio: ["pipe", "pipe", "pipe"] });
     const chunks = [];
     let answered = false;
     const onData = (chunk) => {
