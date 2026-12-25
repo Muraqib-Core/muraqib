@@ -13,6 +13,7 @@ import type { PackageManifest } from "./dependency-graph.js";
 import { runVerification } from "./resolution-verifier.js";
 import { readLockedVersions } from "../../../utils/installed-version.js";
 import { stripBom } from "../../../shared/json-text.js";
+import { assertWriteStaysInside } from "../../../shared/fs-safe.js";
 
 /**
  * Resolution applier class.
@@ -39,6 +40,13 @@ export class ResolutionApplier {
         status: "rejected",
         message: "Resolution cancelled. No changes were applied.",
       };
+    }
+
+    // A linked package.json or lockfile would have the file it points to rewritten, here or by the package manager.
+    try {
+      for (const file of this.projectFiles()) assertWriteStaysInside(this.graph.projectPath, file);
+    } catch (err: unknown) {
+      return { applied: false, status: "failed", message: err instanceof Error ? err.message : String(err) };
     }
 
     // 2. STALE PLAN PROTECTION
@@ -254,11 +262,15 @@ export class ResolutionApplier {
     fs.writeFileSync(pkgPath, bom + (JSON.stringify(pkg, null, 2) + "\n").replace(/\n/g, eol), "utf8");
   }
 
-  private captureProjectFiles(): Map<string, Buffer | null> {
-    const files = new Set<string>([
+  private projectFiles(): Set<string> {
+    return new Set<string>([
       path.join(this.graph.projectPath, "package.json"),
+      this.graph.lockfilePath ?? this.expectedLockfilePath(),
     ]);
-    files.add(this.graph.lockfilePath ?? this.expectedLockfilePath());
+  }
+
+  private captureProjectFiles(): Map<string, Buffer | null> {
+    const files = this.projectFiles();
 
     const snapshot = new Map<string, Buffer | null>();
     for (const file of files) {

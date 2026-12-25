@@ -208,7 +208,7 @@ describe("baseline file", () => {
   test("a written file reads back unchanged, creating its folder", () => {
     const file = path.join(dir, "nested", DEFAULT_BASELINE_FILE);
     const baseline = buildBaseline(ROOT, [result([issue()])]);
-    writeBaseline(file, baseline);
+    writeBaseline(dir, file, baseline);
     expect(readBaseline(file)).toEqual(baseline);
     expect(fs.readFileSync(file, "utf8").endsWith("\n")).toBe(true);
   });

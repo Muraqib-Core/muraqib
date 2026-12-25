@@ -21,6 +21,7 @@ import { suppressedSentence, suppressionTotals, attribution } from "./fix/suppre
 import { MAX_LISTED, SEVERITIES, fixLines, leftForYou, newIssues, onlyModules, planBrief, secretAdvice, severityCounts } from "./run/summary.js";
 import type { AgentPlan } from "./types.js";
 import { applyVerifyFlag } from "./verify-flags.js";
+import { assertWriteStaysInside } from "../shared/fs-safe.js";
 
 /** Help text printed for `muraqib-agent run --help` and after a usage error. */
 export const RUN_USAGE = `Usage: muraqib-agent run [options]
@@ -307,7 +308,8 @@ function reportPath(parsed: RunArgs, io: RunIo): string {
   return parsed.report === undefined ? join(io.tempDir(), "run-report.md") : resolve(parsed.report);
 }
 
-function writeReport(data: RunReportData, path: string, io: RunIo): void {
+function writeReport(projectRoot: string, data: RunReportData, path: string, io: RunIo): void {
+  assertWriteStaysInside(projectRoot, path);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, buildRunReport(data), "utf-8");
   io.out(`Report: ${path}\n`);
@@ -471,7 +473,7 @@ function finish(parsed: RunArgs, io: RunIo, data: RunReportData, report: string,
     io.out(`\nPR title: ${pr.title}\n\n${pr.body}`);
   }
   io.out("\n");
-  writeReport(data, report, io);
+  writeReport(parsed.project, data, report, io);
   printNextSteps(io, data);
   return code;
 }

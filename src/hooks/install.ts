@@ -12,6 +12,7 @@ import { toPosix } from "../shared/paths.js";
 import { canHookRunMuraqib } from "./availability.js";
 import { DEFAULT_BIN, HOOK_NAMES, isShellHook, removeHookBlock, upsertHookBlock } from "./hook-script.js";
 import type { HookName } from "./hook-script.js";
+import { assertWriteStaysInside } from "../shared/fs-safe.js";
 
 /** Where hooks live for a repository, and why. */
 export interface HooksLocation {
@@ -97,6 +98,16 @@ function localBin(gitRoot: string, projectRoot: string): string {
   return fs.existsSync(candidate) && !relative.startsWith("..") ? relative : DEFAULT_BIN;
 }
 
+/** Why a hook file must not be changed (it is a link that leaves the repository), or undefined when it may be. */
+function writeRefusal(gitRoot: string, file: string): string | undefined {
+  try {
+    assertWriteStaysInside(gitRoot, file);
+    return undefined;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
 function installOne(location: HooksLocation, hook: HookName, bin: string): HookOutcome {
   const file = path.join(location.dir, hook);
   const existing = readIfExists(file);
@@ -106,6 +117,8 @@ function installOne(location: HooksLocation, hook: HookName, bin: string): HookO
   const edit = upsertHookBlock(existing, hook, bin);
   if (edit.action === "unchanged") return { hook, file, action: "unchanged" };
 
+  const refusal = writeRefusal(location.gitRoot, file);
+  if (refusal !== undefined) return { hook, file, action: "skipped", reason: refusal };
   fs.mkdirSync(location.dir, { recursive: true });
   fs.writeFileSync(file, edit.content);
   fs.chmodSync(file, fs.statSync(file).mode | 0o111);
@@ -128,12 +141,14 @@ export function installHooks(cwd: string, options: InstallOptions = {}): { locat
   return { location, outcomes, runnable: canHookRunMuraqib(location.gitRoot, bin) };
 }
 
-function uninstallOne(dir: string, hook: HookName): HookOutcome {
+function uninstallOne(gitRoot: string, dir: string, hook: HookName): HookOutcome {
   const file = path.join(dir, hook);
   const existing = readIfExists(file);
   if (existing === undefined) return { hook, file, action: "absent" };
   const edit = removeHookBlock(existing, hook);
   if (edit.action === "absent") return { hook, file, action: "absent" };
+  const refusal = writeRefusal(gitRoot, file);
+  if (refusal !== undefined) return { hook, file, action: "skipped", reason: refusal };
   if (edit.empty) {
     fs.unlinkSync(file);
     return { hook, file, action: "deleted" };
@@ -154,7 +169,7 @@ export function uninstallHooks(cwd: string, options: InstallOptions = {}): { loc
   const location = resolveHooksLocation(cwd);
   const hooks: HookName[] = options.prePush === true && options.preCommit !== true ? ["pre-push"] : [...HOOK_NAMES];
   const dirs = [...new Set([location.dir, defaultHooksDir(location.gitRoot)])];
-  const outcomes = dirs.flatMap((dir) => hooks.map((hook) => uninstallOne(dir, hook)));
+  const outcomes = dirs.flatMap((dir) => hooks.map((hook) => uninstallOne(location.gitRoot, dir, hook)));
   // Report "absent" only once per hook, and only when no directory held a block.
   const kept = outcomes.filter((outcome) => outcome.action !== "absent");
   const missing = hooks

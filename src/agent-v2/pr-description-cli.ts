@@ -1,7 +1,8 @@
-import { existsSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { buildPrDescription } from "./pr-description.js";
 import { applyVerifyFlag } from "./verify-flags.js";
+import { writeProjectFile } from "../shared/fs-safe.js";
 
 /** Usage text of `muraqib-agent pr-description`. */
 export const PR_USAGE = `Usage: muraqib-agent pr-description [options]
@@ -95,6 +96,6 @@ export async function runPrDescriptionCli(args: readonly string[]): Promise<numb
   const description = await buildPrDescription({ projectRoot: parsed.project, choices: parsed.choices, verifyCommands: parsed.verifyCommands, verifyTimeoutMs: parsed.verifyTimeoutMs, scan: { osv: parsed.osv, docker: parsed.docker }, skipLint: parsed.skipLint, skipTypeCheck: parsed.skipTsc, skipTests: parsed.skipTests });
   const text = parsed.json ? `${JSON.stringify(description, null, 2)}\n` : `Title: ${description.title}\n\n${description.body}`;
   if (parsed.out === undefined) process.stdout.write(text);
-  else writeFileSync(resolve(parsed.out), text, "utf-8");
+  else writeProjectFile(parsed.project, resolve(parsed.out), text);
   return 0;
 }
