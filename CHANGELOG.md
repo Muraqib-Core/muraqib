@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `muraqib resolve` without a terminal (CI, scripts) lists the candidate upgrades and exits instead of waiting at the prompt forever.
+- A mistyped `--modules`, `--skip-modules` or `--format` value is a usage error (exit 2), and so is a filter that leaves no module to run. Before, the run passed with nothing checked, or printed text. `-o` creates the folder it writes to.
+- A `package.json` that is not valid JSON no longer crashes `docker-guard`, very deeply nested JSX no longer overflows the stack, and a named pipe among the sources is skipped instead of waited on.
 - `image-guard` reports paths relative to the audited project, not to the current directory. A baseline entry for an image recorded from another directory needs `--update-baseline` once.
 - `--osv` in a workspace member reads the root lockfile instead of guessing from the declared ranges; without a lockfile, the root also checks the members' declarations.
 - Circular imports through `tsconfig.json` `paths` are found.
