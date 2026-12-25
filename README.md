@@ -22,16 +22,13 @@
 
 </div>
 
-<!-- Promo video and GIF are hidden: they still show an install command that does not work.
-     The files stay in docs/assets/ (muraqib-promo.mp4, promo-trailer.gif) until they are re-rendered.
-
 <p align="center">
   <a href="docs/assets/muraqib-promo.mp4" title="Watch the full video">
-    <img src="docs/assets/promo-trailer.gif" width="860" alt="Muraqib promo, sped up.">
+    <img src="docs/assets/promo-trailer.gif" width="860" alt="Muraqib promo highlights. Select to watch the two-minute video with sound.">
   </a>
+  <br>
+  <a href="docs/assets/muraqib-promo.mp4">▶ Watch the two-minute video (with sound)</a>
 </p>
-
--->
 
 ## Install in 30 seconds
 
