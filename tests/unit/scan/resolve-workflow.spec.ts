@@ -65,6 +65,7 @@ function makePlan(id: string, overrides: Record<string, unknown> = {}) {
 describe("runResolveWorkflow", () => {
   let logs: string[];
   let exitSpy: ReturnType<typeof vi.spyOn>;
+  const stdinIsTTY = process.stdin.isTTY;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -77,12 +78,14 @@ describe("runResolveWorkflow", () => {
       throw new Error(`exit:${code}`);
     }) as never);
     h.run.mockResolvedValue({ findings: [] });
+    process.stdin.isTTY = true;
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
     vi.useRealTimers();
     process.exitCode = undefined;
+    process.stdin.isTTY = stdinIsTTY;
   });
 
   test("exits 1 when the dependency scan fails", async () => {
@@ -102,6 +105,17 @@ describe("runResolveWorkflow", () => {
     h.generatePlans.mockReturnValue([]);
     await expect(runResolveWorkflow(context)).rejects.toThrow("exit:0");
     expect(h.note).toHaveBeenCalledWith(expect.stringContaining("No resolvable"), expect.any(String));
+  });
+
+  test("without a terminal it lists every candidate, asks nothing and changes nothing", async () => {
+    process.stdin.isTTY = false;
+    h.generatePlans.mockReturnValue([makePlan("a"), makePlan("b")]);
+    await runResolveWorkflow(context);
+    expect(logs.join("\n")).toContain("Upgrade lodash (a)");
+    expect(logs.join("\n")).toContain("Upgrade lodash (b)");
+    expect(logs.join("\n")).toContain("nothing was changed");
+    expect(h.select).not.toHaveBeenCalled();
+    expect(h.apply).not.toHaveBeenCalled();
   });
 
   test("cancels without changes when the user dismisses candidate selection", async () => {

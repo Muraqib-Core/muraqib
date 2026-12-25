@@ -183,14 +183,14 @@ describe("dependency guard", () => {
       expect(result.issues).toEqual([]);
     });
 
-    test("maps circular dependencies to errors and others to warnings", async () => {
+    test("maps circular dependencies and deprecated APIs to warnings", async () => {
       write("src/a.ts", `import { b } from "./b";\nexport const a = b;\nconst u = url.parse("x");\n`);
       write("src/b.ts", `import { a } from "./a";\nexport const b = a;\n`);
       write("package.json", JSON.stringify({ dependencies: { old: "^0.1.0" } }));
       const result = await new DependencyGuard({ targetPath: dir }).execute();
-      expect(result.status).toBe("issues");
+      expect(result.status).toBe("warning");
       const severities = new Map(result.issues.map((i) => [i.message.split(" ")[0], i.severity]));
-      expect(severities.get("Circular")).toBe("error");
+      expect(severities.get("Circular")).toBe("warning");
       expect(severities.get("Deprecated")).toBe("warning");
       expect(severities.has("Potentially")).toBe(false);
       expect(result.issues[0]?.code.startsWith("DEPENDENCY_")).toBe(true);

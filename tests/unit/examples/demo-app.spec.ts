@@ -81,7 +81,7 @@ describe("examples/demo-app audit", () => {
     const seconds = (Date.now() - started) / 1000;
     expect(run.status).toBe(1);
     expect(seconds).toBeLessThan(MAX_SECONDS);
-    expect((JSON.parse(run.stdout) as AuditJson).summary).toMatchObject({ total: 14, critical: 1, error: 4, warning: 6, info: 3 });
+    expect((JSON.parse(run.stdout) as AuditJson).summary).toMatchObject({ total: 14, critical: 1, error: 3, warning: 7, info: 3 });
     expect(normalizedFindings(run.stdout)).toBe(golden("expected-findings.txt"));
   });
 
@@ -113,9 +113,9 @@ describe("examples/demo-app audit", () => {
     const run = runAudit(["--no-interactive", "--quiet"]);
     expect(run.status).toBe(1);
     const lines = run.stdout.trim().split("\n");
-    expect(lines.at(-1)).toBe("Muraqib: 14 finding(s): 1 critical, 4 error, 6 warning, 3 info (--quiet lists critical and error only)");
+    expect(lines.at(-1)).toBe("Muraqib: 14 finding(s): 1 critical, 3 error, 7 warning, 3 info (--quiet lists critical and error only)");
     expect(lines.join("\n")).not.toContain("[warning]");
-    expect(lines.filter((line) => line.includes("[critical]") || line.includes("[error]"))).toHaveLength(5);
+    expect(lines.filter((line) => line.includes("[critical]") || line.includes("[error]"))).toHaveLength(4);
   });
 
   test("scorecard report matches the golden file", () => {
@@ -175,7 +175,7 @@ describe("examples/demo-app fixed by muraqib-agent run --yes", () => {
     try {
       expect((Date.now() - started) / 1000).toBeLessThan(MAX_SECONDS);
       expect(code).toBe(0);
-      expect(io.stdout).toContain("Issues: 14 -> 10  (critical 1 -> 0, error 4 -> 3, warning 6 -> 4, info 3 -> 3)");
+      expect(io.stdout).toContain("Issues: 14 -> 10  (critical 1 -> 0, error 3 -> 2, warning 7 -> 5, info 3 -> 3)");
       expect(io.stdout).toContain("Fixes applied: 3 of 4 accepted");
     } catch (error) {
       // Vitest's own reporter cannot print a failure on some Node 20 builds (it needs Map.groupBy), so show what the run printed.

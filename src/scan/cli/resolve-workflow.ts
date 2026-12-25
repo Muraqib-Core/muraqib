@@ -230,6 +230,14 @@ export async function runResolveWorkflow(context: ProjectContext): Promise<void>
     process.exit(0);
   }
 
+  // Without a terminal the prompts would wait for a key that never comes, so only show the candidates.
+  if (!process.stdin.isTTY) {
+    for (const candidate of plans) printPlan(candidate);
+    console.log(styleText("yellow", "Not an interactive terminal: nothing was changed."));
+    console.log(styleText("dim", "Run `muraqib resolve` in a terminal to approve a resolution.\n"));
+    return;
+  }
+
   const plan = await choosePlan(plans);
   if (!plan) return;
 

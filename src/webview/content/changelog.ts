@@ -8,6 +8,34 @@ export interface ChangelogRelease {
 /** Newest first. Keep the top entry in sync with `package.json` (a unit test enforces it). */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: "1.9.0",
+    date: "2026-12-25",
+    groups: [
+      {
+        title: "Security",
+        items: [
+          "`--osv` checks the lockfile, including indirect and workspace dependencies, at the installed versions",
+          "A baseline no longer hides a different secret that masks to the same text",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "SQL injection, `eval`, shell commands and `$where` built from request input are now errors",
+          "A circular import is now a warning, so it no longer fails a run by default",
+        ],
+      },
+      {
+        title: "Added",
+        items: ["Rules for NoSQL injection, SSRF, open redirect, XSS, weak or plain-text passwords and unsafe session cookies"],
+      },
+      {
+        title: "Fixed",
+        items: ["`muraqib resolve` no longer waits forever when there is no terminal"],
+      },
+    ],
+  },
+  {
     version: "1.8.0",
     date: "2026-12-23",
     groups: [

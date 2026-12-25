@@ -7,9 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed (image paths)
-
-- `image-guard` reports paths relative to the audited project, not to the current directory. A baseline entry for an image recorded from another directory needs `--update-baseline` once.
+## [1.9.0] - 2026-12-25
 
 ### Security
 
@@ -18,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A circular import (`DEPENDENCY_CIRCULAR`) is now a `warning`, not an `error`.** It no longer fails a run by default; `--fail-on warning` still fails on it.
 - **SQL injection, `eval`, shell commands and `$where` built from request input are now `error`, not `warning`** (`SEC_SQL_CONCAT`, `SEC_SQL_INJECTION`, `SEC_EVAL_INPUT`, `SEC_EXEC_INPUT`). A project that passed before can now fail; a baseline or `muraqib-ignore-security` keeps a known finding from blocking.
 
 ### Added
@@ -29,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `muraqib resolve` without a terminal (CI, scripts) lists the candidate upgrades and exits instead of waiting at the prompt forever.
+- `image-guard` reports paths relative to the audited project, not to the current directory. A baseline entry for an image recorded from another directory needs `--update-baseline` once.
 - `--osv` in a workspace member reads the root lockfile instead of guessing from the declared ranges; without a lockfile, the root also checks the members' declarations.
 - Circular imports through `tsconfig.json` `paths` are found.
 - Compose files with a suffix (`docker-compose.prod.yml`, `compose-dev.yaml`) are checked.
