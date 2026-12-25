@@ -18,13 +18,18 @@ import { discoverDockerFiles } from "./docker-discovery.js";
 import { detectProjectPackageManager } from "../../../utils/manager-detector.js";
 import { stripBom } from "../../../shared/json-text.js";
 
+export interface ProjectContextOptions {
+  /** Read an invalid `package.json` as empty, for a caller that does not use its fields. */
+  tolerateInvalidPackageJson?: boolean;
+}
+
 /**
  * Create project context.
  *
  * @param projectPath - Project path
  * @returns Create project context result
  */
-export function createProjectContext(projectPath: string = process.cwd()): ProjectContext {
+export function createProjectContext(projectPath: string = process.cwd(), options: ProjectContextOptions = {}): ProjectContext {
   const pkgPath = path.join(projectPath, "package.json");
   let packageJson: Record<string, unknown> = {};
   if (fs.existsSync(pkgPath)) {
@@ -33,7 +38,7 @@ export function createProjectContext(projectPath: string = process.cwd()): Proje
       // A package.json holding null, a scalar or an array has no fields to read.
       if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) packageJson = parsed as Record<string, unknown>;
     } catch {
-      throw new Error(`Unable to parse package.json at ${pkgPath}`);
+      if (options.tolerateInvalidPackageJson !== true) throw new Error(`Unable to parse package.json at ${pkgPath}`);
     }
   }
 

@@ -2,6 +2,7 @@
  * CLI argument parsing: flag table, command words and project-root resolution.
  */
 import { existsSync, statSync } from "fs";
+import { KNOWN_MODULES, unknownModuleMessage } from "../agent-v2/modules.js";
 import { homedir } from "os";
 import { resolve } from "path";
 import type { CliOptions, OutputFormat } from "./types.js";
@@ -194,7 +195,10 @@ const OUTPUT_FORMATS: readonly OutputFormat[] = ["json", "text", "html", "csv", 
 /** `--format` consumes its value only when it is a known format (`markdown` is an alias of `md`). */
 function formatFlag(options: ExtendedCliOptions, value: string | undefined): number {
   const format = value === "markdown" ? "md" : OUTPUT_FORMATS.find((candidate) => candidate === value);
-  if (format === undefined) return 0;
+  if (format === undefined) {
+    if (value === undefined || value === "" || value.startsWith("-")) return 0;
+    throw new UsageError(usageMessage(`Unknown format '${value}'. Expected one of: ${OUTPUT_FORMATS.join(", ")}.`));
+  }
   options.format = format;
   return 1;
 }
@@ -230,6 +234,26 @@ export function assertBaselineSupported(command: NonNullable<ExtendedCliOptions[
  */
 export function aiAdvisoryIgnoredNotice(target: string): string {
   return `[muraqib] --ai-advisory was ignored: ${target} has no AI step. It only applies to 'muraqib audit' and 'muraqib agent'.`;
+}
+
+/** What `muraqib audit` can run: the default guards, the opt-in and URL-based ones, and the scan layer. */
+const AUDIT_MODULES: readonly string[] = [
+  ...KNOWN_MODULES,
+  "sql-injection-guard",
+  "security-guard",
+  "network-latency-guard",
+  "bundle-budget-guard",
+  "http-optimizer-guard",
+  "render-blocking-guard",
+  "cache-performance-guard",
+  "env-guard",
+  "scan",
+];
+
+/** A module filter that matches nothing would run no check and pass, so a mistyped name is an error. */
+function assertKnownModules(options: ExtendedCliOptions): void {
+  const problem = unknownModuleMessage([...(options.modules ?? []), ...(options.skipModules ?? [])].filter((value) => value.trim() !== ""), AUDIT_MODULES);
+  if (problem !== undefined) throw new UsageError(usageMessage(problem));
 }
 
 /** Rejects flag combinations that contradict each other; the flags are checked after the whole line is read. */
@@ -295,6 +319,7 @@ export function parseArgs(args: string[]): ExtendedCliOptions {
   }
 
   assertCompatibleFlags(options);
+  assertKnownModules(options);
   options.projectRoot ||= process.cwd();
   return options;
 }

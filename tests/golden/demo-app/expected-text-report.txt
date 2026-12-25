@@ -7,8 +7,8 @@
 ──────────────────────────────
   Total Issues:  14
   🔴 Critical:   1
-  🟠 Error:      4
-  🟡 Warning:    6
+  🟠 Error:      3
+  🟡 Warning:    7
   🔵 Info:       3
   Modules:       12 ran, 0 skipped, 0 failed
 
@@ -20,16 +20,16 @@
      → Use async/await and proper error handling
   3. 🟠 [error] Compatibility Issue: Node.js >=14 is end-of-life. Upgrade to 18 or 20 or 22
      → Review and update dependencies to supported versions
-  4. 🟠 [error] Circular dependency - src/helper.ts → src/users.ts → src/helper.ts
-     → Extract the shared code into a separate module to break the import cycle
-  5. 🟠 [error] SQL built by string concatenation - src/server.ts:9
+  4. 🟠 [error] SQL built by string concatenation - src/server.ts:9
      → Pass values as parameters (`$1` or `?` placeholders and a values array) or use a tagged template such as sq...
+  5. 🟡 [warning] Async Pattern Issue - src/server.ts:10
+     → Use async/await and proper error handling
 
 🔍 Other findings
 ──────────────────────────────
-  🟡 [warning] Async Pattern Issue (src/server.ts:10)
   🟡 [warning] Compatibility Warning: Package 'node-fetch' may not be needed: consider Built-in fetch (Node 18+) in...
   🟡 [warning] Configuration Issue: package.json › scripts.test
+  🟡 [warning] Circular dependency (src/helper.ts → src/users.ts → src/helper.ts)
   🟡 [warning] Undocumented environment variable (src/server.ts:15)
   🟡 [warning] Mutable base image tag (Dockerfile:1)
   🟡 [warning] Container runs as root (Dockerfile:1)

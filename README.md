@@ -54,7 +54,7 @@ npx -p @muraqib/core muraqib audit
 ```
 
 <p align="center">
-  <img src="docs/assets/terminal.svg" width="100%" alt="Terminal running muraqib audit on the demo app: twelve guards report one by one, ending with 14 issues: 1 critical, 4 errors, 6 warnings, 3 info, and exit code 1.">
+  <img src="docs/assets/terminal.svg" width="100%" alt="Terminal running muraqib audit on the demo app: twelve guards report one by one, ending with 14 issues: 1 critical, 3 errors, 7 warnings, 3 info, and exit code 1.">
 </p>
 
 > The output above is `muraqib audit` on [`examples/demo-app`](examples/demo-app/README.md), a project with seeded flaws. Flags and optional peer dependencies are in [docs/install.md](docs/install.md) and [docs/cli.md](docs/cli.md).
@@ -69,7 +69,7 @@ cd muraqib/examples/demo-app
 npx -p @muraqib/core muraqib audit --no-interactive
 ```
 
-Expected result (checked from a fresh clone against the `@muraqib/core` 1.5.0 package): the exit code is `1` and the summary reads:
+Expected result (checked from a fresh clone against `@muraqib/core` 1.9.0): the exit code is `1` and the summary reads:
 
 ```text
   Total Issues:  14
@@ -95,8 +95,8 @@ node ../../bin/muraqib.js audit --no-interactive
 ```text
   Total Issues:  14
   🔴 Critical:   1
-  🟠 Error:      4
-  🟡 Warning:    6
+  🟠 Error:      3
+  🟡 Warning:    7
   🔵 Info:       3
 ```
 
@@ -109,7 +109,7 @@ node ../../bin/muraqib.js audit --report
 ```
 
 ```text
-**Overall score: 11/100 (grade F)**
+**Overall score: 17/100 (grade F)**
 ```
 
 **3. Fix what is safe to fix, on a copy.** The agent changes files and creates a branch, so never run it on the repository itself:
@@ -122,12 +122,12 @@ node /path/to/muraqib/bin/muraqib.js audit --report
 ```
 
 ```text
-Issues: 14 -> 10  (critical 1 -> 0, error 4 -> 3, warning 6 -> 4, info 3 -> 3)
+Issues: 14 -> 10  (critical 1 -> 0, error 3 -> 2, warning 7 -> 5, info 3 -> 3)
 Fixes applied: 3 of 4 accepted (1 no longer needed: an applied fix already covered it)
 ```
 
 ```text
-**Overall score: 54/100 (grade F)**
+**Overall score: 60/100 (grade D)**
 ```
 
 `muraqib-agent run` audits, verifies each fix on a temporary copy, asks once (`--yes` skips the question), applies the fixes on a new git branch and audits again. Nothing is committed or pushed. Run `muraqib-agent run --dry-run` first to see the plan without writing anything. Details: [docs/agent-v2.md](docs/agent-v2.md).
@@ -140,7 +140,7 @@ A plain `muraqib audit` runs 12 modules. The rest need a URL, a flag or an envir
 |---|---|---|
 | `secret-guard` | Hardcoded secrets, in source and in staged lines | critical (live-looking), warning (ambiguous) |
 | `async-guard` | Floating promises, missing `await`, callback hell | error, warning |
-| `dependency-guard` | Circular imports, duplicate and outdated packages, deprecated APIs | error, warning (duplicate packages: info) |
+| `dependency-guard` | Circular imports, duplicate and outdated packages, deprecated APIs | warning (duplicate packages: info) |
 | `compatibility-guard` | Node engine ranges, end-of-life runtimes, peer dependencies, deprecated packages | error, warning |
 | `config-guard` | Config and env files: missing or invalid values, unsafe settings, missing `package.json` fields | critical, error, warning, info |
 | `env-docs-guard` | Variables read in source but missing from `.env.example` | warning |

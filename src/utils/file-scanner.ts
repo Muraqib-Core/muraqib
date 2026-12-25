@@ -71,7 +71,10 @@ const UTF16_BOM_LOW = 0xfe;
  */
 function readSourceText(file: string): { text: string } | { skipped: SkipReason } {
   try {
-    if (fs.statSync(file).size > MAX_SOURCE_FILE_BYTES) return { skipped: "tooLarge" };
+    const stats = fs.statSync(file);
+    // Reading a named pipe or a device would wait forever.
+    if (!stats.isFile()) return { skipped: "unreadable" };
+    if (stats.size > MAX_SOURCE_FILE_BYTES) return { skipped: "tooLarge" };
     const bytes = fs.readFileSync(file);
     if (hasUtf16Mark(bytes) || bytes.subarray(0, BINARY_PROBE_BYTES).includes(0)) return { skipped: "undecodable" };
     return { text: bytes.toString("utf-8") };

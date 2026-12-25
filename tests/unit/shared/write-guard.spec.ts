@@ -114,6 +114,17 @@ describe.skipIf(!canSymlink)("the command line refuses a planted link", () => {
   }, 60_000);
 });
 
+describe.skipIf(!canSymlink)("muraqib --output into a linked folder", () => {
+  test("creates nothing outside the project", () => {
+    write(project, "package.json", '{"name":"p","version":"1.0.0"}');
+    plant("reports", outside, "dir");
+    const output = path.join(project, "reports", "new", "report.txt");
+    const run = spawnSync(process.execPath, ["--import", "tsx", path.resolve("src/cli/index.ts"), "audit", "--no-interactive", "--output", output, "--project", project], { encoding: "utf8" });
+    expect(run.stderr).toMatch(/outside the project/);
+    expect(fs.existsSync(path.join(outside, "new"))).toBe(false);
+  }, 60_000);
+});
+
 describe.skipIf(!canSymlink)("muraqib-agent refuses a planted link", () => {
   test("pr-description --out", async () => {
     write(project, "package.json", '{"name":"p","version":"1.0.0"}');

@@ -15,20 +15,24 @@ export const CHANGELOG: readonly ChangelogRelease[] = [
         title: "Security",
         items: [
           "Nothing is written through a symbolic link that leads outside the audited project: reports, the baseline, git hooks, `resolve` and `muraqib-agent` output",
-          "`--osv` checks the lockfile, so workspace and indirect dependencies are checked at their installed versions",
+          "`--osv` checks the lockfile, including indirect and workspace dependencies, at the installed versions",
           "A baseline no longer hides a different secret that masks to the same text",
         ],
       },
       {
         title: "Changed",
-        items: ["SQL injection, `eval`, shell commands and `$where` built from request input are now `error`, so a project that passed before can fail"],
+        items: [
+          "SQL injection, `eval`, shell commands and `$where` built from request input are now errors",
+          "A circular import is now a warning, so it no longer fails a run by default",
+        ],
       },
       {
         title: "Added",
-        items: [
-          "Rules for NoSQL injection, SSRF, open redirect, XSS, weak password hashes, plain-text passwords and unsafe session cookies",
-          "A logo, and one line in the VS Code terminal that points to the VS Code extension",
-        ],
+        items: ["Rules for NoSQL injection, SSRF, open redirect, XSS, weak or plain-text passwords and unsafe session cookies"],
+      },
+      {
+        title: "Fixed",
+        items: ["`muraqib resolve` no longer waits forever when there is no terminal"],
       },
     ],
   },
