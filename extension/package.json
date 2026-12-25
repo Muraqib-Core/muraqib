@@ -2,7 +2,7 @@
   "name": "muraqib-vscode",
   "displayName": "Muraqib",
   "description": "Run Muraqib security, performance and configuration audits from VS Code, with results in the Problems panel and an RTL-friendly report view.",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "publisher": "muraqib-core",
   "icon": "images/icon.png",
   "preview": true,
@@ -20,14 +20,30 @@
   "bugs": {
     "url": "https://github.com/Muraqib-Core/muraqib/issues"
   },
-  "categories": ["Linters", "Other"],
-  "keywords": ["audit", "security", "performance", "muraqib", "secrets", "typescript", "nodejs", "docker", "linter", "code quality"],
+  "categories": [
+    "Linters",
+    "Other"
+  ],
+  "keywords": [
+    "audit",
+    "security",
+    "performance",
+    "muraqib",
+    "secrets",
+    "typescript",
+    "nodejs",
+    "docker",
+    "linter",
+    "code quality"
+  ],
   "engines": {
     "vscode": "^1.85.0",
     "node": ">=18.0.0"
   },
   "main": "./dist/host/extension.js",
-  "activationEvents": ["onStartupFinished"],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false,
@@ -42,14 +58,28 @@
     "icons": {
       "muraqib-logo": {
         "description": "Muraqib logo",
-        "default": { "fontPath": "images/muraqib-icons.woff", "fontCharacter": "\\E001" }
+        "default": {
+          "fontPath": "images/muraqib-icons.woff",
+          "fontCharacter": "\\E001"
+        }
       }
     },
     "viewsContainers": {
-      "activitybar": [{ "id": "muraqib", "title": "Muraqib", "icon": "images/activity-bar.svg" }]
+      "activitybar": [
+        {
+          "id": "muraqib",
+          "title": "Muraqib",
+          "icon": "images/activity-bar.svg"
+        }
+      ]
     },
     "views": {
-      "muraqib": [{ "id": "muraqib.overview", "name": "Audit" }]
+      "muraqib": [
+        {
+          "id": "muraqib.overview",
+          "name": "Audit"
+        }
+      ]
     },
     "viewsWelcome": [
       {
@@ -58,9 +88,21 @@
       }
     ],
     "commands": [
-      { "command": "muraqib.runAudit", "title": "Run Audit", "category": "Muraqib" },
-      { "command": "muraqib.showDocumentation", "title": "Show Documentation", "category": "Muraqib" },
-      { "command": "muraqib.showLastReport", "title": "Show Last Report", "category": "Muraqib" }
+      {
+        "command": "muraqib.runAudit",
+        "title": "Run Audit",
+        "category": "Muraqib"
+      },
+      {
+        "command": "muraqib.showDocumentation",
+        "title": "Show Documentation",
+        "category": "Muraqib"
+      },
+      {
+        "command": "muraqib.showLastReport",
+        "title": "Show Last Report",
+        "category": "Muraqib"
+      }
     ],
     "configuration": {
       "title": "Muraqib",
@@ -72,13 +114,17 @@
         },
         "muraqib.modules": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "default": [],
           "markdownDescription": "Only run modules whose name contains one of these strings (for example `security`, `memory`, `docker`). Empty runs every module."
         },
         "muraqib.skipModules": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "default": [],
           "markdownDescription": "Leave out modules whose name contains one of these strings (for example `secret-guard`)."
         },
@@ -104,7 +150,12 @@
         },
         "muraqib.failOn": {
           "type": "string",
-          "enum": ["critical", "error", "warning", "info"],
+          "enum": [
+            "critical",
+            "error",
+            "warning",
+            "info"
+          ],
           "default": "error",
           "markdownDescription": "Lowest severity that gives a failing verdict. `error` (default) fails on critical and error findings; `warning` also fails on warnings; `critical` fails only on critical ones. Combined with `muraqib.failOnWarning`, the stricter applies. `info` fails on any finding and is not recommended."
         },

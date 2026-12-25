@@ -6,6 +6,12 @@ Muraqib is built to catch the mistakes that AI-generated code tends to leave beh
 
 ![Muraqib audit report on the demo project: 1 critical, 4 errors, 6 warnings and 3 info](https://raw.githubusercontent.com/Muraqib-Core/muraqib/main/docs/assets/extension-report-en.png)
 
+## Watch Muraqib in action
+
+[![Muraqib promo highlights. Select to watch the two-minute video with sound.](https://raw.githubusercontent.com/Muraqib-Core/muraqib/main/docs/assets/promo-trailer.gif)](https://github.com/Muraqib-Core/muraqib/blob/main/docs/assets/muraqib-promo.mp4)
+
+[▶ Watch the two-minute video (with sound)](https://github.com/Muraqib-Core/muraqib/blob/main/docs/assets/muraqib-promo.mp4)
+
 ## Get started
 
 1. Install **Muraqib** from the Extensions view (or run `ext install muraqib-core.muraqib-vscode`).
