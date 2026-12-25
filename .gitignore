@@ -50,6 +50,7 @@ examples/node_modules/
 .claude/*
 !.claude/scripts/
 !.claude/commands/
+!.claude/skills/
 .claude/commands/*
 !.claude/commands/docs-*.md
 
