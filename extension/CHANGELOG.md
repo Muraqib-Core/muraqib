@@ -1,6 +1,8 @@
 # Changelog
 
-## 1.8.1
+## 1.9.0
+
+The bundled engine is Muraqib 1.9.0: a circular import is now a warning, not an error, and some broken or unusual files no longer stop a module.
 
 - New logo: an eye between code brackets.
 - Muraqib has its own icon in the Activity Bar, with a Run Audit button and a summary of the last audit.
