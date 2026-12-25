@@ -14,6 +14,7 @@ export const CHANGELOG: readonly ChangelogRelease[] = [
       {
         title: "Security",
         items: [
+          "Nothing is written through a symbolic link that leads outside the audited project: reports, the baseline, git hooks, `resolve` and `muraqib-agent` output",
           "`--osv` checks the lockfile, including indirect and workspace dependencies, at the installed versions",
           "A baseline no longer hides a different secret that masks to the same text",
         ],

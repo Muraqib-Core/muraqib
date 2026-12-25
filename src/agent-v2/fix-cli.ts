@@ -1,6 +1,6 @@
 import { escapeControls } from "../utils/safe-output.js";
 import { TRUSTED_PROJECT_NOTICE } from "./fix/command-check.js";
-import { existsSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -14,6 +14,7 @@ import type { FixMode, ProposedFix } from "./fix/types.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
 import { AI_FIX_USAGE, aiFailed, aiIdleNotice, setupAiFix } from "./ai-fix/cli.js";
 import { applyVerifyFlag } from "./verify-flags.js";
+import { writeProjectFile } from "../shared/fs-safe.js";
 
 /** Help text printed for `muraqib-agent fix --help` and after a usage error. */
 export const FIX_USAGE = `Usage: muraqib-agent fix [options]
@@ -216,7 +217,7 @@ function report(result: FixSessionResult, parsed: FixArgs): number {
   let patchPath: string | undefined;
   if (parsed.mode === "propose" && result.patch !== "") {
     patchPath = parsed.out === undefined ? defaultPatchPath() : resolve(parsed.out);
-    writeFileSync(patchPath, result.patch, "utf-8");
+    writeProjectFile(parsed.project, patchPath, result.patch);
   }
   process.stdout.write(formatFixReport(result, patchPath));
   const idle = parsed.aiFix ? aiIdleNotice(result.ai) : undefined;

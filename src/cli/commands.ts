@@ -16,6 +16,7 @@ import { extensionHint } from "./extension-hint.js";
 import { DEFAULT_FAIL_ON, FAIL_ON_LEVELS, meetsFailOn, resolveFailOn } from "../core/audit-exit-code.js";
 import { DEFAULT_BASELINE_FILE, resolveBaselinePath } from "../orchestrator/baseline.js";
 import type { FailOnLevel } from "../core/audit-exit-code.js";
+import { assertWriteStaysInside } from "../shared/fs-safe.js";
 
 export type InteractiveUi = typeof import("./interactive.js");
 
@@ -46,7 +47,7 @@ async function runAgentCommand(options: ExtendedCliOptions): Promise<number> {
     noIgnore: options.noIgnore,
   });
   const json = JSON.stringify(report, null, 2);
-  if (options.output) writeReportFile(resolve(process.cwd(), options.output), json);
+  if (options.output) writeReportFile(options.projectRoot ?? process.cwd(), resolve(process.cwd(), options.output), json);
   else console.log(json);
   return report.exitCode ?? (report.verdict === "fail" ? 1 : 0);
 }
@@ -86,22 +87,22 @@ async function promptAuditChoices(ui: InteractiveUi, options: ExtendedCliOptions
 }
 
 /** Performs one follow-up the user picked after the report was shown. */
-function performFollowUp(ui: InteractiveUi, report: AuditReport, action: string): void {
+function performFollowUp(ui: InteractiveUi, projectRoot: string, report: AuditReport, action: string): void {
   if (action === "all") console.log(formatReport(report, "text", { all: true }));
   else if (action === "fixes") ui.showFixes(report);
   else if (action === "ai") ui.showAssistantPrompt(report);
   else if (action === "html") {
     const htmlPath = resolve(process.cwd(), "muraqib-report.html");
-    writeFileSync(htmlPath, formatReport(report, "html"));
+    writeReportFile(projectRoot, htmlPath, formatReport(report, "html"));
     console.log(`Report saved to ${htmlPath}`);
   }
 }
 
 /** Keeps offering follow-ups until the user finishes (or cancels, which reads as "done"). */
-async function offerFollowUps(ui: InteractiveUi, report: AuditReport): Promise<void> {
+async function offerFollowUps(ui: InteractiveUi, projectRoot: string, report: AuditReport): Promise<void> {
   const hasIssues = report.summary.total > 0;
   for (let action = await ui.promptAfterReport(hasIssues); action !== "done"; action = await ui.promptAfterReport(hasIssues)) {
-    performFollowUp(ui, report, action);
+    performFollowUp(ui, projectRoot, report, action);
   }
 }
 
@@ -131,7 +132,8 @@ async function loadInteractiveUi(options: ExtendedCliOptions, load: InteractiveU
 }
 
 /** Writes a report, creating the folder of `--output` when it does not exist yet. */
-function writeReportFile(path: string, content: string): void {
+function writeReportFile(projectRoot: string, path: string, content: string): void {
+  assertWriteStaysInside(projectRoot, path);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, content);
 }
@@ -145,10 +147,10 @@ async function deliverReport(
 ): Promise<void> {
   if (ui && !options.output) {
     ui.showReport(report, options.verbose);
-    if (options.interactive === true) await offerFollowUps(ui, report);
+    if (options.interactive === true) await offerFollowUps(ui, options.projectRoot ?? process.cwd(), report);
   } else if (options.output) {
     const outputPath = resolve(process.cwd(), options.output);
-    writeReportFile(outputPath, formatted);
+    writeReportFile(options.projectRoot ?? process.cwd(), outputPath, formatted);
     if (options.verbose) {
       console.log(`✅ Report saved to: ${outputPath}`);
     }

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { statusForIssues } from "../core/base-guard.js";
 import type { AuditIssue, AuditResult } from "../core/types.js";
+import { assertWriteStaysInside } from "../shared/fs-safe.js";
 
 /** Default baseline file name, resolved against the project root. */
 export const DEFAULT_BASELINE_FILE = ".muraqib-baseline.json";
@@ -254,10 +255,12 @@ export function readBaseline(path: string): BaselineFile {
 /**
  * Writes a baseline file, creating its folder when needed.
  *
+ * @param projectRoot - Audited project; a link in it that leads outside is refused
  * @param path - Absolute path of the file
  * @param baseline - Baseline to write
  */
-export function writeBaseline(path: string, baseline: BaselineFile): void {
+export function writeBaseline(projectRoot: string, path: string, baseline: BaselineFile): void {
+  assertWriteStaysInside(projectRoot, path);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${JSON.stringify(baseline, null, JSON_INDENT)}\n`);
 }

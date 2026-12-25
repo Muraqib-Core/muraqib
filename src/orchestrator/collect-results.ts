@@ -129,10 +129,10 @@ function applyBaselineOption(
 ): { results: AuditResult[]; summary: BaselinedSummary | undefined } {
   if (option === undefined) return { results, summary: undefined };
   const path = resolveBaselinePath(root, option.path);
-  if (option.update) writeBaseline(path, buildBaseline(root, results));
+  if (option.update) writeBaseline(root, path, buildBaseline(root, results));
   const applied = applyBaseline(root, results, readBaseline(path));
   const dropped = applied.summary.resolved;
-  if (option.prune === true && dropped > 0) writeBaseline(path, applied.pruned);
+  if (option.prune === true && dropped > 0) writeBaseline(root, path, applied.pruned);
   const summary: BaselinedSummary = { ...applied.summary, updated: option.update, ...(option.prune === true ? { pruned: dropped } : {}) };
   return { results: applied.results, summary };
 }
