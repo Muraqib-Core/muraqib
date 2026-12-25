@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.1
+
+The bundled engine is Muraqib 1.9.1.
+
+- Muraqib no longer writes through a symbolic link that leads outside the audited project.
+- A large or unusual file no longer stalls an audit.
+- The extension page now has a two-minute video.
+
 ## 1.9.0
 
 The bundled engine is Muraqib 1.9.0: a circular import is now a warning, not an error, and some broken or unusual files no longer stop a module.
