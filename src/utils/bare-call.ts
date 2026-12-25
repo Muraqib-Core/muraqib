@@ -4,6 +4,8 @@
  * (see `maskLiteralsAndComments`) and never guesses what the callee returns: callers decide that.
  */
 
+import { parenTable } from "./source-index.js";
+
 /** Longest call (from `(` to the matching `)`) that is examined; a longer one is left alone. */
 const MAX_CALL_LENGTH = 20_000;
 
@@ -32,14 +34,8 @@ export interface BareCall {
  * @returns Index of the matching `)`, or -1
  */
 export function findClosingParen(source: string, open: number, limit: number = Number.POSITIVE_INFINITY): number {
-  let depth = 0;
-  const end = Math.min(source.length, open + limit);
-  for (let i = open; i < end; i++) {
-    const ch = source.charAt(i);
-    if (ch === "(") depth++;
-    else if (ch === ")" && --depth === 0) return i;
-  }
-  return -1;
+  const close = parenTable(source).closeOf[open] ?? -1;
+  return close !== -1 && close < open + limit ? close : -1;
 }
 
 function lineEnd(source: string, from: number): number {

@@ -2,6 +2,7 @@
  * AsyncAudit: أداة فحص ذكية لمراقبة العمليات غير المتزامنة (Asynchronous Operations).
  * تعتمد على الـ file-scanner المشترك لضمان معمارية نظيفة وخالية من التكرار.
  */
+import { memoPerSource } from "../utils/source-index.js";
 import { AsyncExportIndex } from "../utils/async-export-index.js";
 import { bareCallAt, endsStatement, findClosingParen } from "../utils/bare-call.js";
 import { collectBindings } from "../utils/declared-bindings.js";
@@ -193,17 +194,22 @@ function collectCallables(source: string): DeclaredCallables {
   return { async: asyncNames, sync: syncNames };
 }
 
+/** How many `async function name` and `const name = async` declarations the file has; one search per name and file. */
+const asyncDeclarationCount = memoPerSource((source, name: string) => {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return (
+    (source.match(new RegExp(`\\basync\\s+function\\s*\\*?\\s*${escaped}(?![\\w$])`, "g"))?.length ?? 0) +
+    (source.match(new RegExp(`\\b(?:const|let|var)\\s+${escaped}\\s*(?::[^=]+)?=\\s*async\\b`, "g"))?.length ?? 0)
+  );
+});
+
 /**
  * True when the only things that bind `name` in the file are its own async declarations: any other binding
  * (a parameter, a `const`, a destructured name, a class member, a sync function of the same name) makes a call
  * to `name` ambiguous.
  */
 function soleAsyncBinding(source: string, bindings: FileBindings, name: string): boolean {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const asyncDeclarations =
-    (source.match(new RegExp(`\\basync\\s+function\\s*\\*?\\s*${escaped}(?![\\w$])`, "g"))?.length ?? 0) +
-    (source.match(new RegExp(`\\b(?:const|let|var)\\s+${escaped}\\s*(?::[^=]+)?=\\s*async\\b`, "g"))?.length ?? 0);
-  return (bindings.declared.get(name) ?? 0) === asyncDeclarations && !bindings.imported.has(name);
+  return (bindings.declared.get(name) ?? 0) === asyncDeclarationCount(source, name) && !bindings.imported.has(name);
 }
 
 /** What may follow a call for its result not to be the value that is awaited or chained: `request(app).get(...)`. */
@@ -211,7 +217,7 @@ const MEMBER_ACCESS = /^\s*(?:\??\.|\[|\()/;
 const PROMISE_METHOD = /^\s*\.\s*(?:then|catch|finally)\s*\(/;
 
 /** Whether the file itself treats the result of `name(...)` as a promise: `await name(x)` or `name(x).then(...)`. */
-function usedAsPromise(source: string, name: "request" | "query"): boolean {
+function searchPromiseUse(source: string, name: "request" | "query"): boolean {
   for (const match of source.matchAll(new RegExp(`(?<![\\w$.])(await\\s+)?${name}\\s*\\(`, "g"))) {
     const close = findClosingParen(source, match.index + match[0].length - 1);
     if (close === -1) continue;
@@ -220,6 +226,9 @@ function usedAsPromise(source: string, name: "request" | "query"): boolean {
   }
   return false;
 }
+
+/** {@link searchPromiseUse}, once per file: it reads the whole file and every `request(` / `query(` line asks. */
+const usedAsPromise = memoPerSource(searchPromiseUse);
 
 /**
  * Evidence that the `request(...)` / `query(...)` of this file returns a promise: the only binding of the name is an
@@ -565,6 +574,15 @@ function inlineCallStatements(content: string, line: string, lineOffset: number)
   return statements;
 }
 
+/** The first non-blank line at or after `from`, trimmed (empty when there is none). */
+function nextStatementLine(lines: readonly string[], from: number): string {
+  for (let i = from; i < lines.length; i++) {
+    const trimmed = lines[i]?.trim() ?? "";
+    if (trimmed.length > 0) return trimmed;
+  }
+  return "";
+}
+
 function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
   const findings: AsyncFinding[] = [];
   const buckets: Record<FindingBucket, string[]> = {
@@ -618,8 +636,10 @@ function performAsyncAuditInternal(targetPath: string): AsyncAuditResult {
           trimmed: statement,
           isContinuation: continued,
           previousLine,
-          nextWindow: lines.slice(i, Math.min(i + 5, lines.length)).join(" "),
-          following: () => lines.slice(i + 1).find((candidate) => candidate.trim().length > 0)?.trim() ?? "",
+          get nextWindow(): string {
+            return lines.slice(i, i + 5).join(" ");
+          },
+          following: () => nextStatementLine(lines, i + 1),
           content,
           callables,
           bindings: () => (bindingsCache ??= collectBindings(content)),

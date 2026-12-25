@@ -85,7 +85,12 @@ function readMasked(root: string, errors: readonly TscError[]): { files: Map<str
 
 function spotsOf(root: string, errors: readonly TscError[]): Spot[] | string {
   const groups = new Map<string, TscError[]>();
-  for (const error of errors) groups.set(`${error.file}:${error.line}`, [...(groups.get(`${error.file}:${error.line}`) ?? []), error]);
+  for (const error of errors) {
+    const key = `${error.file}:${error.line}`;
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, [error]);
+    else group.push(error);
+  }
   const spots: Spot[] = [];
   const read = readMasked(root, errors);
   if (typeof read === "string") return read;

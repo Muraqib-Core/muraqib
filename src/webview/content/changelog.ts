@@ -8,13 +8,28 @@ export interface ChangelogRelease {
 /** Newest first. Keep the top entry in sync with `package.json` (a unit test enforces it). */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
-    version: "1.9.0",
+    version: "1.9.1",
     date: "2026-12-25",
     groups: [
       {
         title: "Security",
         items: [
           "Nothing is written through a symbolic link that leads outside the audited project: reports, the baseline, git hooks, `resolve` and `muraqib-agent` output",
+        ],
+      },
+      {
+        title: "Fixed",
+        items: ["A large or unusual file no longer stalls an audit"],
+      },
+    ],
+  },
+  {
+    version: "1.9.0",
+    date: "2026-12-25",
+    groups: [
+      {
+        title: "Security",
+        items: [
           "`--osv` checks the lockfile, including indirect and workspace dependencies, at the installed versions",
           "A baseline no longer hides a different secret that masks to the same text",
         ],
