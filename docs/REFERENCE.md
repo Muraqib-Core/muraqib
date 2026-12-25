@@ -18,7 +18,7 @@ verified_at: b665e43
 | Fact | Value |
 |------|-------|
 | Package | `@muraqib/core` |
-| Version | `1.8.0` |
+| Version | `1.9.0` |
 | License | ISC |
 | Node.js | `>=20.12.0` |
 | TypeScript (dev) | `n/a` |

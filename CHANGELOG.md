@@ -7,12 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-25
+
 ### Fixed (image paths)
 
 - `image-guard` reports paths relative to the audited project, not to the current directory. A baseline entry for an image recorded from another directory needs `--update-baseline` once.
 
 ### Security
 
+- **Nothing is written through a symbolic link that leads outside the audited project.** A repository could ship such a link to have `--output`, the HTML report, the baseline, `hook install`/`uninstall`, `resolve` or a `muraqib-agent` `--out`/`--report` overwrite a file elsewhere on the machine. Muraqib now refuses and says which path. A link that stays inside the project, and a path you choose outside it, work as before.
 - **`--osv` now checks the lockfile.** It read only the root `package.json`, so dependencies of workspaces and indirect dependencies were never checked, and a `^` range was checked at its lowest version instead of the installed one. Expect more findings. A version the root `package.json` does not declare is reported against the lockfile and gets no `resolve` plan.
 - **A baseline no longer hides a different secret** that masks to the same text. Run `--update-baseline` once to protect the entries of an existing baseline.
 
