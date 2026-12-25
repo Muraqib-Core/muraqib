@@ -4,6 +4,8 @@
  * Works on source whose strings and comments are already masked (see `maskLiteralsAndComments`).
  */
 
+import { memoPerSource } from "./source-index.js";
+
 /** How far back from `.then(` the statement start is searched; beyond it the chain is judged as a statement. A promise chain of a long route handler or a `return` several hundred lines up still fits. */
 const MAX_LOOKBACK = 30_000;
 
@@ -133,6 +135,12 @@ export function isMicrotaskDeferral(masked: string, thenIndex: number): boolean 
 /** Escapes `text` for use inside a regular expression. */
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** Whether the file assigns `receiver` a `new Promise` without a `reject` parameter; one search per name and file. */
+const settlesOnlyByResolving = memoPerSource((masked, receiver: string) => {
+  const executor = "(?:async\\s+)?(?:\\(\\s*\\w+\\s*\\)\\s*=>|\\w+\\s*=>|function\\s*\\w*\\s*\\(\\s*\\w+\\s*\\))";
+  return new RegExp(`(?<![\\w$.])${escapeRegExp(receiver)}\\s*=\\s*new\\s+Promise\\s*\\(\\s*${executor}`).test(masked);
+});
+
 /**
  * Whether the `.then(` at `thenIndex` hangs on a promise that has no way to reject: a variable or property of the
  * same file that is assigned `new Promise((resolve) => ...)` with an executor that takes no `reject` parameter
@@ -146,8 +154,7 @@ const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/
 export function receiverCannotReject(masked: string, thenIndex: number): boolean {
   const receiver = /([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*$/.exec(masked.slice(Math.max(0, thenIndex - 120), thenIndex))?.[1];
   if (receiver === undefined) return false;
-  const executor = "(?:async\\s+)?(?:\\(\\s*\\w+\\s*\\)\\s*=>|\\w+\\s*=>|function\\s*\\w*\\s*\\(\\s*\\w+\\s*\\))";
-  return new RegExp(`(?<![\\w$.])${escapeRegExp(receiver)}\\s*=\\s*new\\s+Promise\\s*\\(\\s*${executor}`).test(masked);
+  return settlesOnlyByResolving(masked, receiver);
 }
 
 /**

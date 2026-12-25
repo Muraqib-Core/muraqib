@@ -185,7 +185,11 @@ function compareFindings(a: TextFinding, b: TextFinding): number {
 export function groupByRule(findings: readonly TextFinding[]): RuleGroup[] {
   const byKey = findings.reduce((map, finding) => {
     const key = `${finding.code ?? finding.title}|${finding.severity}`;
-    return map.set(key, [...(map.get(key) ?? []), finding]);
+    // Pushed, not copied: a rule with tens of thousands of findings would make copying quadratic.
+    const members = map.get(key);
+    if (members === undefined) return map.set(key, [finding]);
+    members.push(finding);
+    return map;
   }, new Map<string, TextFinding[]>());
   const groups = [...byKey].flatMap(([key, members]) => {
     const sorted = [...members].sort(compareFindings);

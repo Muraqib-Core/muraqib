@@ -168,7 +168,12 @@ function manualNotesOf(steps: readonly PlanStep[]): ManualNote[] {
 
 function groupByClass(steps: readonly PlanStep[]): Map<FixClass, PlanStep[]> {
   const groups = new Map<FixClass, PlanStep[]>();
-  for (const step of steps) if (step.autoFixable) groups.set(step.fixClass, [...(groups.get(step.fixClass) ?? []), step]);
+  for (const step of steps) {
+    if (!step.autoFixable) continue;
+    const group = groups.get(step.fixClass);
+    if (group === undefined) groups.set(step.fixClass, [step]);
+    else group.push(step);
+  }
   return groups;
 }
 

@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Nothing is written through a symbolic link that leads outside the audited project.** A repository could ship such a link to have `--output`, the HTML report, the baseline, `hook install`/`uninstall`, `resolve` or a `muraqib-agent` `--out`/`--report` overwrite a file elsewhere on the machine. Muraqib now refuses and says which path. A link that stays inside the project, and a path you choose outside it, work as before.
 
+### Fixed
+
+- **A large or unusual file no longer stalls an audit.** Thousands of findings, or thousands of unclosed calls or blocks, took from 20 seconds to minutes; the same files now take a few seconds. Findings are unchanged.
+
 ## [1.9.0] - 2026-12-25
 
 Stricter security rules: a project that passed with 1.8.0 can now fail. See **Changed**.

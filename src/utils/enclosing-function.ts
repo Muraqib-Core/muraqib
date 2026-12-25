@@ -1,10 +1,11 @@
 /**
  * Where a statement sits: in which function (async or not) and inside which JSX attribute. Both are read from
  * the braces that are still open at a character offset of masked source (strings, comments and JSX text
- * blanked), so they are only asked for lines a rule has already flagged: the walk is linear in the offset.
+ * blanked), so they are asked for again and again: the brackets of a file are indexed once (see `source-index.ts`).
  */
 
 import { findClosingParen } from "./bare-call.js";
+import { anyBrackets, braces, fromEnclosingBraces, memoPerSource, parenTable } from "./source-index.js";
 
 /** What encloses a statement. `none` is the top level of the module. */
 export type EnclosingFunction = "async" | "sync" | "none";
@@ -20,28 +21,15 @@ const CONTROL_KEYWORDS = new Set(["if", "for", "while", "switch", "catch", "with
  * @returns Offsets of the unmatched opening braces before `offset`
  */
 export function openBracesAt(masked: string, offset: number): number[] {
+  const index = braces(masked);
   const open: number[] = [];
-  let closed = 0;
-  for (let i = Math.min(offset, masked.length) - 1; i >= 0; i--) {
-    const ch = masked[i];
-    if (ch === "}") closed++;
-    else if (ch === "{") {
-      if (closed > 0) closed--;
-      else open.push(i);
-    }
-  }
+  for (let brace = index.innermost(offset); brace !== -1; brace = index.outer(brace)) open.push(brace);
   return open;
 }
 
 /** Index of the `(` that matches the `)` at `close`, or -1. */
 function matchingParen(masked: string, close: number): number {
-  let depth = 0;
-  for (let i = close; i >= 0; i--) {
-    const ch = masked[i];
-    if (ch === ")") depth++;
-    else if (ch === "(" && --depth === 0) return i;
-  }
-  return -1;
+  return parenTable(masked).openOf[close] ?? -1;
 }
 
 /** The word that ends `text` (after trimming), or `""`. */
@@ -85,7 +73,7 @@ function arrowKind(masked: string, start: number, beforeArrow: string): "async" 
  * @param brace - Offset of the opening brace
  * @returns `"async"`, `"sync"`, or `undefined` when the block is not a function body
  */
-function functionBodyKind(masked: string, brace: number): "async" | "sync" | undefined {
+function readFunctionBodyKind(masked: string, brace: number): "async" | "sync" | undefined {
   const start = Math.max(0, brace - HEADER_CHARS);
   const head = masked.slice(start, brace).trimEnd();
   if (head.endsWith("=>")) return arrowKind(masked, start, head.slice(0, -2));
@@ -102,6 +90,11 @@ function functionBodyKind(masked: string, brace: number): "async" | "sync" | und
   return lastWord(beforeParams.slice(0, beforeParams.length - name.length)) === "async" ? "async" : "sync";
 }
 
+/** {@link readFunctionBodyKind}, read once per brace: every statement inside a block asks about the same one. */
+const functionBodyKind = memoPerSource(readFunctionBodyKind);
+
+const enclosingBodyKind = fromEnclosingBraces(functionBodyKind);
+
 /**
  * The function whose body contains `offset`: `async`, `sync` (an ordinary function, arrow or method), or `none` at
  * the top level of the module. Blocks that are not functions (`if`, `for`, `try`, object literals, JSX
@@ -112,15 +105,15 @@ function functionBodyKind(masked: string, brace: number): "async" | "sync" | und
  * @returns What encloses the statement
  */
 export function enclosingFunction(masked: string, offset: number): EnclosingFunction {
-  for (const brace of openBracesAt(masked, offset)) {
-    const kind = functionBodyKind(masked, brace);
-    if (kind !== undefined) return kind;
-  }
-  return "none";
+  return enclosingBodyKind(masked, offset) ?? "none";
 }
 
 /** Header of a block that only describes types: `interface X extends Y`, `declare namespace N`, `type X = {` or `type X = A & {`. */
 const TYPE_BLOCK_HEADER = /(?:^|[\s;}])(?:interface\s+[A-Za-z_$][\w$]*[^{;]*|declare\s+(?:namespace|module|global)\b[^{;]*|type\s+[A-Za-z_$][\w$]*[^=;{]*=[^;{]*)$/;
+
+const insideTypeBlock = fromEnclosingBraces((masked, brace) =>
+  TYPE_BLOCK_HEADER.test(masked.slice(Math.max(0, brace - HEADER_CHARS), brace).trimEnd()) ? true : undefined,
+);
 
 /**
  * Whether `offset` is inside an `interface`, a `declare namespace/module/global` or an object type of a `type` alias:
@@ -131,7 +124,7 @@ const TYPE_BLOCK_HEADER = /(?:^|[\s;}])(?:interface\s+[A-Za-z_$][\w$]*[^{;]*|dec
  * @returns `true` inside a type-only block
  */
 export function insideTypeDeclaration(masked: string, offset: number): boolean {
-  return openBracesAt(masked, offset).some((brace) => TYPE_BLOCK_HEADER.test(masked.slice(Math.max(0, brace - HEADER_CHARS), brace).trimEnd()));
+  return insideTypeBlock(masked, offset) ?? false;
 }
 
 /** Longest parameter list followed when checking for a declaration signature, in characters. */
@@ -157,6 +150,10 @@ export function isDeclarationSignature(masked: string, offset: number): boolean 
 /** `name=` right before a brace: a JSX attribute (`onClick={`), not a declaration (`const x = {`). */
 const ATTRIBUTE_BEFORE_BRACE = /(?:^|[\s"'}\])])[A-Za-z_][\w:-]*=$/;
 
+const insideAttributeBrace = fromEnclosingBraces((masked, brace) =>
+  ATTRIBUTE_BEFORE_BRACE.test(masked.slice(Math.max(0, brace - 80), brace)) ? true : undefined,
+);
+
 /**
  * Whether `offset` is inside a JSX attribute value (`onClick={() => { ... }}`, `render={...}`): an open `{`
  * that directly follows `name=`. Used so that a handler passed as a prop is not read as nested callbacks.
@@ -166,7 +163,7 @@ const ATTRIBUTE_BEFORE_BRACE = /(?:^|[\s"'}\])])[A-Za-z_][\w:-]*=$/;
  * @returns `true` inside an attribute container
  */
 export function insideJsxAttribute(masked: string, offset: number): boolean {
-  return openBracesAt(masked, offset).some((brace) => ATTRIBUTE_BEFORE_BRACE.test(masked.slice(Math.max(0, brace - 80), brace)));
+  return insideAttributeBrace(masked, offset) ?? false;
 }
 
 /** The end of a header whose brace opens a block of statements without being a function: `if (x)`, `else`, `try`. */
@@ -181,17 +178,8 @@ const BLOCK_HEADER_END = /(?:\)|=>|(?:^|[^\w$.])(?:else|try|finally|do))$/;
  * @returns `true` when a statement can stand there
  */
 export function isStatementPosition(masked: string, offset: number): boolean {
-  let closed = 0;
-  for (let i = offset - 1; i >= 0; i--) {
-    const ch = masked.charAt(i);
-    if (ch === ")" || ch === "]" || ch === "}") closed++;
-    else if (ch === "(" || ch === "[" || ch === "{") {
-      if (closed > 0) closed--;
-      else {
-        if (ch !== "{") return false;
-        return functionBodyKind(masked, i) !== undefined || BLOCK_HEADER_END.test(masked.slice(Math.max(0, i - HEADER_CHARS), i).trimEnd());
-      }
-    }
-  }
-  return true;
+  const open = anyBrackets(masked).innermost(offset);
+  if (open === -1) return true;
+  if (masked.charAt(open) !== "{") return false;
+  return functionBodyKind(masked, open) !== undefined || BLOCK_HEADER_END.test(masked.slice(Math.max(0, open - HEADER_CHARS), open).trimEnd());
 }

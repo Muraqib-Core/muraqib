@@ -17,6 +17,10 @@ export const CHANGELOG: readonly ChangelogRelease[] = [
           "Nothing is written through a symbolic link that leads outside the audited project: reports, the baseline, git hooks, `resolve` and `muraqib-agent` output",
         ],
       },
+      {
+        title: "Fixed",
+        items: ["A large or unusual file no longer stalls an audit"],
+      },
     ],
   },
   {
