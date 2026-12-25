@@ -63,6 +63,8 @@ muraqib audit --report -o "$GITHUB_STEP_SUMMARY"  # Markdown security scorecard
 | `-q`, `--quiet` | Text report: only critical and error findings (grouped by rule), then one summary line. Works with `--all` and `--max-lines`; exit codes are unchanged |
 | `-v, --verbose` | Verbose logging |
 
+A `--modules`, `--skip-modules` or `--format` value that matches nothing is a usage error (exit 2), as is a filter that leaves no module to run.
+
 #### Baseline: adopt Muraqib on an existing project
 
 A project with years of findings cannot fix them all before it turns on a CI gate. A baseline is a snapshot of today's findings: later runs hide what the snapshot accepts and fail only on what is new.

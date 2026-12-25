@@ -1,16 +1,16 @@
-![Security Score](https://img.shields.io/badge/security%20score-11%2F100%20(F)-red)
+![Security Score](https://img.shields.io/badge/security%20score-17%2F100%20(F)-red)
 
 # Muraqib Security Scorecard
 
-**Overall score: 11/100 (grade F)**
+**Overall score: 17/100 (grade F)**
 
 ## Severity breakdown
 
 | Severity | Findings | Penalty |
 | --- | ---: | ---: |
 | Critical | 1 | -25 |
-| High | 4 | -40 |
-| Medium | 6 | -24 |
+| High | 3 | -30 |
+| Medium | 7 | -28 |
 | Low | 0 | 0 |
 
 _3 informational finding(s) are not scored._
@@ -20,7 +20,7 @@ _3 informational finding(s) are not scored._
 | Domain | Score | Grade | Critical / High / Medium / Low |
 | --- | ---: | :---: | :---: |
 | Security | 59/100 | F | 1 / 1 / 1 / 0 |
-| Dependencies | 76/100 | C | 0 / 2 / 1 / 0 |
+| Dependencies | 82/100 | B | 0 / 1 / 2 / 0 |
 | Code Quality | 74/100 | C | 0 / 1 / 4 / 0 |
 
 ## Blocking findings
@@ -28,7 +28,6 @@ _3 informational finding(s) are not scored._
 - **Critical** · Hardcoded secret (`src/server.ts:4`) · `secret-guard`
 - **High** · Compatibility Issue · `compatibility-guard`
 - **High** · Async Pattern Issue (`src/users.ts:4`) · `async-guard`
-- **High** · Circular dependency (`src/helper.ts`) · `dependency-guard`
 - **High** · SQL built by string concatenation (`src/server.ts:9`) · `security-patterns-guard`
 
 ## Method

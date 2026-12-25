@@ -58,6 +58,9 @@ const WORK_BUDGET_FACTOR = 32;
  */
 const WORK_BUDGET_BASE = MAX_ELEMENT_SPAN;
 
+/** Deepest element nesting followed. The scanner is recursive, so a file nested far beyond real code would overflow the stack. */
+const MAX_ELEMENT_DEPTH = 500;
+
 class Scanner {
   /** Text ranges to blank. A range is only kept once its element is known to be closed. */
   private readonly ranges: Array<[number, number]> = [];
@@ -70,6 +73,7 @@ class Scanner {
 
   /** Wasted work after which no further `<` is taken for the start of an element. */
   private readonly budget: number;
+  private nesting = 0;
 
   constructor(private readonly source: string) {
     this.budget = WORK_BUDGET_FACTOR * source.length + WORK_BUDGET_BASE;
@@ -177,7 +181,7 @@ class Scanner {
         }
         this.ranges.length = mark;
         // The failed attempt already includes the failed attempts nested in it, so they are replaced, not added.
-        this.wasted = wastedBefore + (this.work - workBefore);
+        this.wasted = Math.max(this.wasted, wastedBefore + (this.work - workBefore));
       }
       if (ch === "{") depth++;
       else if (ch === "}") {
@@ -195,6 +199,18 @@ class Scanner {
 
   /** Scans the element that opens at `open` (`<`); returns the index just past its end, or -1 when it is not closed. */
   private element(open: number, limit: number): number {
+    if (this.nesting >= MAX_ELEMENT_DEPTH) {
+      // Give up on JSX for the rest of the file, as an exhausted work budget does.
+      this.wasted = Number.POSITIVE_INFINITY;
+      return -1;
+    }
+    this.nesting++;
+    const end = this.elementBody(open, limit);
+    this.nesting--;
+    return end;
+  }
+
+  private elementBody(open: number, limit: number): number {
     const tag = this.tag(open);
     if (tag === undefined) return -1;
     if (tag.selfClosing) return tag.end;

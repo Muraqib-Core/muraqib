@@ -29,7 +29,7 @@ export class DockerGuard extends BaseGuard {
    */
   async execute(): Promise<AuditResult> {
     const root = this.options.projectRoot ?? process.cwd();
-    const project = createProjectContext(root);
+    const project = createProjectContext(root, { tolerateInvalidPackageJson: true });
     const scanner = new DockerScanner(undefined, this.options.nativeValidation ?? false);
     const scanContext = {
       projectPath: project.projectPath,

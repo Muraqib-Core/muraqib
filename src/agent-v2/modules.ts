@@ -26,12 +26,12 @@ export const KNOWN_MODULES: readonly string[] = [
  * @param values - The `--module` values as typed
  * @returns A usage error that names the valid modules, or `undefined` when every value matches one
  */
-export function unknownModuleMessage(values: readonly string[]): string | undefined {
+export function unknownModuleMessage(values: readonly string[], known: readonly string[] = KNOWN_MODULES): string | undefined {
   const unknown = values.filter((value) => {
     const wanted = value.trim().toLowerCase();
-    return wanted === "" || !KNOWN_MODULES.some((name) => name.includes(wanted));
+    return wanted === "" || !known.some((name) => name.includes(wanted));
   });
   if (unknown.length === 0) return undefined;
   const label = unknown.length === 1 ? "module" : "modules";
-  return `Unknown ${label}: ${unknown.map((v) => (v.trim() === "" ? '""' : v)).join(", ")}. Valid modules: ${KNOWN_MODULES.join(", ")} (a part of a name works, for example "secret")`;
+  return `Unknown ${label}: ${unknown.map((v) => (v.trim() === "" ? '""' : v)).join(", ")}. Valid modules: ${known.join(", ")} (a part of a name works, for example "secret")`;
 }

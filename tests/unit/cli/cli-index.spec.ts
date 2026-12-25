@@ -233,8 +233,8 @@ describe("CLI entry (runCli)", () => {
     expect(out.join("\n")).toContain("Audit completed successfully");
   });
 
-  test("ignores an unsupported --format value", async () => {
-    expect(await runCli(["-p", dir, "--format", "yaml"])).toBe(0);
+  test("refuses an unsupported --format value", async () => {
+    expect(await runCli(["-p", dir, "--format", "yaml"])).toBe(2);
   });
 
   test("runs the scan layer when --osv, --docker or --ai-advisory is given", async () => {

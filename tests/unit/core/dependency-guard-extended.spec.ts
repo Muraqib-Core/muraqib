@@ -398,7 +398,7 @@ describe("dependency-guard (import graph, lock files, patterns)", () => {
         "DEPENDENCY_DEPRECATED_API",
         "DEPENDENCY_DUPLICATE_PACKAGE",
       ]);
-      expect(byCode.get("DEPENDENCY_CIRCULAR")?.severity).toBe("error");
+      expect(byCode.get("DEPENDENCY_CIRCULAR")?.severity).toBe("warning");
       expect(byCode.get("DEPENDENCY_CIRCULAR")?.location?.file).toBe("src/a.ts");
       expect(byCode.get("DEPENDENCY_DEPRECATED_API")?.severity).toBe("warning");
       expect(byCode.get("DEPENDENCY_DEPRECATED_API")?.location?.file).toBe("src/a.ts");

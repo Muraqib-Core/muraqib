@@ -18,7 +18,7 @@ verified_at: b665e43
 | Fact | Value |
 |------|-------|
 | Package | `@muraqib/core` |
-| Version | `1.8.0` |
+| Version | `1.9.0` |
 | License | ISC |
 | Node.js | `>=20.12.0` |
 | TypeScript (dev) | `n/a` |
@@ -75,7 +75,7 @@ Run `muraqib --help` for the description of each flag.
 | `CompatibilityGuard` | `src/core/compatibility-guard.ts` | Validates dependency compatibility: Node.js engine ranges, end-of-life runtimes and peer dependencies. Severity levels used: error. |
 | `ConfigGuard` | `src/core/config-guard.ts` | Validates configuration and environment files: missing or invalid variables and unsafe settings. Severity levels used: critical, error, warning, info (config `low` maps to info). |
 | `DeadCodeGuard` | `src/rules/dead-code-guard.ts` | Dead code guard class. Detects empty functions, unreachable branches and unused exports. Severity levels used: warning. |
-| `DependencyGuard` | `src/core/dependency-guard.ts` | Analyses dependencies for circular imports, duplicate and outdated packages, and deprecated APIs. Severity levels used: info (duplicate packages), warning, error. |
+| `DependencyGuard` | `src/core/dependency-guard.ts` | Analyses dependencies for circular imports, duplicate and outdated packages, and deprecated APIs. Severity levels used: info (duplicate packages), warning. |
 | `DockerGuard` | `src/core/docker-guard.ts` | Guard-layer adapter over the scan layer's DockerScanner (Dockerfile, compose, .dockerignore rules). Replaces the earlier naive string-matching implementation. |
 | `EnvDocsGuard` | `src/core/env-docs-guard.ts` | Guard that reports environment variables read in source but missing from `.env.example`. |
 | `EnvGuard` | `src/core/env-guard.ts` | Validates the process environment (DATABASE_URL, PORT, cache settings and any presets) with the env engine. Severity levels used: error. |
@@ -135,7 +135,7 @@ Run `muraqib --help` for the description of each flag.
 | `ConfigGuard` | Validates configuration and environment files: missing or invalid variables and unsafe settings. Severity levels used: critical, error, warning, info (config `low` maps to info). | `src/core/config-guard.ts` |
 | `CustomEngine` | Custom Validation Engine - Flexible validation for user-defined schemas | `src/guard/engines/custom-engine.ts` |
 | `DeadCodeGuard` | Dead code guard class. Detects empty functions, unreachable branches and unused exports. Severity levels used: warning. | `src/rules/dead-code-guard.ts` |
-| `DependencyGuard` | Analyses dependencies for circular imports, duplicate and outdated packages, and deprecated APIs. Severity levels used: info (duplicate packages), warning, error. | `src/core/dependency-guard.ts` |
+| `DependencyGuard` | Analyses dependencies for circular imports, duplicate and outdated packages, and deprecated APIs. Severity levels used: info (duplicate packages), warning. | `src/core/dependency-guard.ts` |
 | `DockerGuard` | Guard-layer adapter over the scan layer's DockerScanner (Dockerfile, compose, .dockerignore rules). Replaces the earlier naive string-matching implementation. | `src/core/docker-guard.ts` |
 | `EnvGuard` | Validates the process environment (DATABASE_URL, PORT, cache settings and any presets) with the env engine. Severity levels used: error. | `src/core/env-guard.ts` |
 | `GuardFactory` | Guard factory class. | `src/core/guard-factory.ts` |

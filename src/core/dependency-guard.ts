@@ -260,7 +260,7 @@ function performDependencyAuditInternal(targetPath: string): DependencyAuditResu
     const first = cycle[0];
     findings.push({
       code: "DEPENDENCY_CIRCULAR",
-      severity: "error",
+      severity: "warning",
       message,
       ...(first === undefined ? {} : { file: first }),
     });
@@ -329,7 +329,7 @@ function typeOnlyNote(result: DependencyAuditResult): string {
 
 /**
  * Analyses dependencies for circular imports, duplicate and outdated packages, and deprecated APIs.
- * Severity levels used: info (duplicate packages), warning, error.
+ * Severity levels used: info (duplicate packages), warning.
  */
 export class DependencyGuard extends BaseGuard {
   private options: DependencyAuditOptions;

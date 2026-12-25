@@ -1,8 +1,8 @@
 /**
  * CLI command runners: audit (plain and guided), agent, scan-layer delegation.
  */
-import { writeFileSync } from "fs";
-import { resolve } from "path";
+import { mkdirSync, writeFileSync } from "fs";
+import { resolve, dirname } from "path";
 import type { CliOptions, AuditReport, OutputFormat } from "./types.js";
 import { formatReport } from "./formatters.js";
 import { advisoryText } from "./advisory.js";
@@ -46,7 +46,7 @@ async function runAgentCommand(options: ExtendedCliOptions): Promise<number> {
     noIgnore: options.noIgnore,
   });
   const json = JSON.stringify(report, null, 2);
-  if (options.output) writeFileSync(resolve(process.cwd(), options.output), json);
+  if (options.output) writeReportFile(resolve(process.cwd(), options.output), json);
   else console.log(json);
   return report.exitCode ?? (report.verdict === "fail" ? 1 : 0);
 }
@@ -130,6 +130,12 @@ async function loadInteractiveUi(options: ExtendedCliOptions, load: InteractiveU
   return ui;
 }
 
+/** Writes a report, creating the folder of `--output` when it does not exist yet. */
+function writeReportFile(path: string, content: string): void {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, content);
+}
+
 /** Writes the formatted report to `--output`, or prints it; the guided UI shows it itself when there is no file. */
 async function deliverReport(
   ui: InteractiveUi | null,
@@ -142,7 +148,7 @@ async function deliverReport(
     if (options.interactive === true) await offerFollowUps(ui, report);
   } else if (options.output) {
     const outputPath = resolve(process.cwd(), options.output);
-    writeFileSync(outputPath, formatted);
+    writeReportFile(outputPath, formatted);
     if (options.verbose) {
       console.log(`✅ Report saved to: ${outputPath}`);
     }
@@ -163,6 +169,12 @@ function announceBaselineWrite(options: ExtendedCliOptions, report: AuditReport)
 function announceUnshownAdvisory(format: OutputFormat | undefined, report: AuditReport): void {
   if ((format !== "csv" && format !== "sarif") || advisoryText(report.modules) === undefined) return;
   console.error(`[muraqib] AI advisory: advice was received, but the ${format} format cannot hold it, so it is not in the report. Use --format text, json, md or html.`);
+}
+
+/** Whether a module filter left nothing to run: nothing was checked then, so the run must not pass. */
+function selectedNothing(options: ExtendedCliOptions, report: AuditReport): boolean {
+  const filtered = Boolean(options.modules?.length || options.skipModules?.length);
+  return filtered && Object.keys(report.modules).length === 0;
 }
 
 /** Runs the default audit command: optional guided prompts, the audit itself and report output. */
@@ -189,6 +201,11 @@ async function runAuditCommand(options: ExtendedCliOptions, load: InteractiveUiL
   const report = ui
     ? await ui.withSpinner("Running audit modules...", () => createAuditReport(auditOptions))
     : await createAuditReport(auditOptions);
+
+  if (!ui && selectedNothing(options, report)) {
+    console.error("❌ Error: no module ran, so nothing was checked. A URL module needs --url or --security-url; 'scan' needs --osv, --docker or --env.");
+    return 2;
+  }
 
   await deliverReport(ui, options, report, formatReport(report, auditOptions.format, { all: options.all, maxLines: options.maxLines, quiet: options.quiet }));
 
