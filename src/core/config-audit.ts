@@ -6,7 +6,7 @@ import { outsideProjectCheck, readDirEntries } from "../shared/fs-safe.js";
 import { dirname, join, relative, resolve } from "path";
 import { findApps, ROOT_APP } from "../utils/find-apps.js";
 import { recordSkippedFile } from "../utils/skipped-files.js";
-import { inheritedFrom, looseReferences, readCompilerOptions } from "./helpers/tsconfig-parser.js";
+import { inheritedFrom, looseReferences, readCompilerOptions, referencesTurningOff } from "./helpers/tsconfig-parser.js";
 import { strictByDefault } from "./helpers/typescript-version.js";
 import type { ConfigAuditResult, ConfigIssue } from "./config-types.js";
 import { checkEnvFiles } from "./config-env-files.js";
@@ -304,6 +304,24 @@ function checkTsconfigSettings(
   sink.issues.push(...issues.map((issue) => (pointsElsewhere && issue.setting === "strict" ? { ...issue, suggestion: strictReferencesSuggestion(root, loose) } : issue)));
 }
 
+/**
+ * `noImplicitAny: false` in a config that only a solution file (`files: []` with `references`) leads to. It is a warning,
+ * not the error it is in `tsconfig.json`: these files were not read before, and a project that passed keeps passing.
+ */
+function checkReferencedSettings(configPath: string, root: string, sink: AuditSink): void {
+  const isOutside = outsideProjectCheck(root);
+  if (!existsSync(configPath) || isOutside(configPath)) return;
+  const rule = TSCONFIG_RULES.find(({ issue }) => issue.setting === "noImplicitAny");
+  if (rule === undefined) return;
+  const reported = new Set(sink.issues.filter((issue) => issue.setting === rule.issue.setting).map((issue) => resolve(root, issue.file)));
+  for (const source of referencesTurningOff(configPath, "noImplicitAny", isOutside)) {
+    if (reported.has(source)) continue;
+    const file = toPosix(relative(root, source));
+    sink.issues.push({ type: "unsafe_setting", ...rule.issue, severity: "medium", file });
+    sink.reports.push(`⚠️ Implicit any types allowed in ${file}`);
+  }
+}
+
 /** Applies the setting rules to the already-parsed package.json. */
 function checkPackageSettings(pkg: PackageJson | undefined, sink: AuditSink, root: string): void {
   if (pkg !== undefined) {
@@ -438,6 +456,7 @@ export function performConfigAuditInternal(projectRoot?: string): ConfigAuditRes
   const nestedApps = apps.includes(ROOT_APP) ? [] : apps;
   if (nestedApps.length > 0) auditSplitProject(root, nestedApps, sink, configFiles);
   else auditRoot(root, sink, configFiles);
+  for (const app of [ROOT_APP, ...nestedApps]) checkReferencedSettings(join(root, app, "tsconfig.json"), root, sink);
   checkEnvFiles(root, sink.issues, sink.reports, nestedApps);
 
   const { issues, reports } = sink;

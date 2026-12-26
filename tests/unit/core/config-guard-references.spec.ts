@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { auditExitCode } from "../../../src/core/audit-exit-code.js";
 import { ConfigGuard } from "../../../src/core/config-guard.js";
 import type { AuditIssue } from "../../../src/core/types.js";
 import { fingerprintIssue } from "../../../src/orchestrator/baseline.js";
@@ -101,6 +102,70 @@ describe("ConfigGuard and tsconfig references", () => {
     fs.symlinkSync(path.join(base, "outside.json"), path.join(project, "tsconfig.app.json"));
     write("tsconfig.json", solution("./tsconfig.app.json"));
     expect(await titles()).toEqual(WARNING);
+  });
+
+  describe("noImplicitAny: false behind a solution file", () => {
+    const ANY = { compilerOptions: { strict: true, noImplicitAny: false } };
+    const found = async (): Promise<string[]> => (await audit()).map((issue) => `${issue.severity} ${issue.title.replace("Configuration Issue: ", "")} @ ${issue.location?.file}`);
+    const at = (file: string): string => `warning ${file} › noImplicitAny @ ${file}`;
+
+    it("is a warning at the config that writes it, so the run still passes", async () => {
+      write("tsconfig.json", solution("./tsconfig.app.json", "./tsconfig.node.json"));
+      write("tsconfig.app.json", ANY);
+      write("tsconfig.node.json", STRICT);
+      expect(await found()).toEqual([at("tsconfig.app.json")]);
+      expect(auditExitCode([await new ConfigGuard({ projectRoot: project }).run()], "error")).toBe(0);
+    });
+
+    it("names a shared base once, and the last base that writes it", async () => {
+      write("tsconfig.json", solution("./a.json", "./b.json", "./c.json"));
+      write("base.json", ANY);
+      write("other.json", { compilerOptions: { noImplicitAny: true } });
+      write("a.json", { extends: "./base.json" });
+      write("b.json", { extends: ["./other.json", "./base.json"], compilerOptions: { jsx: "react" } });
+      write("c.json", { extends: ["./base.json", "./other.json"] });
+      expect(await found()).toEqual([at("base.json")]);
+    });
+
+    it("stays an error in tsconfig.json itself, without a second finding for configs that extend it", async () => {
+      write("tsconfig.json", { ...solution("./a.json"), compilerOptions: { noImplicitAny: false } });
+      write("a.json", { extends: "./tsconfig.json", include: ["src"], compilerOptions: { strict: true } });
+      expect(await found()).toEqual(["error tsconfig.json › noImplicitAny @ tsconfig.json"]);
+    });
+
+    it("says nothing when the setting is on or missing, the config is unreadable, or tsconfig.json compiles files itself", async () => {
+      write("tsconfig.json", solution("./a.json", "./b.json"));
+      write("a.json", { compilerOptions: { strict: true, noImplicitAny: true } });
+      write("b.json", STRICT);
+      expect(await found()).toEqual([]);
+      write("b.json", "{ broken");
+      expect(await titles()).toEqual(WARNING);
+      write("b.json", ANY);
+      write("tsconfig.json", { ...solution("./b.json"), include: ["src"], compilerOptions: { strict: true } });
+      expect(await found()).toEqual([]);
+    });
+
+    it.skipIf(process.platform === "win32")("does not read a config that links outside the project", async () => {
+      fs.writeFileSync(path.join(base, "outside.json"), JSON.stringify(ANY));
+      fs.symlinkSync(path.join(base, "outside.json"), path.join(project, "a.json"));
+      write("tsconfig.json", solution("./a.json"));
+      expect(await titles()).toEqual(WARNING);
+    });
+
+    it("has the path from the project root in a split project, and one finding per file", async () => {
+      fs.rmSync(path.join(project, "package.json"));
+      for (const app of ["backend", "frontend"]) write(`${app}/package.json`, CLEAN);
+      write("backend/tsconfig.json", ANY);
+      write("frontend/tsconfig.json", solution("./tsconfig.app.json", "../shared"));
+      write("frontend/tsconfig.app.json", ANY);
+      write("shared/tsconfig.json", ANY);
+      write("tsconfig.json", solution("./backend", "./frontend"));
+      expect(await found()).toEqual([
+        "error backend/tsconfig.json › noImplicitAny @ backend/tsconfig.json",
+        at("frontend/tsconfig.app.json"),
+        at("shared/tsconfig.json"),
+      ]);
+    });
   });
 
   describe("in a split project", () => {
