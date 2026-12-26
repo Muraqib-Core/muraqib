@@ -10,6 +10,7 @@ import { TERMINAL_MARK } from "../shared/brand.js";
 import { formatSarif } from "./sarif.js";
 import { formatMarkdown } from "./scorecard-markdown.js";
 import { formatNotAnalysedLines } from "../orchestrator/not-analysed.js";
+import { formatUncheckedPackages } from "../orchestrator/project-packages.js";
 import { formatSkippedLine } from "../utils/skipped-files.js";
 import { countModuleStates, moduleRunStatus, severityKeyLines } from "./module-status.js";
 import { DEFAULT_FIX_FIRST, DEFAULT_MAX_LINES, collectFindings, renderFindings, renderQuiet } from "./text-report.js";
@@ -81,6 +82,8 @@ function summaryLines(report: AuditReport, merged: number): string[] {
   const skippedLine = formatSkippedLine(report.skipped);
   if (skippedLine !== undefined) lines.push(`  ${skippedLine}`);
   for (const line of formatNotAnalysedLines(report.notAnalysed)) lines.push(`  ${line}`);
+  const uncheckedLine = formatUncheckedPackages(report.uncheckedPackages);
+  if (uncheckedLine !== undefined) lines.push(`  ${uncheckedLine}`);
   const states = countModuleStates(report.modules);
   if (states.ran + states.skipped + states.failed > 0) {
     lines.push(`  Modules:       ${states.ran} ran, ${states.skipped} skipped, ${states.failed} failed`);

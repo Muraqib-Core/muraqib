@@ -100,7 +100,7 @@ export function buildAgentReport(
 export async function runAuditForAgent(options: AgentAuditOptions = {}): Promise<AgentReport> {
   const projectRoot = options.projectRoot ?? process.cwd();
   try {
-    const { results, aiAdvisory, ignored, skipped, notAnalysed } = await collectAuditResults({
+    const { results, aiAdvisory, ignored, skipped, notAnalysed, uncheckedPackages } = await collectAuditResults({
       projectRoot,
       modules: options.modules,
       skipModules: options.skipModules,
@@ -109,7 +109,8 @@ export async function runAuditForAgent(options: AgentAuditOptions = {}): Promise
       scan: Boolean(options.osv || options.docker || options.aiAdvisory),
       aiAdvisory: options.aiAdvisory,
     });
-    return buildAgentReport(projectRoot, results, options, aiAdvisory, ignored, skipped, notAnalysed);
+    const report = buildAgentReport(projectRoot, results, options, aiAdvisory, ignored, skipped, notAnalysed);
+    return uncheckedPackages === undefined ? report : { ...report, uncheckedPackages };
   } catch (error) {
     return {
       schemaVersion: AGENT_REPORT_SCHEMA_VERSION,

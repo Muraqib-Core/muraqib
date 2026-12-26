@@ -1,6 +1,7 @@
 import type { FailOnLevel } from "../core/audit-exit-code.js";
 import type { BaselinedSummary } from "../orchestrator/baseline.js";
 import type { NotAnalysedSummary } from "../orchestrator/not-analysed.js";
+import type { UncheckedPackages } from "../orchestrator/project-packages.js";
 import type { SkippedSummary } from "../utils/skipped-files.js";
 
 /**
@@ -50,6 +51,8 @@ export interface AuditReport {
   skipped?: SkippedSummary;
   /** Present only when a module did not analyse some project source files (a `.js` file for `async-guard`). Information, never an issue. */
   notAnalysed?: NotAnalysedSummary;
+  /** Present only when nested packages exist whose `package.json` and `tsconfig.json` were not checked. Information, never an issue. */
+  uncheckedPackages?: UncheckedPackages;
   /** Effective policy outcome; 3 means a scanner failed. */
   exitCode?: 0 | 1 | 3;
 }

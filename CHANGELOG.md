@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`muraqib-agent fix` is easier to read.** The report has the logo, titled sections (Fixes, Your decision, Summary) and a blank line between fixes. In a terminal, long lines are wrapped, commands to copy are on their own lines, a repeated "checked:" line is shown once, and the brand colours are used; piped output is not wrapped or coloured.
 
+### Added
+
+- **The report says when packages of a monorepo were not checked.** With a `package.json` at the root, `config-guard` and `compatibility-guard` read the root one only, and the report did not say so. The summary now has a line such as `ℹ️ 2 packages not checked by compatibility-guard, config-guard: apps/web, packages/api`, and the JSON reports have `uncheckedPackages`. Findings, score and exit code do not change.
+
 ### Changed
 
 - **A hardcoded password of a remote database is now `critical`, not `warning`.** A connection URL, or a database configuration object with `host` and `password`, fails the run and blocks the commit when the host is public and the password looks real. Local hosts, private networks, Docker service names, weak passwords and placeholders stay as they were, and so do tests, examples and docs. A project that passed can now fail. Findings accepted in a baseline stay accepted; in CI, `muraqib-ignore-secret` does not silence a `critical` secret (see the steps in `docs/guards.md`).
@@ -28,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Workspace patterns that lead outside the project (`/**`, `../*`) are ignored; they could make Muraqib search the whole disk.
 - **`dependency-guard` checks the lock file of every app in a split project.** When the root has no `package.json` (`backend/`, `frontend/`), duplicate packages were never looked for and the report did not say so. They are now reported as `info` at their own file, such as `backend/package-lock.json`; the score and the default exit code do not change.
 - A `tsconfig.json` that only points to other configs with `references` (Vite, shadcn) is no longer told that strict mode is disabled when every referenced config turns it on. When one does not, the suggestion names it.
 - A PHP project with a `composer.json` beside its `package.json` is no longer told that it has no `test` script.

@@ -123,3 +123,7 @@ Append-only. Newest entries at the bottom.
 ## [2026-12-26] update | hidden values
 
 - [[secret-detection]], [[cli]]: assigned secret values are hidden completely; older baselines keep matching.
+
+## [2026-12-26] update | packages not checked
+
+- [[cli-routing]], [[cli]], [[limitations]]: the summary names the packages of a monorepo whose settings were not checked.

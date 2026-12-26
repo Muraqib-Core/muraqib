@@ -10,6 +10,7 @@ import { applyBaseline, buildBaseline, readBaseline, resolveBaselinePath, writeB
 import { runScanAudit } from "../scan/bridge.js";
 import { withIgnoreDisabled } from "../utils/muraqib-ignore.js";
 import { findNotAnalysed, type NotAnalysedSummary } from "./not-analysed.js";
+import { findUncheckedPackages, type UncheckedPackages } from "./project-packages.js";
 import { collectSkippedFiles, type SkippedSummary } from "../utils/skipped-files.js";
 import type { AuditResult } from "../core/types.js";
 import type { ValidationEngineName } from "../scan/guard/core/engine-detector.js";
@@ -47,6 +48,8 @@ export interface CollectedResults {
   skipped: SkippedSummary | undefined;
   /** Per module, the project source files it did not analyse (`.js` for `async-guard`, ...); `undefined` when none. Not an issue. */
   notAnalysed: NotAnalysedSummary | undefined;
+  /** Nested packages whose settings no module looked at. */
+  uncheckedPackages: UncheckedPackages | undefined;
 }
 
 /**
@@ -103,8 +106,10 @@ async function collect(options: CollectOptions): Promise<CollectedResults> {
   }
   const filtered = applyMuraqibIgnore(root, results);
   const baselined = applyBaselineOption(root, filtered.results, options.baseline);
-  const notAnalysed = findNotAnalysed(root, baselined.results.map((r) => r.module));
-  return { results: baselined.results, aiAdvisory, ignored: filtered.ignored, baselined: baselined.summary, skipped: skippedFiles, notAnalysed };
+  const ran = baselined.results.map((r) => r.module);
+  const notAnalysed = findNotAnalysed(root, ran);
+  const uncheckedPackages = findUncheckedPackages(root, ran);
+  return { results: baselined.results, aiAdvisory, ignored: filtered.ignored, baselined: baselined.summary, skipped: skippedFiles, notAnalysed, uncheckedPackages };
 }
 
 /** The scan layer runs the Docker rules too; a finding `docker-guard` already reported is not counted again. */

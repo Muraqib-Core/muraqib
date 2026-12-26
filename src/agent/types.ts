@@ -1,6 +1,7 @@
 import type { FailOnLevel } from "../core/audit-exit-code.js";
 import type { ScanAuditMetadata } from "../core/types.js";
 import type { NotAnalysedSummary } from "../orchestrator/not-analysed.js";
+import type { UncheckedPackages } from "../orchestrator/project-packages.js";
 import type { SkippedSummary } from "../utils/skipped-files.js";
 
 /**
@@ -54,6 +55,8 @@ export interface AgentReport {
   skipped?: SkippedSummary;
   /** Present only when a module did not analyse some project source files: per module, `files` and per-extension counts (`async-guard: { files: 12, extensions: { js: 12 } }`). Not an issue and not counted. Added in 1.3. */
   notAnalysed?: NotAnalysedSummary;
+  /** Present only when nested packages exist whose `package.json` and `tsconfig.json` were not checked. Information, never an issue. */
+  uncheckedPackages?: UncheckedPackages;
   aiAdvisory?: string;
   error?: string;
 }
