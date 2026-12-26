@@ -1,0 +1,155 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { ConfigGuard } from "../../../src/core/config-guard.js";
+import type { AuditIssue } from "../../../src/core/types.js";
+import { fingerprintIssue } from "../../../src/orchestrator/baseline.js";
+
+const CLEAN = { name: "app", private: true, description: "d", license: "MIT", engines: { node: ">=20" }, scripts: { test: "vitest" } };
+const STRICT = { compilerOptions: { strict: true } };
+const LOOSE = { compilerOptions: { strict: false } };
+const PATHS = { paths: { "@/*": ["./src/*"] } };
+
+/** A tsconfig.json as Vite and shadcn create it: it compiles nothing itself. */
+const solution = (...references: string[]): Record<string, unknown> => ({
+  files: [],
+  references: references.map((reference) => ({ path: reference })),
+  compilerOptions: PATHS,
+});
+
+describe("ConfigGuard and tsconfig references", () => {
+  let base: string;
+  let project: string;
+
+  beforeEach(() => {
+    base = fs.mkdtempSync(path.join(os.tmpdir(), "muraqib-config-references-"));
+    project = path.join(base, "project");
+    fs.mkdirSync(project);
+    write(".gitignore", "node_modules\n");
+    write("package.json", CLEAN);
+  });
+
+  afterEach(() => {
+    fs.rmSync(base, { recursive: true, force: true });
+  });
+
+  function write(file: string, content: unknown): void {
+    const target = path.join(project, file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, typeof content === "string" ? content : JSON.stringify(content));
+  }
+
+  const audit = async (): Promise<AuditIssue[]> => (await new ConfigGuard({ projectRoot: project }).run()).issues;
+  const titles = async (): Promise<string[]> => (await audit()).map((issue) => issue.title.replace("Configuration Issue: ", ""));
+  const WARNING = ["tsconfig.json › strict"];
+
+  it("accepts a solution file when every referenced config is strict", async () => {
+    write("tsconfig.json", solution("./tsconfig.app.json", "./packages/node"));
+    write("tsconfig.app.json", STRICT);
+    write("packages/base.json", STRICT);
+    write("packages/node/tsconfig.json", { extends: "../base.json" });
+    expect(await titles()).toEqual([]);
+  });
+
+  it("keeps the warning when one referenced config is not strict, and names that config", async () => {
+    write("tsconfig.json", solution("./tsconfig.app.json", "./tsconfig.node.json"));
+    write("tsconfig.app.json", STRICT);
+    write("tsconfig.node.json", LOOSE);
+    const issues = await audit();
+    expect(issues.map((issue) => issue.recommendation)).toEqual(['Set "strict": true in the compilerOptions of tsconfig.node.json']);
+    // Recorded before references were followed: a change here makes accepted findings reappear as new.
+    expect(issues.map((issue) => fingerprintIssue(project, "config-guard", issue))).toEqual(["a42dffebd2d77396"]);
+  });
+
+  it("names three configs at most", async () => {
+    write("tsconfig.json", solution("a.json", "b.json", "c.json", "d.json", "e.json"));
+    expect((await audit())[0]?.recommendation).toBe('Set "strict": true in the compilerOptions of a.json, b.json, c.json and 2 more');
+  });
+
+  it.each([
+    ["an empty references list", { files: [], references: [], compilerOptions: PATHS }],
+    ["references without a path", { files: [], references: [{}, 1], compilerOptions: PATHS }],
+    ["a circular reference only", solution(".")],
+    ["a missing config", solution("./tsconfig.app.json", "./missing.json")],
+    ["a broken config", solution("./tsconfig.app.json", "./broken.json")],
+    ["files of its own (no files list)", { ...solution("./tsconfig.app.json"), files: undefined }],
+    ["files of its own (include)", { ...solution("./tsconfig.app.json"), include: ["src"] }],
+    ["files of its own (inherited include)", { ...solution("./tsconfig.app.json"), extends: "./base.json" }],
+    ["a broken base", { ...solution("./tsconfig.app.json"), extends: "./broken.json" }],
+  ])("keeps the warning for a tsconfig.json with %s", async (_name, config) => {
+    write("tsconfig.json", config);
+    write("tsconfig.app.json", STRICT);
+    write("broken.json", "{ broken");
+    write("base.json", { include: ["src"] });
+    expect(await titles()).toEqual(WARNING);
+  });
+
+  it("follows a referenced solution file, and stops at circular references", async () => {
+    write("tsconfig.json", solution("./packages"));
+    write("packages/tsconfig.json", solution("./web", ".."));
+    write("packages/web/tsconfig.json", STRICT);
+    expect(await titles()).toEqual([]);
+    write("packages/web/tsconfig.json", LOOSE);
+    expect(await titles()).toEqual(WARNING);
+    write("packages/tsconfig.json", solution(".."));
+    expect(await titles()).toEqual(WARNING);
+  });
+
+  it.skipIf(process.platform === "win32")("does not trust a referenced config that links outside the project", async () => {
+    fs.writeFileSync(path.join(base, "outside.json"), JSON.stringify(STRICT));
+    fs.symlinkSync(path.join(base, "outside.json"), path.join(project, "tsconfig.app.json"));
+    write("tsconfig.json", solution("./tsconfig.app.json"));
+    expect(await titles()).toEqual(WARNING);
+  });
+
+  describe("in a split project", () => {
+    beforeEach(() => {
+      fs.rmSync(path.join(project, "package.json"));
+      for (const app of ["backend", "frontend"]) write(`${app}/package.json`, CLEAN);
+      write("backend/tsconfig.json", STRICT);
+    });
+
+    it("judges the solution file of an app by its references", async () => {
+      write("frontend/tsconfig.json", solution("./tsconfig.app.json"));
+      write("frontend/tsconfig.app.json", STRICT);
+      expect(await titles()).toEqual([]);
+      write("frontend/tsconfig.app.json", LOOSE);
+      const issues = await audit();
+      expect(issues.map((issue) => [issue.location?.file, issue.recommendation])).toEqual([
+        ["frontend/tsconfig.json", 'Set "strict": true in the compilerOptions of frontend/tsconfig.app.json'],
+      ]);
+    });
+
+    it("reports a loose app exactly once, at the app, when the root references it", async () => {
+      write("tsconfig.json", solution("./backend", "./frontend"));
+      write("frontend/tsconfig.json", LOOSE);
+      expect(await titles()).toEqual(["frontend/tsconfig.json › strict"]);
+      write("frontend/tsconfig.json", STRICT);
+      expect(await titles()).toEqual([]);
+    });
+
+    it("reports it at the app also when the app extends the root file", async () => {
+      write("frontend/tsconfig.json", { extends: "../tsconfig.json", files: ["a.ts"], compilerOptions: { jsx: "react" } });
+      write("tsconfig.json", solution("./backend", "./frontend"));
+      expect(await titles()).toEqual(["frontend/tsconfig.json › strict"]);
+      write("tsconfig.json", { files: [], references: [{ path: "./frontend" }] });
+      expect(await titles()).toEqual(["frontend/tsconfig.json › strict"]);
+    });
+
+    it("keeps the root warning when the app itself has no finding", async () => {
+      write("tsconfig.json", solution("./backend", "./frontend"));
+      write("frontend/tsconfig.json", {});
+      expect(await titles()).toEqual(WARNING);
+    });
+
+    it("keeps the root warning for a loose config that is not an app", async () => {
+      write("tsconfig.json", solution("./frontend", "./shared"));
+      write("frontend/tsconfig.json", LOOSE);
+      write("shared/tsconfig.json", LOOSE);
+      const issues = await audit();
+      expect(issues.map((issue) => issue.location?.file)).toEqual(["tsconfig.json", "frontend/tsconfig.json"]);
+      expect(issues[0]?.recommendation).toBe('Set "strict": true in the compilerOptions of shared/tsconfig.json');
+    });
+  });
+});
