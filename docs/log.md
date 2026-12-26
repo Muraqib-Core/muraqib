@@ -143,3 +143,7 @@ Append-only. Newest entries at the bottom.
 ## [2026-12-26] update | apps in the report
 
 - [[cli-routing]], [[cli]]: the report names the apps of a project without a root `package.json`.
+
+## [2026-12-26] update | strict default of TypeScript 6
+
+- [[config-audit]], [[limitations]]: a missing `strict` is judged by the TypeScript version of the project.
