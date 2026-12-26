@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The reports carry Muraqib's identity.** The HTML report is redesigned (logo, a verdict at the top, a severity bar, a "Fix first" list, readable on a phone, printable). The terminal shows the logo, a severity bar and the brand colours, and the text report's box header is replaced by the logo. Findings, counts and exit codes are unchanged.
 - **The exit code of a split project can change from 1 to 0.** A project with `backend/` and `frontend/` and no root `package.json` always failed with "this is not a Node.js project", which was often its only error. That false error is gone.
 - **A split project can also get new errors.** `config-guard` now checks the `package.json` and `tsconfig.json` of every app and reports findings at paths such as `frontend/tsconfig.json`. For example, `noImplicitAny: false` in an app fails the run. A `.gitignore` or `tsconfig.json` at the root covers the apps that have none.
 

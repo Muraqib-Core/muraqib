@@ -2,7 +2,7 @@
 title: CLI entry and command routing
 type: subsystem
 created: 2026-11-04
-updated: 2026-12-23
+updated: 2026-12-26
 sources:
   - code: src/cli/index.ts
   - code: src/cli/commands.ts
@@ -11,10 +11,13 @@ sources:
   - code: src/cli/workflow.ts
   - code: src/cli/audit-report.ts
   - code: src/cli/formatters.ts
+  - code: src/cli/html-report.ts
+  - code: src/cli/terminal-brand.ts
+  - code: src/shared/brand.ts
   - code: src/cli/text-report.ts
   - code: src/orchestrator/not-analysed.ts
   - code: tests/unit/cli/lazy-ui.spec.ts
-verified_at: 185e41e
+verified_at: 7b56fc2
 ---
 
 # CLI entry and command routing
@@ -55,7 +58,7 @@ The runner reads the `.env` files of the `--path` folder (or the working directo
 
 With `--all` the report also prints one line per module (`ran`, `skipped` or `failed`, `src/cli/module-status.ts`); by default only skipped and failed modules are listed. A severity key is printed in the footer with `--all` only.
 
-The findings part of the text report lives in `src/cli/text-report.ts` (`collectFindings` merges, `groupByRule` ranks, `renderFindings` applies the line budget); `formatText` in `src/cli/formatters.ts` only builds the header and footer around it. `--all`, `--max-lines` and `--quiet` are parsed in `src/cli/args.ts` and passed through `runAuditCommand`; see [[cli]] for what the report shows.
+The findings part of the text report lives in `src/cli/text-report.ts` (`collectFindings` merges, `groupByRule` ranks, `renderFindings` applies the line budget); `formatText` in `src/cli/formatters.ts` only builds the header and footer around it. The HTML report is in `src/cli/html-report.ts`; the logo and severity bar of the interactive terminal are in `src/cli/terminal-brand.ts`, with the colours and the terminal mark in `src/shared/brand.ts`. `--all`, `--max-lines` and `--quiet` are parsed in `src/cli/args.ts` and passed through `runAuditCommand`; see [[cli]] for what the report shows.
 
 > ⚠️ The footer (scanner coverage, the `--all` hint, `End of Report`) is outside the 60-line budget, and the blank line before it is inside. A new line added above the footer must go through `renderFindings`' budget or the golden test `tests/unit/examples/demo-app.spec.ts` fails.
 
