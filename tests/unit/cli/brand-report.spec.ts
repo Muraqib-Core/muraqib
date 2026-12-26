@@ -7,7 +7,7 @@ import { toAscii } from "../../../src/shared/ascii.js";
 // eslint-disable-next-line no-control-regex
 const plain = (text: string): string => text.replace(/\u001b\[[0-9;]*m/g, "");
 
-const report = (exitCode: number, counts: Partial<AuditReport["summary"]> = {}, modules: AuditReport["modules"] = {}): AuditReport => ({
+const report = (exitCode: NonNullable<AuditReport["exitCode"]>, counts: Partial<AuditReport["summary"]> = {}, modules: AuditReport["modules"] = {}): AuditReport => ({
   timestamp: 0,
   projectRoot: "/p",
   exitCode,
