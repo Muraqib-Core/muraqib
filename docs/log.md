@@ -111,3 +111,7 @@ Append-only. Newest entries at the bottom.
 ## [2026-12-26] update | config audit of split projects
 
 - [[config-audit]], [[limitations]]: `config-guard` checks every nested app when the root has no `package.json`; PHP projects are not asked for a test script.
+
+## [2026-12-26] update | tsconfig references
+
+- [[config-audit]], [[limitations]]: `strict` of a solution file is judged by the configs it references.

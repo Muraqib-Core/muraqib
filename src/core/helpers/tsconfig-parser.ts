@@ -125,6 +125,73 @@ export function inheritedFrom(configPath: string, basePath: string): (option: st
   }
 }
 
+/** True when a config, or one it extends, names files to compile with a non-empty `include`. */
+function includesFiles(file: string, config: Record<string, unknown>, depth = 0): boolean {
+  if (Array.isArray(config.include)) return config.include.length > 0;
+  if (depth >= MAX_TSCONFIG_EXTENDS_DEPTH) return false;
+  return extendedConfigs(file, config).some((parent) => {
+    const parsed = parseJsonc(fs.readFileSync(parent, "utf-8"));
+    return isRecord(parsed) && includesFiles(parent, parsed, depth + 1);
+  });
+}
+
+/**
+ * The configs a solution file points to: a tsconfig with `references` that compiles nothing itself (an empty `files` and
+ * no `include`), as Vite creates it. A folder reference means its `tsconfig.json`.
+ *
+ * @returns Absolute paths, or undefined when the config is not a solution file
+ */
+function solutionReferences(file: string): string[] | undefined {
+  const config = parseJsonc(fs.readFileSync(file, "utf-8"));
+  if (!isRecord(config) || !Array.isArray(config.references) || config.references.length === 0) return undefined;
+  if (!Array.isArray(config.files) || config.files.length > 0 || includesFiles(file, config)) return undefined;
+  const references: unknown[] = config.references;
+  return references.flatMap((reference) => {
+    const target = isRecord(reference) ? reference.path : undefined;
+    if (typeof target !== "string") return [];
+    const resolved = path.resolve(path.dirname(file), target);
+    return fs.statSync(resolved, { throwIfNoEntry: false })?.isDirectory() === true ? path.join(resolved, "tsconfig.json") : resolved;
+  });
+}
+
+/**
+ * Which configs behind a solution file do not turn `strict` on. References of a referenced solution file are followed too.
+ * A config that is missing, broken or not to be read counts as not strict, because nothing shows that it is.
+ *
+ * @param configPath - The tsconfig to look at
+ * @param isOutside - Files that must not be read
+ * @returns Absolute paths, empty when every referenced config is strict; the solution file itself when it leads to no
+ * config at all (circular references); undefined when `configPath` is not a solution file
+ */
+export function looseReferences(configPath: string, isOutside: (file: string) => boolean): string[] | undefined {
+  const start = path.resolve(configPath);
+  const loose: string[] = [];
+  let foundStrict = false;
+  const isStrict = (file: string): boolean => Boolean(readCompilerOptions(file)?.strict);
+  let pending: string[] | undefined;
+  try {
+    pending = solutionReferences(start);
+  } catch {
+    // An unreadable base may name files to compile, so the file is judged by its own options.
+    return undefined;
+  }
+  if (pending === undefined) return undefined;
+  const seen = new Set([start]);
+  for (const file of pending) {
+    if (seen.has(file)) continue;
+    seen.add(file);
+    try {
+      const nested = isOutside(file) ? [] : solutionReferences(file);
+      if (nested === undefined && isStrict(file)) foundStrict = true;
+      else if (nested === undefined || nested.length === 0) loose.push(file);
+      else pending.push(...nested);
+    } catch {
+      loose.push(file);
+    }
+  }
+  return foundStrict || loose.length > 0 ? loose : [start];
+}
+
 /**
  * Read compiler options.
  *

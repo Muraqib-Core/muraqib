@@ -6,8 +6,10 @@ updated: 2026-12-26
 sources:
   - code: src/core/config-audit.ts
   - code: src/core/config-settings.ts
+  - code: src/core/helpers/tsconfig-parser.ts
   - code: tests/unit/core/config-guard.spec.ts
   - code: tests/unit/core/config-guard-apps.spec.ts
+  - code: tests/unit/core/config-guard-references.spec.ts
 verified_at: 6f26e9b
 ---
 
@@ -17,6 +19,14 @@ verified_at: 6f26e9b
 
 - **Critical** (`criticalConfigs`): reported as `CONFIG_MISSING_CONFIG` when absent, with a severity per file. A missing `tsconfig.json` is only informational without TypeScript signals.
 - **Optional** (`optionalConfigs`): listed as found when present, never requested.
+
+## Solution files
+
+A `tsconfig.json` with `references`, an empty `files` and no `include` compiles nothing itself (Vite creates it this way). `looseReferences` (`src/core/helpers/tsconfig-parser.ts`) reads the configs it points to, and `strict` is reported only when one of them does not turn it on; the suggestion names that config. A referenced config that is missing, broken or linked outside the project does not count as strict. An empty `references` list proves nothing, so the warning stays. A `tsconfig.json` that compiles files of its own is judged by its own options, with or without `references`.
+
+In a split project, a referenced app that has its own `strict` finding is not reported again at the root.
+
+> ⚠️ Keep the message and the location of the `strict` finding: they are part of its baseline fingerprint. Only the suggestion changes for a solution file.
 
 ## Split projects
 
