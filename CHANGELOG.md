@@ -7,9 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The exit code of a split project can change from 1 to 0.** A project with `backend/` and `frontend/` and no root `package.json` always failed with "this is not a Node.js project", which was often its only error. That false error is gone.
+- **A split project can also get new errors.** `config-guard` now checks the `package.json` and `tsconfig.json` of every app and reports findings at paths such as `frontend/tsconfig.json`. For example, `noImplicitAny: false` in an app fails the run. A `.gitignore` or `tsconfig.json` at the root covers the apps that have none.
+
 ### Fixed
 
 - **`dependency-guard` checks the lock file of every app in a split project.** When the root has no `package.json` (`backend/`, `frontend/`), duplicate packages were never looked for and the report did not say so. They are now reported as `info` at their own file, such as `backend/package-lock.json`; the score and the default exit code do not change.
+- A PHP project with a `composer.json` beside its `package.json` is no longer told that it has no `test` script.
 
 ## [1.9.1] - 2026-12-25
 
