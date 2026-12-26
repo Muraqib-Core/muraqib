@@ -2,10 +2,11 @@
 title: Agent v2
 type: reference
 created: 2026-11-04
-updated: 2026-12-23
+updated: 2026-12-26
 sources:
   - code: src/agent-v2/cli.ts
   - code: src/agent-v2/fix/suppress.ts
+  - code: src/agent-v2/fix/report-style.ts
   - code: src/agent-v2/fix/fixers/tsconfig-flag.ts
   - code: src/agent-v2/fix/fixers/engines-node.ts
   - code: src/agent-v2/fix/engines-range.ts
@@ -56,6 +57,12 @@ muraqib-agent plan --osv --docker        # also list dependency advisories and D
 5. **Re-audit the real project** and print before/after by severity, the fixes applied, any NEW issue (loudly, with the way back) and what is left for you with reasons (a tracked `.env`, secrets to rotate).
 
 A Markdown report is written to a new file in the OS temp folder (path printed) or to `--report <file>`: summary, applied and rejected fixes, what is left, a before/after table, and the commands to review, keep and undo. `--pr-description` also prints the PR text. Exit codes: 0 completed (also when manual items remain or nothing was fixable), 1 error (audit failed, not a git repository, dirty tree, an accepted fix failed when applied, a new issue appeared), 2 usage error (bad option, missing folder, or no terminal and no `--yes`). `plan`, `fix` and `muraqib audit` are unchanged. Like `muraqib`, `muraqib-agent` replaces emoji and box-drawing characters with ASCII when `MURAQIB_ASCII=1`, or on Windows when its output is piped or redirected (`src/agent-v2/cli.ts`; the variable is described in [[cli]]).
+
+### How the `fix` report is shown
+
+`formatFixReport` (`fix/report.ts`) writes the plain text; in a terminal, `fix/report-style.ts` then wraps and colours it.
+
+> ⚠️ Styling is applied only when the stream is a terminal. Piped output stays unwrapped, so scripts and tests can still match whole lines such as `Patch written to <path> (apply with: ...)`.
 
 ### Verification layers
 
