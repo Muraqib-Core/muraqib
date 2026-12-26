@@ -65,14 +65,19 @@ export function globToRegExp(glob: string): RegExp {
  * @returns Is ignored by gitignore file result
  */
 export function isIgnoredByGitignoreFile(_root: string, relativePath: string, gitignorePath: string): boolean {
+  return gitignoreVerdict(relativePath, gitignorePath) ?? false;
+}
+
+/** What one `.gitignore` says about a path relative to its folder: ignored, re-included (`!`), or nothing (undefined). */
+function gitignoreVerdict(relativePath: string, gitignorePath: string): boolean | undefined {
   let content: string;
   try {
     content = fs.readFileSync(gitignorePath, "utf-8");
   } catch {
-    return false;
+    return undefined;
   }
 
-  let ignored = false;
+  let ignored: boolean | undefined;
   for (const rawLine of content.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (line === "" || line.startsWith("#")) continue;
@@ -91,6 +96,15 @@ export function isIgnoredByGitignoreFile(_root: string, relativePath: string, gi
   return ignored;
 }
 
+/** Without git: the `.gitignore` files from the file's folder up to the root, where the nearest one that names the file decides. */
+function isIgnoredByNearestGitignore(root: string, relativePath: string): boolean {
+  for (let dir = path.posix.dirname(relativePath); ; dir = path.posix.dirname(dir)) {
+    const verdict = gitignoreVerdict(path.posix.relative(dir, relativePath), path.join(root, dir, ".gitignore"));
+    if (verdict !== undefined) return verdict;
+    if (dir === "." || dir === "/" || dir.startsWith("..")) return false;
+  }
+}
+
 /**
  * Is git ignored.
  *
@@ -102,7 +116,7 @@ export function isGitIgnored(root: string, relativePath: string): boolean {
   const { status } = runGit(["check-ignore", "-q", "--no-index", "--", relativePath], root);
   if (status === 0) return true;
   if (status === 1) return false;
-  return isIgnoredByGitignoreFile(root, relativePath, path.join(root, ".gitignore"));
+  return isIgnoredByNearestGitignore(root, relativePath);
 }
 
 /**
