@@ -131,3 +131,7 @@ Append-only. Newest entries at the bottom.
 ## [2026-12-26] update | env files of nested apps
 
 - [[config-audit]], [[limitations]]: untracked, unignored `.env` files of a split project are found in every app folder.
+
+## [2026-12-26] update | scan layer of split projects
+
+- [[lock-files]], [[cli]], [[limitations]]: OSV and the compatibility rules run in every nested app when the root has no `package.json`.

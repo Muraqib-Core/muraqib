@@ -26,6 +26,12 @@ function failScan(err: unknown): never {
   return process.exit(1);
 }
 
+/** The nested apps with a vulnerable dependency of their own. A plan edits the `package.json` of one folder only. */
+function appsToResolve(report: AuditReport): string[] {
+  const manifests = report.findings.flatMap((finding) => (finding.dependencyProblem === undefined ? [] : (finding.location?.file ?? [])));
+  return [...new Set(manifests.filter((file) => file.endsWith("/package.json")).map((file) => file.slice(0, file.lastIndexOf("/"))))].sort();
+}
+
 /** Plans are alternatives: with several, the user picks one to inspect. Returns undefined when cancelled or gone. */
 async function choosePlan(plans: ResolutionPlan[]): Promise<ResolutionPlan | undefined> {
   // Applying one plan invalidates every plan generated from the old state.
@@ -217,6 +223,16 @@ export async function runResolveWorkflow(context: ProjectContext): Promise<void>
   // 1. Run audit runner to collect findings
   const report = await scanProject(context, spinner);
   spinner.stop("Dependency analysis complete.\n");
+
+  // The findings are in nested apps only when the root has no package.json to edit.
+  const apps = appsToResolve(report);
+  if (apps.length > 0) {
+    x.note(
+      `Vulnerable dependencies were found in ${apps.length} app(s). Run resolve in each:\n${apps.map((app) => `muraqib -p ${escapeControls(app)} resolve`).join("\n")}`,
+      "One app at a time"
+    );
+    process.exit(0);
+  }
 
   // 2. Build dependency graph and resolution engine
   const graph = new DependencyGraph(context.projectPath);

@@ -101,7 +101,7 @@ async function collect(options: CollectOptions): Promise<CollectedResults> {
       ...(options.mode ? { mode: options.mode } : {}),
       ...(options.engine ? { engine: options.engine } : {}),
     });
-    results.push(withoutDockerDuplicates(outcome.result, results));
+    results.push(withoutGuardDuplicates(outcome.result, results));
     aiAdvisory = outcome.report.aiAdvisory;
   }
   const filtered = applyMuraqibIgnore(root, results);
@@ -112,11 +112,17 @@ async function collect(options: CollectOptions): Promise<CollectedResults> {
   return { results: baselined.results, aiAdvisory, ignored: filtered.ignored, baselined: baselined.summary, skipped: skippedFiles, notAnalysed, uncheckedPackages };
 }
 
-/** The scan layer runs the Docker rules too; a finding `docker-guard` already reported is not counted again. */
-function withoutDockerDuplicates(scan: AuditResult, others: readonly AuditResult[]): AuditResult {
+/**
+ * The scan layer runs the Docker rules and the compatibility rules too; a finding `docker-guard` already reported, or
+ * `compatibility-guard` in a nested app, is not counted again. One in the root `package.json` is still in both modules:
+ * dropping it would change the results of every single-app project.
+ */
+function withoutGuardDuplicates(scan: AuditResult, others: readonly AuditResult[]): AuditResult {
   const key = (issue: AuditResult["issues"][number]): string =>
     JSON.stringify([issue.code, issue.location?.file, issue.location?.line, issue.message]);
-  const reported = new Set(others.filter((r) => r.module === "docker-guard").flatMap((r) => r.issues.map(key)));
+  const alsoInGuard = (module: string, issue: AuditResult["issues"][number]): boolean =>
+    module === "docker-guard" || (module === "compatibility-guard" && issue.location?.file !== "package.json");
+  const reported = new Set(others.flatMap((r) => r.issues.filter((issue) => alsoInGuard(r.module, issue)).map(key)));
   const issues = scan.issues.filter((issue) => !reported.has(key(issue)));
   return issues.length === scan.issues.length ? scan : { ...scan, issues };
 }

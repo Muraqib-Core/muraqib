@@ -14,6 +14,7 @@ import { generateFindingsAdvisory, resolveApiKey } from "../../../ai/advisor.js"
 import { warn } from "../../../shared/logger.js";
 import type { ValidationEngineName } from "../../guard/core/engine-detector.js";
 import type { ScanContext, ScanResult, ScanStatus, ScannerEngine } from "../contracts/scanner-engine.js";
+import { locateInProject, manifestOf, packageTargets, type PackageTarget } from "./package-targets.js";
 
 export interface ScannerCoverage {
   scanner: string;
@@ -216,6 +217,8 @@ interface ScannerSpec {
   create: (options: AuditOptions) => ScannerEngine;
   /** Overrides the issue `source` (defaults to the scanner's name). */
   source?: string;
+  /** Reads a `package.json`, so it runs in every nested app when the root has none. */
+  perApp?: { skipWorkspaceMembers: boolean };
   failed: { id: string; title: string; message: string };
   partial?: { id: string; title: string; message: string };
 }
@@ -224,6 +227,8 @@ const SCANNER_SPECS: readonly ScannerSpec[] = [
   {
     create: () => new OsvScanner(),
     source: "osv",
+    // Its lock file reader already covers the workspaces of the app it runs in.
+    perApp: { skipWorkspaceMembers: true },
     failed: { id: "scanner-osv-failed", title: "OSV scan failed", message: "OSV scan failed." },
     partial: {
       id: "scanner-osv-partial",
@@ -233,6 +238,7 @@ const SCANNER_SPECS: readonly ScannerSpec[] = [
   },
   {
     create: () => new CompatibilityEngine(),
+    perApp: { skipWorkspaceMembers: false },
     failed: {
       id: "scanner-compat-failed",
       title: "Compatibility scanner failed",
@@ -268,32 +274,59 @@ function reliabilityIssue(
   });
 }
 
-/** Runs one scanner if it applies, recording its coverage and any failure/partial findings. */
-async function runScanner(
+/** Runs one scanner in every folder it applies to. Apps that share a lock file report a package in it once. */
+async function runScannerInTargets(
   spec: ScannerSpec,
   options: AuditOptions,
   scanContext: ScanContext,
   collector: FindingCollector,
   scannerCoverage: ScannerCoverage[]
 ): Promise<void> {
+  const targets = spec.perApp ? packageTargets(scanContext, spec.perApp.skipWorkspaceMembers) : [{ context: scanContext }];
+  const seen = new Set<string>();
+  for (const target of targets) await runScanner(spec, options, target, seen, collector, scannerCoverage);
+}
+
+/** The findings of a target at their project paths, without the ones another app already reported. */
+function newFindings(findings: readonly ScanIssue[], app: string | undefined, seen: Set<string>): ScanIssue[] {
+  if (app === undefined) return [...findings];
+  return findings
+    .map((finding) => locateInProject(finding, app))
+    .filter((finding) => {
+      const key = JSON.stringify([finding.code, finding.location?.file, finding.message]);
+      return !seen.has(key) && seen.add(key) !== undefined;
+    });
+}
+
+/** Runs one scanner if it applies, recording its coverage and any failure/partial findings. */
+async function runScanner(
+  spec: ScannerSpec,
+  options: AuditOptions,
+  { context: scanContext, app }: PackageTarget,
+  seen: Set<string>,
+  collector: FindingCollector,
+  scannerCoverage: ScannerCoverage[]
+): Promise<void> {
   const scanner = spec.create(options);
   if (!scanner.supports(scanContext)) return;
   const result = await scanner.scan(scanContext);
+  const manifest = app === undefined ? [] : [manifestOf(app)];
+  const failed = result.status === "failed";
   scannerCoverage.push({
     scanner: scanner.name,
     status: result.status,
-    scannedInputs: result.scannedInputs ?? [],
-    skippedInputs: result.skippedInputs ?? [],
+    scannedInputs: result.scannedInputs ?? (failed ? [] : manifest),
+    skippedInputs: result.skippedInputs ?? (failed ? manifest : []),
     diagnostics: result.diagnostics ?? [],
   });
   const source = spec.source ?? scanner.name;
-  if (result.status === "failed") {
-    collector.add(reliabilityIssue(spec.failed, "high", source, result));
+  if (failed) {
+    collector.add(locateInProject(reliabilityIssue(spec.failed, "high", source, result), app));
     return;
   }
-  collector.addMany(result.findings);
+  collector.addMany(newFindings(result.findings, app, seen));
   if (result.status === "partial" && spec.partial) {
-    collector.add(reliabilityIssue(spec.partial, "medium", source, result));
+    collector.add(locateInProject(reliabilityIssue(spec.partial, "medium", source, result), app));
   }
 }
 
@@ -346,7 +379,7 @@ export class AuditRunner {
       dockerignoreFiles: context.dockerignoreFiles,
     };
     for (const spec of SCANNER_SPECS) {
-      await runScanner(spec, options, scanContext, collector, scannerCoverage);
+      await runScannerInTargets(spec, options, scanContext, collector, scannerCoverage);
     }
 
     const allFindings = collector.getAll();

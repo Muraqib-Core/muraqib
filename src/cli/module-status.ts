@@ -61,7 +61,8 @@ function scanLayerState(data: unknown): ModuleRunStatus | undefined {
   const scan = isRecord(data) ? data["scan"] : undefined;
   if (!isRecord(scan)) return undefined;
   const coverage = Array.isArray(scan["scannerCoverage"]) ? scan["scannerCoverage"].filter(isRecord) : [];
-  const failed = coverage.filter((entry) => entry["status"] === "failed").map((entry) => String(entry["scanner"] ?? "scanner"));
+  // A scanner runs once per app of a split project, so it can fail more than once.
+  const failed = [...new Set(coverage.filter((entry) => entry["status"] === "failed").map((entry) => String(entry["scanner"] ?? "scanner")))];
   if (scan["exitCode"] === 3 || failed.length > 0) {
     return { state: "failed", findings: 0, detail: failed.length > 0 ? `scanner failed: ${failed.join(", ")}` : "a scanner failed" };
   }
