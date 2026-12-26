@@ -24,6 +24,15 @@ function parseJson(text: string | undefined): unknown {
   }
 }
 
+/**
+ * Whether a glob can only match below the project. The audited project writes it, and `/**` or `../**` would search the
+ * whole machine. Accepts `packages/*`, `./apps/**` and `!packages/old`; rejects `/srv/*`, `C:/x`, `../*` and `a/../../b`.
+ */
+function staysBelow(pattern: string): boolean {
+  const glob = pattern.replace(/^!/, "");
+  return !/^(?:[\\/]|[A-Za-z]:)/.test(glob) && !/\.\./.test(glob);
+}
+
 /** Workspace globs of a root manifest (`workspaces`) and of `pnpm-workspace.yaml`. */
 function workspacePatterns(dir: string): string[] {
   const declared = record(parseJson(readText(path.join(dir, "package.json"))))["workspaces"];
@@ -40,7 +49,7 @@ function workspacePatterns(dir: string): string[] {
       // An unreadable workspace file adds no members.
     }
   }
-  return list.filter((p): p is string => typeof p === "string");
+  return list.filter((p): p is string => typeof p === "string" && staysBelow(p));
 }
 
 /** Workspace member directories below `dir`, relative to it, with forward slashes. */

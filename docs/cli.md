@@ -90,7 +90,7 @@ A secret finding is also identified by a hash of the line that holds the value (
 
 The default text report is built to be read from the top, within **60 lines before its footer** (the footer is the scanner coverage, a one-line `--all` hint and `End of Report`):
 
-1. **Summary**: totals by severity, what `.muraqibignore` hid, files skipped or not analysed, how many modules ran, were skipped or failed.
+1. **Summary**: totals by severity, what `.muraqibignore` hid, files skipped or not analysed, packages of a monorepo whose settings were not checked, how many modules ran, were skipped or failed.
 2. **Modules**: only the modules that did *not* run (skipped, failed) with the reason. `--all` lists every module.
 3. **Fix first**: the top 5 rules, one finding each, ranked by severity, then confidence (`confirmed`, `inferred`, `advisory`), then production code before tests, fixtures and examples. Each shows `file:line` (or, for a finding with no location, its message) and a one-line action (the recommendation, else the message). When the rule has more findings it says `(+N like it)` and names two more locations (`also: ... +N more (use --all)`). Info findings are never listed here.
 4. **Other findings** (`Findings by rule` when nothing is above info): the rules "Fix first" does not show, so each rule is listed once, worst first, grouped by rule code (by title when a finding has no code) and severity. A rule with several findings prints its count and the first 3 locations, then `+N more (use --all)`; an info rule is one line (`[info] Potentially Unused Export x374 (--all lists them)`).
