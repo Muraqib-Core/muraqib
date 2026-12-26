@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`dependency-guard` checks the lock file of every app in a split project.** When the root has no `package.json` (`backend/`, `frontend/`), duplicate packages were never looked for and the report did not say so. They are now reported as `info` at their own file, such as `backend/package-lock.json`; the score and the default exit code do not change.
+
 ## [1.9.1] - 2026-12-25
 
 ### Security
@@ -28,6 +32,7 @@ Stricter security rules: a project that passed with 1.8.0 can now fail. See **Ch
 
 ### Changed
 
+- **`compatibility-guard` checks every app of a split project.** When the root has no `package.json`, each nested app (`backend`, `apps/web`) is now checked, and its findings are located at its own `package.json`. Such a project can get errors that were hidden before.
 - **A circular import (`DEPENDENCY_CIRCULAR`) is now a `warning`, not an `error`.** It no longer fails a run by default; `--fail-on warning` still fails on it.
 - **SQL injection, `eval`, shell commands and `$where` built from request input are now `error`, not `warning`** (`SEC_SQL_CONCAT`, `SEC_SQL_INJECTION`, `SEC_EVAL_INPUT`, `SEC_EXEC_INPUT`). A project that passed before can now fail; a baseline or `muraqib-ignore-security` keeps a known finding from blocking.
 
