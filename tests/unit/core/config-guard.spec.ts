@@ -27,11 +27,35 @@ describe("Config Guard", () => {
     ).toBe(true);
   });
 
-  it("says the folder is not a Node.js project when package.json is missing", () => {
-    const issue = performConfigAudit(tempDir).issues.find((i) => i.file === "package.json");
-    expect(issue?.type).toBe("missing_config");
-    expect(issue?.message).toContain("not a Node.js project");
-    expect(issue?.suggestion).toContain("-p <path>");
+  describe("without any package.json", () => {
+    const audit = async () => (await new ConfigGuard({ projectRoot: tempDir }).execute()).issues;
+
+    it.each([["an empty folder", {}], ["a Python project", { "main.py": "x = 1" }], ["TypeScript files", { "src/a.ts": "export const a = 1;" }]])(
+      "reports one error that says where it looked: %s",
+      async (_, files) => {
+        for (const [file, content] of Object.entries(files)) {
+          mkdirSync(join(tempDir, file, ".."), { recursive: true });
+          writeFileSync(join(tempDir, file), content);
+        }
+        const issues = await audit();
+        expect(issues).toHaveLength(1);
+        expect(issues[0]).toMatchObject({ code: "CONFIG_MISSING_CONFIG", severity: "error", title: "No package.json found", location: { file: "package.json" } });
+        expect(issues[0]?.message).toContain("up to two levels below");
+        expect(issues[0]?.message).not.toContain(tempDir);
+        expect(issues[0]?.recommendation).toContain("-p <path>");
+      }
+    );
+
+    it("still checks the files that are there", async () => {
+      writeFileSync(join(tempDir, "tsconfig.json"), "{ broken");
+      expect((await audit()).map((i) => i.code).sort()).toEqual(["CONFIG_INVALID_JSON", "CONFIG_MISSING_CONFIG"]);
+    });
+
+    it("says nothing about it when a nested app has one", async () => {
+      mkdirSync(join(tempDir, "backend"));
+      writeFileSync(join(tempDir, "backend", "package.json"), "{}");
+      expect((await audit()).some((i) => i.title === "No package.json found")).toBe(false);
+    });
   });
 
   it("keeps other missing critical configs at error severity (TypeScript project)", async () => {
@@ -204,18 +228,21 @@ describe("Config Guard", () => {
       expect(result.issues.find((i) => i.title.includes("tsconfig.json"))?.severity).toBe("info");
     });
 
-    it("is info when there is no package.json and no TypeScript signals", async () => {
+    it("is info when package.json is empty and there are no TypeScript signals", async () => {
+      writeFileSync(join(tempDir, "package.json"), "{}");
       const result = await new ConfigGuard({ projectRoot: tempDir }).execute();
       expect(result.issues.find((i) => i.title.includes("tsconfig.json"))?.severity).toBe("info");
     });
 
     it("is high when .ts files exist in src", () => {
+      writeFileSync(join(tempDir, "package.json"), "{}");
       mkdirSync(join(tempDir, "src"));
       writeFileSync(join(tempDir, "src", "a.ts"), "export const a = 1;");
       expect(performConfigAudit(tempDir).issues.find((i) => i.file === "tsconfig.json")?.severity).toBe("high");
     });
 
     it("is high when .tsx files exist in the root", () => {
+      writeFileSync(join(tempDir, "package.json"), "{}");
       writeFileSync(join(tempDir, "App.tsx"), "export default null;");
       expect(performConfigAudit(tempDir).issues.find((i) => i.file === "tsconfig.json")?.severity).toBe("high");
     });
@@ -233,6 +260,7 @@ describe("Config Guard", () => {
   });
 
   it("raises a medium missing_config issue for a missing .gitignore", async () => {
+    writeFileSync(join(tempDir, "package.json"), "{}");
     const audit = performConfigAudit(tempDir);
     expect(audit.configFiles.missing).toContain(".gitignore");
     expect(audit.issues.find((i) => i.file === ".gitignore")).toMatchObject({ type: "missing_config", severity: "medium" });

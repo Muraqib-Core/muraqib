@@ -12,6 +12,8 @@ export interface ConfigIssue {
     | "exposed_secret";
   file: string;
   setting?: string;
+  /** Replaces the usual `Configuration Issue: <file>` title. */
+  title?: string;
   severity: "critical" | "high" | "medium" | "low";
   message: string;
   suggestion: string;

@@ -135,3 +135,7 @@ Append-only. Newest entries at the bottom.
 ## [2026-12-26] update | scan layer of split projects
 
 - [[lock-files]], [[cli]], [[limitations]]: OSV and the compatibility rules run in every nested app when the root has no `package.json`.
+
+## [2026-12-26] update | projects without package.json
+
+- [[config-audit]]: one finding stands for every missing config file when no `package.json` exists.

@@ -137,6 +137,22 @@ function readPackageJson(root: string): { pkg: PackageJson | undefined; parseErr
   }
 }
 
+/**
+ * The one finding about a project without any package.json. It says where Muraqib looked, not what the project is: the
+ * app may be in a deeper folder.
+ */
+function reportNoPackageJson(sink: AuditSink): void {
+  sink.issues.push({
+    type: "missing_config",
+    file: "package.json",
+    severity: "high",
+    title: "No package.json found",
+    message: "No package.json in this folder or in the folders up to two levels below it, so package settings and dependencies were not checked",
+    suggestion: "Pass the folder that holds your package.json with -p <path>, or create one with `npm init`",
+  });
+  sink.reports.push("❌ No package.json in this folder or up to two levels below it");
+}
+
 /** Records a missing critical config; a missing tsconfig is only informational for non-TypeScript projects. */
 function reportMissingConfig(config: string, root: string, pkg: PackageJson | undefined, sink: AuditSink): void {
   if (config === "tsconfig.json" && isConfiguredPerWorkspace(root, pkg)) {
@@ -152,17 +168,6 @@ function reportMissingConfig(config: string, root: string, pkg: PackageJson | un
       suggestion: "Add a tsconfig.json if you adopt TypeScript or use editor type-checking (checkJs)",
     });
     sink.reports.push(`ℹ️ No ${config} (project does not appear to use TypeScript)`);
-    return;
-  }
-  if (config === "package.json") {
-    sink.issues.push({
-      type: "missing_config",
-      file: config,
-      severity: MISSING_CONFIG_SEVERITY[config] ?? "high",
-      message: `No package.json found in ${root}: this is not a Node.js project`,
-      suggestion: "Run Muraqib from a Node.js project root, or pass the project folder with -p <path>",
-    });
-    sink.reports.push(`❌ No package.json: ${root} is not a Node.js project`);
     return;
   }
   sink.issues.push({
@@ -223,12 +228,15 @@ function auditCriticalConfigs(
   configFiles: ConfigFiles
 ): CompilerOptions | undefined {
   let compilerOptions: CompilerOptions | undefined;
+  const hasPackageJson = existsSync(join(root, "package.json"));
 
   for (const config of criticalConfigs) {
     const configPath = join(root, config);
     if (!existsSync(configPath)) {
       configFiles.missing.push(config);
-      reportMissingConfig(config, root, pkg, sink);
+      // Without a package.json the other missing files say nothing more: one finding covers them.
+      if (hasPackageJson) reportMissingConfig(config, root, pkg, sink);
+      else if (config === "package.json") reportNoPackageJson(sink);
       continue;
     }
     configFiles.found.push(config);

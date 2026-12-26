@@ -21,6 +21,7 @@ verified_at: 6f26e9b
 `performConfigAuditInternal` (`src/core/config-audit.ts`) backs `config-guard` (see [[guards]]). It works with two file lists:
 
 - **Critical** (`criticalConfigs`): reported as `CONFIG_MISSING_CONFIG` when absent, with a severity per file. A missing `tsconfig.json` is only informational without TypeScript signals.
+- **No `package.json` at all**, neither in the root nor up to two folders below it: one error, `No package.json found` (`reportNoPackageJson`), stands for every missing file. It says where Muraqib looked, not that the project is not a Node.js project, because the app may be deeper. Files that exist are still checked.
 - **Optional** (`optionalConfigs`): listed as found when present, never requested.
 
 ## Solution files
