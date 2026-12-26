@@ -39,6 +39,8 @@ export interface DetectedSecret {
 export interface SecretMatch extends DetectedSecret {
   /** True for credentials that are almost certainly real; false for advisory or heuristic hits. */
   blocking: boolean;
+  /** True when a weak match is certainly the password of a database on a public host (see `remote-database.ts`). It is filtered like a weak match and reported like a blocking one. */
+  remoteDatabase?: boolean;
   /** Set for credential assignments (`password = "..."`): true when the quoted value contains whitespace, which sentences and error messages do and credentials do not. The value itself is never exposed. */
   valueHasWhitespace?: boolean;
 }
@@ -46,6 +48,8 @@ export interface SecretMatch extends DetectedSecret {
 /** Options for {@link findSecrets}. */
 export interface FindSecretsOptions {
   file?: string | undefined;
+  /** The whole text when the scanned content is it with some lines blanked; read to look around a match. */
+  context?: string | undefined;
   /** Reported for every match; computed from the match position when omitted. */
   line?: number | undefined;
   /** Include weak heuristics such as the numeric "PII" pattern (default true). */
