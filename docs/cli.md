@@ -41,7 +41,7 @@ muraqib audit --report -o "$GITHUB_STEP_SUMMARY"  # Markdown security scorecard
 
 | Flag | Effect |
 |------|--------|
-| `--osv` | Add the scan layer: check dependencies against [OSV](https://osv.dev) for known vulnerabilities: every version in `package-lock.json`, `yarn.lock` or `pnpm-lock.yaml` (workspaces and indirect dependencies included), or the root `package.json` declarations when there is no lockfile |
+| `--osv` | Add the scan layer: check dependencies against [OSV](https://osv.dev) for known vulnerabilities: every version in `package-lock.json`, `yarn.lock` or `pnpm-lock.yaml` (workspaces and indirect dependencies included), or the root `package.json` declarations when there is no lockfile. When the root has no `package.json`, every nested app (`backend`, `apps/web`) is checked |
 | `--docker` | Add the scan layer: Docker configuration discovery (Dockerfile / Compose) |
 | `--ai-advisory` | Add the scan layer plus an optional AI advisory (needs `GEMINI_API_KEY` or `GOOGLE_API_KEY`; secrets are redacted before anything is sent and the call is aborted if one survives; see [[limitations]]) |
 | `-p, --project <path>` | Project root (default: current directory) |
@@ -161,7 +161,7 @@ muraqib resolve            # run inside the project you want to resolve
 muraqib -p ./my-app resolve
 ```
 
-Builds a resolution plan from OSV evidence, shows it for approval, applies it, verifies the result and rolls back on failure. Put `-p` **before** `resolve`; `resolve` itself takes no other flags.
+Builds a resolution plan from OSV evidence, shows it for approval, applies it, verifies the result and rolls back on failure. Put `-p` **before** `resolve`; `resolve` itself takes no other flags. In a project with several apps and no root `package.json` it names the apps to run it in.
 
 The install and the verification commands run through `src/utils/run-manager.ts`. They time out after 5 minutes (`MURAQIB_PM_TIMEOUT_MS=<ms>` changes that); on a timeout or on Ctrl+C / SIGTERM the whole process tree is killed, `package.json` and the lockfile are restored from the snapshot taken before the change, and the command exits non-zero (`130` for Ctrl+C, `143` for SIGTERM, `1` for a failure). While the install runs, a "still running" line is printed every 15 seconds.
 

@@ -101,6 +101,14 @@ describe("runResolveWorkflow", () => {
     expect(logs.join("\n")).toContain("plain");
   });
 
+  test("names the nested apps to run it in when the root has no package.json", async () => {
+    const at = (file: string): unknown => ({ dependencyProblem: {}, location: { file } });
+    h.run.mockResolvedValue({ findings: [at("web/package.json"), at("backend/package.json"), at("web/package.json"), at("web/package-lock.json")] });
+    await expect(runResolveWorkflow(context)).rejects.toThrow("exit:0");
+    expect(h.note).toHaveBeenCalledWith(expect.stringMatching(/2 app\(s\).*\nmuraqib -p backend resolve\nmuraqib -p web resolve$/), expect.any(String));
+    expect(h.generatePlans).not.toHaveBeenCalled();
+  });
+
   test("reports clean dependencies and exits 0 when there are no plans", async () => {
     h.generatePlans.mockReturnValue([]);
     await expect(runResolveWorkflow(context)).rejects.toThrow("exit:0");
