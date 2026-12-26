@@ -115,3 +115,7 @@ Append-only. Newest entries at the bottom.
 ## [2026-12-26] update | tsconfig references
 
 - [[config-audit]], [[limitations]]: `strict` of a solution file is judged by the configs it references.
+
+## [2026-12-26] update | remote database passwords
+
+- [[guards]], [[secret-detection]], [[limitations]]: the password of a database on a public host is `critical`; steps for a false positive in CI.

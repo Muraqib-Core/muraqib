@@ -13,6 +13,7 @@
 
 import { decodeBasicCredentials, MIN_BASIC_TOKEN_LENGTH, parseCredentialPair } from "./basic-credentials.js";
 import { TOKEN_FORMATS } from "./secret-formats.js";
+import { isRemoteDatabasePassword, isRemoteDatabaseUrl } from "./remote-database.js";
 import { isKeyMaterialName, looksLikeNamedKeyValue } from "./secret-named-keys.js";
 import { createLazyLineLocator, type LineLocator } from "../utils/line-index.js";
 import { isKnownExampleValue, isPlaceholderToken, KNOWN_EXAMPLE_VALUES, isFakeTestValue } from "../utils/known-example-values.js";
@@ -63,6 +64,8 @@ interface AssignmentRule {
    * when its value reads as a label.
    */
   quotedKeyGroup?: number;
+  /** Whether a match at `index` of `text` is certainly the password of a remote database. */
+  remoteDatabase?: (text: string, index: number, value: string) => boolean;
 }
 
 /** Shortest value of a quoted or data-file key that counts as a credential. */
@@ -208,7 +211,7 @@ const SECRET_NAMED_ASSIGNMENT = /(?<![\w$-])([A-Za-z_$][\w$-]*)(['"]?)\s*(?::\s*
 
 const ASSIGNMENT_RULES: readonly AssignmentRule[] = [
   { regex: BEARER_TOKEN, type: "bearer_token", confidence: 0.75, description: "Bearer authentication token" },
-  { regex: PASSWORD_ASSIGNMENT, type: "password", confidence: 0.7, description: "Password assignment", valueGroup: 4, quotedKeyGroup: 2 },
+  { regex: PASSWORD_ASSIGNMENT, type: "password", confidence: 0.7, description: "Password assignment", valueGroup: 4, quotedKeyGroup: 2, remoteDatabase: isRemoteDatabasePassword },
   {
     regex: DATABASE_ASSIGNMENT,
     type: "db_credential", confidence: 0.85, description: "Database connection credential", valueGroup: 4,
@@ -232,7 +235,7 @@ const ASSIGNMENT_RULES: readonly AssignmentRule[] = [
   },
   {
     regex: URL_CREDENTIAL, type: "url_credential", confidence: 0.7, description: "Credentials embedded in a URL",
-    valueGroup: 2, skipWhenCovered: true, qualifies: (password, match) => isRealPassword(password, match[1] ?? ""),
+    valueGroup: 2, skipWhenCovered: true, qualifies: (password, match) => isRealPassword(password, match[1] ?? ""), remoteDatabase: isRemoteDatabaseUrl,
   },
   { regex: /\b\d{1,5}[-.]?\d{1,5}[-.]?\d{1,5}[-.]?\d{1,5}\b(?![\d.-])/g, type: "pii", confidence: 0.5, description: "Potential IP address or SSN-like pattern", heuristic: true },
   {
@@ -258,6 +261,7 @@ interface TextRule {
   qualifies?: ((value: string, match: RegExpMatchArray) => boolean) | undefined;
   skipWhenCovered?: boolean | undefined;
   quotedKeyGroup?: number | undefined;
+  remoteDatabase?: AssignmentRule["remoteDatabase"];
 }
 
 /** Token formats first (most specific), then assignments, in a stable order. */
@@ -282,6 +286,7 @@ const TEXT_RULES: readonly TextRule[] = [
     qualifies: rule.qualifies,
     skipWhenCovered: rule.skipWhenCovered,
     quotedKeyGroup: rule.quotedKeyGroup,
+    remoteDatabase: rule.remoteDatabase,
   })),
 ];
 
@@ -326,6 +331,23 @@ function isDroppedPlaceholder(rule: TextRule, match: RegExpMatchArray, options: 
   return isPlaceholder(value) || isVariableReference(value) || KNOWN_EXAMPLE_VALUES.has(value) || isLocalDefaultCredentialUrl(value);
 }
 
+/** The rule's remote-database check at the place of the match; in `options.context` that is the same line and column. */
+function isRemoteDatabaseMatch(rule: TextRule, match: RegExpMatchArray, content: string, options: FindSecretsOptions): boolean {
+  if (rule.remoteDatabase === undefined || match.index === undefined) return false;
+  const value = match[rule.valueGroup ?? 0] ?? "";
+  if (options.context === undefined || options.context === content) return rule.remoteDatabase(content, match.index, value);
+  const before = content.slice(0, match.index).split("\n");
+  const start = options.context.split("\n").slice(0, before.length - 1).reduce((sum, line) => sum + line.length + 1, 0);
+  return rule.remoteDatabase(options.context, start + (before.at(-1)?.length ?? 0), value);
+}
+
+/** The same URL credential for a local and a remote host is one finding, located at the first remote one. */
+function relocateToRemote(known: SecretMatch, line: number): void {
+  if (known.remoteDatabase === true) return;
+  known.remoteDatabase = true;
+  known.line = line;
+}
+
 /**
  * Find secrets in text, including whether each is strong enough to block a commit.
  *
@@ -335,7 +357,7 @@ function isDroppedPlaceholder(rule: TextRule, match: RegExpMatchArray, options: 
  */
 export function findSecrets(content: string, options: FindSecretsOptions = {}): SecretMatch[] {
   const found: SecretMatch[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, SecretMatch>();
   const reportedText: string[] = [];
   const lineAt = createLazyLineLocator(content);
   for (const rule of TEXT_RULES) {
@@ -346,12 +368,18 @@ export function findSecrets(content: string, options: FindSecretsOptions = {}): 
       const value = rule.valueGroup === undefined ? match[0] : (match[rule.valueGroup] ?? match[0]);
       if (rule.qualifies && !rule.qualifies(value, match)) continue;
       if (isUiLabelMatch(rule.quotedKeyGroup, match, value, options.skipLabelValues === true)) continue;
-      if (rule.skipWhenCovered && reportedText.some((text) => text.includes(value))) continue;
       const key = `${rule.type}:${match[0]}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
+      const known = seen.get(key);
+      if (known !== undefined) {
+        if (isRemoteDatabaseMatch(rule, match, content, options)) relocateToRemote(known, options.line ?? lineAt(match.index));
+        continue;
+      }
+      if (rule.skipWhenCovered && reportedText.some((text) => text.includes(value))) continue;
+      const secret = toMatch(rule, match, lineAt, options);
+      if (isRemoteDatabaseMatch(rule, match, content, options)) secret.remoteDatabase = true;
+      seen.set(key, secret);
       reportedText.push(match[0]);
-      found.push(toMatch(rule, match, lineAt, options));
+      found.push(secret);
     }
   }
   return found;

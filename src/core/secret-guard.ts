@@ -8,6 +8,8 @@
  * Severity levels:
  * - `critical`: almost certainly a real credential (live API token, private key, exposed `.env` value);
  *   these block a commit.
+ *   The password of a database on a public host (`postgres://app:...@db.shop.io`, or `host` and `password` of a
+ *   database configuration object) is `critical` too, when all of it is certain (see `remote-database.ts`).
  * - `warning`: ambiguous or public-by-design (publishable keys, JWTs, `password = "..."`, a secret-named
  *   key such as `apiKey: "..."` holding a random-looking value, a name that can only hold a key (`cryptoKey`,
  *   `cookieSecret`) holding a generated token or a phrase of four words or more, a Bearer token not tied to a known
@@ -115,6 +117,8 @@ const PEM_PRIVATE_KEY_HEADER = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/;
 const SCRIPT_FILE = /\.[cm]?[jt]sx?$/;
 /** A comment line of a YAML, TOML, shell or properties file. */
 const HASH_COMMENT = /^\s*(?:#|\/\/)/;
+/** A line that starts as a comment in any language; the hook sees single lines, so this is all it can tell. */
+const COMMENT_LINE = /^\s*(?:#|\/\/|\/?\*|<!--)/;
 /** Files named in the incomplete-scan warning; the rest are only counted. */
 const NOT_SCANNED_SHOWN = 10;
 const DEFAULT_IGNORED_TYPES: readonly string[] = ["pii", "certificate"];
@@ -236,7 +240,7 @@ export class SecretGuard extends BaseGuard {
       }
       const marked = !isIgnoreDisabled() && read.text.includes(SECRET_IGNORE_MARKER);
       const content = marked ? blankMarkedLines(read.text, SECRET_IGNORE_MARKER) : read.text;
-      issues.push(...this.fileIssues(scope, relative, content, read.binary));
+      issues.push(...this.fileIssues(scope, relative, content, read.binary, content, read.text));
       if (marked) {
         const suppressed = this.fileIssues(scope, relative, keepMarkedLines(read.text, SECRET_IGNORE_MARKER), read.binary, read.text);
         issues.push(...suppressed.map((issue) => suppressSecretFinding(issue, "muraqib-ignore-secret", ci)));
@@ -252,12 +256,12 @@ export class SecretGuard extends BaseGuard {
 
   /**
    * The findings of one file's `content`. `original` is the whole text when `content` is a part of it (the marked
-   * lines), for the checks that look around a match.
+   * lines), for the checks that look around a match. `context` is the whole text whenever some lines of it are blank.
    */
-  private fileIssues(scope: ProjectSecretScope, file: string, content: string, binary: boolean, original: string = content): AuditIssue[] {
+  private fileIssues(scope: ProjectSecretScope, file: string, content: string, binary: boolean, original: string = content, context: string = original): AuditIssue[] {
     const ignoredTypes = new Set(scope.ignoredTypes ?? DEFAULT_IGNORED_TYPES);
     const script = SCRIPT_FILE.test(file);
-    const matches = findSecrets(content, { file, includeHeuristics: false, ignorePlaceholders: true, skipLabelValues: !script }).filter(
+    const matches = findSecrets(content, { file, context, includeHeuristics: false, ignorePlaceholders: true, skipLabelValues: !script }).filter(
       // A binary file is only judged by what is unmistakably a credential.
       (match) => !ignoredTypes.has(match.type) && (match.blocking || !binary)
     );
@@ -356,12 +360,13 @@ export class SecretGuard extends BaseGuard {
   }
 
   private projectMatchIssue(match: SecretMatch, file: string, nonProduction: boolean): AuditIssue {
-    const blocking = match.blocking && !nonProduction;
+    const certain = match.blocking || match.remoteDatabase === true;
+    const blocking = certain && !nonProduction;
     const where = match.line === undefined ? file : `${file}:${match.line}`;
     return this.createIssue(
       `SECRET_${match.type.toUpperCase()}`,
       blocking ? "critical" : "warning",
-      match.blocking ? "Hardcoded secret" : "Possible secret",
+      certain ? "Hardcoded secret" : "Possible secret",
       `${match.description} (${match.pattern}) at ${where}`,
       match.line === undefined ? { file } : { file, line: match.line },
       RECOMMENDATION,
@@ -392,6 +397,7 @@ export class SecretGuard extends BaseGuard {
     const maxLength = this.options.maxLineLength ?? DEFAULT_MAX_LINE_LENGTH;
     const envFile = isEnvFile(target.file);
     const illustration = isDocumentationOrTemplatePath(target.file);
+    const testData = isNonProductionPath(target.file);
     const issues: AuditIssue[] = [];
     for (const { line, text } of target.lines) {
       if (text.length > maxLength || text.includes(SECRET_IGNORE_MARKER)) continue;
@@ -401,7 +407,7 @@ export class SecretGuard extends BaseGuard {
         issues.push(this.envIssue(target.file, line));
         continue;
       }
-      issues.push(...matches.map((match) => this.matchIssue(match, target.file, line, illustration)));
+      issues.push(...matches.map((match) => this.matchIssue(match, target.file, line, illustration || (!match.blocking && (testData || COMMENT_LINE.test(text))))));
     }
     return issues;
   }
@@ -412,7 +418,7 @@ export class SecretGuard extends BaseGuard {
 
   /** A credential-shaped value in documentation or an `.env.example` template is an illustration far more often than a leak: it is reported, as a warning that does not block. */
   private matchIssue(match: SecretMatch, file: string, line: number, illustration: boolean): AuditIssue {
-    const blocking = match.blocking && !illustration;
+    const blocking = (match.blocking || match.remoteDatabase === true) && !illustration;
     return this.createIssue(
       `SECRET_${match.type.toUpperCase()}`,
       blocking ? "critical" : "warning",
