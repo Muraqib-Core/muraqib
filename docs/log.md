@@ -107,3 +107,7 @@ Append-only. Newest entries at the bottom.
 ## [2026-12-26] update | lock files per app
 
 - [[lock-files]], [[limitations]]: `dependency-guard` reads the lock file of every nested app when the root has no `package.json`.
+
+## [2026-12-26] update | config audit of split projects
+
+- [[config-audit]], [[limitations]]: `config-guard` checks every nested app when the root has no `package.json`; PHP projects are not asked for a test script.

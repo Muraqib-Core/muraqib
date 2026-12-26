@@ -2,10 +2,12 @@
 title: Config audit file checks
 type: subsystem
 created: 2026-12-22
-updated: 2026-12-22
+updated: 2026-12-26
 sources:
   - code: src/core/config-audit.ts
+  - code: src/core/config-settings.ts
   - code: tests/unit/core/config-guard.spec.ts
+  - code: tests/unit/core/config-guard-apps.spec.ts
 verified_at: 6f26e9b
 ---
 
@@ -15,5 +17,21 @@ verified_at: 6f26e9b
 
 - **Critical** (`criticalConfigs`): reported as `CONFIG_MISSING_CONFIG` when absent, with a severity per file. A missing `tsconfig.json` is only informational without TypeScript signals.
 - **Optional** (`optionalConfigs`): listed as found when present, never requested.
+
+## Split projects
+
+When the root has no `package.json` but nested folders do (`findApps`, `src/utils/find-apps.ts`: `backend`, `apps/web`), `auditSplitProject` checks every app and reports findings at paths such as `frontend/tsconfig.json`. Something missing can be covered by the root; something wrong is reported where it is written.
+
+| Check | In a nested app |
+|---|---|
+| `.gitignore` | Covered by the app's own, one in a folder above it, or the root one; otherwise reported once, at the root |
+| `tsconfig.json` | Covered by the root one; otherwise an error, for TypeScript apps only |
+| `strict`, `noImplicitAny` | Checked per app; a setting that is only inherited from the root `tsconfig.json` is reported at the root alone |
+| `description`, `license` | Not asked for when the app is `private` |
+| `engines.node`, `scripts.test` | Reported once per app; the suggested Node.js range falls back to root files such as `.nvmrc` |
+
+A nested `tsconfig.json` that links outside the project is not read. Env files are checked from the root only. `muraqib-agent` edits root files only, so findings of nested apps stay manual.
+
+With a root `package.json`, only the root is checked. A `composer.json` beside a `package.json`, at the root or in an app, marks a PHP project, which is not asked for a `test` script.
 
 > ⚠️ Keep `.eslintignore` optional. ESLint works without it and ESLint 9+ does not read it under flat config, so requesting it was a false alarm on real projects, including monorepos with no ESLint config at the root.
