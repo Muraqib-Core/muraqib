@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`muraqib-agent fix` in a narrow terminal.** Section rules no longer wrap onto a second line, and the `git apply` and `--choose` commands are no longer split, so they can be copied.
+
 ### Changed
 
 - **`muraqib-agent fix` is easier to read.** The report has the logo, titled sections (Fixes, Your decision, Summary) and a blank line between fixes. In a terminal, long lines are wrapped, commands to copy are on their own lines, a repeated "checked:" line is shown once, and the brand colours are used; piped output is not wrapped or coloured.

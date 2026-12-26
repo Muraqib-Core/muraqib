@@ -13,9 +13,14 @@ const MIN_WIDTH = 40;
 /** Command output quoted under a fix: its layout is its own. */
 const QUOTED = /^\s*\|/;
 
+/** A command to copy: the terminal may soft-wrap it, but a line break of ours would split the copied command. */
+const COMMAND = /^\s*(?:apply with: |--choose )/;
+
 /** Wraps one line at spaces, continuation lines indented past the first; a word is never cut, so paths stay whole. */
 function wrapLine(line: string, width: number): string[] {
-  if (line.length <= width || QUOTED.test(line)) return [line];
+  // A section rule is shortened to the window instead of wrapping onto a second line.
+  if (line.startsWith("\u2500\u2500 ")) return [line.slice(0, width)];
+  if (line.length <= width || QUOTED.test(line) || COMMAND.test(line)) return [line];
   const indent = /^\s*(?:- |[A-Za-z]+:\s+)?/.exec(line)?.[0] ?? "";
   const hang = " ".repeat(Math.min(indent.length === 0 ? 3 : indent.length, width / 2));
   const lines: string[] = [];

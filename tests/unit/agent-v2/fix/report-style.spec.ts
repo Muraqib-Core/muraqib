@@ -27,6 +27,13 @@ describe("styleForTerminal", () => {
     expect(out.split("\n")).toEqual(["   checked: audit ok", "[accepted] B", "   checked: same as above", "   checked: audit ok, tsc ok"]);
   });
 
+  test("never splits a command to copy, and shortens a section rule to a narrow window", () => {
+    const path = `C:\\Users\\a b\\AppData\\Local\\Temp\\${"x".repeat(40)}\\fix.patch`;
+    const out = plain(styleForTerminal(`── Fixes ${"─".repeat(60)}\nPatch written to ${path} (apply with: git apply ${path})`, 45)).split("\n");
+    expect(out[0]).toHaveLength(45);
+    expect(out).toContain(`  apply with: git apply ${path}`);
+  });
+
   test("leaves quoted command output as it is", () => {
     const quoted = `   | ${"x ".repeat(80)}`;
     expect(plain(styleForTerminal(quoted, 40))).toBe(quoted);
