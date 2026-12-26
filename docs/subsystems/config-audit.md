@@ -6,10 +6,13 @@ updated: 2026-12-26
 sources:
   - code: src/core/config-audit.ts
   - code: src/core/config-settings.ts
+  - code: src/core/config-env-files.ts
+  - code: src/core/helpers/git-protection.ts
   - code: src/core/helpers/tsconfig-parser.ts
   - code: tests/unit/core/config-guard.spec.ts
   - code: tests/unit/core/config-guard-apps.spec.ts
   - code: tests/unit/core/config-guard-references.spec.ts
+  - code: tests/unit/core/config-guard-nested-env.spec.ts
 verified_at: 6f26e9b
 ---
 
@@ -40,7 +43,7 @@ When the root has no `package.json` but nested folders do (`findApps`, `src/util
 | `description`, `license` | Not asked for when the app is `private` |
 | `engines.node`, `scripts.test` | Reported once per app; the suggested Node.js range falls back to root files such as `.nvmrc` |
 
-A nested `tsconfig.json` that links outside the project is not read. Env files are checked from the root only. `muraqib-agent` edits root files only, so findings of nested apps stay manual.
+A nested `tsconfig.json` that links outside the project is not read. A `.env` that git neither tracks nor ignores is looked for in the root and in every app folder; tracked ones are found anywhere, and each file is reported once. `muraqib-agent` edits root files only, so findings of nested apps stay manual.
 
 With a root `package.json`, only the root is checked. A `composer.json` beside a `package.json`, at the root or in an app, marks a PHP project, which is not asked for a `test` script.
 

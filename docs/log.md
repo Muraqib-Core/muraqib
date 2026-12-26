@@ -127,3 +127,7 @@ Append-only. Newest entries at the bottom.
 ## [2026-12-26] update | packages not checked
 
 - [[cli-routing]], [[cli]], [[limitations]]: the summary names the packages of a monorepo whose settings were not checked.
+
+## [2026-12-26] update | env files of nested apps
+
+- [[config-audit]], [[limitations]]: untracked, unignored `.env` files of a split project are found in every app folder.

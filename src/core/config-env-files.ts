@@ -47,11 +47,13 @@ function isIllustrationFile(file: string, entries: readonly EnvEntry[], secrets:
 /** A value that points at a secret instead of holding it: `op://vault/item`, `$NAME`, `${NAME}`. */
 const REFERENCE_VALUE = /^(?:(?:op|vault):\/\/\S+|\$\{?\w+\}?)?$/;
 
-/** Lists non-template env files directly inside `root`. */
-function localEnvFiles(root: string): string[] {
-  return readDirEntries(root)
-    .filter((d) => d.isFile() && ENV_FILE_PATTERN.test(d.name) && !ENV_TEMPLATE_PATTERN.test(d.name))
-    .map((d) => d.name);
+/** Lists non-template env files directly inside `root` and the app folders, relative to `root`. Links are not listed. */
+function localEnvFiles(root: string, apps: readonly string[]): string[] {
+  return ["", ...apps.map((app) => `${app}/`)].flatMap((folder) =>
+    readDirEntries(join(root, folder))
+      .filter((d) => d.isFile() && ENV_FILE_PATTERN.test(d.name) && !ENV_TEMPLATE_PATTERN.test(d.name))
+      .map((d) => `${folder}${d.name}`)
+  );
 }
 
 /**
@@ -73,9 +75,15 @@ function linksToIgnoredFile(root: string, file: string): boolean {
  * - tracked without secret-looking values -> high `tracked_env_file`;
  * - present, not tracked, not ignored and holding secret-looking values -> high `exposed_secret`.
  * Ignored, untracked files are the normal local setup and are never reported. Secret values are
- * never copied into messages; only variable names are.
+ * never copied into messages; only variable names are. Tracked files are found anywhere in the repository; untracked
+ * ones in the root and in the given app folders.
+ *
+ * @param root - Project root
+ * @param issues - Receives the findings
+ * @param reports - Receives the report lines
+ * @param apps - App folders of a split project, relative to the root
  */
-export function checkEnvFiles(root: string, issues: ConfigIssue[], reports: string[]): void {
+export function checkEnvFiles(root: string, issues: ConfigIssue[], reports: string[], apps: readonly string[] = []): void {
   const sensitiveKeys = new Set(getSensitiveMuraqibEnvKeys());
   const tracked = trackedEnvFiles(root, ENV_FILE_PATTERN, ENV_TEMPLATE_PATTERN);
 
@@ -113,7 +121,7 @@ export function checkEnvFiles(root: string, issues: ConfigIssue[], reports: stri
     }
   }
 
-  for (const file of localEnvFiles(root)) {
+  for (const file of localEnvFiles(root, apps)) {
     if (tracked.includes(file) || isGitIgnored(root, file)) continue;
     const secrets = exposedKeys(file, readEnvEntries(join(root, file)), sensitiveKeys);
     if (secrets.length === 0) continue;

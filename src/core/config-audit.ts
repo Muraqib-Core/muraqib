@@ -396,8 +396,8 @@ function auditSplitProject(root: string, apps: readonly string[], sink: AuditSin
 }
 
 /**
- * Checks the configuration of the root, or of every nested app when only those have a package.json. Environment files are
- * always checked from the root.
+ * Checks the configuration of the root, or of every nested app when only those have a package.json. Environment files
+ * are checked once for the whole project.
  *
  * @param projectRoot - Project root (default: the current directory)
  * @returns Issues with files relative to the root
@@ -408,9 +408,10 @@ export function performConfigAuditInternal(projectRoot?: string): ConfigAuditRes
   const configFiles: ConfigFiles = { found: [], missing: [] };
 
   const apps = findApps(root);
-  if (apps.length > 0 && !apps.includes(ROOT_APP)) auditSplitProject(root, apps, sink, configFiles);
+  const nestedApps = apps.includes(ROOT_APP) ? [] : apps;
+  if (nestedApps.length > 0) auditSplitProject(root, nestedApps, sink, configFiles);
   else auditRoot(root, sink, configFiles);
-  checkEnvFiles(root, sink.issues, sink.reports);
+  checkEnvFiles(root, sink.issues, sink.reports, nestedApps);
 
   const { issues, reports } = sink;
   const isHealthy = !issues.some((i) => i.severity === "critical" || i.severity === "high");
