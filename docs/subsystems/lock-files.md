@@ -2,12 +2,13 @@
 title: Lock file reading
 type: subsystem
 created: 2026-12-23
-updated: 2026-12-23
+updated: 2026-12-26
 sources:
   - code: src/utils/installed-version.ts
   - code: src/scan/scanners/dependency/installed-packages.ts
   - code: src/core/helpers/pnpm-lock.ts
   - code: src/core/helpers/lockfile-duplicates.ts
+  - code: src/core/dependency-guard.ts
   - code: src/scan/scanners/dependency/osv-engine.ts
   - code: src/scan/core/resolution/dependency-graph.ts
   - code: src/scan/core/resolution/resolution-applier.ts
@@ -26,6 +27,8 @@ Two readers answer different questions.
 | What is locked for this direct dependency? | `readLockedVersions`, `src/utils/installed-version.ts` | OSV scan, `DependencyGraph`, `ResolutionApplier` |
 
 The lookup reads `package-lock.json` and `npm-shrinkwrap.json` (lockfileVersion 1 to 3), `yarn.lock` (classic and berry) and `pnpm-lock.yaml` (5.x, 6.0, 9.0). It returns the real package name, so an `npm:` alias is checked as the package it installs. A workspace member uses the lock file of a parent folder, up to the repository root. The declared package manager's lock file is tried first.
+
+`dependency-guard` reads the lock files next to the root `package.json`. When the root has none, it reads those of every nested app (`findApps`, `src/utils/find-apps.ts`: up to two folders deep, such as `backend` and `apps/web`) and reports each duplicate at its own file, such as `backend/package-lock.json`. Versions are compared within one app, never across apps. The root lock file is read once when an app has none of its own. A nested lock file that links outside the project is not read.
 
 > ⚠️ pnpm 11 can write two YAML documents in one `pnpm-lock.yaml`; the first locks pnpm itself. A single-document `yaml.parse` throws on it, and counting its packages reports false duplicates. Read through `pnpmDocuments` (`src/core/helpers/pnpm-lock.ts`).
 

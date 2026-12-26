@@ -1,11 +1,13 @@
 /**
  * Declarative setting rules for tsconfig.json and package.json.
  */
+import { existsSync } from "node:fs";
 import { readJsonFile, readDirEntries } from "../shared/fs-safe.js";
 import { join } from "node:path";
 import type { readCompilerOptions } from "./helpers/tsconfig-parser.js";
 import type { ConfigIssue } from "./config-types.js";
-import { FALLBACK_ENGINES_NODE, suggestNodeEngines } from "../agent-v2/fix/engines-range.js";
+import { FALLBACK_ENGINES_NODE, suggestNodeEngines, type NodeEnginesSuggestion } from "../agent-v2/fix/engines-range.js";
+import { readNodeDeclarations } from "../agent-v2/fix/node-sources.js";
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -38,6 +40,11 @@ function nestedPackageHasTestScript(projectRoot: string | undefined): boolean {
   return visit("", 0);
 }
 
+/** A `composer.json` beside `package.json`: a PHP project that uses Node.js for its assets, so its tests are not a `test` script. */
+function isPhpProject(projectRoot: string | undefined): boolean {
+  return projectRoot !== undefined && existsSync(join(projectRoot, "composer.json"));
+}
+
 /** A declarative check on a parsed config file: when `isViolated` holds, `issue` (and `report`) are emitted. */
 interface SettingRule<Source> {
   issue: Omit<ConfigIssue, "type">;
@@ -50,10 +57,31 @@ interface SettingRule<Source> {
 /**
  * Suggestion text for a missing `engines.node`: the range the agent fixer would write
  * ({@link suggestNodeEngines}), with where it came from. When it is only the default, it says so.
+ *
+ * @param projectRoot - Folder that holds `package.json`
+ * @returns The suggestion
  */
 export function enginesSuggestion(projectRoot: string): string {
-  const { range, derived, source } = suggestNodeEngines(projectRoot);
-  const add = `Add "engines": { "node": "${range}" } to package.json`;
+  return enginesText(suggestNodeEngines(projectRoot), "package.json");
+}
+
+/**
+ * {@link enginesSuggestion} for a nested app. When the app names no Node.js version and no dependency of it needs one,
+ * the files of the project root (`.nvmrc`, CI) decide.
+ *
+ * @param projectRoot - Project root, which has no `package.json`
+ * @param app - App folder relative to the root (`backend`)
+ * @returns The suggestion
+ */
+export function nestedEnginesSuggestion(projectRoot: string, app: string): string {
+  const dir = join(projectRoot, app);
+  const own = suggestNodeEngines(dir);
+  const shared = own.derived || readNodeDeclarations(dir).length > 0 ? own : suggestNodeEngines(projectRoot);
+  return enginesText(shared.derived ? shared : own, `${app}/package.json`);
+}
+
+function enginesText({ range, derived, source }: NodeEnginesSuggestion, manifest: string): string {
+  const add = `Add "engines": { "node": "${range}" } to ${manifest}`;
   return derived
     ? `${add} (derived from ${source}, which needs Node.js ${range})`
     : `${add}. This range is a default (${FALLBACK_ENGINES_NODE}), NOT derived from your dependencies: ${source}. Check which Node.js versions you actually support before you keep it.`;
@@ -133,7 +161,7 @@ export const PACKAGE_RULES: readonly SettingRule<PackageJson>[] = [
       suggestion: 'Add "test" script to scripts section',
     },
     report: "⚠️ No test script in package.json",
-    isViolated: (pkg, projectRoot) => !recordField(pkg, "scripts")?.["test"] && !nestedPackageHasTestScript(projectRoot),
+    isViolated: (pkg, projectRoot) => !recordField(pkg, "scripts")?.["test"] && !isPhpProject(projectRoot) && !nestedPackageHasTestScript(projectRoot),
   },
 ];
 

@@ -88,6 +88,43 @@ function parseJsonc(input: string): unknown {
   return JSON.parse(stripJsonCommentsAndTrailingCommas(input));
 }
 
+/** The existing relative files a parsed tsconfig extends, in order. Configs of installed packages are not followed. */
+function extendedConfigs(configPath: string, config: Record<string, unknown>): string[] {
+  const extendsValue = config.extends;
+  const parents: unknown[] = Array.isArray(extendsValue) ? extendsValue : [extendsValue];
+  return parents.flatMap((parent) => {
+    if (typeof parent !== "string" || !parent.startsWith(".")) return [];
+    const file = path.resolve(path.dirname(configPath), parent);
+    return [file, `${file}.json`].find((candidate) => fs.existsSync(candidate)) ?? [];
+  });
+}
+
+/**
+ * The compiler options a tsconfig takes over from `basePath`: it extends that file, directly or through others, and does
+ * not write the option itself.
+ *
+ * @param configPath - The tsconfig that may extend the base
+ * @param basePath - The base config
+ * @returns A test for option names; always false when the base is not extended or a file cannot be parsed
+ */
+export function inheritedFrom(configPath: string, basePath: string): (option: string) => boolean {
+  const base = path.resolve(basePath);
+  const written = new Set<string>();
+  const reaches = (file: string, depth: number): boolean => {
+    if (path.resolve(file) === base) return true;
+    if (depth > MAX_TSCONFIG_EXTENDS_DEPTH) return false;
+    const parsed = parseJsonc(fs.readFileSync(file, "utf-8"));
+    if (!isRecord(parsed) || !extendedConfigs(file, parsed).some((parent) => reaches(parent, depth + 1))) return false;
+    if (isRecord(parsed.compilerOptions)) for (const option of Object.keys(parsed.compilerOptions)) written.add(option);
+    return true;
+  };
+  try {
+    return reaches(configPath, 0) ? (option) => !written.has(option) : () => false;
+  } catch {
+    return () => false;
+  }
+}
+
 /**
  * Read compiler options.
  *
@@ -101,13 +138,7 @@ export function readCompilerOptions(configPath: string, depth = 0): Record<strin
   let merged: Record<string, unknown> | undefined;
 
   if (depth < MAX_TSCONFIG_EXTENDS_DEPTH) {
-    const extendsValue = config.extends;
-    const parents = typeof extendsValue === "string" ? [extendsValue] : Array.isArray(extendsValue) ? extendsValue : [];
-    for (const parent of parents) {
-      if (typeof parent !== "string" || !parent.startsWith(".")) continue;
-      let parentPath = path.resolve(path.dirname(configPath), parent);
-      if (!fs.existsSync(parentPath) && fs.existsSync(`${parentPath}.json`)) parentPath = `${parentPath}.json`;
-      if (!fs.existsSync(parentPath)) continue;
+    for (const parentPath of extendedConfigs(configPath, config)) {
       try {
         const parentOptions = readCompilerOptions(parentPath, depth + 1);
         if (parentOptions) merged = { ...(merged ?? {}), ...parentOptions };

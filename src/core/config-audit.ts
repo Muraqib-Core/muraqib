@@ -2,12 +2,14 @@
  * Config audit: critical/optional config files, JSON validity, setting rules and env files.
  */
 import { readFileSync, existsSync } from "fs";
-import { readDirEntries } from "../shared/fs-safe.js";
-import { join } from "path";
-import { readCompilerOptions } from "./helpers/tsconfig-parser.js";
+import { outsideProjectCheck, readDirEntries } from "../shared/fs-safe.js";
+import { dirname, join } from "path";
+import { findApps, ROOT_APP } from "../utils/find-apps.js";
+import { recordSkippedFile } from "../utils/skipped-files.js";
+import { inheritedFrom, readCompilerOptions } from "./helpers/tsconfig-parser.js";
 import type { ConfigAuditResult, ConfigIssue } from "./config-types.js";
 import { checkEnvFiles } from "./config-env-files.js";
-import { TSCONFIG_RULES, PACKAGE_RULES, applyRules, isRecord, recordField } from "./config-settings.js";
+import { TSCONFIG_RULES, PACKAGE_RULES, applyRules, isRecord, nestedEnginesSuggestion, recordField } from "./config-settings.js";
 import type { CompilerOptions, PackageJson } from "./config-settings.js";
 import { stripBom } from "../shared/json-text.js";
 
@@ -260,17 +262,111 @@ function checkParsedSettings(pkg: PackageJson | undefined, compilerOptions: Comp
   }
 }
 
-export function performConfigAuditInternal(projectRoot?: string): ConfigAuditResult {
-  const root = projectRoot !== undefined && projectRoot.trim() !== "" ? projectRoot : process.cwd();
-  const sink: AuditSink = { issues: [], reports: [] };
-  const configFiles: ConfigFiles = { found: [], missing: [] };
-
+/** Checks the config files directly in the project root. */
+function auditRoot(root: string, sink: AuditSink, configFiles: ConfigFiles): void {
   // package.json is read up front: the TypeScript signals decide how severe a missing tsconfig is.
   // package.json and tsconfig.json are each parsed exactly once and reused below.
   const { pkg, parseError } = readPackageJson(root);
   const compilerOptions = auditCriticalConfigs(root, pkg, parseError, sink, configFiles);
   noteOptionalConfigs(root, sink, configFiles);
   checkParsedSettings(pkg, compilerOptions, sink, root);
+}
+
+/** Settings a `private` package does not need: they describe a published package. */
+const PUBLISHING_SETTINGS: ReadonlySet<string> = new Set(["description", "license"]);
+
+/** True when the app folder, or a folder above it inside the project, has a `.gitignore`. */
+function hasGitignore(root: string, app: string): boolean {
+  for (let dir = app; ; dir = dirname(dir)) {
+    if (existsSync(join(root, dir, ".gitignore"))) return true;
+    if (dir === ROOT_APP) return false;
+  }
+}
+
+/**
+ * Checks package.json and tsconfig.json of one nested app. A tsconfig.json at the root covers an app without one, and a
+ * setting the app only inherits from it is reported at the root alone.
+ *
+ * @returns The issues and reports of the app, with files relative to the project root
+ */
+function auditNestedApp(root: string, app: string, isOutside: (file: string) => boolean, configFiles: ConfigFiles): AuditSink {
+  const dir = join(root, app);
+  const sink: AuditSink = { issues: [], reports: [] };
+  const own: ConfigFiles = { found: ["package.json"], missing: [] };
+  const { pkg, parseError } = readPackageJson(dir);
+  validateJsonConfig("package.json", join(dir, "package.json"), parseError, sink);
+
+  const tsconfig = join(dir, "tsconfig.json");
+  const rootTsconfig = join(root, "tsconfig.json");
+  let compilerOptions: CompilerOptions | undefined;
+  if (existsSync(tsconfig)) {
+    own.found.push("tsconfig.json");
+    if (isOutside(tsconfig)) recordSkippedFile(tsconfig, "outsideProject");
+    else compilerOptions = validateJsonConfig("tsconfig.json", tsconfig, undefined, sink);
+  } else if (!existsSync(rootTsconfig) && hasTypeScriptSignals(dir, pkg)) {
+    own.missing.push("tsconfig.json");
+    reportMissingConfig("tsconfig.json", dir, pkg, sink);
+  }
+  noteOptionalConfigs(dir, sink, own);
+  checkParsedSettings(pkg, compilerOptions, sink, dir);
+
+  const isInherited = inheritedFrom(tsconfig, rootTsconfig);
+  const isCovered = ({ file, setting }: ConfigIssue): boolean =>
+    setting !== undefined && (file === "tsconfig.json" ? isInherited(setting) : pkg?.["private"] === true && PUBLISHING_SETTINGS.has(setting));
+  const located = (file: string): string => `${app}/${file}`;
+  configFiles.found.push(...own.found.map(located));
+  configFiles.missing.push(...own.missing.map(located));
+  return {
+    issues: sink.issues.filter((issue) => !isCovered(issue)).map((issue) => ({
+      ...issue,
+      file: located(issue.file),
+      ...(issue.setting === "engines.node" ? { suggestion: nestedEnginesSuggestion(root, app) } : {}),
+      ...(issue.type === "missing_config" && issue.setting === undefined ? { suggestion: `Create ${located(issue.file)}` } : {}),
+    })),
+    reports: sink.reports.map((report) => `${app}: ${report}`),
+  };
+}
+
+/**
+ * Checks a project without a root package.json that holds apps in its folders (`backend`, `frontend`). A `.gitignore` or
+ * `tsconfig.json` at the root counts for every app; wrong settings are reported in the file that has them.
+ */
+function auditSplitProject(root: string, apps: readonly string[], sink: AuditSink, configFiles: ConfigFiles): void {
+  if (existsSync(join(root, ".gitignore"))) {
+    configFiles.found.push(".gitignore");
+  } else if (!apps.every((app) => hasGitignore(root, app))) {
+    configFiles.missing.push(".gitignore");
+    reportMissingConfig(".gitignore", root, undefined, sink);
+  }
+  const rootTsconfig = join(root, "tsconfig.json");
+  if (existsSync(rootTsconfig)) {
+    configFiles.found.push("tsconfig.json");
+    checkParsedSettings(undefined, validateJsonConfig("tsconfig.json", rootTsconfig, undefined, sink), sink, root);
+  }
+  noteOptionalConfigs(root, sink, configFiles);
+  const isOutside = outsideProjectCheck(root);
+  for (const app of apps) {
+    const { issues, reports } = auditNestedApp(root, app, isOutside, configFiles);
+    sink.issues.push(...issues);
+    sink.reports.push(...reports);
+  }
+}
+
+/**
+ * Checks the configuration of the root, or of every nested app when only those have a package.json. Environment files are
+ * always checked from the root.
+ *
+ * @param projectRoot - Project root (default: the current directory)
+ * @returns Issues with files relative to the root
+ */
+export function performConfigAuditInternal(projectRoot?: string): ConfigAuditResult {
+  const root = projectRoot !== undefined && projectRoot.trim() !== "" ? projectRoot : process.cwd();
+  const sink: AuditSink = { issues: [], reports: [] };
+  const configFiles: ConfigFiles = { found: [], missing: [] };
+
+  const apps = findApps(root);
+  if (apps.length > 0 && !apps.includes(ROOT_APP)) auditSplitProject(root, apps, sink, configFiles);
+  else auditRoot(root, sink, configFiles);
   checkEnvFiles(root, sink.issues, sink.reports);
 
   const { issues, reports } = sink;
