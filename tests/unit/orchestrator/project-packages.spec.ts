@@ -112,15 +112,15 @@ describe("packages the settings checks did not look at", () => {
 
     it("names the apps and locates every finding from the project root", async () => {
       write(".gitignore", "node_modules\n");
-      for (const app of ["backend", "front<b>end"]) write(`${app}/package.json`, { private: true, engines: { node: "14" } });
-      expect((await run()).text).toContain("📦 Apps found: backend, front<b>end\n");
-      expect((await run("--format", "html")).text).toContain("<p>Apps found: backend, front&lt;b&gt;end</p>");
-      expect((await runAuditForAgent({ projectRoot: project, modules: ["config"] })).apps).toEqual(["backend", "front<b>end"]);
+      for (const app of ["backend", "front&end"]) write(`${app}/package.json`, { private: true, engines: { node: "14" } });
+      expect((await run()).text).toContain("📦 Apps found: backend, front&end\n");
+      expect((await run("--format", "html")).text).toContain("<p>Apps found: backend, front&amp;end</p>");
+      expect((await runAuditForAgent({ projectRoot: project, modules: ["config"] })).apps).toEqual(["backend", "front&end"]);
       const { text } = await run("--json");
       const report = JSON.parse(text.slice(text.indexOf("{"))) as { apps: unknown; modules: Record<string, { issues: { location?: { file: string } }[] }> };
-      expect(report.apps).toEqual(["backend", "front<b>end"]);
+      expect(report.apps).toEqual(["backend", "front&end"]);
       const files = Object.values(report.modules).flatMap((module) => module.issues.map((issue) => issue.location?.file));
-      expect([...new Set(files)].sort()).toEqual(["backend/package.json", "front<b>end/package.json"]);
+      expect([...new Set(files)].sort()).toEqual(["backend/package.json", "front&end/package.json"]);
     });
 
     it("adds no apps line for a single app", async () => {
