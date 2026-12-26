@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The report names the apps of a split project.** When the root has no `package.json`, the text and HTML reports have a line such as `📦 Apps found: backend, frontend`, and the JSON reports have `apps`.
 - **The report says when packages of a monorepo were not checked.** With a `package.json` at the root, `config-guard` and `compatibility-guard` read the root one only, and the report did not say so. The summary now has a line such as `ℹ️ 2 packages not checked by compatibility-guard, config-guard: apps/web, packages/api`, and the JSON reports have `uncheckedPackages`. Findings, score and exit code do not change.
 
 ### Changed

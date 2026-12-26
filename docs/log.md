@@ -139,3 +139,7 @@ Append-only. Newest entries at the bottom.
 ## [2026-12-26] update | projects without package.json
 
 - [[config-audit]]: one finding stands for every missing config file when no `package.json` exists.
+
+## [2026-12-26] update | apps in the report
+
+- [[cli-routing]], [[cli]]: the report names the apps of a project without a root `package.json`.

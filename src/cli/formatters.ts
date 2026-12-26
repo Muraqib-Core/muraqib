@@ -10,7 +10,7 @@ import { TERMINAL_MARK } from "../shared/brand.js";
 import { formatSarif } from "./sarif.js";
 import { formatMarkdown } from "./scorecard-markdown.js";
 import { formatNotAnalysedLines } from "../orchestrator/not-analysed.js";
-import { formatUncheckedPackages } from "../orchestrator/project-packages.js";
+import { formatProjectApps, formatUncheckedPackages } from "../orchestrator/project-packages.js";
 import { formatSkippedLine } from "../utils/skipped-files.js";
 import { countModuleStates, moduleRunStatus, severityKeyLines } from "./module-status.js";
 import { DEFAULT_FIX_FIRST, DEFAULT_MAX_LINES, collectFindings, renderFindings, renderQuiet } from "./text-report.js";
@@ -124,10 +124,12 @@ export function formatText(rawReport: AuditReport, options: TextOptions = {}): s
   const adviceLines = advice === undefined ? [] : ["", `🤖 ${ADVISORY_HEADING}`, "──────────────────────────────", advice];
   if (limits.quiet) return [...renderQuiet(findings, quietSummary(report), limits), ...adviceLines].join("\n");
 
+  const appsLine = formatProjectApps(report.apps);
   const lines: string[] = [
     ...TERMINAL_MARK.map((parts, row) => ` ${parts.join("")}${row === 0 ? "   Muraqib Audit Report" : ""}`),
     "",
     `📁 Project Root: ${report.projectRoot}`,
+    ...(appsLine === undefined ? [] : [`📦 ${appsLine}`]),
     `⏱️  Generated: ${new Date(report.timestamp).toLocaleString()}`,
     "",
     ...summaryLines(report, merged),
