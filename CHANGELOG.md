@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **Reports no longer show any part of a password.** Findings about passwords, connection URLs and other assigned secrets showed the last two characters of the value and its length. They now show `********`, in every report format, the pre-commit hook and new baselines. Findings accepted in an existing baseline stay accepted. An existing baseline file still holds the old text: run `--update-baseline` to replace it. Tokens in a known format still show their first and last characters.
+
 ### Fixed
 
 - **`muraqib-agent fix` in a narrow terminal.** Section rules no longer wrap onto a second line, and the `git apply` and `--choose` commands are no longer split, so they can be copied.
