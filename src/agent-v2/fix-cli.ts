@@ -8,7 +8,6 @@ import { createFixBranch, insideProject } from "./fix/apply.js";
 import { DEFAULT_FIXERS } from "./fix/registry.js";
 import { formatFixPreview } from "./fix/preview.js";
 import { formatFixReport } from "./fix/report.js";
-import { styleForTerminal } from "./fix/report-style.js";
 import { runFixSession, type FixSessionResult } from "./fix/session.js";
 import { DEFAULT_TEST_TIMEOUT_MS, testGateNotice, testGatePlan } from "./fix/test-gate.js";
 import type { FixMode, ProposedFix } from "./fix/types.js";
@@ -205,11 +204,10 @@ export async function runFixCli(args: readonly string[]): Promise<number> {
     }
     process.stderr.write(`Working on new branch ${branch.branch} (changes are not committed)\n`);
   }
-  const onScreen = (text: string): string => (process.stderr.isTTY ? styleForTerminal(text, process.stderr.columns) : text);
-  process.stderr.write(onScreen(`Note: ${TRUSTED_PROJECT_NOTICE}\n`));
+  process.stderr.write(`Note: ${TRUSTED_PROJECT_NOTICE}\n`);
   const notice = largeProjectNotice(parsed.project);
   if (notice !== undefined) process.stderr.write(notice);
-  process.stderr.write(onScreen(testGateNotice(testGatePlan(parsed.project, parsed.verifyCommands, parsed.skipTests), parsed.verifyTimeoutMs ?? DEFAULT_TEST_TIMEOUT_MS)));
+  process.stderr.write(testGateNotice(testGatePlan(parsed.project, parsed.verifyCommands, parsed.skipTests), parsed.verifyTimeoutMs ?? DEFAULT_TEST_TIMEOUT_MS));
   const result = await runFixSession({ ...(ai === undefined ? {} : { aiFix: ai.hook }), projectRoot: parsed.project, mode: parsed.mode, choices: parsed.choices, fixers: DEFAULT_FIXERS, approve: (fix) => askApproval(fix, parsed.project), maxFixes: parsed.maxFixes, verifyCommands: parsed.verifyCommands, verifyTimeoutMs: parsed.verifyTimeoutMs, skipLint: parsed.skipLint, skipTypeCheck: parsed.skipTsc, skipTests: parsed.skipTests, scan: { osv: parsed.osv, docker: parsed.docker }, ...(parsed.offerIgnoreSecret ? { suppress: { confirm: (fix: ProposedFix) => askSuppress(fix, parsed.project) } } : {}) });
   return report(result, parsed);
 }
@@ -221,8 +219,7 @@ function report(result: FixSessionResult, parsed: FixArgs): number {
     patchPath = parsed.out === undefined ? defaultPatchPath() : resolve(parsed.out);
     writeProjectFile(parsed.project, patchPath, result.patch);
   }
-  const text = formatFixReport(result, patchPath);
-  process.stdout.write(process.stdout.isTTY ? `\n${styleForTerminal(text, process.stdout.columns)}` : text);
+  process.stdout.write(formatFixReport(result, patchPath));
   const idle = parsed.aiFix ? aiIdleNotice(result.ai) : undefined;
   if (idle !== undefined) process.stderr.write(`${idle}\n`);
   if (!result.ok) return 3;

@@ -3,15 +3,6 @@ import type { FixOutcome, FixSessionResult } from "./session.js";
 import { aiLines } from "../ai-fix/cli.js";
 import { acceptanceWord, auditOnlyNote, checksLine, notCheckedSummary, testGateLine } from "./layers.js";
 import { attribution, suppressedSentence, suppressionTotals } from "./suppress.js";
-import { TERMINAL_MARK } from "../../shared/brand.js";
-
-/** Width of a section rule. */
-const RULE_WIDTH = 60;
-
-/** A blank line and a titled rule, so each part of the report can be found at a glance. */
-function section(title: string): string[] {
-  return ["", `\u2500\u2500 ${title} ${"\u2500".repeat(Math.max(2, RULE_WIDTH - title.length - 4))}`];
-}
 
 function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
@@ -112,21 +103,17 @@ function testGateLines(result: FixSessionResult): string[] {
 export function formatFixReport(rawResult: FixSessionResult, patchPath?: string): string {
   const result = sanitizeForDisplay(rawResult);
   if (!result.ok) return `Muraqib agent fix failed: ${result.error ?? "unknown error"}\n`;
-  const lines: string[] = TERMINAL_MARK.map((parts, row) => ` ${parts.join("")}${row === 0 ? `   Muraqib agent fix (${result.mode})` : ""}`);
-  const suppressions = result.suppressions ?? [];
-  if (result.outcomes.length === 0) lines.push("", "No fixes were produced.");
-  if (result.outcomes.length + suppressions.length > 0) lines.push(...section("Fixes"));
-  for (const o of result.outcomes) lines.push("", ...outcomeLines(o));
-  for (const o of suppressions) lines.push("", `[${o.status === "verified" ? acceptanceWord(o.checks) : o.status}] ${o.fix.title}`, ...(o.note === undefined ? [] : [`   ${o.note}`]), ...o.fix.warnings.map((w) => `   WARNING: ${w}`));
-  if (result.decisions.length > 0) lines.push(...section("Your decision"));
+  const lines = [`Muraqib agent fix (${result.mode})`, ""];
+  if (result.outcomes.length === 0) lines.push("No fixes were produced.");
+  for (const o of result.outcomes) lines.push(...outcomeLines(o));
+  for (const o of result.suppressions ?? []) lines.push(`[${o.status === "verified" ? acceptanceWord(o.checks) : o.status}] ${o.fix.title}`, ...(o.note === undefined ? [] : [`   ${o.note}`]), ...o.fix.warnings.map((w) => `   WARNING: ${w}`));
   for (const d of result.decisions) {
     lines.push("", `Decision needed for ${d.issueId}: ${d.question}`);
     for (const option of d.options) lines.push(`   ${option.key}: ${option.label}   (--choose ${d.issueId}=${option.key})`);
   }
   for (const s of result.skipped) lines.push("", `Skipped ${s.issueId}: ${s.reason}`);
   lines.push(...manualNotesBlock(result));
-  const [heading = "Summary", ...summary] = formatFixSummary(result);
-  lines.push(...section(heading), ...summary);
+  lines.push("", ...formatFixSummary(result));
   lines.push(...omittedNote(result));
   lines.push(...aiLines(result.ai));
   const keptChecks = result.outcomes.filter((o) => o.status === "applied" || o.status === "verified").map((o) => o.checks);
