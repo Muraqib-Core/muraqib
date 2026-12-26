@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`dependency-guard` checks the lock file of every app in a split project.** When the root has no `package.json` (`backend/`, `frontend/`), duplicate packages were never looked for and the report did not say so. They are now reported as `info` at their own file, such as `backend/package-lock.json`; the score and the default exit code do not change.
+
 ## [1.9.1] - 2026-12-25
 
 ### Security

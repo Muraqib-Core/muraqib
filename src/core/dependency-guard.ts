@@ -13,7 +13,9 @@ import path from "path";
 import { scanProjectFiles } from "../utils/file-scanner.js";
 import { maskLiteralsAndComments } from "../utils/code-mask.js";
 import { SKIPPED_DIR_NAMES } from "../shared/constants.js";
+import { outsideProjectCheck } from "../shared/fs-safe.js";
 import { toPosix } from "../shared/paths.js";
+import { findApps, ROOT_APP } from "../utils/find-apps.js";
 import { isCommonJsFile, isEsModuleFile } from "../utils/module-kind.js";
 import { isCommonJsTypeScriptFile } from "./helpers/ts-module-kind.js";
 import type { TsModuleCache } from "./helpers/ts-module-kind.js";
@@ -186,6 +188,50 @@ function readTextFile(filePath: string): string | undefined {
   }
 }
 
+/** A package locked at more than one version, and the lock file to report it at (relative to the project root). */
+interface LockedDuplicate {
+  name: string;
+  versions: string[];
+  file: string;
+}
+
+/**
+ * Packages locked at more than one version by the lock files of one folder.
+ *
+ * @param projectRoot - Project root
+ * @param app - Folder relative to the root, or {@link ROOT_APP}
+ * @param isIgnored - Lock files that must not be read
+ * @returns The duplicates, or undefined when the folder has no lock file
+ */
+function duplicatesOfApp(projectRoot: string, app: string, isIgnored: (file: string) => boolean): LockedDuplicate[] | undefined {
+  const versions: PackageVersions = new Map();
+  let firstLockFile: string | undefined;
+  for (const lock of LOCK_FILES) {
+    const file = path.join(projectRoot, app, lock.name);
+    const content = isIgnored(file) ? undefined : readTextFile(file);
+    if (content === undefined) continue;
+    firstLockFile ??= app === ROOT_APP ? lock.name : `${app}/${lock.name}`;
+    lock.collect(content, versions);
+  }
+  if (firstLockFile === undefined) return undefined;
+  const file = firstLockFile;
+  return findDuplicateVersions(versions).map((duplicate) => ({ ...duplicate, file }));
+}
+
+/**
+ * Duplicates in the root lock file, or in the lock file of every nested app (`backend`, `apps/web`) when the root has
+ * no package.json. Versions are compared within one app, never across apps. The root lock file covers the apps that
+ * have none of their own. A nested lock file that links outside the project is not read.
+ */
+function findLockedDuplicates(projectRoot: string): LockedDuplicate[] {
+  const readRoot = (): LockedDuplicate[] => duplicatesOfApp(projectRoot, ROOT_APP, () => false) ?? [];
+  const apps = findApps(projectRoot);
+  if (apps.includes(ROOT_APP)) return readRoot();
+  const isOutside = outsideProjectCheck(projectRoot);
+  const perApp = apps.map((app) => duplicatesOfApp(projectRoot, app, isOutside));
+  return [...(perApp.includes(undefined) ? readRoot() : []), ...perApp.flatMap((duplicates) => duplicates ?? [])];
+}
+
 function performDependencyAuditInternal(targetPath: string): DependencyAuditResult {
   const reports: string[] = [];
   const findings: DependencyFinding[] = [];
@@ -268,28 +314,12 @@ function performDependencyAuditInternal(targetPath: string): DependencyAuditResu
 
   // Check lock files for duplicate package versions. A 0.x version is not "outdated" per se,
   // and without network access we cannot know about newer majors, so no version heuristic runs here.
-  if (fs.existsSync(path.join(targetPath, "package.json"))) {
-    const versions: PackageVersions = new Map();
-    const lockFilesUsed: string[] = [];
-    for (const lock of LOCK_FILES) {
-      const content = readTextFile(path.join(targetPath, lock.name));
-      if (content === undefined) continue;
-      lockFilesUsed.push(lock.name);
-      lock.collect(content, versions);
-    }
-
-    for (const duplicate of findDuplicateVersions(versions)) {
-      const count = duplicate.versions.length;
-      duplicatePackages.push(`${duplicate.name} (${count} versions in lock file: ${duplicate.versions.join(", ")})`);
-      const message = `Duplicate package versions: ${duplicate.name} appears ${count} times (${duplicate.versions.join(", ")})`;
-      reports.push(message);
-      findings.push({
-        code: "DEPENDENCY_DUPLICATE_PACKAGE",
-        severity: "info",
-        message,
-        ...(lockFilesUsed[0] === undefined ? {} : { file: lockFilesUsed[0] }),
-      });
-    }
+  for (const duplicate of findLockedDuplicates(targetPath)) {
+    const count = duplicate.versions.length;
+    duplicatePackages.push(`${duplicate.name} (${count} versions in lock file: ${duplicate.versions.join(", ")})`);
+    const message = `Duplicate package versions: ${duplicate.name} appears ${count} times (${duplicate.versions.join(", ")})`;
+    reports.push(message);
+    findings.push({ code: "DEPENDENCY_DUPLICATE_PACKAGE", severity: "info", message, file: duplicate.file });
   }
 
   return {
@@ -330,6 +360,8 @@ function typeOnlyNote(result: DependencyAuditResult): string {
 /**
  * Analyses dependencies for circular imports, duplicate and outdated packages, and deprecated APIs.
  * Severity levels used: info (duplicate packages), warning.
+ *
+ * Lock files are read per app when the root has no package.json; the source files are always scanned once, from the root.
  */
 export class DependencyGuard extends BaseGuard {
   private options: DependencyAuditOptions;
