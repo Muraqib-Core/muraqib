@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { statusForIssues } from "../core/base-guard.js";
+import { HIDDEN_VALUE } from "../core/secret-detector.js";
 import type { AuditIssue, AuditResult } from "../core/types.js";
 import { assertWriteStaysInside } from "../shared/fs-safe.js";
 
@@ -39,8 +40,8 @@ export interface BaselineEntry {
   /** How many identical findings were accepted. */
   count: number;
   /**
-   * Only for secret findings: hash of the text that holds the value. The message shows the value masked, so without
-   * this a different value with the same first and last characters would be hidden. Absent in older files.
+   * Only for secret findings: hash of the text that holds the value. The message hides the value, so without
+   * this a different value in the same file would be hidden. Absent in older files.
    */
   contentHash?: string;
 }
@@ -145,17 +146,21 @@ function secretText(content: string, line: number | undefined): string {
   return block.slice(0, end === -1 ? block.length : end + 1).map((text) => text.trim()).join("\n");
 }
 
-/** Hash of what a secret finding points at; undefined for other findings and for a file that cannot be read. */
-function contentHash(projectRoot: string, issue: AuditIssue): string | undefined {
+/** The text a secret finding points at; undefined for other findings and for a file that cannot be read. */
+function findingText(projectRoot: string, issue: AuditIssue): string | undefined {
   const file = issue.location?.file;
   if (!issue.code.includes("SECRET") || file === undefined || file === "") return undefined;
-  let content: string;
   try {
-    content = readFileSync(resolve(projectRoot, file), "utf8");
+    return secretText(readFileSync(resolve(projectRoot, file), "utf8"), issue.location?.line);
   } catch {
     return undefined;
   }
-  return createHash("sha256").update(secretText(content, issue.location?.line)).digest("hex").slice(0, FINGERPRINT_LENGTH);
+}
+
+/** Hash of the text a secret finding points at (see {@link findingText}). */
+function contentHash(projectRoot: string, issue: AuditIssue): string | undefined {
+  const text = findingText(projectRoot, issue);
+  return text === undefined ? undefined : createHash("sha256").update(text).digest("hex").slice(0, FINGERPRINT_LENGTH);
 }
 
 /** What tells entries apart: the fingerprint, and for a secret the text that holds it. */
@@ -172,6 +177,43 @@ function formerFingerprint(projectRoot: string, module: string, issue: AuditIssu
   const unlocated: AuditIssue = { ...issue };
   delete unlocated.location;
   return fingerprintIssue(projectRoot, module, unlocated);
+}
+
+/** The masked value in an older message: up to two characters, stars, up to three characters. */
+const FORMER_MASK = /\(([^*()\s]{0,2})(\*+)([^*]{0,3})\) at /;
+
+/** Stars older releases wrote at most; a longer value had more characters than stars. */
+const FORMER_MASK_LIMIT = 40;
+
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Whether an entry without a content hash is this secret finding, written when messages still showed the first two and
+ * last three characters of the match: everything else in the message is the same, and the line holds such a text.
+ */
+function isFormerlyMasked(entry: BaselineEntry, message: string, text: string): boolean {
+  const mask = FORMER_MASK.exec(entry.message);
+  if (mask === null || entry.message.replace(FORMER_MASK, () => `(${HIDDEN_VALUE}) at `) !== message) return false;
+  const [, start = "", stars = "", end = ""] = mask;
+  const between = `.{${stars.length}${stars.length === FORMER_MASK_LIMIT ? "," : ""}}`;
+  return new RegExp(`${escapeRegExp(start)}${between}${escapeRegExp(end)}`, "s").test(text);
+}
+
+/**
+ * Entries that older releases wrote for this secret finding with another message. The hash of the line identifies the
+ * same secret; an entry without a hash is compared with the line.
+ */
+function formerSecretEntries(projectRoot: string, module: string, issue: AuditIssue, entries: readonly BaselineEntry[]): BaselineEntry[] {
+  const text = findingText(projectRoot, issue);
+  if (text === undefined) return [];
+  const hash = contentHash(projectRoot, issue);
+  const file = normalizeFile(projectRoot, issue.location?.file);
+  const message = normalizeMessage(issue.message);
+  return entries.filter(
+    (entry) =>
+      entry.module === module && entry.code === issue.code && entry.file === file &&
+      (entry.contentHash === undefined ? isFormerlyMasked(entry, message, text) : entry.contentHash === hash)
+  );
 }
 
 /** The entry of a single finding, with a count of one. */
@@ -313,7 +355,8 @@ export function applyBaseline(
       const accepted =
         (hash !== undefined && take(entryKey(fingerprint, hash))) ||
         take(entryKey(fingerprint, undefined)) ||
-        (former !== undefined && take(entryKey(former, undefined)));
+        (former !== undefined && take(entryKey(former, undefined))) ||
+        formerSecretEntries(projectRoot, result.module, issue, baseline.entries).some((entry) => take(entryKey(entry.fingerprint, entry.contentHash)));
       if (accepted) hidden += 1;
       return !accepted;
     });

@@ -76,7 +76,7 @@ muraqib audit --baseline .muraqib-baseline.json        # every CI run: fail only
 
 Commit the baseline file. It is a sorted JSON list, so a change shows up in review line by line.
 
-A secret finding is also identified by a hash of the line that holds the value (the whole block for a private key), so a different secret in the same place is reported even when its masked form looks the same. Editing that line makes the finding new. Run `--update-baseline` once to add the hashes to a baseline written by an older release.
+A secret finding is also identified by a hash of the line that holds the value (the whole block for a private key), so a different secret in the same place is reported even though the message hides the value. Editing that line makes the finding new. Run `--update-baseline` once to add the hashes to a baseline written by an older release.
 
 - **What identifies a finding:** the module, the rule code, the project-relative file (`/` separators, so a file written on Windows matches on Linux) and the message. The **line number is not used**, and neither is a `line 42` or `file.ts:42:7` inside the message, so adding code above a known finding does not make it new.
 - **Counts:** identical findings in one file share an entry with a `count`. Adding a second identical finding next to a known one reports the new one.

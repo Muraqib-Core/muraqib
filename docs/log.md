@@ -119,3 +119,7 @@ Append-only. Newest entries at the bottom.
 ## [2026-12-26] update | remote database passwords
 
 - [[guards]], [[secret-detection]], [[limitations]]: the password of a database on a public host is `critical`; steps for a false positive in CI.
+
+## [2026-12-26] update | hidden values
+
+- [[secret-detection]], [[cli]]: assigned secret values are hidden completely; older baselines keep matching.

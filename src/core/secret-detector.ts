@@ -293,7 +293,10 @@ const TEXT_RULES: readonly TextRule[] = [
 /** Longest run of stars in a masked value, so a match of thousands of characters cannot flood a report. */
 const MAX_MASK_STARS = 40;
 
-/** Mask a secret so only its edges remain (short values are masked completely). */
+/** Shown instead of a password or another assigned value: always the same, so not even the length is told. */
+export const HIDDEN_VALUE = "********";
+
+/** Mask a token so only its edges remain: they name the kind of token. Never used for passwords (see {@link HIDDEN_VALUE}). */
 export function maskSecret(secret: string): string {
   if (secret.length <= 8) return "*".repeat(secret.length);
   return `${secret.substring(0, 2)}${"*".repeat(Math.min(MAX_MASK_STARS, Math.max(3, secret.length - 5)))}${secret.substring(secret.length - 3)}`;
@@ -305,7 +308,8 @@ function toMatch(rule: TextRule, match: RegExpMatchArray, lineAt: LineLocator, o
   const line = options.line ?? (match.index === undefined ? undefined : lineAt(match.index));
   return {
     type: rule.type,
-    pattern: maskSecret(matchedText),
+    // An assignment ends with the value, so its edges would show the last characters of a password.
+    pattern: rule.valueGroup === undefined ? maskSecret(matchedText) : HIDDEN_VALUE,
     file: options.file,
     line,
     confidence: rule.confidence,
@@ -425,7 +429,7 @@ export function detectSecretsInEnv(envObject: Record<string, string | undefined>
     if (namePatterns.some((pattern) => key.toLowerCase().includes(pattern))) {
       secrets.push({
         type: "api_key",
-        pattern: maskSecret(value),
+        pattern: HIDDEN_VALUE,
         confidence: 0.6,
         description: `Environment variable "${key}" contains sensitive-looking name`,
       });
