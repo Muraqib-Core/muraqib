@@ -3,6 +3,7 @@
  * lines and actionable next steps. No terminal-UI imports so it is easy to test.
  */
 import chalk from "chalk";
+import { BRAND } from "../shared/brand.js";
 import type { AuditReport } from "./types.js";
 
 interface ReportIssue {
@@ -29,10 +30,10 @@ export interface NextStep {
 const SEVERITY_ORDER = ["critical", "error", "warning", "info"] as const;
 
 const paint: Record<string, (s: string) => string> = {
-  critical: (s) => chalk.red.bold(s),
-  error: (s) => chalk.red(s),
-  warning: (s) => chalk.yellow(s),
-  info: (s) => chalk.cyan(s),
+  critical: (s) => chalk.hex(BRAND.critical).bold(s),
+  error: (s) => chalk.hex(BRAND.error)(s),
+  warning: (s) => chalk.hex(BRAND.warning)(s),
+  info: (s) => chalk.hex(BRAND.info)(s),
 };
 
 function isReportIssue(value: unknown): value is ReportIssue {

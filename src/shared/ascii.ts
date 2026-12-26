@@ -18,6 +18,8 @@
 export const ASCII_ENV = "MURAQIB_ASCII" as const;
 
 const REPLACEMENTS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\u2571/g, "/"],
+  [/\u2572/g, "\\"],
   [/[\u2550\u2500\u2501]/g, "-"],
   [/[\u2551\u2502\u2503]/g, "|"],
   // Every other box-drawing character is a corner or a junction, the rounded ones of `@clack/prompts` notes included.

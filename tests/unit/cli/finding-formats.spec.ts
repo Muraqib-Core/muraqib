@@ -22,8 +22,8 @@ describe("findings in HTML and CSV", () => {
     expect(html).toContain("a.ts:3");
     expect(html).toContain("&lt;script&gt;");
     expect(html).not.toContain("<script>");
-    expect(html).toContain('<div class="module-item ok">\n            <strong>clean</strong>');
-    expect(html).toContain('<div class="module-item issues">\n            <strong>dirty</strong>');
+    expect(html).toContain('<li class="module-item ok"><strong>clean</strong><span>clean</span></li>');
+    expect(html).toContain('<li class="module-item issues"><strong>dirty</strong><span>1 finding(s)</span></li>');
   });
 
   test("CSV adds one row per finding and disarms spreadsheet formulas", () => {

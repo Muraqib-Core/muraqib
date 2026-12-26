@@ -9,11 +9,13 @@ import { scanCoverageLines } from "./scan-coverage.js";
  */
 import * as x from "@clack/prompts";
 import chalk from "chalk";
+import { BRAND } from "../shared/brand.js";
 import type { AuditReport } from "./types.js";
 import { ADVISORY_HEADING, advisoryText } from "./advisory.js";
 import { AUDIT_CATEGORIES, resolveCategoryModules, type AuditCategoryId } from "./interactive-policy.js";
 import { buildAssistantPrompt, collectIssues, groupFixes, type SeverityName } from "./interactive-actions.js";
 import { buildNextSteps, getModuleViews, renderModuleIssues, renderOverview } from "./interactive-report.js";
+import { brandBanner, severityBar } from "./terminal-brand.js";
 
 export { shouldUseInteractive } from "./interactive-policy.js";
 export type { InteractiveContext } from "./interactive-policy.js";
@@ -69,7 +71,7 @@ export async function promptSecurityUrl(): Promise<string | undefined | null> {
 export function showReport(rawReport: AuditReport, verbose = false): void {
   const report = sanitizeForDisplay(rawReport);
   const views = getModuleViews(report);
-  x.note(renderOverview(views), "Results");
+  x.note([...severityBar(report.summary), renderOverview(views)].join("\n"), "Results");
   const coverage = scanCoverageLines(report);
   if (coverage.length) x.note(coverage.join("\n"), "Scanner Coverage");
   for (const view of views.filter((v) => v.issues.length > 0)) {
@@ -93,10 +95,10 @@ export function showFixes(report: AuditReport): void {
     return;
   }
   const tone: Record<SeverityName, (s: string) => string> = {
-    critical: (s) => chalk.red.bold(s),
-    error: (s) => chalk.red(s),
-    warning: (s) => chalk.yellow(s),
-    info: (s) => chalk.cyan(s),
+    critical: (s) => chalk.hex(BRAND.critical).bold(s),
+    error: (s) => chalk.hex(BRAND.error)(s),
+    warning: (s) => chalk.hex(BRAND.warning)(s),
+    info: (s) => chalk.hex(BRAND.info)(s),
   };
   const body = fixes
     .map((fix, n) => {
@@ -153,7 +155,8 @@ export async function withSpinner<T>(label: string, task: () => Promise<T>): Pro
  * @param projectRoot - Project root
  */
 export function showIntro(projectRoot: string): void {
-  x.intro("Muraqib audit");
+  console.log(brandBanner());
+  x.intro(chalk.hex(BRAND.gold).bold("Muraqib audit"));
   x.log.info(`Project: ${escapeControls(projectRoot)}`);
 }
 

@@ -1,9 +1,8 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`the default text report on a large result > matches the snapshot 1`] = `
-"╔════════════════════════════════════════════╗
-║         Muraqib Audit Report              ║
-╚════════════════════════════════════════════╝
+" ╱ ▟█▙ ╲   Muraqib Audit Report
+ ╲ ▜█▛ ╱
 
 📁 Project Root: /p
 
