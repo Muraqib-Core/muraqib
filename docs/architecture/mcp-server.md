@@ -15,7 +15,7 @@ sources:
   - code: mcp/src/tools/verify.ts
   - code: mcp/src/tools/context.ts
   - code: src/agent/run-audit-for-agent.ts
-verified_at: d98975b
+verified_at: b94a10d
 ---
 
 # MCP server (design)
