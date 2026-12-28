@@ -36,8 +36,9 @@ describe.runIf(process.platform === "win32")("programs planted in the project", 
       // The threat is real here: without the protection, `git` in that folder is the planted file
       const env = { ...process.env };
       delete env.NoDefaultCurrentDirectoryInExePath;
-      const unprotected = `require("node:child_process").execFileSync("git", ["--version"], { cwd: ${JSON.stringify(p.root)} })`;
-      execFileSync(process.execPath, ["-e", unprotected], { env });
+      // The core's own arguments: `--version` would exit before the preload runs
+      const call = `require("node:child_process").spawnSync("git", ["-c", "core.fsmonitor=false", "rev-parse", "HEAD"], { cwd: ${JSON.stringify(p.root)} })`;
+      execFileSync(process.execPath, ["-e", call], { env });
       expect(existsSync(marker)).toBe(true);
 
       execFileSync(process.execPath, ["-e", `require("node:fs").rmSync(${JSON.stringify(marker)})`]);
