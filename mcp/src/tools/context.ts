@@ -4,6 +4,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { getSystemContext } from "@muraqib/core";
 import * as z from "zod/v4";
+import { SELF_MODULE } from "../audit.js";
 
 /**
  * The system context as an MCP client should see it, without the CLI commands and options.
@@ -16,7 +17,7 @@ function getMcpContext(): Record<string, unknown> {
     name,
     schemaVersion,
     description,
-    modules: modules.map((m) => (m.name === "scan" ? { name: m.name, checks: "OSV dependency vulnerabilities (only with osv: true)" } : m)),
+    modules: modules.filter((m) => !SELF_MODULE.startsWith(m.name)).map((m) => (m.name === "scan" ? { name: m.name, checks: "OSV dependency vulnerabilities (only with osv: true)" } : m)),
     severities,
     guidance: [
       "Call muraqib_audit first, fix in severity order, then call muraqib_verify.",

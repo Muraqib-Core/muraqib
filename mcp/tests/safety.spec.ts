@@ -14,6 +14,15 @@ describe("module names", () => {
     client.close();
   });
 
+  test("the memory of the server itself is not a finding about the project", async () => {
+    const client = connect(project({ "a.ts": LEAK }).root);
+    expect((await client.call("muraqib_context")).content[0]!.text).not.toMatch(/"memory"/);
+    const all = JSON.parse((await client.call("muraqib_audit")).content[0]!.text);
+    expect(all.modules.map((m: { name: string }) => m.name)).not.toContain("memory-guard");
+    expect((await client.call("muraqib_audit", { modules: ["memory"] })).isError).toBe(true);
+    client.close();
+  });
+
   test("a part of a name works", async () => {
     const client = connect(project({ "a.ts": LEAK }).root);
     const result = await client.call("muraqib_audit", { modules: ["SECRET"] });
