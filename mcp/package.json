@@ -17,6 +17,7 @@
   "scripts": {
     "build": "tsc",
     "type-check": "tsc --noEmit",
+    "smoke": "node tests/smoke.mjs",
     "pretest": "npm run build",
     "test": "vitest run"
   },

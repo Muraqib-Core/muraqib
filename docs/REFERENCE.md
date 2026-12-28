@@ -111,11 +111,11 @@ Run `muraqib --help` for the description of each flag.
 - **Test and Coverage** (`test-and-coverage`)
 - **Self-Audit (muraqib audit)** (`self-audit`)
 - **VS Code extension** (`extension`)
-- **MCP server** (`mcp`) (matrix: node-version 20.12.0, 22.x)
+- **MCP server** (`mcp`) (matrix: node-version 20.12.0, 20.x, 22.x)
 - **Install Smoke (npm pack)** (`install-smoke`)
 - **${{ matrix.os }} / Node ${{ matrix.node-version }}** (`cross-platform`) (matrix: os windows-latest, macos-15-intel; node-version 22.x, 20.12.0; exclude [object Object], [object Object])
 - **GitHub Action (action.yml)** (`action-smoke`)
-- **Quality Gate** (`quality-gate`) - needs: `lint-and-build`, `test-and-coverage`, `cross-platform`, `self-audit`, `package-contents`, `security-scan`, `docs-check`, `extension`, `install-smoke`, `action-smoke`
+- **Quality Gate** (`quality-gate`) - needs: `lint-and-build`, `test-and-coverage`, `cross-platform`, `self-audit`, `package-contents`, `security-scan`, `docs-check`, `extension`, `mcp`, `install-smoke`, `action-smoke`
 - **Package Contents** (`package-contents`)
 - **Generated Docs** (`docs-check`)
 - **Security Scan** (`security-scan`)

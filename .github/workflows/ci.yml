@@ -199,7 +199,7 @@ jobs:
 
     strategy:
       matrix:
-        node-version: [20.12.0, 22.x]
+        node-version: [20.12.0, 20.x, 22.x]
 
     steps:
       - name: Checkout code
@@ -217,7 +217,14 @@ jobs:
         run: npm ci
         working-directory: mcp
 
-      - name: Build and test
+      # 20.12.0 is the minimum the server supports.
+      - name: Build and smoke test the server
+        run: npm run build && npm run smoke
+        working-directory: mcp
+
+      # The test runner (Vitest 5) does not start on 20.12.0.
+      - name: Test
+        if: matrix.node-version != '20.12.0'
         run: npm test
         working-directory: mcp
 
