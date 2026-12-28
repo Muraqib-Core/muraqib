@@ -143,3 +143,7 @@ Append-only. Newest entries at the bottom.
 ## [2026-12-28] design | MCP server
 
 - [[mcp-server]]: proposed design, not built. Added the `mcp-builder` skill under `.claude/skills/`.
+
+## [2026-12-28] build | muraqib-mcp
+
+- [[mcp-server]]: built in `mcp/` with context, audit and verify tools.
