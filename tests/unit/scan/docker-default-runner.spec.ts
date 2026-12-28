@@ -8,6 +8,9 @@ vi.mock("node:child_process", () => ({ execFile: execFileMock }));
 import { DockerImageScanner } from "../../../src/scan/scanners/docker/image-engine.js";
 import { DockerRuntimeScanner } from "../../../src/scan/scanners/docker/runtime-engine.js";
 
+/** `docker` for both `docker` and the full path win32 launches it by. */
+const programName = (command: unknown): string => String(command).replace(/^.*[\\/]|\.exe$/g, "");
+
 const IMAGE_ID = `sha256:${"b".repeat(64)}`;
 
 describe("default command runners", () => {
@@ -18,11 +21,11 @@ describe("default command runners", () => {
   it("image scanner shells out through execFile and returns the report", async () => {
     const report = JSON.stringify({ Results: [{ Target: "t", Vulnerabilities: [] }] });
     execFileMock.mockImplementation((command: string, _args: string[], _opts: object, cb: ExecCallback) => {
-      cb(null, { stdout: command === "docker" ? IMAGE_ID : report, stderr: "" });
+      cb(null, { stdout: programName(command) === "docker" ? IMAGE_ID : report, stderr: "" });
     });
     const result = await new DockerImageScanner().scan("app:latest");
     expect(result.status).toBe("success");
-    expect(execFileMock.mock.calls.map((c) => c[0])).toEqual(["docker", "trivy"]);
+    expect(execFileMock.mock.calls.map((c) => programName(c[0]))).toEqual(["docker", "trivy"]);
   });
 
   it("image scanner reports unavailable when execFile fails", async () => {

@@ -1,6 +1,6 @@
 /**
  * @file src/utils/package-manager-command.ts
- * @description How to launch a package manager on every platform.
+ * @description How to launch a package manager, or another program, on every platform.
  *
  * On win32 `npm`, `npx`, `yarn` and `pnpm` are usually `.cmd` shims: `execFile("npm")` cannot find them (ENOENT, which is
  * what `muraqib resolve` printed), and current Node refuses to launch a `.cmd` file without a shell (EINVAL). Some
@@ -9,6 +9,9 @@
  *
  * A bare `npm.cmd` must never reach `cmd.exe`: it searches the current folder before `PATH`, and the current folder is
  * the audited project, whose own `npm.cmd` would then be executed.
+ *
+ * The same holds for any bare program name: win32 looks in the child's working folder first, so `git`, `docker` and
+ * `trivy` go through {@link programPath}.
  */
 
 import { statSync } from "node:fs";
@@ -72,6 +75,28 @@ export function managerCommand(name: string, platform: NodeJS.Platform = process
     }
   }
   return { command: path.win32.join(nodeFolder, `${name}.exe`), shell: false };
+}
+
+/**
+ * The program to hand to `execFile` / `spawn` without a shell, for a command that is not a package manager.
+ *
+ * @param name - `git`, `docker`, `trivy`, ...
+ * @param platform - Defaults to `process.platform`; a parameter so tests can check win32 on Linux
+ * @param lookup - See {@link ManagerLookup}
+ * @returns On win32, the `.com` or `.exe` found on `PATH`; when there is none, a path that does not exist, so the launch
+ *   fails with ENOENT instead of running a file from the current folder. Elsewhere, `name`
+ */
+export function programPath(name: string, platform: NodeJS.Platform = process.platform, lookup: ManagerLookup = {}): string {
+  if (platform !== "win32") return name;
+  const isFile = lookup.isFile ?? isRegularFile;
+  const nodeFolder = path.win32.dirname(lookup.execPath ?? process.execPath);
+  for (const folder of pathFolders(lookup.env ?? process.env)) {
+    for (const extension of [".com", ".exe"]) {
+      const file = path.win32.join(folder, `${name}${extension}`);
+      if (isFile(file)) return file;
+    }
+  }
+  return path.win32.join(nodeFolder, `${name}.exe`);
 }
 
 /**

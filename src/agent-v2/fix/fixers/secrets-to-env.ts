@@ -14,6 +14,7 @@ import { buildEnvExample } from "./env-example.js";
 import { noEnvLoaderWarning, seedScriptReason } from "./env-loading.js";
 import { notAnExpressionReason, ownerOfLiteral } from "./literal-position.js";
 import { NO_DIFF_PROGRAMS, NO_FSMONITOR } from "../../../utils/git-safety.js";
+import { programPath } from "../../../utils/package-manager-command.js";
 
 const SCAN = { includeHeuristics: false, ignorePlaceholders: true } as const;
 const GIT_MAX_BUFFER = 512 * 1024 * 1024;
@@ -181,7 +182,7 @@ type HistoryState = "found" | "clean" | "unknown";
 /** Looks for `value` in the file's git history in memory; the value never reaches a command line. */
 function checkHistory(projectRoot: string, file: string, value: string): HistoryState {
   try {
-    const log = execFileSync("git", [...NO_FSMONITOR, "log", "--all", "-p", "--no-show-signature", ...NO_DIFF_PROGRAMS, "--", file], {
+    const log = execFileSync(programPath("git"), [...NO_FSMONITOR, "log", "--all", "-p", "--no-show-signature", ...NO_DIFF_PROGRAMS, "--", file], {
       cwd: projectRoot,
       encoding: "utf-8",
       maxBuffer: GIT_MAX_BUFFER,

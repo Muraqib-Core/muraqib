@@ -1,6 +1,6 @@
 import path from "node:path";
 import { describe, expect, test } from "vitest";
-import { commandLine, managerCommand, type ManagerLookup } from "../../../src/utils/package-manager-command.js";
+import { commandLine, managerCommand, programPath, type ManagerLookup } from "../../../src/utils/package-manager-command.js";
 
 const NODE_EXE = "C:\\Program Files\\nodejs\\node.exe";
 
@@ -42,6 +42,25 @@ describe("managerCommand on win32", () => {
 
   test("other commands are left alone", () => {
     expect(managerCommand("git", "win32")).toEqual({ command: "git", shell: false });
+  });
+});
+
+describe("programPath", () => {
+  test.each(["git", "docker", "trivy"])("%s is launched by its full path on win32", (name) => {
+    const file = `C:\\tools\\${name}.exe`;
+    expect(programPath(name, "win32", lookup([file], ".;C:\\tools"))).toBe(file);
+  });
+
+  test("a .cmd shim is not used: it would need a shell, and arguments hold file names", () => {
+    expect(programPath("git", "win32", lookup(["C:\\a\\git.cmd", "C:\\b\\git.exe"], "C:\\a;C:\\b"))).toBe("C:\\b\\git.exe");
+  });
+
+  test("when it is nowhere the path is absolute, so a file in the current folder never runs", () => {
+    expect(programPath("git", "win32", { env: {}, execPath: NODE_EXE, isFile: () => false })).toBe("C:\\Program Files\\nodejs\\git.exe");
+  });
+
+  test.each(["linux", "darwin"] as const)("nothing changes on %s", (platform) => {
+    expect(programPath("git", platform)).toBe("git");
   });
 });
 
