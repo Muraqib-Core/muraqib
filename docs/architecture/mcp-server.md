@@ -40,6 +40,8 @@ Findings are matched by module, code, file and message without line numbers (`mc
 
 > ⚠️ `noIgnore` in the core covers `.muraqibignore` and `muraqib-ignore-secret` only. The `-security`, `-env`, `-react`, `-dead` and `unreachable` comments stay active, which is why `mcp/src/ignores.ts` looks for new ones itself. A new marker in the core needs a match there.
 
+> ⚠️ With `CI` set, the core refuses `muraqib-ignore-secret` on a critical secret and appends a note to its message. `verify` drops that note before matching, or the same secret reads as new. Tests set `CI` themselves so they behave the same everywhere.
+
 > ⚠️ The report ids of the agent API include the line number. Do not match findings by `id` across edits.
 
 > ⚠️ The identity and the analysability limits are copies of `fingerprintIssue` (`src/orchestrator/baseline.ts`) and the file scanner. Replace them with the core's when the package is folded in.

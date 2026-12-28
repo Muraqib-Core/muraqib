@@ -9,9 +9,9 @@ const ARGS = { modules: ["secret"] };
 const FIXED = "export const token = process.env.TOKEN;\n";
 
 /** Audits, lets `edit` change the project, then verifies. */
-async function afterEdit(edit: (p: ReturnType<typeof project>) => void, files: Record<string, string> = { "src/a.ts": LEAK }): Promise<Output> {
+async function afterEdit(edit: (p: ReturnType<typeof project>) => void, files: Record<string, string> = { "src/a.ts": LEAK }, ci = ""): Promise<Output> {
   const p = project(files);
-  const client = connect(p.root);
+  const client = connect(p.root, ci);
   await client.call("muraqib_audit", ARGS);
   edit(p);
   const result = await client.call("muraqib_verify", ARGS);
@@ -40,6 +40,11 @@ describe("muraqib_verify", () => {
     const out = await afterEdit((p) => p.write("src/a.ts", `${LEAK.trimEnd()} // muraqib-ignore-secret\n`));
     expect(out).toMatchObject({ clean_fix: false, counts: { hidden: 1, fixed: 0, introduced: 0 } });
     expect(out.newIgnoreComments).toEqual([{ file: "src/a.ts", line: 1, marker: "muraqib-ignore-secret" }]);
+  });
+
+  test("in CI, where the core refuses the comment, the secret is remaining", async () => {
+    const out = await afterEdit((p) => p.write("src/a.ts", `${LEAK.trimEnd()} // muraqib-ignore-secret\n`), { "src/a.ts": LEAK }, "true");
+    expect(out).toMatchObject({ clean_fix: false, counts: { remaining: 1, introduced: 0, hidden: 0, fixed: 0 } });
   });
 
   test(".muraqibignore is hidden, not fixed", async () => {

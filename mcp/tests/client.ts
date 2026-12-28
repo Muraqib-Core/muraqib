@@ -9,11 +9,11 @@ export interface ToolResult {
 }
 
 /** A minimal MCP client over stdio; every stdout line must be a JSON-RPC message. */
-export function connect(project: string): {
+export function connect(project: string, ci = ""): {
   call: (name: string, args?: object) => Promise<ToolResult>;
   close: () => void;
 } {
-  const child = spawn(process.execPath, [SERVER, "--project", project], { stdio: ["pipe", "pipe", "ignore"] });
+  const child = spawn(process.execPath, [SERVER, "--project", project], { stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, CI: ci } });
   const waiting = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
   let buffer = "";
   let id = 0;

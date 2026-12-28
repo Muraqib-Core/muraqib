@@ -27,9 +27,12 @@ export interface Comparison {
   ignoreFileChanged: boolean;
 }
 
+/** In CI the core keeps reporting a critical secret that has an ignore comment, and says so at the end of the message. */
+const REFUSED_NOTE = / \(muraqib-ignore-secret does not suppress [^)]*\)$/;
+
 /** Identity without line numbers, so code that moved is not "fixed" and "introduced" at once. */
 function identity(issue: AgentIssue): string {
-  const message = issue.message.replace(/\bline\s+\d+/gi, "line N").replace(/(\.[A-Za-z]+):\d+(?::\d+)?/g, "$1");
+  const message = issue.message.replace(REFUSED_NOTE, "").replace(/\bline\s+\d+/gi, "line N").replace(/(\.[A-Za-z]+):\d+(?::\d+)?/g, "$1");
   return [issue.module, issue.code, issue.file ?? "", message].join("\u0000");
 }
 
