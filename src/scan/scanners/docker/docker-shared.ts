@@ -4,6 +4,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { ScanIssueInput } from "../../core/findings/finding.js";
+import { programPath } from "../../../utils/package-manager-command.js";
 
 const execFileAsync = promisify(execFile);
 const TIMEOUT = 10_000;
@@ -30,7 +31,7 @@ export function safeName(name: string): string {
 }
 
 export async function defaultDocker(args: string[], cwd: string): Promise<string> {
-  const result = await execFileAsync("docker", args, { cwd, timeout: TIMEOUT, maxBuffer: MAX_OUTPUT });
+  const result = await execFileAsync(programPath("docker"), args, { cwd, timeout: TIMEOUT, maxBuffer: MAX_OUTPUT });
   return result.stdout;
 }
 

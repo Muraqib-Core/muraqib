@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Windows: `git`, `docker` and `trivy` are now started from `PATH` only.** Windows looks for a program in the current folder first, so a file with one of these names inside an audited project could run instead of the real one. Upgrade, and until then do not audit projects you do not trust on Windows.
 - **Reports no longer show any part of a password.** Findings about passwords, connection URLs and other assigned secrets showed the last two characters of the value and its length. They now show `********`, in every report format, the pre-commit hook and new baselines. Findings accepted in an existing baseline stay accepted. An existing baseline file still holds the old text: run `--update-baseline` to replace it. Tokens in a known format still show their first and last characters.
 
 ### Fixed
