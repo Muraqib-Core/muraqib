@@ -20,7 +20,7 @@ _None yet._
 
 ## architecture
 
-_None yet._
+- [[mcp-server]] -- proposed MCP server: scope, tool contract, risks, phases (not built yet)
 
 ## subsystems
 

@@ -139,3 +139,7 @@ Append-only. Newest entries at the bottom.
 ## [2026-12-26] update | projects without package.json
 
 - [[config-audit]]: one finding stands for every missing config file when no `package.json` exists.
+
+## [2026-12-28] design | MCP server
+
+- [[mcp-server]]: proposed design, not built. Added the `mcp-builder` skill under `.claude/skills/`.
