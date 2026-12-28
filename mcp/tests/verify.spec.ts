@@ -38,7 +38,7 @@ describe("muraqib_verify", () => {
 
   test("an ignore comment is hidden, not fixed", async () => {
     const out = await afterEdit((p) => p.write("src/a.ts", `${LEAK.trimEnd()} // muraqib-ignore-secret\n`));
-    expect(out).toMatchObject({ clean_fix: false, counts: { hidden: 1, fixed: 0 } });
+    expect(out).toMatchObject({ clean_fix: false, counts: { hidden: 1, fixed: 0, introduced: 0 } });
     expect(out.newIgnoreComments).toEqual([{ file: "src/a.ts", line: 1, marker: "muraqib-ignore-secret" }]);
   });
 

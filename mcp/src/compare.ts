@@ -57,7 +57,11 @@ export function compare(folder: string, before: Snapshot, after: Snapshot): Comp
   const stillVisible = counter(after.visible.issues.map(identity));
   const introduced: AgentIssue[] = [];
   const remaining: AgentIssue[] = [];
-  for (const issue of after.visible.issues) (wasThere(identity(issue)) ? remaining : introduced).push(issue);
+  for (const issue of after.visible.issues) {
+    if (wasThere(identity(issue))) remaining.push(issue);
+    // The core's note that a secret was silenced is not a new problem: the secret itself is listed under `hidden`
+    else if (issue.code !== "SECRET_SUPPRESSED") introduced.push(issue);
+  }
 
   const known = counter(before.ignores.comments.map((c) => c.key));
   const added = after.ignores.comments.filter((c) => !known(c.key));
