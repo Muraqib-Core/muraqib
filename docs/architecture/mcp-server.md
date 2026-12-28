@@ -42,6 +42,10 @@ Findings are matched by module, code, file and message without line numbers (`mc
 
 > ⚠️ With `CI` set, the core refuses `muraqib-ignore-secret` on a critical secret and appends a note to its message. `verify` drops that note before matching, or the same secret reads as new. Tests set `CI` themselves so they behave the same everywhere.
 
+> ⚠️ A module name that matches nothing makes the core return a passing report with no modules. `runAudit` refuses it, or a typo reads as a clean project.
+
+> ⚠️ `mcp/src/index.ts` sets `NoDefaultCurrentDirectoryInExePath` before anything runs: on Windows the published core starts `git` in the audited folder, where a planted `git.exe` would win. Keep it even after the core starts programs by full path.
+
 > ⚠️ The report ids of the agent API include the line number. Do not match findings by `id` across edits.
 
 > ⚠️ The identity and the analysability limits are copies of `fingerprintIssue` (`src/orchestrator/baseline.ts`) and the file scanner. Replace them with the core's when the package is folded in.

@@ -5,6 +5,10 @@
  */
 import { startServer } from "./server.js";
 
+// Windows looks for a program in the child's working folder first. That folder is the audited project here, and the
+// core runs `git` in it, so a file planted there would run without this.
+process.env.NoDefaultCurrentDirectoryInExePath = "1";
+
 console.log = console.info = console.debug = console.error;
 
 try {

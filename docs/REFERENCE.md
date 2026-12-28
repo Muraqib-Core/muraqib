@@ -111,7 +111,7 @@ Run `muraqib --help` for the description of each flag.
 - **Test and Coverage** (`test-and-coverage`)
 - **Self-Audit (muraqib audit)** (`self-audit`)
 - **VS Code extension** (`extension`)
-- **MCP server** (`mcp`) (matrix: node-version 20.12.0, 20.x, 22.x)
+- **MCP server** (`mcp`) (matrix: os ubuntu-latest; node-version 20.12.0, 20.x, 22.x; include [object Object])
 - **Install Smoke (npm pack)** (`install-smoke`)
 - **${{ matrix.os }} / Node ${{ matrix.node-version }}** (`cross-platform`) (matrix: os windows-latest, macos-15-intel; node-version 22.x, 20.12.0; exclude [object Object], [object Object])
 - **GitHub Action (action.yml)** (`action-smoke`)
