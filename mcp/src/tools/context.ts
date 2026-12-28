@@ -10,7 +10,7 @@ import * as z from "zod/v4";
  *
  * @returns Modules, severities and guidance
  */
-export function getMcpContext(): Record<string, unknown> {
+function getMcpContext(): Record<string, unknown> {
   const { name, schemaVersion, description, modules, severities } = getSystemContext();
   return {
     name,

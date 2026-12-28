@@ -192,6 +192,35 @@ jobs:
           path: extension/*.vsix
           retention-days: 5
 
+  mcp:
+    name: MCP server
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    strategy:
+      matrix:
+        node-version: [20.12.0, 22.x]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: 'npm'
+          cache-dependency-path: mcp/package-lock.json
+
+      # A separate package: it uses the published @muraqib/core, not this checkout.
+      - name: Install dependencies
+        run: npm ci
+        working-directory: mcp
+
+      - name: Build and test
+        run: npm test
+        working-directory: mcp
+
   install-smoke:
     name: Install Smoke (npm pack)
     runs-on: ubuntu-latest

@@ -6,6 +6,7 @@ import * as z from "zod/v4";
 import { runAudit, type Target } from "../audit.js";
 import { CHARACTER_LIMIT, clean } from "../clean.js";
 import { insideRoot } from "../project.js";
+import { sessionKey, takeSnapshot, type Session } from "../session.js";
 
 /** Inputs shared by the audit and verify tools. */
 export const TARGET_SHAPE = {
@@ -19,6 +20,7 @@ const Input = z.strictObject({
   failOn: z.enum(["critical", "error", "warning", "info"]).default("error").describe("Lowest severity that makes the verdict fail"),
   limit: z.number().int().min(1).max(100).default(25).describe("Most findings to return"),
   offset: z.number().int().min(0).default(0).describe("Findings to skip, for the next page"),
+  new_baseline: z.boolean().default(false).describe("Forget the findings muraqib_verify compares with and start from now. Only when the user asks"),
 });
 
 /**
@@ -37,8 +39,9 @@ export function toTarget(root: string, args: { path: string; modules?: string[] 
  *
  * @param server - The server being built
  * @param root - Project root
+ * @param session - Where the baseline for `muraqib_verify` is recorded
  */
-export function registerAuditTool(server: McpServer, root: string): void {
+export function registerAuditTool(server: McpServer, root: string, session: Session): void {
   server.registerTool(
     "muraqib_audit",
     {
@@ -51,7 +54,11 @@ export function registerAuditTool(server: McpServer, root: string): void {
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     async (args) => {
-      const report = await runAudit(toTarget(root, args), { failOn: args.failOn });
+      const target = toTarget(root, args);
+      const report = await runAudit(target, { failOn: args.failOn });
+      // The first audit is the baseline; later ones do not move it, so fixes cannot be reset away
+      const key = sessionKey(target);
+      if (args.new_baseline || !session.has(key)) session.set(key, await takeSnapshot(target, report));
       const { verdict, summary, modules, issues, ignored, skipped, notAnalysed } = report;
       const render = (count: number): string => {
         const next = args.offset + count;
