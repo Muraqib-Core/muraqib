@@ -4,16 +4,19 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { projectRoot } from "./project.js";
+import { registerAuditTool } from "./tools/audit.js";
 import { registerContextTool } from "./tools/context.js";
 
 /**
  * Builds a server with every tool registered.
  *
+ * @param root - The folder that may be audited
  * @returns A new server
  */
-export function createServer(): McpServer {
+export function createServer(root: string): McpServer {
   const server = new McpServer({ name: "muraqib", version: "0.1.0" });
   registerContextTool(server);
+  registerAuditTool(server, root);
   return server;
 }
 
@@ -23,6 +26,6 @@ export function createServer(): McpServer {
  * @param args - Command-line arguments
  */
 export function startServer(args: readonly string[]): void {
-  projectRoot(args);
-  serveStdio(() => createServer());
+  const root = projectRoot(args);
+  serveStdio(() => createServer(root));
 }
