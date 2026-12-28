@@ -1,6 +1,8 @@
-import { mkdtempSync, symlinkSync, mkdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, symlinkSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import { insideRoot, projectRoot } from "../src/project.js";
 import { connect } from "./client.js";
@@ -31,7 +33,24 @@ describe("project confinement", () => {
     expect(() => insideRoot(root, path)).toThrow(/Refused/);
   });
 
-  test("refuses unknown command-line arguments", () => {
-    expect(() => projectRoot(["--url", "x"])).toThrow(/Usage/);
+  test("uses the working directory without --project", () => {
+    expect(projectRoot([])).toBe(projectRoot(["-p", process.cwd()]));
+  });
+
+  test.each([[["--url", "x"]], [["--project"]], [["--project", ".", "extra"]]])("refuses the command line %j", (args) => {
+    expect(() => projectRoot(args)).toThrow(/Usage/);
+  });
+
+  test("refuses a root that is missing or is a file", () => {
+    writeFileSync(join(base, "file.txt"), "");
+    expect(() => projectRoot(["--project", join(base, "nowhere")])).toThrow(/No such folder/);
+    expect(() => projectRoot(["--project", join(base, "file.txt")])).toThrow(/Not a folder/);
+  });
+
+  test("exits with 2 and says why on stderr only", () => {
+    const server = fileURLToPath(new URL("../dist/index.js", import.meta.url));
+    const run = spawnSync(process.execPath, [server, "--project", join(base, "nowhere")], { encoding: "utf8" });
+    expect(run).toMatchObject({ status: 2, stdout: "" });
+    expect(run.stderr).toMatch(/No such folder/);
   });
 });
