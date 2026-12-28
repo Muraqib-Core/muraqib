@@ -1,9 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { clean } from "../src/clean.js";
 import { connect, type ToolResult } from "./client.js";
-import { FAKE_TOKEN, LEAK, project } from "./fixture.js";
+import { FAKE_TOKEN, LEAK, project, type Output } from "./fixture.js";
 
-const read = (result: ToolResult): any => JSON.parse(result.content[0]!.text);
+const read = (result: ToolResult): Output => JSON.parse(result.content[0]!.text);
 
 describe("muraqib_audit", () => {
   test("reports a secret without showing it, and pages the findings", async () => {
@@ -17,7 +17,7 @@ describe("muraqib_audit", () => {
     expect(page).toMatchObject({ verdict: "fail", total: 2, has_more: true, next_offset: 1 });
     expect(page.issues).toHaveLength(1);
     const second = read(await client.call("muraqib_audit", { modules: ["secret"], limit: 1, offset: 1 }));
-    expect(second.issues[0].file).not.toBe(page.issues[0].file);
+    expect(second.issues[0]?.file).not.toBe(page.issues[0]?.file);
     expect(second.has_more).toBe(false);
     client.close();
   });
@@ -33,6 +33,7 @@ describe("muraqib_audit", () => {
 
   test("text from the project loses control characters and is cut", () => {
     const out = clean({ message: `a\u001b[31m\n\u202e${"x".repeat(900)}` });
+    // eslint-disable-next-line no-control-regex -- checking that control characters are gone
     expect(out.message).not.toMatch(/[\u0000-\u001f\u202e]/);
     expect(out.message.length).toBeLessThan(510);
   });

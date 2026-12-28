@@ -440,7 +440,7 @@ jobs:
   quality-gate:
     name: Quality Gate
     runs-on: ubuntu-latest
-    needs: [lint-and-build, test-and-coverage, cross-platform, self-audit, package-contents, security-scan, docs-check, extension, install-smoke, action-smoke]
+    needs: [lint-and-build, test-and-coverage, cross-platform, self-audit, package-contents, security-scan, docs-check, extension, mcp, install-smoke, action-smoke]
     if: always()
 
     steps:
@@ -523,6 +523,14 @@ jobs:
             exit 1
           fi
           echo "✓ VS Code extension passed"
+
+      - name: Check MCP server status
+        run: |
+          if [ "${{ needs.mcp.result }}" != "success" ]; then
+            echo "❌ MCP server checks failed"
+            exit 1
+          fi
+          echo "✓ MCP server passed"
 
       - name: Create success badge
         if: success()

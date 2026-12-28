@@ -2,14 +2,14 @@ import { renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { connect, type ToolResult } from "./client.js";
-import { FAKE_TOKEN, LEAK, project } from "./fixture.js";
+import { FAKE_TOKEN, LEAK, project, type Output } from "./fixture.js";
 
-const read = (result: ToolResult): any => JSON.parse(result.content[0]!.text);
+const read = (result: ToolResult): Output => JSON.parse(result.content[0]!.text);
 const ARGS = { modules: ["secret"] };
 const FIXED = "export const token = process.env.TOKEN;\n";
 
 /** Audits, lets `edit` change the project, then verifies. */
-async function afterEdit(edit: (p: ReturnType<typeof project>) => void, files: Record<string, string> = { "src/a.ts": LEAK }): Promise<any> {
+async function afterEdit(edit: (p: ReturnType<typeof project>) => void, files: Record<string, string> = { "src/a.ts": LEAK }): Promise<Output> {
   const p = project(files);
   const client = connect(p.root);
   await client.call("muraqib_audit", ARGS);

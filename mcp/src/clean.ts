@@ -1,6 +1,7 @@
 /**
  * Text from the audited project, made safe to hand to a model: no control or bidi characters, and bounded.
  */
+// eslint-disable-next-line no-control-regex -- matching control characters is the purpose
 const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]+/g;
 const MAX_TEXT = 500;
 

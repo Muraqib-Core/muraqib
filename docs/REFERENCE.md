@@ -97,7 +97,7 @@ Run `muraqib --help` for the description of each flag.
 | agent-v2 on Windows | `.github/workflows/agent-v2-windows.yml` | pull_request | `windows` |
 | AI smoke | `.github/workflows/ai-smoke.yml` | workflow_dispatch, schedule | `doctor` |
 | Audit | `.github/workflows/audit.yml` | push, pull_request, workflow_dispatch | `audit` |
-| CI/CD Pipeline | `.github/workflows/ci.yml` | push, pull_request | `lint-and-build`, `test-and-coverage`, `self-audit`, `extension`, `install-smoke`, `cross-platform`, `action-smoke`, `quality-gate`, `package-contents`, `docs-check`, `security-scan` |
+| CI/CD Pipeline | `.github/workflows/ci.yml` | push, pull_request | `lint-and-build`, `test-and-coverage`, `self-audit`, `extension`, `mcp`, `install-smoke`, `cross-platform`, `action-smoke`, `quality-gate`, `package-contents`, `docs-check`, `security-scan` |
 | CodeQL | `.github/workflows/codeql.yml` | push, pull_request, schedule | `analyze` |
 | Commit Identity | `.github/workflows/commit-identity.yml` | pull_request | `check-commit-identity` |
 | Docs | `.github/workflows/docs.yml` | push, schedule, workflow_dispatch | `refresh` |
@@ -111,6 +111,7 @@ Run `muraqib --help` for the description of each flag.
 - **Test and Coverage** (`test-and-coverage`)
 - **Self-Audit (muraqib audit)** (`self-audit`)
 - **VS Code extension** (`extension`)
+- **MCP server** (`mcp`) (matrix: node-version 20.12.0, 22.x)
 - **Install Smoke (npm pack)** (`install-smoke`)
 - **${{ matrix.os }} / Node ${{ matrix.node-version }}** (`cross-platform`) (matrix: os windows-latest, macos-15-intel; node-version 22.x, 20.12.0; exclude [object Object], [object Object])
 - **GitHub Action (action.yml)** (`action-smoke`)

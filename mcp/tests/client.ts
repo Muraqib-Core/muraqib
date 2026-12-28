@@ -10,12 +10,11 @@ export interface ToolResult {
 
 /** A minimal MCP client over stdio; every stdout line must be a JSON-RPC message. */
 export function connect(project: string): {
-  request: (method: string, params?: object) => Promise<any>;
   call: (name: string, args?: object) => Promise<ToolResult>;
   close: () => void;
 } {
   const child = spawn(process.execPath, [SERVER, "--project", project], { stdio: ["pipe", "pipe", "ignore"] });
-  const waiting = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
+  const waiting = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
   let buffer = "";
   let id = 0;
   child.stdout.on("data", (chunk: Buffer) => {
@@ -36,7 +35,7 @@ export function connect(project: string): {
     }
   });
   const send = (message: object): void => void child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
-  const raw = (method: string, params: object): Promise<any> =>
+  const raw = (method: string, params: object): Promise<unknown> =>
     new Promise((resolve, reject) => {
       waiting.set(++id, { resolve, reject });
       send({ id, method, params });
@@ -44,13 +43,12 @@ export function connect(project: string): {
   const ready = raw("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1.0.0" } }).then(() =>
     send({ method: "notifications/initialized" })
   );
-  const request = async (method: string, params: object = {}): Promise<any> => {
+  const request = async (method: string, params: object): Promise<unknown> => {
     await ready;
     return raw(method, params);
   };
   return {
-    request,
-    call: (name, args = {}) => request("tools/call", { name, arguments: args }),
+    call: (name, args = {}) => request("tools/call", { name, arguments: args }) as Promise<ToolResult>,
     close: () => void child.kill(),
   };
 }
