@@ -94,6 +94,19 @@ function operatorFindings(view: SourceView, found: SecurityPatternFinding[]): vo
   }
 }
 
+/**
+ * The URL inside a request options object (`axios({ url })`). With a `baseURL` next to it the host is taken as fixed.
+ */
+function urlOfOptions(view: SourceView, argument: Span): Span {
+  const text = view.source.slice(argument.start, argument.end);
+  if (!text.trimStart().startsWith("{") || /\bbaseURL\b/.test(view.codeText(argument))) return argument;
+  const property = /[{,]\s*url\b(?:\s*:\s*(`[^`]*`|[^,}\n]+))?/.exec(text);
+  if (property === null || !view.isCode(argument.start + property.index)) return argument;
+  const value = property[1] ?? "url";
+  const start = argument.start + property.index + property[0].lastIndexOf(value);
+  return { start, end: start + value.length };
+}
+
 /** Calls whose URL argument the caller chooses. `pick` selects the argument that holds the URL. */
 function controlledUrls(view: SourceView, pattern: RegExp, pick: (args: Span[]) => Span | undefined): number[] {
   const matched = calls(view, pattern);
@@ -118,7 +131,7 @@ export const nosqlRule: SecurityRule = (view) => {
 export const urlRule: SecurityRule = (view) => {
   const found: SecurityPatternFinding[] = [];
   if (CLIENT_FILE.test(view.source)) return found;
-  for (const index of controlledUrls(view, OUTGOING_CALL, (args) => args[0])) report(view, found, "SEC_SSRF", index, "the caller chooses the URL the server requests");
+  for (const index of controlledUrls(view, OUTGOING_CALL, (args) => (args[0] === undefined ? undefined : urlOfOptions(view, args[0])))) report(view, found, "SEC_SSRF", index, "the caller chooses the URL the server requests");
   for (const index of controlledUrls(view, REDIRECT_CALL, (args) => args[args.length - 1])) report(view, found, "SEC_OPEN_REDIRECT", index, "the caller chooses the redirect target");
   return found;
 };
