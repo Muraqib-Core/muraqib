@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Deprecated API findings name the API.** The message showed the internal regular expression (`/(?<![.\w$])require\s*\(/`) instead of `require()`. Findings accepted in an existing baseline stay accepted.
 - **`muraqib-agent fix` in a narrow terminal.** Section rules no longer wrap onto a second line, and the `git apply` and `--choose` commands are no longer split, so they can be copied.
 
 ### Changed
