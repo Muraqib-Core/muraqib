@@ -8,7 +8,8 @@ import { detectLinters } from "./lint-gate.js";
 export type ConsoleMethod = "error" | "warn" | "forbidden";
 
 /** Time limit of one `eslint --print-config`, and the largest configuration read from it. */
-const PRINT_CONFIG_TIMEOUT_MS = 30_000;
+// Loading ESLint cold on a slow Windows machine can take longer than 30 s, and then the rule reads as not set
+const PRINT_CONFIG_TIMEOUT_MS = 90_000;
 const PRINT_CONFIG_MAX_BYTES = 16_777_216;
 
 /**

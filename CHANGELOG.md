@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`muraqib-agent fix` on a slow machine.** Reading the project's ESLint settings was given 30 seconds. When it took longer, `no-console` read as not set and a fix that the lint check then rejected was proposed. The limit is now 90 seconds.
 - **`muraqib-agent fix` in a narrow terminal.** Section rules no longer wrap onto a second line, and the `git apply` and `--choose` commands are no longer split, so they can be copied.
 
 ### Changed
