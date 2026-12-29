@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Circular imports, deprecated APIs and undocumented env variables are checked in every JavaScript and TypeScript file.** Only `.ts` and `.js` were read, so `.tsx`, `.jsx`, `.mjs`, `.cjs`, `.mts` and `.cts` files were skipped without a note in the report. An existing project can show new warnings.
 - **`muraqib-agent fix` in a narrow terminal.** Section rules no longer wrap onto a second line, and the `git apply` and `--choose` commands are no longer split, so they can be copied.
 
 ### Changed

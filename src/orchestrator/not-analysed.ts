@@ -10,10 +10,7 @@ import { hasTypeScriptTwin } from "../core/security-patterns/scan-paths.js";
 import { DEAD_CODE_RULE_ENABLED_EXTENSIONS } from "../rules/dead-code-guard.js";
 import { listProjectFiles } from "../utils/file-scanner.js";
 import { loadIgnoreMatcher } from "../utils/muraqib-ignore.js";
-import { extensionOf } from "../utils/rule-extensions.js";
-
-/** The JavaScript and TypeScript extensions that count as project source (without the dot). */
-const SOURCE_EXTENSIONS: readonly string[] = ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"];
+import { SOURCE_EXTENSIONS, extensionOf } from "../utils/rule-extensions.js";
 
 /**
  * The modules that read only some of the source extensions, with the extensions each reads. A module that reads every
