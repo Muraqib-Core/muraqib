@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`audit --upgrade` no longer reports an upgrade it did not do.** It printed `Packages upgraded with rollback support`, but it changes nothing. It now says so, and it can no longer start a migration codemod.
 - **`muraqib-agent fix` in a narrow terminal.** Section rules no longer wrap onto a second line, and the `git apply` and `--choose` commands are no longer split, so they can be copied.
 
 ### Changed

@@ -310,9 +310,11 @@ export async function runRenderBlockingAudit(targetPath: string): Promise<Module
 }
 
 /**
- * Run upgrade packages.
+ * Passes every declared version spec through the upgrade orchestrator. No newer version is looked up (the current spec
+ * is passed as the new one) and nothing is written or installed, so no migration codemod may run either.
  *
  * @param targetPath - Target path
+ * @throws When there is no package.json
  */
 export async function runUpgradePackages(targetPath: string): Promise<void> {
   const pkgPath = path.join(targetPath, "package.json");
@@ -326,26 +328,21 @@ export async function runUpgradePackages(targetPath: string): Promise<void> {
     ...pkg.peerDependencies,
   };
 
-  let upgraded = 0;
   for (const [name, current] of Object.entries(allDeps)) {
     if (typeof current !== "string") continue;
     try {
-      const result = await runMuraqibUpgradeOrchestrator({
+      await runMuraqibUpgradeOrchestrator({
         packageName: name,
         currentValue: current,
         newVersion: current,
         rangeStrategy: "replace",
         cwd: targetPath,
+        runMigrations: false,
       });
-      if (result.updatedVersion !== null && result.updatedVersion !== current) {
-        upgraded++;
-      }
     } catch {
       // Skip failed individual upgrades
     }
   }
 
-  if (upgraded === 0) {
-    logger.log("[Muraqib] No packages required upgrading.");
-  }
+  logger.log("[Muraqib] No packages were changed.");
 }

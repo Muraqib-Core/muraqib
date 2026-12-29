@@ -400,6 +400,7 @@ describe("runUpgradePackages", () => {
     await runUpgradePackages(dir);
     fs.rmSync(dir, { recursive: true, force: true });
     expect(runMuraqibUpgradeOrchestrator).toHaveBeenCalledTimes(2);
+    for (const [options] of vi.mocked(runMuraqibUpgradeOrchestrator).mock.calls) expect(options.runMigrations).toBe(false);
   });
 
   test("logs a note when nothing was upgraded", async () => {
@@ -408,7 +409,7 @@ describe("runUpgradePackages", () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
     await runUpgradePackages(dir);
     fs.rmSync(dir, { recursive: true, force: true });
-    expect(log).toHaveBeenCalledWith(expect.stringContaining("No packages required upgrading"));
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("No packages were changed"));
     log.mockRestore();
   });
 });
