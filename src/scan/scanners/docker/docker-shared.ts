@@ -30,6 +30,34 @@ export function safeName(name: string): string {
   return name.replace(/[^\w./-]/g, "_").slice(0, 180);
 }
 
+/** An image reference made safe for a message: like {@link safeName}, keeping the `:tag` and `@digest` separators. */
+export function safeImageName(image: string): string {
+  return image.replace(/[^\w./:@-]/g, "_").slice(0, 180);
+}
+
+/** A variable name that promises a credential: `API_KEY`, `DB_PASSWORD`, `APIKEY`, `AWS_CREDENTIALS`. */
+const SECRET_NAME = /passw|passphrase|secret|token|cred|(?:^|_|api|access|private)key(?:$|_)/i;
+/** Names about a secret that do not hold one: a file or folder to read it from, a limit on it, or a public key. */
+const NOT_THE_SECRET = /_(?:file|path|dir|directory|ttl|timeout|expiry|expires|expires_in|expiration|length|name)$|public_?key|^gpg_key$/i;
+
+/**
+ * Whether an `ARG` or `ENV` instruction declares a variable that holds a credential. Only the names are judged, never
+ * the values: `ENV PASSWORD_FILE=/run/secrets/pw` and `ENV NODE_OPTIONS=--token-limit=1` declare no secret.
+ *
+ * @param instruction - One Dockerfile instruction with its continuations joined
+ * @returns `true` when a declared name is a credential name
+ */
+export function declaresSecretVariable(instruction: string): boolean {
+  const declaration = /^(?:ARG|ENV)\s+(.*)$/i.exec(instruction)?.[1];
+  if (declaration === undefined) return false;
+  // Quoted and `\ ` escaped values are dropped first, so a space or `=` inside one does not start a new name.
+  const bare = declaration.replace(/"(?:[^"\\]|\\.)*"|'[^']*'|\\./g, "_");
+  const words = bare.trim().split(/\s+/);
+  // `ENV NAME value` (the old form) declares one name; `ARG a b` and `ENV a=1 b=2` declare one per word.
+  const declared = /^ENV\s/i.test(instruction) && !(words[0] ?? "").includes("=") ? words.slice(0, 1) : words;
+  return declared.map((word) => word.split("=")[0] ?? "").some((name) => SECRET_NAME.test(name) && !NOT_THE_SECRET.test(name));
+}
+
 export async function defaultDocker(args: string[], cwd: string): Promise<string> {
   const result = await execFileAsync(programPath("docker"), args, { cwd, timeout: TIMEOUT, maxBuffer: MAX_OUTPUT });
   return result.stdout;

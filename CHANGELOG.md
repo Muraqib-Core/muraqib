@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Docker: `PASSWORD_FILE`, `TOKEN_TTL` and public keys are no longer reported as secrets in `ARG` / `ENV`**, and only variable names are judged, not values. Image names keep their tag (`node:latest`, not `node_latest`); an existing baseline still matches.
 - **`muraqib-agent fix` in a narrow terminal.** Section rules no longer wrap onto a second line, and the `git apply` and `--choose` commands are no longer split, so they can be copied.
 
 ### Changed

@@ -120,8 +120,10 @@ function normalizeMessage(message: string): string {
  */
 export function fingerprintIssue(projectRoot: string, module: string, issue: AuditIssue): string {
   const file = normalizeFile(projectRoot, issue.location?.file);
+  // Releases up to 1.9.1 wrote `node_latest` for `node:latest`; the fingerprint keeps that form.
+  const message = issue.code === "IM-01" || issue.code === "IM-02" ? issue.message.replace(/[:@]/g, "_") : issue.message;
   return createHash("sha256")
-    .update([module, issue.code, file, normalizeMessage(issue.message)].join("\u0000"))
+    .update([module, issue.code, file, normalizeMessage(message)].join("\u0000"))
     .digest("hex")
     .slice(0, FINGERPRINT_LENGTH);
 }
