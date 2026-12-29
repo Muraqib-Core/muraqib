@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **More credential formats are detected:** Stripe restricted keys, npm, GitLab, SendGrid, Hugging Face, Groq, Shopify, DigitalOcean, Supabase, Linear, PyPI and Azure storage keys, and Slack and Discord webhook URLs. They are also redacted before anything is sent to an AI model. An existing project can show new findings.
 - **`muraqib-agent fix` in a narrow terminal.** Section rules no longer wrap onto a second line, and the `git apply` and `--choose` commands are no longer split, so they can be copied.
 
 ### Changed
