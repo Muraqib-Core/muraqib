@@ -12,8 +12,7 @@ const MODULES = ["async-guard", "dead-code-guard"];
 /** `async-guard` reads plain JavaScript; only its callback-pyramid heuristic is not applied to it. */
 const ASYNC_ON_JS = { files: 0, extensions: {}, rulesNotApplied: { ASYNC_CALLBACK_HELL: { files: 2, extensions: { js: 1, mjs: 1 } } } };
 const TWELVE = 12;
-// Catches work that grows out of hand, not a slow runner: a macOS CI job has taken 1.4 s for this
-const TIME_BUDGET_MS = 5000;
+const TIME_BUDGET_MS = 500;
 const MANY_FILES = 2000;
 const OVER_ONE_MB = 1_100_000;
 
