@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Deprecated API findings name the API.** The message showed the internal regular expression (`/(?<![.\w$])require\s*\(/`) instead of `require()`. Findings accepted in an existing baseline stay accepted.
 - **Circular imports, deprecated APIs and undocumented env variables are checked in every JavaScript and TypeScript file.** Only `.ts` and `.js` were read, so `.tsx`, `.jsx`, `.mjs`, `.cjs`, `.mts` and `.cts` files were skipped without a note in the report. An existing project can show new warnings.
 - **The audit no longer stalls on a file that repeats `import`.** Three import patterns were quadratic: a 200 KB file of repeated `import` words took over 30 seconds, and longer ones did not finish in reasonable time.
+- **More credential formats are detected:** Stripe restricted keys, npm, GitLab, SendGrid, Hugging Face, Groq, Shopify, DigitalOcean, Supabase, Linear, PyPI and Azure storage keys, and Slack and Discord webhook URLs. They are also redacted before anything is sent to an AI model. An existing project can show new findings.
 - **Installs on Node 20 again.** `chalk` 6 needs Node 22, so `yarn add @muraqib/core` failed on Node 20 although the package supports 20.12. Back on `chalk` 5.
 - **`muraqib-agent fix` in a narrow terminal.** Section rules no longer wrap onto a second line, and the `git apply` and `--choose` commands are no longer split, so they can be copied.
 

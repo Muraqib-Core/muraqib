@@ -257,6 +257,7 @@ interface TextRule {
   blocking: (value: string, match: RegExpMatchArray) => boolean;
   valueGroup?: number | undefined;
   heuristic: boolean;
+  hint?: string | undefined;
   verify?: ((match: string) => boolean) | undefined;
   qualifies?: ((value: string, match: RegExpMatchArray) => boolean) | undefined;
   skipWhenCovered?: boolean | undefined;
@@ -273,6 +274,7 @@ const TEXT_RULES: readonly TextRule[] = [
     description: format.description,
     blocking: () => format.blocking,
     heuristic: false,
+    hint: format.hint,
     verify: format.verify,
   })),
   ...ASSIGNMENT_RULES.map((rule): TextRule => ({
@@ -352,6 +354,12 @@ function relocateToRemote(known: SecretMatch, line: number): void {
   known.line = line;
 }
 
+/** Whether a rule can find anything here: heuristics may be off, and a format's {@link TextRule.hint} may be absent. */
+function ruleRuns(rule: TextRule, content: string, options: FindSecretsOptions): boolean {
+  if (rule.heuristic && options.includeHeuristics === false) return false;
+  return rule.hint === undefined || content.includes(rule.hint);
+}
+
 /**
  * Find secrets in text, including whether each is strong enough to block a commit.
  *
@@ -365,7 +373,7 @@ export function findSecrets(content: string, options: FindSecretsOptions = {}): 
   const reportedText: string[] = [];
   const lineAt = createLazyLineLocator(content);
   for (const rule of TEXT_RULES) {
-    if (rule.heuristic && options.includeHeuristics === false) continue;
+    if (!ruleRuns(rule, content, options)) continue;
     for (const match of content.matchAll(rule.regex)) {
       if (rule.verify && !rule.verify(match[0])) continue;
       if (isDroppedPlaceholder(rule, match, options)) continue;
