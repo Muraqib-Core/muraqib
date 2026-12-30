@@ -322,9 +322,10 @@ function collectPublicFiles(targetPath: string, scannedFiles: ScannedFile[]): Se
 /**
  * `function name() {}` and `name = () => {}`. The type annotation stays on one line (`name: Handler = () => {}`),
  * so a generic that spans lines (`useForm<{ firstName: string }>({ ... }) => {}`) is not read as one, and it may
- * hold an arrow type (`reset: () => void = () => {}`).
+ * hold an arrow type (`reset: () => void = () => {}`). A parameter list is read for 2,000 characters at most, so a file of
+ * unclosed parentheses is not scanned to its end from every one of them.
  */
-const EMPTY_FUNCTION_REGEX = /(?:function\s+(\w+)\s*\([^)]*\)|(\w+)\s*(?::[^\n;{}]*?)?=\s*(?:async\s*)?\([^)]*\)\s*=>)\s*{\s*}/g;
+const EMPTY_FUNCTION_REGEX = /(?:function\s+(\w+)\s*\([^)]{0,2000}\)|(\w+)\s*(?::[^\n;{}]*?)?=\s*(?:async\s*)?\([^)]{0,2000}\)\s*=>)\s*{\s*}/g;
 
 /** Names of a callback slot: an empty body there is how "do nothing" is written. */
 const PLACEHOLDER_NAME = /^(?:handler|callback|cb|listener)$/i;
@@ -377,6 +378,17 @@ function reportUnreachable({ relativePath, code }: ScannedFile, suppressed: Set<
   }
 }
 
+/** The identifiers that occur more than once in `content`. */
+function repeatedIdentifiers(content: string): ReadonlySet<string> {
+  const once = new Set<string>();
+  const repeated = new Set<string>();
+  for (const [name] of content.matchAll(IDENTIFIER_REGEX)) {
+    if (once.has(name)) repeated.add(name);
+    else once.add(name);
+  }
+  return repeated;
+}
+
 /**
  * Whether an exported name is accounted for: type-only exports that the file itself still uses are
  * part of the signature of its other declarations (public API shape), and any other file mentioning
@@ -386,9 +398,10 @@ function isExportUsed(
   file: ScannedFile,
   exportKind: string | undefined,
   exportedName: string,
-  filesByIdentifier: Map<string, Set<string>>
+  filesByIdentifier: Map<string, Set<string>>,
+  repeated: () => ReadonlySet<string>
 ): boolean {
-  if ((exportKind === "interface" || exportKind === "type") && countOccurrences(file.content, exportedName) > 1) {
+  if ((exportKind === "interface" || exportKind === "type") && repeated().has(exportedName)) {
     return true;
   }
   const files = filesByIdentifier.get(exportedName);
@@ -424,6 +437,8 @@ function findUnusedExports(
   const exportRegex = /export\s+(?:async\s+)?(function|class|const|interface|type)\s+([A-Za-z_$][\w$]*)/g;
   // Collected once: a search per export is quadratic on a file with thousands of them.
   const defaults = new Set([...file.code.matchAll(/export\s+default\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1]));
+  let repeated: ReadonlySet<string> | undefined;
+  const repeatedNames = (): ReadonlySet<string> => (repeated ??= repeatedIdentifiers(file.content));
   let match: RegExpExecArray | null;
   while ((match = exportRegex.exec(file.code)) !== null) {
     const exportedName = match[2];
@@ -431,7 +446,7 @@ function findUnusedExports(
     // A class decorator can register the class (`@ExtraModel()`), and a default export publishes it under another name.
     if (isDecorated(file.code, match.index)) continue;
     if (defaults.has(exportedName)) continue;
-    if (!isExportUsed(file, match[1], exportedName, filesByIdentifier)) {
+    if (!isExportUsed(file, match[1], exportedName, filesByIdentifier, repeatedNames)) {
       unused.push({ name: exportedName, line: lineAt(match.index) });
     }
   }
