@@ -13,7 +13,9 @@ const JS_TO_TS_TWINS: Readonly<Record<string, readonly string[]>> = {
 const APPEND_EXTENSIONS: readonly string[] = [".ts", ".tsx", ".js", ".mjs", ".cjs", ".jsx"];
 
 /** Matches `import x from "m"`, `export {x} from "m"`, `export * from "m"` (clause may span lines). */
-const FROM_CLAUSE = /(?<![.\w$])(?:import|export)\b[\w$\s{},*]*?\bfrom\s*(['"])/g;
+// The clause stops at the next `import` / `export` statement (`{ export as x }` is a name, not one), so a file that
+// repeats the keyword is scanned once, not once per keyword.
+const FROM_CLAUSE = /(?<![.\w$])(?:import|export)\b(?:(?!\b(?:import|export)\b(?!\s*(?:as\b|[,}])))[\w$\s{},*])*?\bfrom\s*(['"])/g;
 /** Matches side-effect imports: `import "m"`. */
 const SIDE_EFFECT_IMPORT = /(?<![.\w$])import\s*(['"])/g;
 /** Matches dynamic imports and CommonJS requires with a literal specifier. */

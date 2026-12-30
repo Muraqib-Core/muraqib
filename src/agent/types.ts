@@ -55,6 +55,8 @@ export interface AgentReport {
   skipped?: SkippedSummary;
   /** Present only when a module did not analyse some project source files: per module, `files` and per-extension counts (`async-guard: { files: 12, extensions: { js: 12 } }`). Not an issue and not counted. Added in 1.3. */
   notAnalysed?: NotAnalysedSummary;
+  /** The apps of a project without a root `package.json`, relative to the root; absent for a single app. Information, never an issue. */
+  apps?: string[];
   /** Present only when nested packages exist whose `package.json` and `tsconfig.json` were not checked. Information, never an issue. */
   uncheckedPackages?: UncheckedPackages;
   aiAdvisory?: string;
