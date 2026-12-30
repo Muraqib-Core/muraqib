@@ -385,7 +385,7 @@ describe("runUpgradePackages", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  test("runs the orchestrator for each string dependency", async () => {
+  test("never starts the upgrade orchestrator", async () => {
     const dir = tmp();
     fs.writeFileSync(
       path.join(dir, "package.json"),
@@ -395,11 +395,9 @@ describe("runUpgradePackages", () => {
         peerDependencies: { c: { weird: true } },
       })
     );
-    vi.mocked(runMuraqibUpgradeOrchestrator).mockResolvedValueOnce(undefined as never);
-    vi.mocked(runMuraqibUpgradeOrchestrator).mockRejectedValueOnce(new Error("fail"));
     await runUpgradePackages(dir);
     fs.rmSync(dir, { recursive: true, force: true });
-    expect(runMuraqibUpgradeOrchestrator).toHaveBeenCalledTimes(2);
+    expect(runMuraqibUpgradeOrchestrator).not.toHaveBeenCalled();
   });
 
   test("logs a note when nothing was upgraded", async () => {
@@ -408,7 +406,7 @@ describe("runUpgradePackages", () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
     await runUpgradePackages(dir);
     fs.rmSync(dir, { recursive: true, force: true });
-    expect(log).toHaveBeenCalledWith(expect.stringContaining("No packages required upgrading"));
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("No packages were changed"));
     log.mockRestore();
   });
 });
