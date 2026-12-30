@@ -1,3 +1,4 @@
+import { TOKEN_FORMATS } from "../core/secret-formats.js";
 import { findSecrets } from "../core/secret-detector.js";
 
 /** What may be said about an environment variable to an external AI provider. The value and its length are never included. */
@@ -137,6 +138,8 @@ const REDACTION_PATTERNS: RegExp[] = [
   /\bxox[baprs]-[A-Za-z0-9-]{8,}/g,
   /\bnpm_[A-Za-z0-9]{30,}\b/g,
   /\bglpat-[A-Za-z0-9_-]{20,}/g,
+  // Every credential format the scanner knows, so a new one is redacted as soon as it is detected.
+  ...TOKEN_FORMATS.filter((format) => format.blocking && format.type !== "private_key").map((format) => new RegExp(format.source, "g")),
 ];
 
 /**

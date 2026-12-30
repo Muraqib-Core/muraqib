@@ -77,6 +77,8 @@ export interface TokenFormat {
   description: string;
   /** Whole-value form for env/package checks; `none` for formats that are not secrets there. */
   valueForm: ValueForm;
+  /** Text every match holds. A line without it skips the regex, so a long list of formats stays fast. */
+  hint?: string;
   /** Extra check applied to text matches only. */
   verify?: (match: string) => boolean;
 }
@@ -87,8 +89,30 @@ export interface TokenFormat {
  */
 const looksLikeSkKey = (match: string): boolean => /[A-Za-z]/.test(match) && /\d/.test(match) && /[A-Za-z0-9]{12}/.test(match);
 
+/** A random token body mixes letters and digits; an identifier that shares the prefix usually does not. */
+const hasLettersAndDigits = (match: string): boolean => /[A-Za-z]/.test(match.slice(match.indexOf("_") + 1)) && /\d/.test(match);
+
+/** A credential with a prefix only its issuer uses. */
+function issuedToken(hint: string, source: string, description: string, type: SecretType = "api_key"): TokenFormat {
+  return { hint, source, type, confidence: 0.95, blocking: true, valueForm: "anchored", description, verify: hasLettersAndDigits };
+}
+
 export const TOKEN_FORMATS: readonly TokenFormat[] = [
   { source: "\\bsk_live_[A-Za-z0-9]{20,40}\\b", type: "api_key", confidence: 0.95, blocking: true, valueForm: "anchored", description: "Stripe secret key" },
+  issuedToken("rk_live_", "\\brk_live_[A-Za-z0-9]{20,}\\b", "Stripe restricted key"),
+  issuedToken("npm_", "\\bnpm_[A-Za-z0-9]{36}\\b", "npm access token"),
+  issuedToken("glpat-", "\\bglpat-[A-Za-z0-9_-]{20,}", "GitLab personal access token"),
+  issuedToken("SG.", "\\bSG\\.[A-Za-z0-9_-]{22}\\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])", "SendGrid API key"),
+  issuedToken("hf_", "\\bhf_[A-Za-z0-9]{34,}\\b", "Hugging Face token"),
+  issuedToken("gsk_", "\\bgsk_[A-Za-z0-9]{40,}\\b", "Groq API key"),
+  issuedToken("shp", "\\bshp(?:at|ss|ca|pa)_[a-fA-F0-9]{32}\\b", "Shopify token"),
+  issuedToken("_v1_", "\\bdo[opr]_v1_[a-f0-9]{64}\\b", "DigitalOcean token"),
+  issuedToken("sbp_", "\\bsbp_[a-f0-9]{40}\\b", "Supabase access token"),
+  issuedToken("lin_api_", "\\blin_api_[A-Za-z0-9]{40}\\b", "Linear API key"),
+  issuedToken("pypi-", "\\bpypi-AgEIcHlwaS5vcmc[A-Za-z0-9_-]{50,}", "PyPI upload token"),
+  issuedToken("hooks.slack.com/", "https://hooks\\.slack\\.com/services/T[A-Z0-9]{6,}/B[A-Z0-9]{6,}/[A-Za-z0-9]{20,}", "Slack webhook URL", "webhook_secret"),
+  issuedToken("/api/webhooks/", "https://(?:ptb\\.|canary\\.)?discord(?:app)?\\.com/api/webhooks/\\d{17,20}/[A-Za-z0-9_-]{60,}", "Discord webhook URL", "webhook_secret"),
+  issuedToken("AccountKey=", "\\bAccountKey=[A-Za-z0-9+/]{86}==", "Azure storage account key"),
   { source: "\\bpk_live_[A-Za-z0-9]{20,40}\\b", type: "api_key", confidence: 0.9, blocking: false, valueForm: "none", description: "Stripe public key" },
   { source: "\\bgh[pousr]_[A-Za-z0-9]{30,}\\b", type: "api_key", confidence: 0.98, blocking: true, valueForm: "anchored", description: "GitHub personal access token" },
   { source: "\\bgithub_pat_[A-Za-z0-9_]{22,}\\b", type: "api_key", confidence: 0.98, blocking: true, valueForm: "anchored", description: "GitHub fine-grained token" },
