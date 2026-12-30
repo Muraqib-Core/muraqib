@@ -111,6 +111,16 @@ function normalizeMessage(message: string): string {
 }
 
 /**
+ * The message as releases up to 1.9.1 wrote it, so a committed baseline keeps matching after a message changed: the
+ * regular expression of a deprecated API instead of its name, and `node_latest` for `node:latest`.
+ */
+function releasedMessage(issue: AuditIssue): string {
+  if (issue.code === "DEPENDENCY_DEPRECATED_API") return legacyDeprecatedApiMessage(issue.message);
+  if (issue.code === "IM-01" || issue.code === "IM-02") return issue.message.replace(/[:@]/g, "_");
+  return issue.message;
+}
+
+/**
  * Stable identity of a finding. It uses the module, the code, the project-relative file and the message, but not
  * the line, so adding code above a known finding does not make it new.
  *
@@ -121,7 +131,7 @@ function normalizeMessage(message: string): string {
  */
 export function fingerprintIssue(projectRoot: string, module: string, issue: AuditIssue): string {
   const file = normalizeFile(projectRoot, issue.location?.file);
-  const message = issue.code === "DEPENDENCY_DEPRECATED_API" ? legacyDeprecatedApiMessage(issue.message) : issue.message;
+  const message = releasedMessage(issue);
   return createHash("sha256")
     .update([module, issue.code, file, normalizeMessage(message)].join("\u0000"))
     .digest("hex")

@@ -5,7 +5,7 @@ import ignore, { type Ignore } from "ignore";
 import type { ScannerEngine, ScanContext, ScanResult } from "../../core/contracts/scanner-engine.js";
 import { isWithinRoot, relativePosix } from "../../../shared/paths.js";
 import { createScanIssue, type ScanIssueInput } from "../../core/findings/finding.js";
-import { defaultDocker, instructions, safeName, toComposeDocument } from "./docker-shared.js";
+import { declaresSecretVariable, safeImageName, defaultDocker, instructions, safeName, toComposeDocument } from "./docker-shared.js";
 import type { ComposeDocument, DockerCommand, ScanState } from "./docker-shared.js";
 import { defaultNonRootUser, endOfLifeRelease, isMutableTag, rootAdvice, runsAsRoot } from "./docker-image-rules.js";
 import type { DockerfileState } from "./docker-image-rules.js";
@@ -220,7 +220,7 @@ export class DockerScanner implements ScannerEngine {
       if (from?.[1]) this.startStage(from[1], from[2], line, file, state, findings);
       const user = /^USER\s+(\S+)/i.exec(text);
       if (user?.[1] && state.stage) state.stage.user = user[1].includes("$") ? "variable" : user[1];
-      if (/^(ARG|ENV)\s/i.test(text) && /password|secret|token|key|cred/i.test(text)) {
+      if (declaresSecretVariable(text)) {
         findings.push({ id: "SE-01", title: "Potential secret in build instruction", message: "A potentially sensitive name is used in ARG or ENV.", severity: "high", category: "security", source: this.name, confidence: "inferred", file, line, remediation: "Use a build secret mount instead of ARG or ENV for secrets." });
       }
     }
@@ -256,11 +256,11 @@ export class DockerScanner implements ScannerEngine {
       scratch: parent === "scratch",
     };
     if (image !== "unknown" && parent !== "scratch" && !isStageRef && isMutableTag(image)) {
-      findings.push({ id: "IM-01", title: "Mutable base image tag", message: `Base image reference ${safeName(image)} uses an implicit or explicit latest tag.`, severity: "medium", category: "reliability", source: this.name, confidence: "inferred", file, line, remediation: "Use an immutable digest for reproducible builds." });
+      findings.push({ id: "IM-01", title: "Mutable base image tag", message: `Base image reference ${safeImageName(image)} uses an implicit or explicit latest tag.`, severity: "medium", category: "reliability", source: this.name, confidence: "inferred", file, line, remediation: "Use an immutable digest for reproducible builds." });
     }
     const eol = isStageRef ? null : endOfLifeRelease(image);
     if (eol) {
-      findings.push({ id: "IM-02", title: "End-of-life base image", message: `Base image ${safeName(eol)} is no longer supported upstream and receives no security fixes.`, severity: "medium", category: "security", source: this.name, confidence: "inferred", file, line, remediation: "Move to a currently supported release of the base image." });
+      findings.push({ id: "IM-02", title: "End-of-life base image", message: `Base image ${safeImageName(eol)} is no longer supported upstream and receives no security fixes.`, severity: "medium", category: "security", source: this.name, confidence: "inferred", file, line, remediation: "Move to a currently supported release of the base image." });
     }
     if (alias) state.aliases.add(alias.toLowerCase());
   }
