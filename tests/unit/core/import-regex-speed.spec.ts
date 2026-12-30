@@ -17,6 +17,7 @@ describe("import clauses", () => {
     'import {\n  load,\n} from "./b";',
     'import def, { load } from "./b";',
     'import    {load}    from"./b";',
+    'import def,{ load }from "./b";',
   ])("%s", (source) => {
     expect(extractImportSpecifiers(source, { includeTypeOnly: false })).toEqual(["./b"]);
     expect(collectBindings(source.replace(/"[^"]*"/, '""')).imported.get("load")).toBe(1);
@@ -28,6 +29,17 @@ describe("import clauses", () => {
     expect(extractImportSpecifiers('export { default as x, z as default } from "./b";', { includeTypeOnly: false })).toEqual(["./b"]);
   });
 
+  test.each([
+    'export * from "./b";',
+    'export * as ns from "./b";',
+    'export { a as default } from "./b";',
+    'import * as ns from "./b";',
+    'import{ a }from "./b";',
+    'import $store, * as all from "./b";',
+  ])("%s is still a dependency", (source) => {
+    expect(extractImportSpecifiers(source, { includeTypeOnly: false })).toEqual(["./b"]);
+  });
+
   // A repeated keyword or a long run of spaces must not make the scan quadratic: these took 10 to 30 seconds.
   test.each([
     ["repeated import", "import ".repeat(60_000)],
@@ -35,6 +47,9 @@ describe("import clauses", () => {
     ["spaces after import", `import${" ".repeat(200_000)}x`],
     ["spaces in a clause", `import a${" ".repeat(200_000)}x`],
     ["repeated export", "export ".repeat(60_000)],
+    ["repeated import as", "import as ".repeat(40_000)],
+    ["repeated import with a brace", "import { ".repeat(40_000)],
+    ["repeated import default and", "import a, ".repeat(40_000)],
   ])("%s is scanned quickly", (_name, source) => {
     const started = performance.now();
     extractImportSpecifiers(source, { includeTypeOnly: false });
