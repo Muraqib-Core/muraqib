@@ -61,6 +61,23 @@ describe("what stays silent", () => {
     expect([...collectUsages(dir).keys()]).toEqual([]);
   });
 
+  test.each(["tsx", "jsx", "js"])("an import written as JSX text in a .%s file", (ext) => {
+    const dir = project({
+      [`src/docs.${ext}`]: `export const Docs = () => <pre>const x = require("./use.js"); import qs from "querystring"</pre>;\n`,
+      "src/use.ts": `import { Docs } from "./docs.js";\nexport const use = Docs;\n`,
+      "src/other.jsx": `import { Docs } from "./docs.jsx";\nexport const use = Docs;\n`,
+    });
+    expect(codes(dir)).toEqual([]);
+  });
+
+  test("but an import after JSX text with an apostrophe or a backtick is still read", () => {
+    const dir = project({
+      "src/a.tsx": "export const A = () => <p>it's a ` mark</p>;\nexport const load = () => import(\"./b.js\");\n",
+      "src/b.ts": `import { A } from "./a.js";\nexport const b = A;\n`,
+    });
+    expect(codes(dir)).toEqual(["DEPENDENCY_CIRCULAR"]);
+  });
+
   test.each(["mjs", "js", "mts"])("require() made with createRequire in a .%s ES module", (ext) => {
     const source = `import { createRequire } from "node:module";\nconst require = createRequire(import.meta.url);\nrequire("x");\n`;
     expect(codes(project({ [`src/a.${ext}`]: source }, { type: "module" }))).toEqual([]);
