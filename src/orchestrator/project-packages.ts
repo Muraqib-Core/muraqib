@@ -1,7 +1,7 @@
 /**
- * Which packages of a project the settings checks did not look at. With a `package.json` at the root only the root is
- * checked, so a monorepo could pass with problems in its packages and the report would not say so. It is information
- * only: it adds no issue and changes no count, score or exit code.
+ * Which packages of a project were checked: the apps of a project without a `package.json` at the root, or the packages
+ * the settings checks did not look at because there is one, so a monorepo that passes with problems in its packages does
+ * not hide it. It is information only: it adds no issue and changes no count, score or exit code.
  */
 import { workspaceMembers } from "../shared/workspaces.js";
 import { findApps, ROOT_APP } from "../utils/find-apps.js";
@@ -13,11 +13,45 @@ const ROOT_ONLY_MODULES: readonly string[] = ["compatibility-guard", "config-gua
 /** Packages named on the text line; the rest are counted. The JSON report lists all of them. */
 const PACKAGES_SHOWN = 3;
 
+/** Apps named on the text line; the rest are counted. The JSON report lists all of them. */
+const APPS_SHOWN = 6;
+
 /** Packages whose `package.json` and `tsconfig.json` were not checked, and the modules that ran without looking at them. */
 export interface UncheckedPackages {
   /** Folders relative to the project root, `/` separated and sorted. */
   packages: string[];
   modules: string[];
+}
+
+/** The first `shown` names, and how many are left: `a, b, c and 2 more`. */
+function nameList(names: readonly string[], shown: number): string {
+  const more = names.length - shown;
+  return `${names.slice(0, shown).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+}
+
+/**
+ * The apps of a project whose root has no `package.json` (`backend`, `frontend`), which are checked one by one. Apps in
+ * `.muraqibignore` are left out.
+ *
+ * @param projectRoot - Project root
+ * @returns Folders relative to the root, sorted; undefined when the root is the app or there is none
+ */
+export function findProjectApps(projectRoot: string): string[] | undefined {
+  const found = findApps(projectRoot);
+  if (found.includes(ROOT_APP)) return undefined;
+  const isIgnored = loadIgnoreMatcher(projectRoot);
+  const apps = found.filter((app) => isIgnored?.(`${app}/package.json`) !== true);
+  return apps.length === 0 ? undefined : apps;
+}
+
+/**
+ * The report line: `Apps found: backend, frontend`.
+ *
+ * @param apps - What {@link findProjectApps} returned
+ * @returns The line, or undefined when there is nothing to say
+ */
+export function formatProjectApps(apps: readonly string[] | undefined): string | undefined {
+  return apps === undefined ? undefined : `Apps found: ${nameList(apps, APPS_SHOWN)}`;
 }
 
 /**
@@ -51,7 +85,5 @@ export function findUncheckedPackages(projectRoot: string, ranModules: Iterable<
 export function formatUncheckedPackages(unchecked: UncheckedPackages | undefined): string | undefined {
   if (unchecked === undefined) return undefined;
   const { packages, modules } = unchecked;
-  const more = packages.length - PACKAGES_SHOWN;
-  const names = `${packages.slice(0, PACKAGES_SHOWN).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
-  return `ℹ️ ${packages.length} ${packages.length === 1 ? "package" : "packages"} not checked by ${modules.join(", ")}: ${names}`;
+  return `ℹ️ ${packages.length} ${packages.length === 1 ? "package" : "packages"} not checked by ${modules.join(", ")}: ${nameList(packages, PACKAGES_SHOWN)}`;
 }
