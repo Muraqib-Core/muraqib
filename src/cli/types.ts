@@ -51,6 +51,8 @@ export interface AuditReport {
   skipped?: SkippedSummary;
   /** Present only when a module did not analyse some project source files (a `.js` file for `async-guard`). Information, never an issue. */
   notAnalysed?: NotAnalysedSummary;
+  /** The apps of a project without a root `package.json`, relative to the root; absent for a single app. Information, never an issue. */
+  apps?: string[];
   /** Present only when nested packages exist whose `package.json` and `tsconfig.json` were not checked. Information, never an issue. */
   uncheckedPackages?: UncheckedPackages;
   /** Effective policy outcome; 3 means a scanner failed. */
