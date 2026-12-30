@@ -18,6 +18,7 @@
  * Not to be confused with `EnvGuard`, which validates the values of an environment (`ENV_INVALID`).
  */
 import { existsSync, readFileSync } from "node:fs";
+import { SOURCE_EXTENSIONS } from "../utils/rule-extensions.js";
 import { join } from "node:path";
 import { readDirEntries } from "../shared/fs-safe.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
@@ -193,7 +194,7 @@ function namesOnLine(text: string): NamedUsage[] {
  */
 export function collectUsages(projectRoot: string): Map<string, EnvUsage> {
   const usages = new Map<string, EnvUsage>();
-  const files = scanProjectFiles(projectRoot, ["ts", "js"], { includeTests: false });
+  const files = scanProjectFiles(projectRoot, [...SOURCE_EXTENSIONS], { includeTests: false });
   files.sort((a, b) => a.relativePath.localeCompare(b.relativePath));
   const isIgnored = loadIgnoreMatcher(projectRoot);
   files.forEach((file) => {

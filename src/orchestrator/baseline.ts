@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { legacyDeprecatedApiMessage } from "../core/deprecated-apis.js";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { statusForIssues } from "../core/base-guard.js";
@@ -120,8 +121,9 @@ function normalizeMessage(message: string): string {
  */
 export function fingerprintIssue(projectRoot: string, module: string, issue: AuditIssue): string {
   const file = normalizeFile(projectRoot, issue.location?.file);
+  const message = issue.code === "DEPENDENCY_DEPRECATED_API" ? legacyDeprecatedApiMessage(issue.message) : issue.message;
   return createHash("sha256")
-    .update([module, issue.code, file, normalizeMessage(issue.message)].join("\u0000"))
+    .update([module, issue.code, file, normalizeMessage(message)].join("\u0000"))
     .digest("hex")
     .slice(0, FINGERPRINT_LENGTH);
 }

@@ -208,6 +208,15 @@ describe("runAuditWorkflow", () => {
     expect(mocked.runUpgradePackages).toHaveBeenCalledWith("/p");
   });
 
+  test("says that --upgrade upgraded nothing instead of reporting a pass", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    await runAuditWorkflow({ targetPath: "/p", upgrade: true });
+    const line = log.mock.calls.flat().map(String).find((text) => text.includes("Package upgrade"));
+    log.mockRestore();
+    expect(line).toContain("No package was upgraded");
+    expect(line).toContain("[WARN]");
+  });
+
   test("reports an upgrade failure without throwing", async () => {
     mocked.runUpgradePackages.mockRejectedValue(new Error("rollback"));
     await expect(
