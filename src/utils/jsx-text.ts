@@ -75,6 +75,14 @@ class Scanner {
   private readonly budget: number;
   private nesting = 0;
 
+  /**
+   * Whether an open element must be given up: the budget is spent, so what it encloses can no longer be told apart. The
+   * enclosing elements end at once too; when each of them read on to the end of the file, 500 levels cost 500 passes.
+   */
+  private get givenUp(): boolean {
+    return this.nesting > 0 && this.wasted > this.budget;
+  }
+
   constructor(private readonly source: string) {
     this.budget = WORK_BUDGET_FACTOR * source.length + WORK_BUDGET_BASE;
   }
@@ -159,6 +167,7 @@ class Scanner {
     let before = "";
     let i = from;
     while (i < this.source.length) {
+      if (this.givenUp) return this.source.length;
       this.work++;
       const token = this.tokenEnd(i);
       if (token !== -1) {
