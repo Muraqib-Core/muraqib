@@ -16,6 +16,12 @@ describe("declaresSecretVariable", () => {
     "ENV ENCRYPTION_KEY=x",
     "arg github_token",
     "ARG USER PASSWORD",
+    "ENV API_KEYS=a,b",
+    "ENV API_KEY1=x API_KEY2=y",
+    "ENV AUTHKEY=x",
+    "ENV ENCRYPTIONKEY=x",
+    "ENV SIGNINGKEY=x",
+    "ENV PUBLIC_KEY_PASSWORD=x",
   ])("%s", (instruction) => {
     expect(declaresSecretVariable(instruction)).toBe(true);
   });
@@ -27,6 +33,12 @@ describe("declaresSecretVariable", () => {
     "ENV SECRET_NAME=db",
     "ENV PUBLIC_KEY=abc",
     "ENV GPG_KEY 7169605F62C751356D054A26A821E680E5FA6305",
+    "ENV NODE_GPG_KEYS=a PYTHON_GPG_KEY=b",
+    "ENV JWT_PUBLIC_KEY=abc PUBLIC_KEYS=a,b",
+    "ENV TOKENIZERS_PARALLELISM=false",
+    "ENV MAX_TOKENS=4096 LLM_MAX_OUTPUT_TOKENS=1024",
+    "ENV CREDIT_LIMIT=5 CREDITS=1",
+    "ENV PASSWORDLESS_LOGIN=1",
     "ENV KEYBOARD=us MONKEY=1",
     "ENV KEYCLOAK_URL=http://auth",
     'ENV NODE_OPTIONS="--title token=1"',
@@ -36,6 +48,12 @@ describe("declaresSecretVariable", () => {
   ])("is silent for %s", (instruction) => {
     expect(declaresSecretVariable(instruction)).toBe(false);
   });
+});
+
+test.each(["max_", "publickey", "_token", '"\\"', "'"])("a very long name of repeated %j is judged quickly", (part) => {
+  const started = performance.now();
+  declaresSecretVariable(`ENV ${part.repeat(100_000)}=x`);
+  expect(performance.now() - started).toBeLessThan(2000);
 });
 
 test("an image name keeps its tag and digest", () => {
