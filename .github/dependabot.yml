@@ -13,6 +13,9 @@ updates:
     ignore:
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+      # chalk 6 needs Node 22, and `engines` promises 20.12 (tests/unit/package-engines.spec.ts).
+      - dependency-name: "chalk"
+        update-types: ["version-update:semver-major"]
     reviewers:
       - "Ayaalmadhon2004"
       - "Jenan04"
