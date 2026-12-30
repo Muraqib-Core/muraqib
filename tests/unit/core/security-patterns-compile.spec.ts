@@ -12,6 +12,8 @@ describe("request input run as code", () => {
     `vm.runInNewContext(req.body.code);`,
     `vm.runInThisContext(req.query.code);`,
     `new vm.Script(req.body.code);`,
+    `new Function(body.code);`,
+    `const body = await req.json();\n  new Function("return " + body);`,
   ])("%s", (body) => {
     expect(codes(route(body))).toEqual(["SEC_EVAL_INPUT"]);
   });
@@ -20,7 +22,16 @@ describe("request input run as code", () => {
     expect(codes(`import { runInNewContext } from "node:vm";\n` + route(`runInNewContext(req.body.code);`))).toEqual(["SEC_EVAL_INPUT"]);
   });
 
+  test("a vm.Script imported by name", () => {
+    expect(codes(`import { Script } from "node:vm";\n` + route(`new Script(req.body.code);`))).toEqual(["SEC_EVAL_INPUT"]);
+  });
+
   test.each([
+    `new Function("data", "with(data){" + body + "}");`,
+    `new Function(params.join(","), body.join(""));`,
+    `new Function(...params, body);`,
+    `const code = "return " + body;\n  new Function(code);`,
+    `new Script(req.body.code);`,
     `new Function("return 1")();`,
     `vm.runInNewContext("1 + 1", { id: req.query.id });`,
     `const body = compile(template);\n  new Function("data", body);`,
@@ -40,6 +51,8 @@ describe("request options objects", () => {
     "await axios({ url: `${req.query.host}/a` });",
     `await axios({ data: { url: "x" }, url: req.body.url });`,
     `await axios({ headers: { a: "}" }, url: req.query.url });`,
+    `await axios({ "url": req.query.url });`,
+    `await axios({ data: { baseURL: "x" }, url: req.query.url });`,
   ])("%s", (body) => {
     expect(codes(route(body))).toEqual(["SEC_SSRF"]);
   });
@@ -55,4 +68,14 @@ describe("request options objects", () => {
   ])("is silent for %s", (body) => {
     expect(codes(route(body))).toEqual([]);
   });
+});
+
+test("a file with only ordinary functions is not parsed", () => {
+  const plain = "const a = function (x) { return x; };\n".repeat(2000);
+  const time = (source: string): number => {
+    const started = performance.now();
+    for (let i = 0; i < 5; i++) findSecurityPatterns(source, "src/a.ts");
+    return performance.now() - started;
+  };
+  expect(time(plain)).toBeLessThan(time(`${plain}new Function(a);\n`) / 3);
 });

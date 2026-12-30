@@ -13,7 +13,10 @@ import type { SecurityPatternFinding, SecurityRule } from "./types.js";
 const RULES: readonly SecurityRule[] = [tlsRule, weakSecretRule, evalExecRule, sqlRule, nosqlRule, urlRule, xssRule, weakHashRule, passwordRule, sessionCookieRule];
 
 /** Cheap check before any parsing: a file with none of these words cannot hold a finding. */
-const WORTH_PARSING = /rejectUnauthorized|NODE_TLS_REJECT|secret|jwt|jsonwebtoken|eval|exec|Function\s*\(|runIn|compileFunction|vm\s*\.|spawn|\.query\s*\(|\.raw\s*\(|Unsafe\s*\(|\$where|mongo|marsdb|monk|fetch|axios|got|needle|superagent|https?\.|redirect|bypassSecurityTrust|createHash|\.send\s*\(|\.write\s*\(|\.end\s*\(|md5|sha1|autoescape|noEscape|passw|passwd|pwd|\.pass\b|express-session/i;
+const WORTH_PARSING = /rejectUnauthorized|NODE_TLS_REJECT|secret|jwt|jsonwebtoken|eval|exec|spawn|\.query\s*\(|\.raw\s*\(|Unsafe\s*\(|\$where|mongo|marsdb|monk|fetch|axios|got|needle|superagent|https?\.|redirect|bypassSecurityTrust|createHash|\.send\s*\(|\.write\s*\(|\.end\s*\(|md5|sha1|autoescape|noEscape|passw|passwd|pwd|\.pass\b|express-session/i;
+
+/** The same for code compiled by `Function` or `vm`; the case counts, or every `function (` would qualify. */
+const COMPILES_CODE = /\bFunction\s*\(|\bvm\b/;
 
 /**
  * Finds the insecure patterns in one file.
@@ -25,7 +28,7 @@ const WORTH_PARSING = /rejectUnauthorized|NODE_TLS_REJECT|secret|jwt|jsonwebtoke
  *   finding whose line (or the line above) carries `muraqib-ignore-security` is skipped.
  */
 export function findSecurityPatterns(content: string, file: string, rules: readonly SecurityRule[] = RULES): SecurityPatternFinding[] {
-  if (rules.length === 0 || !WORTH_PARSING.test(content)) return [];
+  if (rules.length === 0 || !(WORTH_PARSING.test(content) || COMPILES_CODE.test(content))) return [];
   const view = createSourceView(content, file);
   const rawLines = content.split("\n");
   const seen = new Set<string>();

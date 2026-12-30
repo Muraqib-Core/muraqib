@@ -11,8 +11,14 @@ import type { SourceView, Span } from "./source-view.js";
 /** Text that reads from the request. `req.user` is request-derived too; a property key such as `query:` is not. */
 const REQUEST_INPUT = /(?<![\w$.])(?:req|request)\s*(?:\?\.|\.|\[)|(?<![\w$.])(?:ctx|c)\s*\.\s*(?:req|request)\b|(?<![\w$.])ctx\s*\.\s*(?:query|params|body)\b|(?<![\w$.])(?:body|query|params|searchParams|formData)\b(?!\s*:)/;
 
+/**
+ * The stricter form for code that is compiled (`new Function`, `vm`): code generators call their own source `body` and
+ * `params`, so such a name counts only when one of its properties is read (`body.code`, not `body` or `body.join("")`).
+ */
+export const TRACED_INPUT = /(?<![\w$.])(?:req|request)\s*(?:\?\.|\.|\[)|(?<![\w$.])(?:ctx|c)\s*\.\s*(?:req|request)\b|(?<![\w$.])ctx\s*\.\s*(?:query|params|body)\b|(?<![\w$.])(?:body|query|params)\s*(?:\?\.|\.)\s*[A-Za-z_$][\w$]*(?![\w$])(?!\s*\()|(?<![\w$.])(?:searchParams|formData)\s*\.\s*get(?:All)?\s*\(/;
+
 /** `const { a, b: c } = <expr>` (group 1: the pattern, group 2: the expression). */
-const DESTRUCTURING = /\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*([^;\n]+)/g;
+const DESTRUCTURING = /\b(?:const|let|var)\s*\{([^{}]*)\}\s*=\s*([^;\n]+)/g;
 /** `const name = <expr>` (group 1: the name, group 2: the expression). */
 const ASSIGNMENT = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::\s*[^=\n;]+)?=\s*((?:[^;\n]|(?<=[+&|?:][ \t\r]{0,20})\n|\n(?=\s*(?:[+&|?]|\.[A-Za-z_$])))+)/g;
 
@@ -71,9 +77,10 @@ function reassignments(view: SourceView): Array<{ name: string; value: Span }> {
  * Reads the variables of a file that hold request input and returns the question to ask about a span.
  *
  * @param view - The file's view
+ * @param requestRead - What reads from the request (default: also a bare `body` / `query` / `params`; see {@link TRACED_INPUT})
  * @returns The request-input check for that file
  */
-export function createRequestInput(view: SourceView): RequestInput {
+export function createRequestInput(view: SourceView, requestRead: RegExp = REQUEST_INPUT): RequestInput {
   const tainted = new Set<string>();
   const namePattern = (): RegExp | undefined => {
     if (tainted.size === 0) return undefined;
@@ -82,7 +89,7 @@ export function createRequestInput(view: SourceView): RequestInput {
   };
   const derived = (expression: string): boolean => {
     if (isNumericCoercion(expression)) return false;
-    return REQUEST_INPUT.test(expression) || (namePattern()?.test(expression) ?? false);
+    return requestRead.test(expression) || (namePattern()?.test(expression) ?? false);
   };
   const expressionAfter = (match: RegExpExecArray, group: string): string => {
     const start = match.index + match[0].length - group.length;
