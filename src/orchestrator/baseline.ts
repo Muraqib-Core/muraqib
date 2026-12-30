@@ -110,11 +110,14 @@ function normalizeMessage(message: string): string {
   return message.replace(LINE_NUMBER, "line N").replace(FILE_POSITION, "$1");
 }
 
-/** The message as releases up to 1.9.1 wrote it, so a committed baseline keeps matching. */
-function formerMessage({ code, message }: AuditIssue): string {
-  if (code === "DEPENDENCY_DEPRECATED_API") return legacyDeprecatedApiMessage(message);
-  if (code === "IM-01" || code === "IM-02") return message.replace(/[:@]/g, "_");
-  return message;
+/**
+ * The message as releases up to 1.9.1 wrote it, so a committed baseline keeps matching after a message changed: the
+ * regular expression of a deprecated API instead of its name, and `node_latest` for `node:latest`.
+ */
+function releasedMessage(issue: AuditIssue): string {
+  if (issue.code === "DEPENDENCY_DEPRECATED_API") return legacyDeprecatedApiMessage(issue.message);
+  if (issue.code === "IM-01" || issue.code === "IM-02") return issue.message.replace(/[:@]/g, "_");
+  return issue.message;
 }
 
 /**
@@ -128,7 +131,7 @@ function formerMessage({ code, message }: AuditIssue): string {
  */
 export function fingerprintIssue(projectRoot: string, module: string, issue: AuditIssue): string {
   const file = normalizeFile(projectRoot, issue.location?.file);
-  const message = formerMessage(issue);
+  const message = releasedMessage(issue);
   return createHash("sha256")
     .update([module, issue.code, file, normalizeMessage(message)].join("\u0000"))
     .digest("hex")
