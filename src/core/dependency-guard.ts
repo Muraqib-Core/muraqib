@@ -249,14 +249,15 @@ function performDependencyAuditInternal(targetPath: string): DependencyAuditResu
     const edges = new Set<string>();
     graph.set(file.posix, edges);
 
-    const specifiers = extractImportSpecifiers(file.content, { includeTypeOnly: false });
+    // JSX text (`<pre>import a from "./a"</pre>`, `<p>call require() first</p>`) is not code.
+    const code = mayContainJsx(file.posix) ? blankJsxText(file.content) : file.content;
+    const specifiers = extractImportSpecifiers(code, { includeTypeOnly: false });
     for (const specifier of specifiers) {
       const target = resolveFile(file.path, specifier);
       if (target !== undefined) edges.add(target);
     }
 
-    // JSX text (`<p>call require() first</p>`) is not code.
-    const maskedContent = maskLiteralsAndComments(mayContainJsx(file.posix) ? blankJsxText(file.content) : file.content);
+    const maskedContent = maskLiteralsAndComments(code);
     for (const dp of DEPRECATED_PATTERNS) {
       const matchesCode = dp.pattern.test(maskedContent);
       const matchesModule = dp.modules?.some((moduleName) => specifiers.includes(moduleName)) ?? false;

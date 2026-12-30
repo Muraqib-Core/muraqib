@@ -27,7 +27,7 @@ const SOURCE_EXTENSIONS: readonly string[] = [".ts", ".tsx", ".mts", ".cts", ".j
 const JS_EXTENSION = /\.(?:[cm]?js|jsx)$/;
 
 const EXPORT_ASYNC_FUNCTION = /\bexport\s+async\s+function\s+([A-Za-z_$][\w$]*)/g;
-const EXPORT_ASYNC_CONST = /\bexport\s+(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*async\b/g;
+const EXPORT_ASYNC_CONST = /\bexport\s+(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]{1,1000})?=\s*async\b/g;
 const EXPORT_DEFAULT_ASYNC = /\bexport\s+default\s+async\s+function\b(?!\s*\*)/;
 /** `import clause from "` (the quotes are kept by the masker; the text between them is blanked). */
 /** The clause is matched by its grammar, and no `\s*` sits next to another one: both keep the scan linear. */

@@ -18,12 +18,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`audit --upgrade` no longer reports an upgrade it did not do.** It printed `Packages upgraded with rollback support`, but it changed no version. It now says so, and it can no longer start a migration codemod or the audited project's build script.
 - **Deprecated API findings name the API.** The message showed the internal regular expression (`/(?<![.\w$])require\s*\(/`) instead of `require()`. Findings accepted in an existing baseline stay accepted.
 - **Circular imports, deprecated APIs and undocumented env variables are checked in every JavaScript and TypeScript file.** Only `.ts` and `.js` were read, so `.tsx`, `.jsx`, `.mjs`, `.cjs`, `.mts` and `.cts` files were skipped without a note in the report. An existing project can show new warnings.
+- **An import shown as text in JSX is not a dependency.** `<pre>import a from "./a"</pre>` could give a false circular dependency or deprecated API finding.
 - **The audit no longer stalls on a file that repeats `import`.** Three import patterns were quadratic: a 200 KB file of repeated `import` words took over 30 seconds, and longer ones did not finish in reasonable time.
+- **The audit no longer stalls on more kinds of hostile source file:** repeated block comments or templates that are never closed, unclosed JSX attributes and parameter lists, long runs of `name: type` with no value, and tens of thousands of exported types. A 600 KB file of these took from 10 seconds to over a minute and a half.
 - **More credential formats are detected:** Stripe restricted keys, npm, GitLab, SendGrid, Hugging Face, Groq, Shopify, DigitalOcean, Supabase, Linear, PyPI and Azure storage keys, and Slack and Discord webhook URLs. They are also redacted before anything is sent to an AI model. An existing project can show new findings.
 - **Installs on Node 20 again.** `chalk` 6 needs Node 22, so `yarn add @muraqib/core` failed on Node 20 although the package supports 20.12. Back on `chalk` 5.
 - **Request input compiled by `new Function` or Node's `vm` is reported** like `eval` (`SEC_EVAL_INPUT`, error), and `axios({ url })` with a URL from the request is reported as SSRF.
 - **`muraqib-agent fix` in a narrow terminal.** Section rules no longer wrap onto a second line, and the `git apply` and `--choose` commands are no longer split, so they can be copied.
 - **The audit no longer stalls on a file with thousands of blank lines.** 100,000 blank lines took over 10 seconds, and the time grew with the square of the count.
+- **Docker: `PASSWORD_FILE`, `TOKEN_TTL` and public keys are no longer reported as secrets in `ARG` / `ENV`**, and only variable names are judged, not values. Image names keep their tag (`node:latest`, not `node_latest`); an existing baseline still matches.
 
 ### Changed
 
