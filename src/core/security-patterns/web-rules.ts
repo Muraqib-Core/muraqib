@@ -100,11 +100,27 @@ function operatorFindings(view: SourceView, found: SecurityPatternFinding[]): vo
 function urlOfOptions(view: SourceView, argument: Span): Span {
   const text = view.source.slice(argument.start, argument.end);
   if (!text.trimStart().startsWith("{") || /\bbaseURL\b/.test(view.codeText(argument))) return argument;
-  const property = /[{,]\s*url\b(?:\s*:\s*(`[^`]*`|[^,}\n]+))?/.exec(text);
-  if (property === null || !view.isCode(argument.start + property.index)) return argument;
+  const property = topLevelUrl(view, argument, text);
+  if (property === undefined) return argument;
   const value = property[1] ?? "url";
   const start = argument.start + property.index + property[0].lastIndexOf(value);
   return { start, end: start + value.length };
+}
+
+/** The `url` property of the options object itself: not one inside `data`, `params` or another nested value. */
+function topLevelUrl(view: SourceView, argument: Span, text: string): RegExpExecArray | undefined {
+  const code = view.codeText(argument);
+  let depth = 0;
+  let counted = 0;
+  for (const match of text.matchAll(/[{,]\s*url\b(?:\s*:\s*(`[^`]*`|[^,}\n]+))?/g)) {
+    for (; counted <= match.index; counted++) {
+      const char = code[counted] ?? "";
+      if ("{[(".includes(char)) depth++;
+      else if ("}])".includes(char)) depth--;
+    }
+    if (depth === 1 && view.isCode(argument.start + match.index)) return match;
+  }
+  return undefined;
 }
 
 /** Calls whose URL argument the caller chooses. `pick` selects the argument that holds the URL. */

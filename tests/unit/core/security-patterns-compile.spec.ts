@@ -38,6 +38,8 @@ describe("request options objects", () => {
     `await axios({ method: "get", url: req.body.target });`,
     `const { url } = req.query;\n  await got({ url });`,
     "await axios({ url: `${req.query.host}/a` });",
+    `await axios({ data: { url: "x" }, url: req.body.url });`,
+    `await axios({ headers: { a: "}" }, url: req.query.url });`,
   ])("%s", (body) => {
     expect(codes(route(body))).toEqual(["SEC_SSRF"]);
   });
@@ -47,6 +49,9 @@ describe("request options objects", () => {
     `await axios({ baseURL: "https://api.example.com", url: req.query.path });`,
     "await axios({ url: `https://api.example.com/${req.query.id}` });",
     `await axios({ method: "post", data: { url: "x" } });`,
+    `await axios({ data: { url: req.body.url }, url: "https://api.fixed.io" });`,
+    `await axios({ method: "post", data: { url: req.body.url } });`,
+    `await axios({ params: [{ url: req.query.url }], url: "https://api.fixed.io" });`,
   ])("is silent for %s", (body) => {
     expect(codes(route(body))).toEqual([]);
   });
