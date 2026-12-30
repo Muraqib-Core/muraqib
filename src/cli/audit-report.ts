@@ -31,7 +31,7 @@ export async function createAuditReport(
   }
 ): Promise<AuditReport> {
   const root = options.projectRoot;
-  const { results: scanned, aiAdvisory: aiText, ignored, baselined, skipped, notAnalysed, uncheckedPackages } = await collectAuditResults({
+  const { results: scanned, aiAdvisory: aiText, ignored, baselined, skipped, notAnalysed, apps, uncheckedPackages } = await collectAuditResults({
     projectRoot: root,
     modules: options.modules,
     skipModules: options.skipModules,
@@ -68,6 +68,7 @@ export async function createAuditReport(
     ...(baselined === undefined ? {} : { baselined }),
     ...(skipped === undefined ? {} : { skipped }),
     ...(notAnalysed === undefined ? {} : { notAnalysed }),
+    ...(apps === undefined ? {} : { apps }),
     ...(uncheckedPackages === undefined ? {} : { uncheckedPackages }),
   };
 }

@@ -100,7 +100,7 @@ function addMembers(declared: Counts, source: string): void {
 /** Local names bound by `import a, { b as c, type D } from "x"`; a type-only import binds nothing at run time. */
 function addImports(imported: Counts, source: string): void {
   const isIdent = (text: string): boolean => new RegExp(`^${IDENT}$`).test(text);
-  for (const match of source.matchAll(/\bimport\s+(type\s+)?([^;'"`]*?)\s*from\s*['"`]/g)) {
+  for (const match of source.matchAll(/\bimport\s+(?!\s)(type\s+(?!\s))?((?:(?!\bimport\b(?!\s*(?:as\b|[,}])))[^;'"`])*?)\bfrom\s*['"`]/g)) {
     if (match[1] !== undefined) continue;
     const clause = match[2] ?? "";
     for (const part of clause.replace(/\{[^}]*\}/, "").split(",")) {
