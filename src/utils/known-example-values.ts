@@ -50,7 +50,7 @@ export const KNOWN_EXAMPLE_VALUES: ReadonlySet<string> = new Set([
  * Vendor prefixes removed before the body of a token is judged, longest first.
  * Matches the start of `sk_live_abc` and `AKIAxyz`; rejects `my_sk_live_abc` (anchored at the start).
  */
-const TOKEN_PREFIX = /^(?:github_pat_|whsec_|sk_live_|pk_live_|sk_test_|pk_test_|rk_live_|rk_test_|xox[baprs]-|gh[pousr]_|AKIA|ASIA|AIza|sk-|npm_|glpat-|hf_|gsk_|shp(?:at|ss|ca|pa)_|do[opr]_v1_|sbp_|lin_api_)/;
+const TOKEN_PREFIX = /^(?:https:\/\/hooks\.slack\.com\/services\/T0+\/B0+\/|github_pat_|whsec_|sk_live_|pk_live_|sk_test_|pk_test_|rk_live_|rk_test_|xox[baprs]-|gh[pousr]_|AKIA|ASIA|AIza|sk-|npm_|glpat-|hf_|gsk_|shp(?:at|ss|ca|pa)_|do[opr]_v1_|sbp_|lin_api_)/;
 
 /** Words that, as a whole `-` / `_` separated segment, say "fill this in" and never occur in a random key. */
 const PLACEHOLDER_WORDS: ReadonlySet<string> = new Set([

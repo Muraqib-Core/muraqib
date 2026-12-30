@@ -31,6 +31,11 @@ describe("issued credential formats", () => {
     expect(redactSecretsInText(`see ${value} here`)).not.toContain(value);
   });
 
+  test("a webhook with real ids is reported even when its token starts like the documented one", () => {
+    const value = "https://hooks.slack.com/services/T0A1B2C3D4/B0A1B2C3D4/" + "XX" + mixed(22);
+    expect(findSecrets(`const x = "${value}";`, { ignorePlaceholders: true })).toHaveLength(1);
+  });
+
   test.each([
     "npm_config_registry_of_the_workspace_root_folder",
     "hf_" + "computeAttentionScoresForEveryLayerInTheModel",
@@ -38,6 +43,8 @@ describe("issued credential formats", () => {
     "glpat-" + "x".repeat(20),
     "SG.your.key",
     "https://hooks.slack.com/services/YOUR/WEBHOOK/URL",
+    "https://hooks.slack.com/services/T00000000/B00000000/" + "X".repeat(24),
+    "https://hooks.slack.com/services/T00000000/B00000000/" + "x".repeat(24),
   ])("%s is not reported", (value) => {
     expect(findSecrets(`const x = "${value}";`, { ignorePlaceholders: true })).toEqual([]);
   });
