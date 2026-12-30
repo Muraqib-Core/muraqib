@@ -15,6 +15,7 @@ import fs from "fs";
 import path from "path";
 import { createRequire } from "module";
 import { maskLiteralsAndComments } from "../../utils/code-mask.js";
+import { blankJsxText } from "../../utils/jsx-text.js";
 import { extractImportSpecifiers } from "./import-graph.js";
 
 /** The few members of the TypeScript compiler API that are used here (declared locally: no type dependency). */
@@ -179,7 +180,7 @@ export function dropTypeOnlyCycles(input: TypeOnlyFilterInput): TypeOnlyFilterRe
         };
         const { outputText } = ts.transpileModule(file.content, { fileName: file.path, compilerOptions, reportDiagnostics: false });
         targets = new Set(
-          extractImportSpecifiers(outputText)
+          extractImportSpecifiers(JSX_FILE.test(file.path) ? blankJsxText(outputText) : outputText)
             .map((specifier) => input.resolveTarget(file, specifier))
             .filter((target): target is string => target !== undefined)
         );
