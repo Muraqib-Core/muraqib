@@ -140,6 +140,10 @@ Append-only. Newest entries at the bottom.
 
 - [[config-audit]]: one finding stands for every missing config file when no `package.json` exists.
 
+## [2026-12-26] update | apps in the report
+
+- [[cli-routing]], [[cli]]: the report names the apps of a project without a root `package.json`.
+
 ## [2026-12-28] design | MCP server
 
 - [[mcp-server]]: proposed design, not built. Added the `mcp-builder` skill under `.claude/skills/`.
