@@ -2,7 +2,8 @@
  * SEC_EVAL_INPUT and SEC_EXEC_INPUT: request input that reaches `eval` or a shell command.
  *
  * Reported:
- * - `eval(<request input>)`, for example `eval(req.body.expression)`;
+ * - `eval(<request input>)`, for example `eval(req.body.expression)`, and the same input compiled by `new Function(...)`
+ *   or Node's `vm` (`vm.runInNewContext(req.body.code)`);
  * - `exec(...)` / `execSync(...)` (also `child_process.exec`, and a name made with `promisify(exec)`) whose command is
  *   built from request input by interpolation or concatenation: `exec(\`ping -c 1 ${req.query.host}\`)`;
  * - `spawn(...)` / `spawnSync(...)` / `execFile(...)` with `shell: true` (or a shell path), or whose program is a shell
@@ -26,6 +27,14 @@ const EXEC_CALL = /(?<![\w$.])(?:exec|execSync)\s*\(|(?<![\w$])(?:child_process|
 const SPAWN_CALL = /(?<![\w$.])(?:spawn|spawnSync)\s*\(|(?<![\w$])(?:child_process|childProcess|cp)\s*\.\s*(?:spawn|spawnSync)\s*\(/g;
 /** `const run = promisify(exec)` / `util.promisify(child_process.exec)`: `run(...)` is `exec(...)`. */
 const PROMISIFIED_EXEC = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:util\s*\.\s*)?promisify\s*\(\s*(?:(?:child_process|childProcess|cp)\s*\.\s*)?exec\s*\)/g;
+/** `new Function(...)` and `Function(...)` compile their arguments as code, like `eval`. */
+const FUNCTION_CALL = /(?<![\w$.])Function\s*\(/g;
+/** `vm.runInNewContext(code)`, `new vm.Script(code)` and, in a file that imports `vm`, the same names on their own. */
+const VM_CALL = /(?<![\w$.])vm\s*\.\s*(?:runInNewContext|runInThisContext|runInContext|compileFunction|Script)\s*\(/g;
+const BARE_VM_CALL = /(?<![\w$.])(?:runInNewContext|runInThisContext|runInContext|compileFunction)\s*\(/g;
+const VM_IMPORT = /\b(?:from|require\s*\(|import\s*\()\s*["'](?:node:)?vm["']/g;
+/** A name that says nothing about where it came from: code generators call their source `body`. */
+const UNTRACED_NAME = /^(?:body|query|params)$/;
 /** `from "child_process"`, `require("node:child_process")` and `import("child_process")`. */
 const CHILD_PROCESS_IMPORT = /\b(?:from|require\s*\(|import\s*\()\s*["'](?:node:)?child_process["']/g;
 /** `const cp2 = require("child_process")`, `import * as proc from "node:child_process"`: group 1 is the module's name. */
@@ -40,6 +49,20 @@ const SHELL_PROGRAM = /^["'`](?:\/(?:usr\/)?bin\/)?(?:sh|bash|zsh|dash|cmd(?:\.e
 const COMMAND_FLAG = /["'`](?:-c|\/c|-Command)["'`]/i;
 /** A `shell` option that is `true` or a shell path. */
 const SHELL_OPTION = /\bshell\s*:\s*(?:true\b|["'`])/;
+
+/** Code compiled by `Function` or `vm`: every `Function` argument, the first `vm` argument. */
+function compileFindings(view: SourceView, input: RequestInput, found: SecurityPatternFinding[]): void {
+  const report = (index: number, codes: Span[]): void => {
+    const derived = codes.some((code) => {
+      const text = view.codeText(code).trim();
+      return input.isRequestDerived(code) && (!UNTRACED_NAME.test(text) || input.isTaintedName(text));
+    });
+    if (derived) found.push({ code: "SEC_EVAL_INPUT", line: view.lineAt(index), detail: "request input is compiled and run as code" });
+  };
+  callsOf(view, FUNCTION_CALL, report);
+  callsOf(view, VM_CALL, (index, args) => report(index, args.slice(0, 1)));
+  if ([...view.source.matchAll(VM_IMPORT)].some((match) => view.isCode(match.index))) callsOf(view, BARE_VM_CALL, (index, args) => report(index, args.slice(0, 1)));
+}
 
 function importsChildProcess(view: SourceView): boolean {
   return [...view.source.matchAll(CHILD_PROCESS_IMPORT)].some((match) => view.isCode(match.index));
@@ -98,6 +121,7 @@ export const evalExecRule: SecurityRule = (view) => {
     const code = args[0];
     if (code !== undefined && input.isRequestDerived(code)) found.push({ code: "SEC_EVAL_INPUT", line: view.lineAt(index), detail: "request input is passed to eval" });
   });
+  compileFindings(view, input, found);
   if (importsChildProcess(view)) execFindings(view, input, found);
   return found;
 };

@@ -13,7 +13,7 @@ import type { SecurityPatternFinding, SecurityRule } from "./types.js";
 const RULES: readonly SecurityRule[] = [tlsRule, weakSecretRule, evalExecRule, sqlRule, nosqlRule, urlRule, xssRule, weakHashRule, passwordRule, sessionCookieRule];
 
 /** Cheap check before any parsing: a file with none of these words cannot hold a finding. */
-const WORTH_PARSING = /rejectUnauthorized|NODE_TLS_REJECT|secret|jwt|jsonwebtoken|eval|exec|spawn|\.query\s*\(|\.raw\s*\(|Unsafe\s*\(|\$where|mongo|marsdb|monk|fetch|axios|got|needle|superagent|https?\.|redirect|bypassSecurityTrust|createHash|\.send\s*\(|\.write\s*\(|\.end\s*\(|md5|sha1|autoescape|noEscape|passw|passwd|pwd|\.pass\b|express-session/i;
+const WORTH_PARSING = /rejectUnauthorized|NODE_TLS_REJECT|secret|jwt|jsonwebtoken|eval|exec|Function\s*\(|runIn|compileFunction|vm\s*\.|spawn|\.query\s*\(|\.raw\s*\(|Unsafe\s*\(|\$where|mongo|marsdb|monk|fetch|axios|got|needle|superagent|https?\.|redirect|bypassSecurityTrust|createHash|\.send\s*\(|\.write\s*\(|\.end\s*\(|md5|sha1|autoescape|noEscape|passw|passwd|pwd|\.pass\b|express-session/i;
 
 /**
  * Finds the insecure patterns in one file.
