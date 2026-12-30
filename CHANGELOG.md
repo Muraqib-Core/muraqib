@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`muraqib-agent fix` in a narrow terminal.** Section rules no longer wrap onto a second line, and the `git apply` and `--choose` commands are no longer split, so they can be copied.
 - **Hugging Face tokens are detected.** They hold letters only, and the check asked for a digit. GitLab tokens without a digit or ending in `_` are also found, and the published Azure Cosmos DB emulator key and filled-in webhook URLs are not reported.
 - **`new Function` in a code generator is not reported** when the source it builds is only named `body` or `params`. `new Script(...)` imported from `vm` and `axios({ "url": ... })` are now read.
+- **The audit no longer stalls on a file with thousands of blank lines.** 100,000 blank lines took over 10 seconds, and the time grew with the square of the count.
 - **Docker: `PASSWORD_FILE`, `TOKEN_TTL` and public keys are no longer reported as secrets in `ARG` / `ENV`**, and only variable names are judged, not values. Image names keep their tag (`node:latest`, not `node_latest`); an existing baseline still matches.
 
 ### Changed

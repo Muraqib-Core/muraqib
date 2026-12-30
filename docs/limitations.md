@@ -75,6 +75,7 @@ verified_at: d89f527
 - **`--osv` needs the network.** It queries `https://api.osv.dev` (`src/scan/config/osv.config.ts:1`; the URL can be overridden by `OSV_API_URL`). Offline, the scan is incomplete.
 - **The Gemini model names are guesses that can go stale.** The default alias answered HTTP 404 for a real key. Every AI feature now tries the same list on a 404 (default, then two fallback names that were never checked against the live service) and stops at the first model that answers. `audit --ai-advisory` prints a warning on stderr when it produced no advice (model, reason, and to set `MURAQIB_AI_MODEL`); it used to fail silently. A model you name with `MURAQIB_AI_MODEL` (or the older `MURAQIB_AGENT_MODEL`) is the only one asked. No real Gemini call was made while writing this: the behaviour was checked against a local fake server and mocks.
 - **Gemini features are optional.** `--ai-advisory`, `muraqib-agent ... --explain` and `muraqib-agent ... --ai-fix` need `@google/genai`, an API key and network access. Without them the audit still runs.
+- **A `node` planted in the audited project runs under `npx` and `npm run`.** Both put the project's `node_modules/.bin` first on `PATH`, and the operating system picks `node` from there before Muraqib starts, so Muraqib cannot prevent it. For a project you do not trust, install Muraqib globally (`npm i -g @muraqib/core`) and run `muraqib` directly.
 
 ## What is sent to Gemini
 

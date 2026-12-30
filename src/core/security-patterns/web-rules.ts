@@ -39,7 +39,7 @@ const WEAK_HASH_FUNCTION = /(?<![\w$.])(md5|sha1)\s*\(/gi;
 const AUTOESCAPE = /(?<![\w$])(?:autoescape\s*:\s*false|noEscape\s*:\s*true)(?![\w$])/g;
 const TEMPLATE_ENGINE = /swig|nunjucks|handlebars/i;
 const PASSWORD_NAME = /passw(?:or)?d|(?<![a-z])pwd(?![a-z])/i;
-const CLIENT_FILE = /^\s*["']use client["']/m;
+const CLIENT_FILE = /^[ \t]*["']use client["']/m;
 
 interface Call {
   index: number;
