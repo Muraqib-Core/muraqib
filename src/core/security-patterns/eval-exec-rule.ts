@@ -18,7 +18,7 @@
  * `.exec(` method calls, `.eval(` method calls, a file that never imports `child_process`, and text in comments
  * and strings. Input that reaches the sink through a function call or another file is not followed.
  */
-import { createRequestInput, type RequestInput } from "./request-input.js";
+import { createRequestInput, TRACED_INPUT, type RequestInput } from "./request-input.js";
 import type { SourceView, Span } from "./source-view.js";
 import type { SecurityPatternFinding, SecurityRule } from "./types.js";
 
@@ -31,10 +31,8 @@ const PROMISIFIED_EXEC = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:util
 const FUNCTION_CALL = /(?<![\w$.])Function\s*\(/g;
 /** `vm.runInNewContext(code)`, `new vm.Script(code)` and, in a file that imports `vm`, the same names on their own. */
 const VM_CALL = /(?<![\w$.])vm\s*\.\s*(?:runInNewContext|runInThisContext|runInContext|compileFunction|Script)\s*\(/g;
-const BARE_VM_CALL = /(?<![\w$.])(?:runInNewContext|runInThisContext|runInContext|compileFunction)\s*\(/g;
+const BARE_VM_CALL = /(?<![\w$.])(?:(?:runInNewContext|runInThisContext|runInContext|compileFunction)|(?<=\bnew\s{1,20})Script)\s*\(/g;
 const VM_IMPORT = /\b(?:from|require\s*\(|import\s*\()\s*["'](?:node:)?vm["']/g;
-/** A name that says nothing about where it came from: code generators call their source `body`. */
-const UNTRACED_NAME = /^(?:body|query|params)$/;
 /** `from "child_process"`, `require("node:child_process")` and `import("child_process")`. */
 const CHILD_PROCESS_IMPORT = /\b(?:from|require\s*\(|import\s*\()\s*["'](?:node:)?child_process["']/g;
 /** `const cp2 = require("child_process")`, `import * as proc from "node:child_process"`: group 1 is the module's name. */
@@ -51,13 +49,11 @@ const COMMAND_FLAG = /["'`](?:-c|\/c|-Command)["'`]/i;
 const SHELL_OPTION = /\bshell\s*:\s*(?:true\b|["'`])/;
 
 /** Code compiled by `Function` or `vm`: every `Function` argument, the first `vm` argument. */
-function compileFindings(view: SourceView, input: RequestInput, found: SecurityPatternFinding[]): void {
+function compileFindings(view: SourceView, found: SecurityPatternFinding[]): void {
+  let input: RequestInput | undefined;
   const report = (index: number, codes: Span[]): void => {
-    const derived = codes.some((code) => {
-      const text = view.codeText(code).trim();
-      return input.isRequestDerived(code) && (!UNTRACED_NAME.test(text) || input.isTaintedName(text));
-    });
-    if (derived) found.push({ code: "SEC_EVAL_INPUT", line: view.lineAt(index), detail: "request input is compiled and run as code" });
+    const traced = (input ??= createRequestInput(view, TRACED_INPUT));
+    if (codes.some((code) => traced.isRequestDerived(code))) found.push({ code: "SEC_EVAL_INPUT", line: view.lineAt(index), detail: "request input is compiled and run as code" });
   };
   callsOf(view, FUNCTION_CALL, report);
   callsOf(view, VM_CALL, (index, args) => report(index, args.slice(0, 1)));
@@ -121,7 +117,7 @@ export const evalExecRule: SecurityRule = (view) => {
     const code = args[0];
     if (code !== undefined && input.isRequestDerived(code)) found.push({ code: "SEC_EVAL_INPUT", line: view.lineAt(index), detail: "request input is passed to eval" });
   });
-  compileFindings(view, input, found);
+  compileFindings(view, found);
   if (importsChildProcess(view)) execFindings(view, input, found);
   return found;
 };

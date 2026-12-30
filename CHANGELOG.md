@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Installs on Node 20 again.** `chalk` 6 needs Node 22, so `yarn add @muraqib/core` failed on Node 20 although the package supports 20.12. Back on `chalk` 5.
 - **Request input compiled by `new Function` or Node's `vm` is reported** like `eval` (`SEC_EVAL_INPUT`, error), and `axios({ url })` with a URL from the request is reported as SSRF.
 - **`muraqib-agent fix` in a narrow terminal.** Section rules no longer wrap onto a second line, and the `git apply` and `--choose` commands are no longer split, so they can be copied.
+- **Hugging Face tokens are detected.** They hold letters only, and the check asked for a digit. GitLab tokens without a digit or ending in `_` are also found, and the published Azure Cosmos DB emulator key and filled-in webhook URLs are not reported.
+- **`new Function` in a code generator is not reported** when the source it builds is only named `body` or `params`. `new Script(...)` imported from `vm` and `axios({ "url": ... })` are now read.
 
 ### Changed
 
