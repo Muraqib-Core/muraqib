@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The audit no longer stalls on a file that repeats `import`.** Three import patterns were quadratic: a 200 KB file of repeated `import` words took over 30 seconds, and longer ones did not finish in reasonable time.
 - **Installs on Node 20 again.** `chalk` 6 needs Node 22, so `yarn add @muraqib/core` failed on Node 20 although the package supports 20.12. Back on `chalk` 5.
 - **`muraqib-agent fix` in a narrow terminal.** Section rules no longer wrap onto a second line, and the `git apply` and `--choose` commands are no longer split, so they can be copied.
+- **The audit no longer stalls on a file with thousands of blank lines.** 100,000 blank lines took over 10 seconds, and the time grew with the square of the count.
 
 ### Changed
 

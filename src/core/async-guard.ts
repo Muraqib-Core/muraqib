@@ -185,12 +185,13 @@ function collectCallables(source: string): DeclaredCallables {
   asyncNames.methods.delete("function");
   addAll(asyncNames.methods, source.matchAll(/^[ \t]*(?:(?:public|private|protected|static|override|readonly)\s+)*([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*async\b/gm));
   addAll(syncNames.functions, source.matchAll(/(?<!\basync\s+)\bfunction\s+([A-Za-z_$][\w$]*)/g));
-  const method = /^[ \t]*(?:(?:public|private|protected|static|override|readonly|get|set)\s+)*([A-Za-z_$][\w$]*)\s*(?:<[^>\n]*>)?\s*\([^)\n]*\)\s*(?::[^={;\n]+)?\{/gm;
+  // No two adjacent parts match the same space: a word before thousands of blank lines was read again for each of them.
+  const method = /^[ \t]*(?:(?:public|private|protected|static|override|readonly|get|set)[ \t]+)*([A-Za-z_$][\w$]*)\s*(?:<[^>\n]*>\s*)?\([^)\n]*\)\s*(?::[^={;\n]+)?\{/gm;
   for (const match of source.matchAll(method)) {
     const name = match[1];
     if (name !== undefined && !NOT_A_METHOD.has(name)) syncNames.methods.add(name);
   }
-  addAll(syncNames.methods, source.matchAll(/^[ \t]*(?:(?:public|private|protected|static|override|readonly)\s+)*([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=\s*(?!async\b)(?:\(|[A-Za-z_$][\w$]*\s*=>)/gm));
+  addAll(syncNames.methods, source.matchAll(/^[ \t]*(?:(?:public|private|protected|static|override|readonly)[ \t]+)*([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=\s*(?!async\b)(?:\(|[A-Za-z_$][\w$]*\s*=>)/gm));
   return { async: asyncNames, sync: syncNames };
 }
 

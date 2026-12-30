@@ -36,8 +36,16 @@ describe("import clauses", () => {
     'import * as ns from "./b";',
     'import{ a }from "./b";',
     'import $store, * as all from "./b";',
+    'import defer * as ns from "./b";',
+    'import typeof X from "./b";',
+    'import type from "./b";',
   ])("%s is still a dependency", (source) => {
     expect(extractImportSpecifiers(source, { includeTypeOnly: false })).toEqual(["./b"]);
+  });
+
+  test("a member is found after blank lines, modifiers and a generator star", () => {
+    const { declared } = collectBindings("class A {\n\n\n  private static load = 1;\n\n  *walk() {}\n  async * read(a) {}\n}");
+    expect(["load", "walk", "read"].map((name) => declared.get(name))).toEqual([1, 1, 1]);
   });
 
   // A repeated keyword or a long run of spaces must not make the scan quadratic: these took 10 to 30 seconds.
@@ -50,6 +58,12 @@ describe("import clauses", () => {
     ["repeated import as", "import as ".repeat(40_000)],
     ["repeated import with a brace", "import { ".repeat(40_000)],
     ["repeated import default and", "import a, ".repeat(40_000)],
+    ["import inside one long word", "import-".repeat(40_000)],
+    ["export inside one long word", "export:".repeat(40_000)],
+    ["import next to a non-ASCII letter", "import\u00e9".repeat(40_000)],
+    ["blank lines", "\n".repeat(100_000)],
+    ["repeated modifiers", "public\n".repeat(20_000)],
+    ["a long indent", `\n${" ".repeat(100_000)}!`],
   ])("%s is scanned quickly", (_name, source) => {
     const started = performance.now();
     extractImportSpecifiers(source, { includeTypeOnly: false });

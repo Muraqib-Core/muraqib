@@ -14,8 +14,9 @@ const APPEND_EXTENSIONS: readonly string[] = [".ts", ".tsx", ".js", ".mjs", ".cj
 
 /** Matches `import x from "m"`, `export {x} from "m"`, `export * from "m"` (clause may span lines). */
 // The clause is matched by its grammar (`a`, `a, {b}`, `{b}`, `* as ns`), so a file that repeats `import`, `export` or
-// `import as` is scanned once, not once per keyword.
-const FROM_CLAUSE = /(?<![.\w$])(?:import|export)\b\s*(?:type\b\s*)?(?:(?:[^\s{},*;'"`()=]+\s*,\s*)?(?:\{[^{}'"`;]*\}|\*(?:\s*as\s+[^\s{},*;'"`()=]+)?)|[^\s{},*;'"`()=]+)\s*\bfrom\s*(['"])/g;
+// `import as` is scanned once, not once per keyword. The keyword must be followed by a space, `{` or `*`: otherwise
+// `import-import-...` reads the rest of the line again at each keyword.
+const FROM_CLAUSE = /(?<![.\w$])(?:import|export)(?=[\s{*])\s*(?:(?:type|typeof|defer)\b\s*)?(?:(?:[^\s{},*;'"`()=]+\s*,\s*)?(?:\{[^{}'"`;]*\}|\*(?:\s*as\s+[^\s{},*;'"`()=]+)?)|[^\s{},*;'"`()=]+)\s*\bfrom\s*(['"])/g;
 /** Matches side-effect imports: `import "m"`. */
 const SIDE_EFFECT_IMPORT = /(?<![.\w$])import\s*(['"])/g;
 /** Matches dynamic imports and CommonJS requires with a literal specifier. */
