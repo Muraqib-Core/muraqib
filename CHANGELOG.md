@@ -9,12 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **A `git`, `npm` or `docker` inside the audited project is not started.** Under `npx` or `npm run`, the project's `node_modules/.bin` is first on `PATH`, so an audit of a hostile project could run its files. Those folders are now skipped on every platform.
 - **Windows: `git`, `docker` and `trivy` are now started from `PATH` only.** Windows looks for a program in the current folder first, so a file with one of these names inside an audited project could run instead of the real one. Upgrade, and until then do not audit projects you do not trust on Windows.
 - **Reports no longer show any part of a password.** Findings about passwords, connection URLs and other assigned secrets showed the last two characters of the value and its length. They now show `********`, in every report format, the pre-commit hook and new baselines. Findings accepted in an existing baseline stay accepted. An existing baseline file still holds the old text: run `--update-baseline` to replace it. Tokens in a known format still show their first and last characters.
 
 ### Fixed
 
 - **The audit no longer stalls on a file that repeats `import`.** Three import patterns were quadratic: a 200 KB file of repeated `import` words took over 30 seconds, and longer ones did not finish in reasonable time.
+- **Installs on Node 20 again.** `chalk` 6 needs Node 22, so `yarn add @muraqib/core` failed on Node 20 although the package supports 20.12. Back on `chalk` 5.
 - **`muraqib-agent fix` in a narrow terminal.** Section rules no longer wrap onto a second line, and the `git apply` and `--choose` commands are no longer split, so they can be copied.
 
 ### Changed
