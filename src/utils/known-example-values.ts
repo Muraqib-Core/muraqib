@@ -42,6 +42,8 @@ export const KNOWN_EXAMPLE_VALUES: ReadonlySet<string> = new Set([
   ["ghp_", "16C7e42F292c6912E7710c838347Ae178B4a"].join(""),
   // Azurite documentation: the well-known key of the local storage emulator (github.com/Azure/Azurite README).
   ["AccountKey=", "Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw=="].join(""),
+  // Azure Cosmos DB documentation: the well-known key of the local Cosmos DB emulator.
+  ["AccountKey=", "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw=="].join(""),
   // jwt.io debugger default token (HS256, subject "1234567890", name "John Doe").
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",
 ]);
