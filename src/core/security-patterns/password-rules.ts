@@ -82,7 +82,7 @@ function storage(view: SourceView, found: SecurityPatternFinding[]): void {
 export const passwordRule: SecurityRule = (view) => {
   const found: SecurityPatternFinding[] = [];
   if (!PASSWORD_NAME.test(view.source) && !/\.pass\b/.test(view.source)) return found;
-  if (view.file.endsWith("x") || /^\s*["']use client["']/m.test(view.source)) return found;
+  if (view.file.endsWith("x") || /^[ \t]*["']use client["']/m.test(view.source)) return found;
   comparisons(view, found);
   compareFunctions(view, found);
   storage(view, found);
