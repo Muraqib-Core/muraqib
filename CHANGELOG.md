@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The VS Code extension's build tools use `minimatch` 11.0.31.** It was pinned to 11.0.10, so Dependabot could not apply its security update.
 - **`audit --upgrade` no longer reports an upgrade it did not do.** It printed `Packages upgraded with rollback support`, but it changed no version. It now says so, and it can no longer start a migration codemod or the audited project's build script.
 - **Deprecated API findings name the API.** The message showed the internal regular expression (`/(?<![.\w$])require\s*\(/`) instead of `require()`. Findings accepted in an existing baseline stay accepted.
 - **Circular imports, deprecated APIs and undocumented env variables are checked in every JavaScript and TypeScript file.** Only `.ts` and `.js` were read, so `.tsx`, `.jsx`, `.mjs`, `.cjs`, `.mts` and `.cts` files were skipped without a note in the report. An existing project can show new warnings.
