@@ -20,10 +20,8 @@ import { CachePerformanceGuard } from "../core/performance/cache-performance-gua
 import { HttpOptimizerGuard } from "../core/performance/http-optimizer-guard.js";
 import { RenderBlockingGuard } from "../core/performance/render-blocking-guard.js";
 import { EnvGuard } from "../core/env-guard.js";
-import { runMuraqibUpgradeOrchestrator } from "../core/upgrade-orchestrator.js";
 import { toMessage } from "../shared/utils.js";
 import * as logger from "../shared/logger.js";
-import { stripBom } from "../shared/json-text.js";
 
 /**
  * Options for comprehensive project audit
@@ -310,39 +308,16 @@ export async function runRenderBlockingAudit(targetPath: string): Promise<Module
 }
 
 /**
- * Passes every declared version spec through the upgrade orchestrator. No newer version is looked up (the current spec
- * is passed as the new one) and nothing is written or installed, so no migration codemod may run either.
+ * The `--upgrade` step. No newer version is looked up, so there is nothing to upgrade: it only checks that the target
+ * is a package and says that nothing changed. It must not call `runMuraqibUpgradeOrchestrator`, which can start a
+ * migration codemod and the audited project's own build script.
  *
  * @param targetPath - Target path
  * @throws When there is no package.json
  */
 export async function runUpgradePackages(targetPath: string): Promise<void> {
-  const pkgPath = path.join(targetPath, "package.json");
-  if (!fs.existsSync(pkgPath)) {
+  if (!fs.existsSync(path.join(targetPath, "package.json"))) {
     throw new Error("No package.json found at target path");
   }
-  const pkg = JSON.parse(stripBom(fs.readFileSync(pkgPath, "utf-8")));
-  const allDeps = {
-    ...pkg.dependencies,
-    ...pkg.devDependencies,
-    ...pkg.peerDependencies,
-  };
-
-  for (const [name, current] of Object.entries(allDeps)) {
-    if (typeof current !== "string") continue;
-    try {
-      await runMuraqibUpgradeOrchestrator({
-        packageName: name,
-        currentValue: current,
-        newVersion: current,
-        rangeStrategy: "replace",
-        cwd: targetPath,
-        runMigrations: false,
-      });
-    } catch {
-      // Skip failed individual upgrades
-    }
-  }
-
   logger.log("[Muraqib] No packages were changed.");
 }
