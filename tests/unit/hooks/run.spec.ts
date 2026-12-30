@@ -124,8 +124,9 @@ describe("runPreCommit", () => {
     stage(repo, { "big.ts": `${lines.join("\n")}\n`, "docs/readme.md": "# docs\n".repeat(2000) });
     const started = performance.now();
     expect(await runPreCommit(repo, {}, capture().io)).toBe(0);
-    // Process spawning is several times slower on Windows, so only the order of magnitude is checked there.
-    expect(performance.now() - started).toBeLessThan(process.platform === "win32" ? 5000 : 1000);
+    // Process spawning is several times slower on Windows, and hosted macOS runners have taken over 2 s,
+    // so only the order of magnitude is checked there.
+    expect(performance.now() - started).toBeLessThan(process.platform === "linux" ? 1000 : 5000);
   });
 });
 
