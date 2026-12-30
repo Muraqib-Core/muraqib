@@ -8,7 +8,9 @@ An advanced auditing utility designed to analyze project source code dependencie
 * **Circular Dependency Detection:** Builds a file relationship graph and runs a Depth-First Search (DFS) algorithm to locate cyclic module imports.
 * **Version & Lockfile Inspection:** Scans lock files (`package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`) for duplicate package versions.
 */
+import { blankJsxText, mayContainJsx } from "../utils/jsx-text.js";
 import fs from "fs";
+import { SOURCE_EXTENSIONS } from "../utils/rule-extensions.js";
 import path from "path";
 import { scanProjectFiles } from "../utils/file-scanner.js";
 import { maskLiteralsAndComments } from "../utils/code-mask.js";
@@ -30,6 +32,7 @@ import {
   findDuplicateVersions,
 } from "./helpers/lockfile-duplicates.js";
 import type { PackageVersions } from "./helpers/lockfile-duplicates.js";
+import { DEPRECATED_PATTERNS } from "./deprecated-apis.js";
 import type { AuditResult, AuditIssue, AuditContext } from "./types.js";
 
 /** Stable machine-readable codes for dependency findings. */
@@ -66,39 +69,6 @@ interface DependencyAuditOptions {
   targetPath: string;
 }
 
-interface DeprecatedPattern {
-  id: string;
-  pattern: RegExp;
-  suggestion: string;
-  /** Module specifiers whose import is itself deprecated (checked on the unmasked specifier list). */
-  modules?: readonly string[];
-  /** `info` for an API that Node documents as legacy but not deprecated (default `warning`). */
-  severity?: "warning" | "info";
-}
-
-const DEPRECATED_PATTERNS: DeprecatedPattern[] = [
-  { id: "url.parse", pattern: /(?<![.\w$])url\.parse\b/, suggestion: "Use new URL() constructor instead" },
-  {
-    id: "querystring",
-    pattern: /(?<![.\w$])querystring\.(?:parse|stringify|escape|unescape)\b/,
-    suggestion: "Use URLSearchParams instead",
-    modules: ["querystring", "node:querystring"],
-    // Node documents `querystring` as Legacy ("still maintained, new code should use URLSearchParams"), not as deprecated.
-    severity: "info",
-  },
-  { id: "createDecipher", pattern: /\bcrypto\.createDecipher\b/, suggestion: "Use crypto.createDecipheriv instead" },
-  { id: "new-buffer", pattern: /\bnew\s+Buffer\s*\(/, suggestion: "Use Buffer.from() or Buffer.alloc() explicitly" },
-  {
-    id: "buffer-call",
-    pattern: /(?<!\bnew\s+)(?<![.\w$])\bBuffer\s*\(/,
-    suggestion: "Avoid calling Buffer() as a function; use Buffer.from/alloc",
-  },
-  { id: "fs.exists", pattern: /\bfs\.exists\s*\(/, suggestion: "Use fs.existsSync or fs.promises.access instead" },
-  { id: "process.binding", pattern: /\bprocess\.binding\b/, suggestion: "Deprecated internal API" },
-  { id: "dirname", pattern: /__dirname\b/, suggestion: "Use import.meta.url with fileURLToPath instead (ESM)" },
-  { id: "require", pattern: /(?<![.\w$])require\s*\(/, suggestion: "Use dynamic import() instead (ESM)" },
-];
-
 /** Directory names whose contents are build output or vendored code. */
 const GENERATED_SEGMENTS: ReadonlySet<string> = new Set([...SKIPPED_DIR_NAMES, "generated"]);
 
@@ -111,11 +81,13 @@ const LOCK_FILES: ReadonlyArray<{ name: string; collect: (content: string, into:
   { name: "pnpm-lock.yaml", collect: collectPnpmLockVersions },
 ];
 
+const DECLARATION_FILE = /\.d\.[cm]?ts$/;
+
 /** True when a path lies in a build-output directory or is a declaration file (whole segments only). */
 function isGeneratedPath(posixPath: string): boolean {
   const segments = posixPath.split("/");
   const fileName = segments.pop() ?? "";
-  return fileName.endsWith(".d.ts") || segments.some((segment) => GENERATED_SEGMENTS.has(segment));
+  return DECLARATION_FILE.test(fileName) || segments.some((segment) => GENERATED_SEGMENTS.has(segment));
 }
 
 function isRequireAllowed(posixPath: string): boolean {
@@ -136,6 +108,9 @@ function isRequireExpected(file: { path: string; posix: string }, root: string, 
 
 /** A top-level `const`, `let` or `var` that declares `__dirname` itself, as ES modules do from `import.meta.url`. */
 const LOCAL_DIRNAME_DECLARATION = /\b(?:const|let|var)\s+__dirname\b/;
+
+/** `require` declared by the file itself, as ES modules do with `createRequire(import.meta.url)`. */
+const LOCAL_REQUIRE_DECLARATION = /\b(?:const|let|var)\s+require\b/;
 
 /**
  * Whether `__dirname` is a real problem in a file: it only is where the global does not exist (an ES module) and the file
@@ -164,7 +139,8 @@ const NODE_FS_IMPORT = /(?:\bfrom\s*|\brequire\s*\(\s*)["'](?:node:)?fs["']/;
 
 /**
  * Whether a match of a deprecated-API pattern is how the file's module system is meant to be used, so it is not reported:
- * `require()` in CommonJS and scripts, `__dirname` in CommonJS or where the file declares it itself.
+ * `require()` in CommonJS, scripts,
+ * `.tsx`/`.jsx` and files that declare it themselves, `__dirname` in CommonJS or where the file declares it itself.
  */
 function isExpectedUsage(
   id: string,
@@ -175,7 +151,8 @@ function isExpectedUsage(
 ): boolean {
   // `fs.exists(` is deprecated only on Node's `fs`; `fs` can also be Effect's FileSystem service or another library.
   if (id === "fs.exists") return !NODE_FS_IMPORT.test(file.content);
-  if (id === "require") return isRequireExpected(file, root, caches);
+  // In `.tsx` and `.jsx` a bundler resolves `require()` (`require("./logo.png")`).
+  if (id === "require") return /\.[jt]sx$/.test(file.posix) || LOCAL_REQUIRE_DECLARATION.test(maskedContent) || isRequireExpected(file, root, caches);
   if (id === "dirname") return !isDirnameMisuse(file, maskedContent, root, caches.packageType);
   return false;
 }
@@ -239,7 +216,7 @@ function performDependencyAuditInternal(targetPath: string): DependencyAuditResu
   const duplicatePackages: string[] = [];
   const deprecatedImports: string[] = [];
 
-  const scannedFiles = scanProjectFiles(targetPath, ["ts", "js"]);
+  const scannedFiles = scanProjectFiles(targetPath, [...SOURCE_EXTENSIONS]);
 
   // Graph keys are the scanner's relativePath (normalised to "/"), so edges and nodes connect.
   const analysed = scannedFiles
@@ -278,14 +255,15 @@ function performDependencyAuditInternal(targetPath: string): DependencyAuditResu
       if (target !== undefined) edges.add(target);
     }
 
-    const maskedContent = maskLiteralsAndComments(file.content);
+    // JSX text (`<p>call require() first</p>`) is not code.
+    const maskedContent = maskLiteralsAndComments(mayContainJsx(file.posix) ? blankJsxText(file.content) : file.content);
     for (const dp of DEPRECATED_PATTERNS) {
       const matchesCode = dp.pattern.test(maskedContent);
       const matchesModule = dp.modules?.some((moduleName) => specifiers.includes(moduleName)) ?? false;
       if (!matchesCode && !matchesModule) continue;
       if (isExpectedUsage(dp.id, file, maskedContent, targetPath, moduleKindCaches)) continue;
 
-      const message = `Deprecated API usage in ${file.posix}: ${dp.pattern} -> ${dp.suggestion}`;
+      const message = `Deprecated API usage in ${file.posix}: ${dp.api} -> ${dp.suggestion}`;
       deprecatedImports.push(message);
       reports.push(message);
       findings.push({ code: "DEPENDENCY_DEPRECATED_API", severity: dp.severity ?? "warning", message, file: file.posix });

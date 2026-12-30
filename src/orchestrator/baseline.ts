@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { legacyDeprecatedApiMessage } from "../core/deprecated-apis.js";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { statusForIssues } from "../core/base-guard.js";
@@ -109,6 +110,13 @@ function normalizeMessage(message: string): string {
   return message.replace(LINE_NUMBER, "line N").replace(FILE_POSITION, "$1");
 }
 
+/** The message as releases up to 1.9.1 wrote it, so a committed baseline keeps matching. */
+function formerMessage({ code, message }: AuditIssue): string {
+  if (code === "DEPENDENCY_DEPRECATED_API") return legacyDeprecatedApiMessage(message);
+  if (code === "IM-01" || code === "IM-02") return message.replace(/[:@]/g, "_");
+  return message;
+}
+
 /**
  * Stable identity of a finding. It uses the module, the code, the project-relative file and the message, but not
  * the line, so adding code above a known finding does not make it new.
@@ -120,8 +128,7 @@ function normalizeMessage(message: string): string {
  */
 export function fingerprintIssue(projectRoot: string, module: string, issue: AuditIssue): string {
   const file = normalizeFile(projectRoot, issue.location?.file);
-  // Releases up to 1.9.1 wrote `node_latest` for `node:latest`; the fingerprint keeps that form.
-  const message = issue.code === "IM-01" || issue.code === "IM-02" ? issue.message.replace(/[:@]/g, "_") : issue.message;
+  const message = formerMessage(issue);
   return createHash("sha256")
     .update([module, issue.code, file, normalizeMessage(message)].join("\u0000"))
     .digest("hex")
