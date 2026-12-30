@@ -3,6 +3,7 @@
  * @description The HTML report in Muraqib's identity: the verdict first, then what to fix first, then every finding.
  * One self-contained file: inline CSS and SVG, no script, no network access.
  */
+import { formatProjectApps } from "../orchestrator/project-packages.js";
 import { sanitizeForDisplay } from "../utils/safe-output.js";
 import { escapeHtml } from "../webview/render/escape.js";
 import { FAVICON_LINK, LOGO_SVG } from "../shared/logo.js";
@@ -160,6 +161,7 @@ export function formatHtml(rawReport: AuditReport): string {
   const report = sanitizeForDisplay(rawReport);
   const coverage = scanCoverageLines(report);
   const advice = advisoryText(report.modules);
+  const appsLine = formatProjectApps(report.apps);
   const { tone, title, detail } = verdict(report);
   const modules = Object.entries(report.modules).map(([name, data]) => moduleItem(name, data));
 
@@ -174,7 +176,7 @@ ${FAVICON_LINK}
 </head>
 <body>
 <main>
-<header>${LOGO_SVG}<div><h1>Muraqib Audit Report</h1><p>${escapeHtml(report.projectRoot)}</p><p>${new Date(report.timestamp).toLocaleString()}</p></div></header>
+<header>${LOGO_SVG}<div><h1>Muraqib Audit Report</h1><p>${escapeHtml(report.projectRoot)}</p>${appsLine === undefined ? "" : `<p>${escapeHtml(appsLine)}</p>`}<p>${new Date(report.timestamp).toLocaleString()}</p></div></header>
 <div class="verdict ${tone}"><b>${title}</b><p>${escapeHtml(detail)}</p></div>
 ${severityBar(report)}
 ${summaryCards(report)}
