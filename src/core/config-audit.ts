@@ -305,8 +305,9 @@ function checkTsconfigSettings(
 }
 
 /**
- * `noImplicitAny: false` in a config that only a solution file (`files: []` with `references`) leads to. It is a warning,
- * not the error it is in `tsconfig.json`: these files were not read before, and a project that passed keeps passing.
+ * `noImplicitAny: false` in a config that only a solution file (`files: []` with `references`, and no `compilerOptions` of
+ * its own) leads to. It is a warning, not the error it is in `tsconfig.json`: these files were not read before, and a
+ * project that passed keeps passing.
  */
 function checkReferencedSettings(configPath: string, root: string, sink: AuditSink): void {
   const isOutside = outsideProjectCheck(root);

@@ -214,6 +214,12 @@ export function looseReferences(
   return configs.filter(({ file, isReadable }) => !isReadable || !isStrict(file)).map(({ file }) => file);
 }
 
+/** True when a tsconfig has `compilerOptions` itself, not only through a config it extends. */
+function writesCompilerOptions(file: string): boolean {
+  const config = parseJsonc(fs.readFileSync(file, "utf-8"));
+  return isRecord(config) && isRecord(config.compilerOptions);
+}
+
 /** The file that decides an option of a config: the config itself, or the last one it extends that has the option. */
 function optionSource(file: string, option: string, depth = 0): string | undefined {
   const config = parseJsonc(fs.readFileSync(file, "utf-8"));
@@ -232,15 +238,19 @@ function optionSource(file: string, option: string, depth = 0): string | undefin
 }
 
 /**
- * Where the configs behind a solution file turn an option off (`false`).
+ * Where the configs behind a solution file turn an option off (`false`). A solution file that writes `compilerOptions` of
+ * its own is judged by those alone, so its references are not looked at.
  *
  * @param configPath - The tsconfig to look at
  * @param option - Compiler option name
  * @param isOutside - Files that must not be read; a base outside the project is named by the config that extends it
- * @returns Absolute paths of the files that write the option, each once; empty when `configPath` is not a solution file
+ * @returns Absolute paths of the files that write the option, each once; empty when `configPath` is not a solution file or
+ * has its own `compilerOptions`
  */
 export function referencesTurningOff(configPath: string, option: string, isOutside: (file: string) => boolean): string[] {
-  const sources = (configsBehind(configPath, isOutside) ?? []).flatMap(({ file, isReadable }) => {
+  const configs = configsBehind(configPath, isOutside);
+  if (configs === undefined || writesCompilerOptions(configPath)) return [];
+  const sources = configs.flatMap(({ file, isReadable }) => {
     if (!isReadable || readCompilerOptions(file)?.[option] !== false) return [];
     const source = optionSource(file, option) ?? file;
     return [isOutside(source) ? file : source];

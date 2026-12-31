@@ -150,7 +150,7 @@ Append-only. Newest entries at the bottom.
 
 ## [2026-12-26] update | settings of referenced configs
 
-- [[config-audit]], [[limitations]]: `noImplicitAny: false` behind a solution file is a warning at the file that writes it.
+- [[config-audit]], [[limitations]]: `noImplicitAny: false` behind a solution file without its own `compilerOptions` is a warning at the file that writes it.
 
 ## [2026-12-28] design | MCP server
 

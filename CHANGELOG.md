@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **A missing `strict` is no longer reported with TypeScript 6 or later**, where it is on by default. The version comes from `node_modules`, the lock file or `package.json`. Below 6, or when the version is not known, the warning stays; `strict: false` is always reported.
-- **`noImplicitAny: false` in a referenced tsconfig is now reported.** A `tsconfig.json` with only `files: []` and `references` (Vite, shadcn) hid it in files such as `tsconfig.app.json`. It is a `warning` there, so a run fails on it only with `--fail-on warning`; in `tsconfig.json` itself it is still an `error`.
+- **`noImplicitAny: false` in a referenced tsconfig is now reported.** A `tsconfig.json` with only `files: []` and `references` (Vite) hid it in files such as `tsconfig.app.json`. It is a `warning` there, so a run fails on it only with `--fail-on warning`; in `tsconfig.json` itself it is still an `error`. A `tsconfig.json` with its own `compilerOptions` gets the same results as before.
 
 ## [1.10.0] - 2026-12-31
 
