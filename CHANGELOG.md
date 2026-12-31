@@ -7,37 +7,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **A missing `strict` is no longer reported with TypeScript 6 or later**, where it is on by default. The version comes from `node_modules`, the lock file or `package.json`. Below 6, or when the version is not known, the warning stays; `strict: false` is always reported.
+- **`noImplicitAny: false` in a referenced tsconfig is now reported.** A `tsconfig.json` with only `files: []` and `references` (Vite, shadcn) hid it in files such as `tsconfig.app.json`. It is a `warning` there, so a run fails on it only with `--fail-on warning`; in `tsconfig.json` itself it is still an `error`.
+
+## [1.10.0] - 2026-12-31
+
+Works on projects split into apps (`backend/`, `frontend/`) and installs on Node 20 again. A project that passed with 1.9.1 can now fail. See **Changed**.
+
 ### Security
 
+- **A `git`, `npm` or `docker` inside the audited project is not started.** Under `npx` or `npm run`, the project's `node_modules/.bin` is first on `PATH`, so an audit of a hostile project could run its files. Those folders are now skipped on every platform.
+- **Windows: `git`, `docker` and `trivy` are now started from `PATH` only.** Windows looks for a program in the current folder first, so a file with one of these names inside an audited project could run instead of the real one. Upgrade, and until then do not audit projects you do not trust on Windows.
 - **Reports no longer show any part of a password.** Findings about passwords, connection URLs and other assigned secrets showed the last two characters of the value and its length. They now show `********`, in every report format, the pre-commit hook and new baselines. Findings accepted in an existing baseline stay accepted. An existing baseline file still holds the old text: run `--update-baseline` to replace it. Tokens in a known format still show their first and last characters.
-
-### Fixed
-
-- **`muraqib-agent fix` in a narrow terminal.** Section rules no longer wrap onto a second line, and the `git apply` and `--choose` commands are no longer split, so they can be copied.
 
 ### Changed
 
 - **`muraqib-agent fix` is easier to read.** The report has the logo, titled sections (Fixes, Your decision, Summary) and a blank line between fixes. In a terminal, long lines are wrapped, commands to copy are on their own lines, a repeated "checked:" line is shown once, and the brand colours are used; piped output is not wrapped or coloured.
+- **A hardcoded password of a remote database is now `critical`, not `warning`.** A connection URL, or a database configuration object with `host` and `password`, fails the run and blocks the commit when the host is public and the password looks real. Local hosts, private networks, Docker service names, weak passwords and placeholders stay as they were, and so do tests, examples and docs. A project that passed can now fail. Findings accepted in a baseline stay accepted; in CI, `muraqib-ignore-secret` does not silence a `critical` secret (see the steps in `docs/guards.md`).
+- **The reports carry Muraqib's identity.** The HTML report is redesigned (logo, a verdict at the top, a severity bar, a "Fix first" list, readable on a phone, printable). The terminal shows the logo, a severity bar and the brand colours, and the text report's box header is replaced by the logo. Findings, counts and exit codes are unchanged.
+- **The exit code of a split project can change from 1 to 0.** A project with `backend/` and `frontend/` and no root `package.json` always failed with "this is not a Node.js project", which was often its only error. That false error is gone.
+- **A `.env` with secrets inside an app of a split project is reported when git does not ignore it.** `config-guard` looked for untracked env files in the root only, so `backend/.env` was missed. It is an `error` (`CONFIG_EXPOSED_SECRET`), as in the root, so such a project can now fail. An ignored `.env` is still never reported.
+- **`--osv` checks every app of a split project.** When the root has no `package.json`, no dependency was checked and the scan looked clean. OSV and the compatibility rules now run in each nested app, so such a project can get new errors, also from the pre-push hook. `muraqib resolve` names the apps to run it in.
+- **One clear message when there is no `package.json`.** A folder without any got three findings, one of them the wrong claim "this is not a Node.js project". It now gets one error, `No package.json found`, that says where Muraqib looked and what to do. The exit code is still 1. The message has changed, so a baseline that accepted the old one needs `--update-baseline`.
+- **A split project can also get new errors.** `config-guard` now checks the `package.json` and `tsconfig.json` of every app and reports findings at paths such as `frontend/tsconfig.json`. For example, `noImplicitAny: false` in an app fails the run. A `.gitignore` or `tsconfig.json` at the root covers the apps that have none.
 
 ### Added
 
 - **The report names the apps of a split project.** When the root has no `package.json`, the text and HTML reports have a line such as `📦 Apps found: backend, frontend`, and the JSON reports have `apps`.
 - **The report says when packages of a monorepo were not checked.** With a `package.json` at the root, `config-guard` and `compatibility-guard` read the root one only, and the report did not say so. The summary now has a line such as `ℹ️ 2 packages not checked by compatibility-guard, config-guard: apps/web, packages/api`, and the JSON reports have `uncheckedPackages`. Findings, score and exit code do not change.
 
-### Changed
-
-- **A hardcoded password of a remote database is now `critical`, not `warning`.** A connection URL, or a database configuration object with `host` and `password`, fails the run and blocks the commit when the host is public and the password looks real. Local hosts, private networks, Docker service names, weak passwords and placeholders stay as they were, and so do tests, examples and docs. A project that passed can now fail. Findings accepted in a baseline stay accepted; in CI, `muraqib-ignore-secret` does not silence a `critical` secret (see the steps in `docs/guards.md`).
-- **The reports carry Muraqib's identity.** The HTML report is redesigned (logo, a verdict at the top, a severity bar, a "Fix first" list, readable on a phone, printable). The terminal shows the logo, a severity bar and the brand colours, and the text report's box header is replaced by the logo. Findings, counts and exit codes are unchanged.
-- **The exit code of a split project can change from 1 to 0.** A project with `backend/` and `frontend/` and no root `package.json` always failed with "this is not a Node.js project", which was often its only error. That false error is gone.
-- **A `.env` with secrets inside an app of a split project is reported when git does not ignore it.** `config-guard` looked for untracked env files in the root only, so `backend/.env` was missed. It is an `error` (`CONFIG_EXPOSED_SECRET`), as in the root, so such a project can now fail. An ignored `.env` is still never reported.
-- **`--osv` checks every app of a split project.** When the root has no `package.json`, no dependency was checked and the scan looked clean. OSV and the compatibility rules now run in each nested app, so such a project can get new errors, also from the pre-push hook. `muraqib resolve` names the apps to run it in.
-- **`noImplicitAny: false` in a referenced tsconfig is now reported.** A `tsconfig.json` with only `files: []` and `references` (Vite, shadcn) hid it in files such as `tsconfig.app.json`. It is a `warning` there, so a run fails on it only with `--fail-on warning`; in `tsconfig.json` itself it is still an `error`.
-- **A missing `strict` is no longer reported with TypeScript 6 or later**, where it is on by default. The version comes from `node_modules`, the lock file or `package.json`. Below 6, or when the version is not known, the warning stays; `strict: false` is always reported.
-- **One clear message when there is no `package.json`.** A folder without any got three findings, one of them the wrong claim "this is not a Node.js project". It now gets one error, `No package.json found`, that says where Muraqib looked and what to do. The exit code is still 1. The message has changed, so a baseline that accepted the old one needs `--update-baseline`.
-- **A split project can also get new errors.** `config-guard` now checks the `package.json` and `tsconfig.json` of every app and reports findings at paths such as `frontend/tsconfig.json`. For example, `noImplicitAny: false` in an app fails the run. A `.gitignore` or `tsconfig.json` at the root covers the apps that have none.
-
 ### Fixed
 
+- **Installs on Node 20 again.** `chalk` 6 needs Node 22, so `yarn add @muraqib/core` failed on Node 20 although the package supports 20.12. Back on `chalk` 5.
+- **The VS Code extension's build tools use `minimatch` 11.0.31.** It was pinned to 11.0.10, so Dependabot could not apply its security update.
+- **`audit --upgrade` no longer reports an upgrade it did not do.** It printed `Packages upgraded with rollback support`, but it changed no version. It now says so, and it can no longer start a migration codemod or the audited project's build script.
+- **Deprecated API findings name the API.** The message showed the internal regular expression (`/(?<![.\w$])require\s*\(/`) instead of `require()`. Findings accepted in an existing baseline stay accepted.
+- **Circular imports, deprecated APIs and undocumented env variables are checked in every JavaScript and TypeScript file.** Only `.ts` and `.js` were read, so `.tsx`, `.jsx`, `.mjs`, `.cjs`, `.mts` and `.cts` files were skipped without a note in the report. An existing project can show new warnings.
+- **An import shown as text in JSX is not a dependency.** `<pre>import a from "./a"</pre>` could give a false circular dependency or deprecated API finding.
+- **The audit no longer stalls on a file that repeats `import`.** Three import patterns were quadratic: a 200 KB file of repeated `import` words took over 30 seconds, and longer ones did not finish in reasonable time.
+- **The audit no longer stalls on more kinds of hostile source file:** repeated block comments or templates that are never closed, unclosed JSX attributes and parameter lists, long runs of `name: type` with no value, and tens of thousands of exported types. A 600 KB file of these took from 10 seconds to over a minute and a half.
+- **More credential formats are detected:** Stripe restricted keys, npm, GitLab, SendGrid, Hugging Face, Groq, Shopify, DigitalOcean, Supabase, Linear, PyPI and Azure storage keys, and Slack and Discord webhook URLs. They are also redacted before anything is sent to an AI model. An existing project can show new findings.
+- **Request input compiled by `new Function` or Node's `vm` is reported** like `eval` (`SEC_EVAL_INPUT`, error), and `axios({ url })` with a URL from the request is reported as SSRF.
+- **`muraqib-agent fix` in a narrow terminal.** Section rules no longer wrap onto a second line, and the `git apply` and `--choose` commands are no longer split, so they can be copied.
+- **Hugging Face tokens are detected.** They hold letters only, and the check asked for a digit. GitLab tokens without a digit or ending in `_` are also found, and the published Azure Cosmos DB emulator key and filled-in webhook URLs are not reported.
+- **`new Function` in a code generator is not reported** when the source it builds is only named `body` or `params`. `new Script(...)` imported from `vm` and `axios({ "url": ... })` are now read.
+- **The audit no longer stalls on a file with thousands of blank lines.** 100,000 blank lines took over 10 seconds, and the time grew with the square of the count.
+- **Docker: `PASSWORD_FILE`, `TOKEN_TTL` and public keys are no longer reported as secrets in `ARG` / `ENV`**, and only variable names are judged, not values. Image names keep their tag (`node:latest`, not `node_latest`); an existing baseline still matches.
 - Workspace patterns that lead outside the project (`/**`, `../*`) are ignored; they could make Muraqib search the whole disk.
 - **`dependency-guard` checks the lock file of every app in a split project.** When the root has no `package.json` (`backend/`, `frontend/`), duplicate packages were never looked for and the report did not say so. They are now reported as `info` at their own file, such as `backend/package-lock.json`; the score and the default exit code do not change.
 - A `tsconfig.json` that only points to other configs with `references` (Vite, shadcn) is no longer told that strict mode is disabled when every referenced config turns it on. When one does not, the suggestion names it.

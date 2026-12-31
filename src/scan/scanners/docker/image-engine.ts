@@ -2,11 +2,12 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createScanIssue, type FindingSeverity, type ScanIssue, type ScanIssueInput } from "../../core/findings/finding.js";
 import type { ScanResult } from "../../core/contracts/scanner-engine.js";
+import { programPath } from "../../../utils/package-manager-command.js";
 
 const execFileAsync = promisify(execFile);
 export type CommandRunner = (command: string, args: string[]) => Promise<string>;
 const defaultRunner: CommandRunner = async (command, args) =>
-  (await execFileAsync(command, args, { timeout: 120_000, maxBuffer: 16 * 1024 * 1024 })).stdout;
+  (await execFileAsync(programPath(command), args, { timeout: 120_000, maxBuffer: 16 * 1024 * 1024 })).stdout;
 
 interface TrivyVulnerability {
   VulnerabilityID?: string;

@@ -1,0 +1,34 @@
+{
+  "name": "@muraqib/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MCP server that lets AI assistants audit a project with Muraqib and verify their fixes",
+  "type": "module",
+  "license": "ISC",
+  "bin": {
+    "muraqib-mcp": "dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20.12.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "type-check": "tsc --noEmit",
+    "smoke": "node tests/smoke.mjs",
+    "pretest": "npm run build",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
+    "@muraqib/core": "^1.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

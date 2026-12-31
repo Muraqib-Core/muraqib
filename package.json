@@ -1,6 +1,6 @@
 {
   "name": "@muraqib/core",
-  "version": "1.9.1",
+  "version": "1.10.0",
   "description": "Muraqib Core - Unified Developer Environment Guardian & Performance Auditor. AI-complementary DevTool for detecting security vulnerabilities, performance issues, and architecture violations in AI-generated code.",
   "type": "module",
   "publishConfig": {
@@ -72,7 +72,7 @@
   },
   "dependencies": {
     "@clack/prompts": "^1.4.0",
-    "chalk": "^6.0.1",
+    "chalk": "^5.6.2",
     "cron-parser": "^5.5.0",
     "glob": "^15.0.3",
     "ignore": "^7.0.10",

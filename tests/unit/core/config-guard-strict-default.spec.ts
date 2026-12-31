@@ -40,6 +40,7 @@ describe("the strict default of the project's TypeScript version", () => {
     ["~6.0.3", []],
     ["7.0.0", []],
     ["^6.0.0-beta", []],
+    ["^5.6.0", WARNING],
     ["^5.9.0", WARNING],
     [">=5", WARNING],
     ["^5 || ^6", WARNING],
@@ -66,8 +67,8 @@ describe("the strict default of the project's TypeScript version", () => {
     expect(await findings()).toEqual(WARNING);
   });
 
-  it("prefers the installed version, then the lock file, to the lowest allowed one", async () => {
-    write("package.json", withTypescript(">=5"));
+  it.each([">=5", "^5 || ^6"])("for %s, prefers the installed version, then the lock file, to the lowest allowed one", async (range) => {
+    write("package.json", withTypescript(range));
     write("package-lock.json", { lockfileVersion: 3, packages: { "node_modules/typescript": { version: "6.0.3" } } });
     expect(await findings()).toEqual([]);
     install(".", "5.9.2");

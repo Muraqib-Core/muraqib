@@ -40,7 +40,8 @@ describe("buildAuditContext probing", () => {
     buildAuditContext("/a");
     buildAuditContext("/b");
     const npmCalls = exec.mock.calls.filter((c) => String(c[0]).includes("npm"));
-    const gitCalls = exec.mock.calls.filter((c) => c[0] === "git");
+    // On win32 the program is a full path
+    const gitCalls = exec.mock.calls.filter((c) => /(?:^|[\\/])git(?:\.exe)?$/.test(String(c[0])));
     expect(npmCalls).toHaveLength(1);
     expect(gitCalls).toHaveLength(4);
     expect(buildAuditContext("/c").npmVersion).toBe("1.2.3");

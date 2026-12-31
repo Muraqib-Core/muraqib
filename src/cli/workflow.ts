@@ -327,7 +327,7 @@ export async function runAuditWorkflow(options: AuditOptions = {}): Promise<Audi
     section("🔄  PACKAGE UPGRADE");
     try {
       await runUpgradePackages(targetPath);
-      log("Package upgrade", "pass", "Packages upgraded with rollback support");
+      log("Package upgrade", "warn", "No package was upgraded: --upgrade does not change package.json or install anything");
     } catch (err: unknown) {
       log("Package upgrade", "fail", toMessage(err));
     }

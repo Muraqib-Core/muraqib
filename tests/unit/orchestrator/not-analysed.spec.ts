@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "fs";
+import { syncBuiltinESMExports } from "module";
 import os from "os";
 import path from "path";
 import { runAuditForAgent } from "../../../src/agent/run-audit-for-agent.js";
@@ -12,7 +13,8 @@ const MODULES = ["async-guard", "dead-code-guard"];
 /** `async-guard` reads plain JavaScript; only its callback-pyramid heuristic is not applied to it. */
 const ASYNC_ON_JS = { files: 0, extensions: {}, rulesNotApplied: { ASYNC_CALLBACK_HELL: { files: 2, extensions: { js: 1, mjs: 1 } } } };
 const TWELVE = 12;
-const TIME_BUDGET_MS = 500;
+/** Only catches a runaway scan: shared CI runners (macOS Intel) are several times slower than a developer machine. */
+const TIME_BUDGET_MS = 5000;
 const MANY_FILES = 2000;
 const OVER_ONE_MB = 1_100_000;
 
@@ -105,10 +107,19 @@ describe("not-analysed notice", () => {
 
     it("does not open any file and stays within the time budget on 2000 files", () => {
       for (let i = 0; i < MANY_FILES; i++) write(`src/d${i % 40}/f${i}.js`, "");
-      const started = performance.now();
-      const found = findNotAnalysed(root, MODULES);
-      expect(performance.now() - started).toBeLessThan(TIME_BUDGET_MS);
-      expect(found?.["dead-code-guard"]?.files).toBe(MANY_FILES);
+      const spies = [vi.spyOn(fs, "readFileSync"), vi.spyOn(fs, "openSync")];
+      syncBuiltinESMExports(); // so that `import { readFileSync } from "node:fs"` is watched too
+      try {
+        const started = performance.now();
+        const found = findNotAnalysed(root, MODULES);
+        expect(performance.now() - started).toBeLessThan(TIME_BUDGET_MS);
+        expect(found?.["dead-code-guard"]?.files).toBe(MANY_FILES);
+        const opened = spies.flatMap((spy) => spy.mock.calls.map(([file]) => String(file)));
+        expect(opened.filter((file) => file.endsWith(".js"))).toEqual([]);
+      } finally {
+        for (const spy of spies) spy.mockRestore();
+        syncBuiltinESMExports();
+      }
     });
   });
 

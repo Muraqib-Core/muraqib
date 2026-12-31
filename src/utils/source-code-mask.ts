@@ -14,7 +14,39 @@ const EXPRESSION_OPEN = 2;
  * Rejects:  "a / b / c" (division)   "\"unterminated"
  * Tester:   https://regex101.com/?regex=%5C%2F%5C%2F%5B%5E%5Cn%5D%2A%7C%5C%2F%5C%2A%5B%5Cs%5CS%5D%2A%3F%5C%2A%5C%2F%7C%22%28%3F%3A%5B%5E%22%5C%5C%5Cn%5D%7C%5C%5C.%29%2A%22%7C%27%28%3F%3A%5B%5E%27%5C%5C%5Cn%5D%7C%5C%5C.%29%2A%27%7C%60%28%3F%3A%5B%5E%60%5C%5C%5D%7C%5C%5C%5B%5Cs%5CS%5D%29%2A%60%7C%28%3F%3C%21%5B%5Cw%29%5C%5D%5D%5Cs%2A%29%5C%2F%28%3F%21%5B%2A%2F%5D%29%28%3F%3A%5B%5E%2F%5C%5C%5Cn%5B%5D%7C%5C%5C.%7C%5C%5B%28%3F%3A%5B%5E%5C%5D%5C%5C%5Cn%5D%7C%5C%5C.%29%2A%5C%5D%29%2B%5C%2F%5Ba-z%5D%2A&flags=g&flavor=javascript&testString=%2F%2F%20note%0Ax%20%3D%20%2Fab%5B%2F%5Dc%2Fg%0As%20%3D%20%22a%20b%22%20%2B%20%27it%5C%27s%27%20%2B%20%60x%20%24%7By%7D%60%0Ar%20%3D%20a%20%2F%20b%20%2F%20c%0A
  */
-const TOKEN = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\[\s\S])*`|(?<![\w)\]<]\s*)\/(?![*/])(?:[^/\\\n[]|\\.|\[(?:[^\]\\\n]|\\.)*\])+\/[a-z]*/g;
+const LINE_COMMENT = /\/\/[^\n]*/.source;
+const BLOCK_COMMENT = /\/\*[\s\S]*?\*\//.source;
+const TEMPLATE = /`(?:[^`\\]|\\[\s\S])*`/.source;
+const ONE_LINE_LITERAL = /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|(?<![\w)\]<]\s*)\/(?![*/])(?:[^/\\\n[]|\\.|\[(?:[^\]\\\n]|\\.)*\])+\/[a-z]*/.source;
+
+/** The tokens; a match of just `/*` or a backtick is a block comment or template that is never closed. */
+function tokenPattern(hasBlocks: boolean, hasTemplates: boolean): RegExp {
+  const blocks = hasBlocks ? [BLOCK_COMMENT, "\\/\\*"] : [];
+  const templates = hasTemplates ? [TEMPLATE, "`"] : [];
+  return new RegExp([LINE_COMMENT, ...blocks, ONE_LINE_LITERAL, ...templates].join("|"), "g");
+}
+
+/**
+ * The tokens of `content`, left to right. When a block comment or a template is never closed, no later one of its kind
+ * is closed either, so that kind is not tried again: trying it from every opener reads the rest of the file each time.
+ */
+function findTokens(content: string): RegExpExecArray[] {
+  const found: RegExpExecArray[] = [];
+  let hasBlocks = true;
+  let hasTemplates = true;
+  let pattern = tokenPattern(hasBlocks, hasTemplates);
+  for (let match = pattern.exec(content); match !== null; match = pattern.exec(content)) {
+    if (match[0] !== "/*" && match[0] !== "`") {
+      found.push(match);
+      continue;
+    }
+    if (match[0] === "`") hasTemplates = false;
+    else hasBlocks = false;
+    pattern = tokenPattern(hasBlocks, hasTemplates);
+    pattern.lastIndex = match.index + 1;
+  }
+  return found;
+}
 
 /*
  * A `${ expression }` inside a template literal; the expression has no braces of its own.
@@ -34,7 +66,7 @@ const TEMPLATE_EXPRESSION = /\$\{([^{}]*)\}/g;
  */
 export function classifyCode(content: string): Uint8Array {
   const kinds = new Uint8Array(content.length);
-  [...content.matchAll(TOKEN)].forEach((match) => markToken(kinds, content, match[0], match.index));
+  findTokens(content).forEach((match) => markToken(kinds, content, match[0], match.index));
   return kinds;
 }
 

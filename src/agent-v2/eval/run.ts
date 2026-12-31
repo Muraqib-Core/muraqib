@@ -10,6 +10,7 @@ import { runFixSession, type FixSessionResult } from "../fix/session.js";
 import type { Fixer } from "../fix/types.js";
 import { createPlan } from "../planner.js";
 import { buildEvalProjects, type EvalProject, type ExpectedOutcome, type FileTree, type PlantedProblem, type ProblemKind } from "./projects.js";
+import { programPath } from "../../utils/package-manager-command.js";
 
 /** Environment variables that would switch the explainer to a real Gemini call. They are removed during a run. */
 const KEY_ENV_VARS: readonly string[] = ["GEMINI_API_KEY", "GOOGLE_API_KEY"];
@@ -181,7 +182,7 @@ function linkTypeScript(root: string): void {
 /** Makes `root` a git repository with exactly `tracked` committed; the identity is local to the throwaway repository. */
 function initRepository(root: string, tracked: readonly string[]): void {
   const git = (...args: string[]): void => {
-    execFileSync("git", args, { cwd: root, stdio: "ignore" });
+    execFileSync(programPath("git"), args, { cwd: root, stdio: "ignore" });
   };
   git("init", "-q");
   git("config", "user.name", "eval");

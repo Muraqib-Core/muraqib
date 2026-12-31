@@ -13,7 +13,7 @@
  * All are lexical: a value checked against an allow-list first is still reported (mark it with
  * `muraqib-ignore-security`), and input that passes through another function or file is not followed.
  */
-import { escapeRegExp } from "./expression-parts.js";
+import { escapeRegExp, objectProperties } from "./expression-parts.js";
 import { createBindings, type Bindings } from "./bindings.js";
 import { createDirectInput } from "./direct-input.js";
 import { isBehindOptIn } from "./opt-in-guard.js";
@@ -39,7 +39,7 @@ const WEAK_HASH_FUNCTION = /(?<![\w$.])(md5|sha1)\s*\(/gi;
 const AUTOESCAPE = /(?<![\w$])(?:autoescape\s*:\s*false|noEscape\s*:\s*true)(?![\w$])/g;
 const TEMPLATE_ENGINE = /swig|nunjucks|handlebars/i;
 const PASSWORD_NAME = /passw(?:or)?d|(?<![a-z])pwd(?![a-z])/i;
-const CLIENT_FILE = /^\s*["']use client["']/m;
+const CLIENT_FILE = /^[ \t]*["']use client["']/m;
 
 interface Call {
   index: number;
@@ -94,6 +94,16 @@ function operatorFindings(view: SourceView, found: SecurityPatternFinding[]): vo
   }
 }
 
+/**
+ * The URL inside a request options object (`axios({ url })`). Only the object's own `url` counts, not one inside `data` or
+ * `params`; with a `baseURL` next to it the host is taken as fixed.
+ */
+function urlOfOptions(view: SourceView, argument: Span): Span {
+  const properties = objectProperties(view, argument)?.properties ?? [];
+  if (properties.some((property) => property.name === "baseURL")) return argument;
+  return properties.filter((property) => property.name === "url").at(-1)?.value ?? argument;
+}
+
 /** Calls whose URL argument the caller chooses. `pick` selects the argument that holds the URL. */
 function controlledUrls(view: SourceView, pattern: RegExp, pick: (args: Span[]) => Span | undefined): number[] {
   const matched = calls(view, pattern);
@@ -118,7 +128,7 @@ export const nosqlRule: SecurityRule = (view) => {
 export const urlRule: SecurityRule = (view) => {
   const found: SecurityPatternFinding[] = [];
   if (CLIENT_FILE.test(view.source)) return found;
-  for (const index of controlledUrls(view, OUTGOING_CALL, (args) => args[0])) report(view, found, "SEC_SSRF", index, "the caller chooses the URL the server requests");
+  for (const index of controlledUrls(view, OUTGOING_CALL, (args) => (args[0] === undefined ? undefined : urlOfOptions(view, args[0])))) report(view, found, "SEC_SSRF", index, "the caller chooses the URL the server requests");
   for (const index of controlledUrls(view, REDIRECT_CALL, (args) => args[args.length - 1])) report(view, found, "SEC_OPEN_REDIRECT", index, "the caller chooses the redirect target");
   return found;
 };

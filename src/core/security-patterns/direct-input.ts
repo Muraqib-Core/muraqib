@@ -11,7 +11,7 @@ const DIRECT_READ =
 /** What may follow the read without changing who chooses the value: a cast, `!`, a fallback, more text appended, the end of a statement. */
 const HARMLESS_TAIL = /^(?:\s+as\s+[\w$]+)?!?\s*(?:(?:\|\||\?\?|\+)[^]*)?$/;
 const DECLARATION = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::\s*[^=\n;]+)?=\s*([^;\n]+)/g;
-const DESTRUCTURING = /\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*(?:(?:req|request|ctx)\s*(?:\?\.|\.)\s*)*(?:body|query|params)\b(?!\s*[.[(])/g;
+const DESTRUCTURING = /\b(?:const|let|var)\s*\{([^{}]*)\}\s*=\s*(?:(?:req|request|ctx)\s*(?:\?\.|\.)\s*)*(?:body|query|params)\b(?!\s*[.[(])/g;
 
 /** `String(x)` and `x as string` are still `x`. */
 function unwrap(expression: string): string {
