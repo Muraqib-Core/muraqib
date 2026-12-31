@@ -100,10 +100,25 @@ const JSX_PROP_START = /(?:^|\s)[A-Za-z_][\w:-]*=\{/;
 /** `new Promise((resolve) => ...)`: an executor without a `reject` parameter can only fulfil. */
 const FULFIL_ONLY_EXECUTOR = /new\s+Promise\s*\(\s*(?:async\s+)?(?:\(\s*\w+\s*\)|\w+)\s*=>|new\s+Promise\s*\(\s*(?:async\s+)?function\s*\w*\s*\(\s*\w+\s*\)/;
 
-/** True when `args` has a top-level comma, e.g. `onFulfilled, onRejected`. */
-function hasTopLevelComma(args: string): boolean {
+/**
+ * The type arguments after a name (`Promise<Record<string, User>>`), innermost first: a comma in them separates no
+ * arguments. A comparison is not one: a space comes before its `<`, or the next `>` is that of an arrow (`n<max,e=>log(e)`).
+ */
+const TYPE_ARGUMENTS = /(?<=[\w$])<[^<>()]*(?<!=)>/g;
+
+/** How many levels of nested type arguments are removed. */
+const MAX_TYPE_DEPTH = 5;
+
+/** True when `args` holds a second argument, e.g. `onFulfilled, onRejected`. A trailing comma adds none. */
+function hasSecondArgument(args: string): boolean {
+  let text = args.trimEnd().replace(/,$/, "");
+  for (let level = 0; level < MAX_TYPE_DEPTH; level++) {
+    const shorter = text.replace(TYPE_ARGUMENTS, "");
+    if (shorter === text) break;
+    text = shorter;
+  }
   let depth = 0;
-  for (const ch of args) {
+  for (const ch of text) {
     if (ch === "(" || ch === "[" || ch === "{") depth++;
     else if (ch === ")" || ch === "]" || ch === "}") depth--;
     else if (ch === "," && depth === 0) return true;
@@ -111,22 +126,38 @@ function hasTopLevelComma(args: string): boolean {
   return false;
 }
 
+/** The promise method called right after a closing parenthesis: `.then(`, `?.catch(`, `.then<User>(`. */
+const PROMISE_LINK = /^\s*\??\.\s*(then|catch|finally)\s*(?:<[^<>()]*(?:<[^<>()]*>[^<>()]*)*>\s*)?(?=\()/;
+
 /**
- * Whether the `.then(` at `thenIndex` handles rejection: it passes an `onRejected` argument or
- * its chain (`.then().finally()...`) continues into a `.catch(`, however many lines it spans.
+ * Whether the promise chain that starts at `start` handles rejection: a `.then(` in it passes an `onRejected` argument,
+ * or it goes on into a `.catch(`, however many lines the calls and their arguments span. Only links of this chain count,
+ * not a `.catch(` inside an argument or in another statement.
+ *
+ * @param source - Masked source
+ * @param start - Index of the call that creates the promise (`fetch(`), or of a `.then(`
  */
-function chainHandlesRejection(source: string, thenIndex: number): boolean {
-  let position = thenIndex;
+function chainHandlesRejection(source: string, start: number): boolean {
+  let method = source.startsWith(".then", start) ? "then" : undefined;
+  let position = start;
   for (;;) {
     const open = source.indexOf("(", position);
     const close = open === -1 ? -1 : findClosingParen(source, open);
     if (close === -1) return false;
-    if (hasTopLevelComma(source.slice(open + 1, close))) return true;
-    const next = /^\s*\.(then|catch|finally)(?=\s*\()/.exec(source.slice(close + 1));
+    if (method === "then" && hasSecondArgument(source.slice(open + 1, close))) return true;
+    const next = PROMISE_LINK.exec(source.slice(close + 1));
     if (next === null) return false;
-    if (next[1] === "catch") return true;
+    method = next[1];
+    if (method === "catch") return true;
     position = close + 1 + next[0].length;
   }
+}
+
+/** Whether the call that starts at `start` closes on another line than the one it starts on. */
+function spansLines(source: string, start: number): boolean {
+  const open = source.indexOf("(", start);
+  const close = open === -1 ? -1 : findClosingParen(source, open);
+  return close !== -1 && source.slice(start, close).includes("\n");
 }
 
 /** Files that implement the audit itself: they quote the patterns they look for. */
@@ -501,7 +532,7 @@ const ASYNC_RULES: readonly AsyncRule[] = [
   },
   {
     // The statement itself starts with the call (so never `const x = fetch(`, `return`, `await`, `void`,
-    // `.then(` ...), is not a method declaration and is not chained.
+    // `.then(` ...), is not a method declaration and its chain does not handle a rejection.
     code: "ASYNC_FLOATING_PROMISE",
     extensions: ASYNC_EXTENSIONS,
     severity: "error",
@@ -509,9 +540,14 @@ const ASYNC_RULES: readonly AsyncRule[] = [
     check: (ctx) => {
       const { trimmed, isContinuation, following, relativePath, lineNum, content, offset, line, bindings } = ctx;
       const needsEvidence = EVIDENCE_NEEDED_START.exec(trimmed)?.[1] as "request" | "query" | undefined;
-      if ((needsEvidence === undefined && !FLOATING_START.test(trimmed)) || isContinuation || DECLARATION_END.test(trimmed) || trimmed.includes(".catch(")) {
+      if ((needsEvidence === undefined && !FLOATING_START.test(trimmed)) || isContinuation || DECLARATION_END.test(trimmed)) {
         return undefined;
       }
+      const statementStart = offset + (line.length - line.trimStart().length);
+      if (chainHandlesRejection(content, statementStart)) return undefined;
+      // The next line says how the chain goes on only when the call ends on its own line. That chain is left to
+      // ASYNC_THEN_WITHOUT_CATCH; the lines of a longer call are its arguments.
+      if (!spansLines(content, statementStart) && (trimmed.includes(".catch(") || /^\.(?:then|catch|finally)\b/.test(following()))) return undefined;
       if (needsEvidence !== undefined) {
         if (!returnsPromise(needsEvidence, ctx)) return undefined;
       } else {
@@ -521,11 +557,8 @@ const ASYNC_RULES: readonly AsyncRule[] = [
         if (called !== undefined && bindings().declared.has(called) && !soleAsyncBinding(content, bindings(), called)) return undefined;
       }
       // `fetch(request: {...}): Promise<X>;` in an interface, a `declare` block or an object type declares a member.
-      const statementStart = offset + (line.length - line.trimStart().length);
       if (insideTypeDeclaration(content, statementStart) || isDeclarationSignature(content, statementStart)) return undefined;
-      return /^\.(?:then|catch|finally)\b/.test(following())
-        ? undefined
-        : `Floating Promise: ${relativePath}:${lineNum} — Promise result is ignored`;
+      return `Floating Promise: ${relativePath}:${lineNum} — Promise result is ignored`;
     },
   },
   {

@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A `fetch` or `axios` call with options on several lines is no longer reported when its chain handles the error.** `ASYNC_FLOATING_PROMISE` looked for `.catch()` on the first line only, so `fetch(url, {` ... `}).then(use).catch(log)` was an `error` in `.ts` files. It now follows the chain from the end of the call, and `.then(ok, fail)` counts as handled. A `.catch()` inside the options does not, so such a call can be a new finding.
+- **A trailing comma in `.then(use,)` is not a rejection handler.** `ASYNC_THEN_WITHOUT_CATCH` took it, and a comma in a type such as `Record<string, User>`, for a second argument. A project can get new warnings.
 - **A test of the JSX scanner no longer fails on slow machines.** It compared two short times, so a pause on the macOS runner could fail it. It now counts the characters the scanner reads. Muraqib itself does not change.
 
 ## [1.10.0] - 2026-12-31
