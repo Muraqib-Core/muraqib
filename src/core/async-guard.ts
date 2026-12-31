@@ -175,22 +175,27 @@ function addAll(target: Set<string>, matches: Iterable<RegExpMatchArray>, group 
   }
 }
 
-/** Names of async functions and methods/properties, and of synchronous ones, declared in (masked) `source`. */
+/**
+ * Names of async functions and methods/properties, and of synchronous ones, declared in (masked) `source`. A type
+ * annotation is read for 1,000 characters at most: without a limit, every `const a:` with no `=` after it reads the rest
+ * of the file.
+ */
 function collectCallables(source: string): DeclaredCallables {
   const asyncNames: DeclaredNames = { functions: new Set(), methods: new Set() };
   const syncNames: DeclaredNames = { functions: new Set(), methods: new Set() };
   addAll(asyncNames.functions, source.matchAll(/\basync\s+function\s*\*?\s*([A-Za-z_$][\w$]*)/g));
-  addAll(asyncNames.functions, source.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*async\b/g));
+  addAll(asyncNames.functions, source.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]{1,1000})?=\s*async\b/g));
   addAll(asyncNames.methods, source.matchAll(/^[ \t]*(?:(?:public|private|protected|static|override|readonly)\s+)*async\s+([A-Za-z_$][\w$]*)\s*[(<]/gm));
   asyncNames.methods.delete("function");
-  addAll(asyncNames.methods, source.matchAll(/^[ \t]*(?:(?:public|private|protected|static|override|readonly)\s+)*([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*async\b/gm));
+  addAll(asyncNames.methods, source.matchAll(/^[ \t]*(?:(?:public|private|protected|static|override|readonly)\s+)*([A-Za-z_$][\w$]*)\s*(?::[^=]{1,1000})?=\s*async\b/gm));
   addAll(syncNames.functions, source.matchAll(/(?<!\basync\s+)\bfunction\s+([A-Za-z_$][\w$]*)/g));
-  const method = /^[ \t]*(?:(?:public|private|protected|static|override|readonly|get|set)\s+)*([A-Za-z_$][\w$]*)\s*(?:<[^>\n]*>)?\s*\([^)\n]*\)\s*(?::[^={;\n]+)?\{/gm;
+  // No two adjacent parts match the same space: a word before thousands of blank lines was read again for each of them.
+  const method = /^[ \t]*(?:(?:public|private|protected|static|override|readonly|get|set)[ \t]+)*([A-Za-z_$][\w$]*)\s*(?:<[^>\n]*>\s*)?\([^)\n]*\)\s*(?::[^={;\n]+)?\{/gm;
   for (const match of source.matchAll(method)) {
     const name = match[1];
     if (name !== undefined && !NOT_A_METHOD.has(name)) syncNames.methods.add(name);
   }
-  addAll(syncNames.methods, source.matchAll(/^[ \t]*(?:(?:public|private|protected|static|override|readonly)\s+)*([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=\s*(?!async\b)(?:\(|[A-Za-z_$][\w$]*\s*=>)/gm));
+  addAll(syncNames.methods, source.matchAll(/^[ \t]*(?:(?:public|private|protected|static|override|readonly)[ \t]+)*([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=\s*(?!async\b)(?:\(|[A-Za-z_$][\w$]*\s*=>)/gm));
   return { async: asyncNames, sync: syncNames };
 }
 
@@ -199,7 +204,7 @@ const asyncDeclarationCount = memoPerSource((source, name: string) => {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return (
     (source.match(new RegExp(`\\basync\\s+function\\s*\\*?\\s*${escaped}(?![\\w$])`, "g"))?.length ?? 0) +
-    (source.match(new RegExp(`\\b(?:const|let|var)\\s+${escaped}\\s*(?::[^=]+)?=\\s*async\\b`, "g"))?.length ?? 0)
+    (source.match(new RegExp(`\\b(?:const|let|var)\\s+${escaped}\\s*(?::[^=]{1,1000})?=\\s*async\\b`, "g"))?.length ?? 0)
   );
 });
 

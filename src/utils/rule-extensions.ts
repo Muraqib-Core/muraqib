@@ -6,6 +6,9 @@ import { toPosixPath } from "./muraqib-ignore.js";
  * below 10%. A rule that lists no extensions runs on `.ts` files only.
  */
 
+/** Every JavaScript and TypeScript extension that counts as project source (without the dot). */
+export const SOURCE_EXTENSIONS: readonly string[] = ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"];
+
 /** The extensions every rule supports unless it says otherwise. */
 export const DEFAULT_RULE_EXTENSIONS: readonly string[] = ["ts"];
 

@@ -16,7 +16,7 @@ export interface FileBindings {
 }
 
 const IDENT = "[A-Za-z_$][\\w$]*";
-const MODIFIERS = "(?:(?:public|private|protected|static|override|readonly|abstract|async|get|set)\\s+)*";
+const MODIFIERS = "(?:(?:public|private|protected|static|override|readonly|abstract|async|get|set)[ \\t]+)*";
 const NOT_A_BINDING = new Set([
   "const", "let", "var", "function", "class", "async", "await", "new", "return", "typeof", "void", "of", "in", "as",
   "extends", "implements", "readonly", "public", "private", "protected", "static", "override", "abstract", "declare",
@@ -55,7 +55,7 @@ type Counts = Map<string, number>;
 
 /** `function f`, `class C`, `const a`, `const { a, b: c } = x`, `const [a, b] = x` and later declarators of one statement. */
 function addDeclarations(declared: Counts, source: string): void {
-  for (const match of source.matchAll(new RegExp(`\\b(?:function\\s*\\*?|class)\\s*(${IDENT})`, "g"))) bump(declared, match[1]);
+  for (const match of source.matchAll(new RegExp(`\\b(?:function\\s*(?:\\*\\s*)?|class\\s*)(${IDENT})`, "g"))) bump(declared, match[1]);
   for (const match of source.matchAll(/\b(?:const|let|var)\s+/g)) {
     const at = match.index + match[0].length;
     const ch = source.charAt(at);
@@ -85,7 +85,8 @@ function addParameters(declared: Counts, source: string): void {
 
 /** A member at the start of a line: a property (`name = `, `name: T`) or a method (`name(args) {`, `name<T>(args): R {`). */
 function addMembers(declared: Counts, source: string): void {
-  const member = new RegExp(`^[ \\t]*${MODIFIERS}\\*?\\s*(${IDENT})\\s*(?:(?:[?!]\\s*)?[:=](?![=>])|(?:<[^>\\n]*>\\s*)?(?=\\())`, "gm");
+  // Nothing before the name may match a line break: a run of blank lines would be read again from each of its lines.
+  const member = new RegExp(`^[ \\t]*${MODIFIERS}(?:\\*[ \\t]*)?(${IDENT})\\s*(?:(?:[?!]\\s*)?[:=](?![=>])|(?:<[^>\\n]*>\\s*)?(?=\\())`, "gm");
   for (const match of source.matchAll(member)) {
     const afterName = match.index + match[0].length;
     if (source.charAt(afterName) !== "(") {
@@ -100,7 +101,7 @@ function addMembers(declared: Counts, source: string): void {
 /** Local names bound by `import a, { b as c, type D } from "x"`; a type-only import binds nothing at run time. */
 function addImports(imported: Counts, source: string): void {
   const isIdent = (text: string): boolean => new RegExp(`^${IDENT}$`).test(text);
-  for (const match of source.matchAll(/\bimport\s+(type\s+)?([^;'"`]*?)\s*from\s*['"`]/g)) {
+  for (const match of source.matchAll(/\bimport\s+(?!\s)(type\s+(?!\s))?((?:[^\s{},*;'"`()=]+\s*,\s*)?(?:\{[^{}'"`;]*\}|\*\s*as\s+[^\s{},*;'"`()=]+)|[^\s{},*;'"`()=]+)\s*\bfrom\s*['"`]/g)) {
     if (match[1] !== undefined) continue;
     const clause = match[2] ?? "";
     for (const part of clause.replace(/\{[^}]*\}/, "").split(",")) {

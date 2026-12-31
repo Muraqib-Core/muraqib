@@ -2,7 +2,7 @@
 title: Windows and other platforms
 type: reference
 created: 2026-12-20
-updated: 2026-12-26
+updated: 2026-12-28
 sources:
   - code: src/shared/paths.ts
   - code: src/shared/ascii.ts
@@ -38,6 +38,7 @@ verified_at: 7b56fc2
 |---|---|---|
 | `npm`, `npx`, `yarn`, `pnpm` are `.cmd` shims; `execFile("npm")` fails with ENOENT / EINVAL (the `muraqib resolve` failure) | `src/utils/package-manager-command.ts` | Handled by `managerCommand` (used by `resolve`, upgrade and the npm version probe). The launcher is looked up on `PATH` and run by its quoted full path. Unit-tested with a fake win32. |
 | A bare `npm.cmd` makes `cmd.exe` search the current folder first, which during `resolve` is the audited project | same | **Fixed:** only absolute `PATH` folders (and Node's own) are searched; with no launcher the run fails with ENOENT. |
+| A bare `git`, `docker` or `trivy` is looked up in the child's current folder first, which is the audited project | same | **Fixed:** started through `programPath` (full `.com` / `.exe` path from `PATH`). `tests/unit/utils/program-lookup.spec.ts` rejects a bare name in `src/` and checks the real lookup on the Windows CI job. |
 | pnpm or bun installed as `.exe`, or bun installed by npm as `.cmd` | same | **Fixed:** the lookup takes `.com`, `.exe`, `.bat` or `.cmd`. |
 | A shell with a separate argument list prints a deprecation warning on Node 24 (DEP0190) | `src/utils/run-manager.ts` | **Fixed:** the fixed arguments go into the command line. |
 | `cmd.exe` cannot use a network (`\\server\share`) folder and runs in the Windows folder instead | same | **Fixed:** refused with a message; map the folder to a drive letter. |
@@ -77,3 +78,5 @@ verified_at: 7b56fc2
 
 - **Output through a pipe**: the `cross-platform` job pipes the audit into `scripts/check-ascii-pipe.mjs` and reads `resolve` through pipes, both requiring pure ASCII on Windows. These steps have not yet run on Windows. A legacy console code page is not covered. Letters of other languages (the Arabic text of upgrade rules and of `muraqib-agent pr-description`) are never converted.
 - **Docker and image checks** (`docker` / `trivy` discovery and execution) were never run on Windows. Tests are Linux-only (`tests/unit/scan/docker-discovery.spec.ts`); the `.exe` launcher behaviour in the notes above is expected, not observed.
+
+> ⚠️ Start every external program through `programPath` or `managerCommand` (`src/utils/package-manager-command.ts`). A bare name lets Windows run a file from the audited project.

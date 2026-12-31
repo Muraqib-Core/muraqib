@@ -3,10 +3,11 @@ import { promisify } from "node:util";
 import { createScanIssue, type ScanIssue, type ScanIssueInput } from "../../core/findings/finding.js";
 import type { ScanResult } from "../../core/contracts/scanner-engine.js";
 import type { CommandRunner } from "./image-engine.js";
+import { programPath } from "../../../utils/package-manager-command.js";
 
 const execFileAsync = promisify(execFile);
 const defaultRunner: CommandRunner = async (command, args) =>
-  (await execFileAsync(command, args, { timeout: 10_000, maxBuffer: 2 * 1024 * 1024 })).stdout;
+  (await execFileAsync(programPath(command), args, { timeout: 10_000, maxBuffer: 2 * 1024 * 1024 })).stdout;
 
 interface ContainerInspect {
   Id?: string;

@@ -40,6 +40,10 @@ export const KNOWN_EXAMPLE_VALUES: ReadonlySet<string> = new Set([
   ["pk_test_", "TYooMQauvdEDq54NiTphI7jx"].join(""),
   // GitHub documentation: the sample personal access token shown in "About authentication to GitHub".
   ["ghp_", "16C7e42F292c6912E7710c838347Ae178B4a"].join(""),
+  // Azurite documentation: the well-known key of the local storage emulator (github.com/Azure/Azurite README).
+  ["AccountKey=", "Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw=="].join(""),
+  // Azure Cosmos DB documentation: the well-known key of the local Cosmos DB emulator.
+  ["AccountKey=", "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw=="].join(""),
   // jwt.io debugger default token (HS256, subject "1234567890", name "John Doe").
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",
 ]);
@@ -48,7 +52,7 @@ export const KNOWN_EXAMPLE_VALUES: ReadonlySet<string> = new Set([
  * Vendor prefixes removed before the body of a token is judged, longest first.
  * Matches the start of `sk_live_abc` and `AKIAxyz`; rejects `my_sk_live_abc` (anchored at the start).
  */
-const TOKEN_PREFIX = /^(?:github_pat_|whsec_|sk_live_|pk_live_|sk_test_|pk_test_|rk_live_|rk_test_|xox[baprs]-|gh[pousr]_|AKIA|ASIA|AIza|sk-)/;
+const TOKEN_PREFIX = /^(?:https:\/\/hooks\.slack\.com\/services\/T0+\/B0+\/|github_pat_|whsec_|sk_live_|pk_live_|sk_test_|pk_test_|rk_live_|rk_test_|xox[baprs]-|gh[pousr]_|AKIA|ASIA|AIza|sk-|npm_|glpat-|hf_|gsk_|shp(?:at|ss|ca|pa)_|do[opr]_v1_|sbp_|lin_api_)/;
 
 /** Words that, as a whole `-` / `_` separated segment, say "fill this in" and never occur in a random key. */
 const PLACEHOLDER_WORDS: ReadonlySet<string> = new Set([

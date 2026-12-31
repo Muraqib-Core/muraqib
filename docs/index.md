@@ -20,7 +20,7 @@ _None yet._
 
 ## architecture
 
-_None yet._
+- [[mcp-server]] -- MCP server in `mcp/`: decisions, how verify decides, traps
 
 ## subsystems
 
