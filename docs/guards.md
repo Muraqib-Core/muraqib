@@ -195,7 +195,7 @@ Each async and dead-code rule has its own extension list (`src/utils/rule-extens
 | `EMPTY_FUNCTION`, `UNREACHABLE_CODE`, `UNUSED_EXPORT` | yes | yes | yes | yes |
 | `DEPRECATED_API` | yes | no | no | no |
 
-`ASYNC_FLOATING_PROMISE` reports a bare `fetch` or `axios` call by name. A bare `request` or `query` is reported only when the code shows that it returns a promise (see [[limitations]]). A dropped call is found also when it shares its line with other code (`function f(): void { save(); }`).
+`ASYNC_FLOATING_PROMISE` reports a bare `fetch` or `axios` call by name. A bare `request` or `query` is reported only when the code shows that it returns a promise (see [[limitations]]). A dropped call is found also when it shares its line with other code (`function f(): void { save(); }`). The arguments may span any number of lines: the chain is read from the closing parenthesis of the call, and it is handled when it goes on into `.catch()` or a `.then(ok, fail)`. A `.catch()` inside the arguments or in another statement does not count.
 
 A dropped chain such as `fetch(url).then(use);` is one problem and is reported once, as `ASYNC_THEN_WITHOUT_CATCH`, with the severity `ASYNC_FLOATING_PROMISE` would have had (`error` in `.ts`); another dropped call on the same line is still reported. A baseline written before this has an `ASYNC_FLOATING_PROMISE` entry for such a chain: nothing new is reported, the entry just counts as resolved and `--prune` removes it (see [[cli]]).
 

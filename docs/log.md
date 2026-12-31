@@ -159,3 +159,7 @@ Append-only. Newest entries at the bottom.
 ## [2026-12-28] build | muraqib-mcp
 
 - [[mcp-server]]: built in `mcp/` with context, audit and verify tools.
+
+## [2026-12-31] update | calls with arguments on several lines
+
+- [[guards]], [[limitations]]: `ASYNC_FLOATING_PROMISE` follows the chain from the closing parenthesis of the call.

@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A missing `strict` is no longer reported with TypeScript 6 or later**, where it is on by default. The version comes from `node_modules`, the lock file or `package.json`. Below 6, or when the version is not known, the warning stays; `strict: false` is always reported.
 - **`noImplicitAny: false` in a referenced tsconfig is now reported.** A `tsconfig.json` with only `files: []` and `references` (Vite) hid it in files such as `tsconfig.app.json`. It is a `warning` there, so a run fails on it only with `--fail-on warning`; in `tsconfig.json` itself it is still an `error`. A `tsconfig.json` with its own `compilerOptions` gets the same results as before.
 
+### Fixed
+
+- **A `fetch` or `axios` call with options on several lines is no longer reported when its chain handles the error.** `ASYNC_FLOATING_PROMISE` looked for `.catch()` on the first line only, so `fetch(url, {` ... `}).then(use).catch(log)` was an `error` in `.ts` files. It now follows the chain from the end of the call, and `.then(ok, fail)` counts as handled. A `.catch()` inside the options does not, so such a call can be a new finding.
+- **A trailing comma in `.then(use,)` is not a rejection handler.** `ASYNC_THEN_WITHOUT_CATCH` took it, and a comma in a type such as `Record<string, User>`, for a second argument. A project can get new warnings.
+
 ## [1.10.0] - 2026-12-31
 
 Works on projects split into apps (`backend/`, `frontend/`) and installs on Node 20 again. A project that passed with 1.9.1 can now fail. See **Changed**.
