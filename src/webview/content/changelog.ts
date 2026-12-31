@@ -8,6 +8,43 @@ export interface ChangelogRelease {
 /** Newest first. Keep the top entry in sync with `package.json` (a unit test enforces it). */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: "1.10.0",
+    date: "2026-12-31",
+    groups: [
+      {
+        title: "Security",
+        items: [
+          "A `git`, `npm` or `docker` in the project's `node_modules/.bin` is not started, and Windows starts programs from `PATH` only",
+          "Reports no longer show any part of a password",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "A hardcoded password of a remote database is now critical",
+          "Projects split into apps (`backend/`, `frontend/`) are checked app by app, also by `--osv`",
+          "The terminal and HTML reports are redesigned",
+        ],
+      },
+      {
+        title: "Added",
+        items: [
+          "The report names the apps of a split project",
+          "The report says when packages of a monorepo were not checked",
+        ],
+      },
+      {
+        title: "Fixed",
+        items: [
+          "Installs on Node 20 again",
+          "Import cycles, deprecated APIs and undocumented env variables are checked in every JavaScript and TypeScript file",
+          "More credential formats are detected, and correct Docker names such as `PASSWORD_FILE` are no longer reported",
+          "More kinds of unusual file no longer stall an audit",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.9.1",
     date: "2026-12-25",
     groups: [
