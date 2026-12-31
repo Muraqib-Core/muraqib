@@ -7,6 +7,7 @@ import { dirname, join, relative, resolve } from "path";
 import { findApps, ROOT_APP } from "../utils/find-apps.js";
 import { recordSkippedFile } from "../utils/skipped-files.js";
 import { inheritedFrom, looseReferences, readCompilerOptions } from "./helpers/tsconfig-parser.js";
+import { strictByDefault } from "./helpers/typescript-version.js";
 import type { ConfigAuditResult, ConfigIssue } from "./config-types.js";
 import { checkEnvFiles } from "./config-env-files.js";
 import { TSCONFIG_RULES, PACKAGE_RULES, applyRules, isRecord, nestedEnginesSuggestion, recordField } from "./config-settings.js";
@@ -259,6 +260,18 @@ function noteOptionalConfigs(root: string, sink: AuditSink, configFiles: ConfigF
 /** How many referenced configs a suggestion names. */
 const MAX_NAMED_REFERENCES = 3;
 
+/** What the tsconfig rules need to know about the project. */
+interface TsconfigContext {
+  root: string;
+  /** Whether a tsconfig in this folder is strict when it does not say: the default since TypeScript 6. */
+  isStrictByDefault: (dir: string) => boolean;
+}
+
+/** The options with the default of the project's TypeScript version for a missing `strict`. */
+function withStrictDefault(options: CompilerOptions, configPath: string, { isStrictByDefault }: TsconfigContext): CompilerOptions {
+  return options !== undefined && options.strict === undefined && isStrictByDefault(dirname(configPath)) ? { ...options, strict: true } : options;
+}
+
 /** The suggestion for a solution file: `strict` has to be set in the referenced configs, not in the file itself. */
 function strictReferencesSuggestion(root: string, loose: readonly string[]): string {
   const names = loose.slice(0, MAX_NAMED_REFERENCES).map((file) => toPosix(relative(root, file)));
@@ -273,17 +286,20 @@ function strictReferencesSuggestion(root: string, loose: readonly string[]): str
  * @param isReported - Referenced configs whose own `strict` finding is already in the report
  */
 function checkTsconfigSettings(
-  compilerOptions: CompilerOptions | undefined,
+  writtenOptions: CompilerOptions | undefined,
   configPath: string,
-  root: string,
+  context: TsconfigContext,
   sink: AuditSink,
   isReported: (file: string) => boolean = () => false
 ): void {
   // A file that failed to parse was reported as invalid JSON earlier and has nothing to check here.
+  const compilerOptions = withStrictDefault(writtenOptions, configPath, context);
   if (compilerOptions === undefined) return;
-  const loose = compilerOptions.strict ? undefined : looseReferences(configPath, outsideProjectCheck(root))?.filter((file) => !isReported(file));
+  const { root, isStrictByDefault } = context;
+  // The default does not count for a solution file: the configs it points to decide, with their own TypeScript version.
+  const loose = writtenOptions?.strict ? undefined : looseReferences(configPath, outsideProjectCheck(root), isStrictByDefault)?.filter((file) => !isReported(file));
   const issues: ConfigIssue[] = [];
-  applyRules(TSCONFIG_RULES, loose?.length === 0 ? { ...compilerOptions, strict: true } : compilerOptions, "unsafe_setting", issues, sink.reports);
+  applyRules(TSCONFIG_RULES, loose === undefined ? compilerOptions : { ...compilerOptions, strict: loose.length === 0 }, "unsafe_setting", issues, sink.reports);
   const pointsElsewhere = loose !== undefined && !loose.includes(resolve(configPath));
   sink.issues.push(...issues.map((issue) => (pointsElsewhere && issue.setting === "strict" ? { ...issue, suggestion: strictReferencesSuggestion(root, loose) } : issue)));
 }
@@ -304,7 +320,7 @@ function auditRoot(root: string, sink: AuditSink, configFiles: ConfigFiles): voi
   const { pkg, parseError } = readPackageJson(root);
   const compilerOptions = auditCriticalConfigs(root, pkg, parseError, sink, configFiles);
   noteOptionalConfigs(root, sink, configFiles);
-  checkTsconfigSettings(compilerOptions, join(root, "tsconfig.json"), root, sink);
+  checkTsconfigSettings(compilerOptions, join(root, "tsconfig.json"), { root, isStrictByDefault: strictByDefault(root) }, sink);
   checkPackageSettings(pkg, sink, root);
 }
 
@@ -326,7 +342,8 @@ function hasGitignore(root: string, app: string): boolean {
  * @param reportedAtRoot - Settings the root tsconfig.json is reported for
  * @returns The issues and reports of the app, with files relative to the project root
  */
-function auditNestedApp(root: string, app: string, isOutside: (file: string) => boolean, reportedAtRoot: ReadonlySet<string>, configFiles: ConfigFiles): AuditSink {
+function auditNestedApp(context: TsconfigContext, app: string, isOutside: (file: string) => boolean, reportedAtRoot: ReadonlySet<string>, configFiles: ConfigFiles): AuditSink {
+  const { root } = context;
   const dir = join(root, app);
   const sink: AuditSink = { issues: [], reports: [] };
   const own: ConfigFiles = { found: ["package.json"], missing: [] };
@@ -345,7 +362,7 @@ function auditNestedApp(root: string, app: string, isOutside: (file: string) => 
     reportMissingConfig("tsconfig.json", dir, pkg, sink);
   }
   noteOptionalConfigs(dir, sink, own);
-  checkTsconfigSettings(compilerOptions, tsconfig, root, sink);
+  checkTsconfigSettings(compilerOptions, tsconfig, context, sink);
   checkPackageSettings(pkg, sink, dir);
 
   const isInherited = inheritedFrom(tsconfig, rootTsconfig);
@@ -369,7 +386,8 @@ function auditNestedApp(root: string, app: string, isOutside: (file: string) => 
  * The settings the root tsconfig.json is certainly reported for, so an app that only inherits one is not reported again.
  * `strict` of a solution file is left out: that file compiles nothing, so the finding belongs to the app.
  */
-function rootReportedSettings(options: CompilerOptions | undefined, configPath: string, isOutside: (file: string) => boolean): ReadonlySet<string> {
+function rootReportedSettings(written: CompilerOptions | undefined, configPath: string, isOutside: (file: string) => boolean, context: TsconfigContext): ReadonlySet<string> {
+  const options = withStrictDefault(written, configPath, context);
   if (options === undefined) return new Set();
   const isSolution = looseReferences(configPath, isOutside) !== undefined;
   const settings = TSCONFIG_RULES.filter((rule) => rule.isViolated(options)).map((rule) => rule.issue.setting);
@@ -394,11 +412,12 @@ function auditSplitProject(root: string, apps: readonly string[], sink: AuditSin
   const rootOptions = hasRootTsconfig ? validateJsonConfig("tsconfig.json", rootTsconfig, undefined, sink) : undefined;
   noteOptionalConfigs(root, sink, configFiles);
 
-  const reportedAtRoot = rootReportedSettings(rootOptions, rootTsconfig, isOutside);
-  const audits = apps.map((app) => auditNestedApp(root, app, isOutside, reportedAtRoot, configFiles));
+  const context: TsconfigContext = { root, isStrictByDefault: strictByDefault(root, apps) };
+  const reportedAtRoot = rootReportedSettings(rootOptions, rootTsconfig, isOutside, context);
+  const audits = apps.map((app) => auditNestedApp(context, app, isOutside, reportedAtRoot, configFiles));
   const issues = audits.flatMap((audit) => audit.issues);
   const reportedConfigs = new Set(issues.filter((issue) => issue.setting === "strict").map((issue) => resolve(root, issue.file)));
-  checkTsconfigSettings(rootOptions, rootTsconfig, root, sink, (file) => reportedConfigs.has(file));
+  checkTsconfigSettings(rootOptions, rootTsconfig, context, sink, (file) => reportedConfigs.has(file));
   sink.issues.push(...issues);
   sink.reports.push(...audits.flatMap((audit) => audit.reports));
 }

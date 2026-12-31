@@ -160,14 +160,19 @@ function solutionReferences(file: string): string[] | undefined {
  *
  * @param configPath - The tsconfig to look at
  * @param isOutside - Files that must not be read
+ * @param isStrictByDefault - Whether a config in this folder is strict when it does not say
  * @returns Absolute paths, empty when every referenced config is strict; the solution file itself when it leads to no
  * config at all (circular references); undefined when `configPath` is not a solution file
  */
-export function looseReferences(configPath: string, isOutside: (file: string) => boolean): string[] | undefined {
+export function looseReferences(
+  configPath: string,
+  isOutside: (file: string) => boolean,
+  isStrictByDefault: (dir: string) => boolean = () => false
+): string[] | undefined {
   const start = path.resolve(configPath);
   const loose: string[] = [];
   let foundStrict = false;
-  const isStrict = (file: string): boolean => Boolean(readCompilerOptions(file)?.strict);
+  const isStrict = (file: string): boolean => Boolean(readCompilerOptions(file)?.strict ?? isStrictByDefault(path.dirname(file)));
   let pending: string[] | undefined;
   try {
     pending = solutionReferences(start);

@@ -144,6 +144,10 @@ Append-only. Newest entries at the bottom.
 
 - [[cli-routing]], [[cli]]: the report names the apps of a project without a root `package.json`.
 
+## [2026-12-26] update | strict default of TypeScript 6
+
+- [[config-audit]], [[limitations]]: a missing `strict` is judged by the TypeScript version of the project.
+
 ## [2026-12-28] design | MCP server
 
 - [[mcp-server]]: proposed design, not built. Added the `mcp-builder` skill under `.claude/skills/`.
