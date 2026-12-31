@@ -84,6 +84,27 @@ describe("the second argument of then", () => {
     expect(found(`${FETCH}.then((r) => r.json() as Promise<Map<string, User>>, fail);\n`)).toEqual([]);
   });
 
+  it.each([
+    ["load, spaced", "load().then(n => n < max, e => log(e));\n"],
+    ["fetch, spaced", 'fetch("/a").then(r => r.status < 400, e => log(e));\n'],
+    ["load, minified", "load().then(n=>n<max,e=>log(e));\n"],
+    ["fetch, minified", 'fetch("/a").then(r=>r.status<400,e=>log(e));\n'],
+    ["a second handler that compares too", "load().then(n => n < max, e => e.code > 1 && log(e));\n"],
+    ["a second handler with type arguments", "load().then(n => n < max, e => log<Info>(e));\n"],
+    ["fetch with options on several lines", `${FETCH}.then(r => r.status < 400, e => log(e));\n`],
+  ])("is seen after a comparison: %s", (_name, source) => {
+    for (const extension of ["ts", "tsx"]) expect(found(source, extension)).toEqual([]);
+  });
+
+  it.each([
+    ["a trailing comma", "load().then(use,);\n"],
+    ["a comma in a return type", "load().then((r): Record<string, number> => use(r));\n"],
+    ["a comma in nested type arguments", "load().then((r): Promise<Record<string, number>> => use(r));\n"],
+    ["a comparison and no second handler", "load().then(n => n < max);\n"],
+  ])("is not seen in %s", (_name, source) => {
+    expect(found(source)).toEqual(["warning ASYNC_THEN_WITHOUT_CATCH:1"]);
+  });
+
   it("is seen after type arguments of then itself", () => {
     expect(found(`${FETCH}\n  .then<User>((r) => r.json())\n  .catch(log);\n`)).toEqual([]);
   });

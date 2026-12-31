@@ -100,8 +100,11 @@ const JSX_PROP_START = /(?:^|\s)[A-Za-z_][\w:-]*=\{/;
 /** `new Promise((resolve) => ...)`: an executor without a `reject` parameter can only fulfil. */
 const FULFIL_ONLY_EXECUTOR = /new\s+Promise\s*\(\s*(?:async\s+)?(?:\(\s*\w+\s*\)|\w+)\s*=>|new\s+Promise\s*\(\s*(?:async\s+)?function\s*\w*\s*\(\s*\w+\s*\)/;
 
-/** The type arguments after a name (`Promise<Record<string, User>>`), innermost first: a comma in them separates no arguments. */
-const TYPE_ARGUMENTS = /(?<=[\w$]\s?)<[^<>()]*>/g;
+/**
+ * The type arguments after a name (`Promise<Record<string, User>>`), innermost first: a comma in them separates no
+ * arguments. A comparison is not one: a space comes before its `<`, or the next `>` is that of an arrow (`n<max,e=>log(e)`).
+ */
+const TYPE_ARGUMENTS = /(?<=[\w$])<[^<>()]*(?<!=)>/g;
 
 /** How many levels of nested type arguments are removed. */
 const MAX_TYPE_DEPTH = 5;
