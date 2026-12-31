@@ -205,16 +205,31 @@ describe("work budget for opening tags that are not JSX", () => {
   const falseStarts = (count: number): string => "type F = <T>(x: T) => T;\n".repeat(count);
   const jsxLine = "const a = <p>it's text</p>;\n";
 
-  /** Median wall time of `blankJsxText` on `source`, after one warm-up call. */
-  const medianMs = (source: string): number => {
-    blankJsxText(source);
-    const times: number[] = [];
-    for (let run = 0; run < 3; run++) {
-      const start = performance.now();
+  /** Opening tags that never end. They do not nest, so only the work budget stops each one reading to the end of the file. */
+  const unclosedTags = (count: number): string => "const a = <b c;\n".repeat(count);
+
+  /**
+   * How many characters `blankJsxText` reads from `source`. The scanner reads each one with `charAt`, so the count is the
+   * work it does: the same on every machine and in every run, unlike a time.
+   */
+  const charactersRead = (source: string): number => {
+    const original = Object.getOwnPropertyDescriptor(String.prototype, "charAt");
+    if (original === undefined) throw new Error("String.prototype.charAt is missing");
+    const charAt = String.prototype.charAt;
+    let reads = 0;
+    Object.defineProperty(String.prototype, "charAt", {
+      ...original,
+      value(this: string, index: number): string {
+        reads++;
+        return charAt.call(this, index);
+      },
+    });
+    try {
       blankJsxText(source);
-      times.push(performance.now() - start);
+    } finally {
+      Object.defineProperty(String.prototype, "charAt", original);
     }
-    return times.sort((a, b) => a - b)[1] ?? 0;
+    return reads;
   };
 
   it("finishes a pathological file quickly and returns text of the same length", () => {
@@ -242,10 +257,16 @@ describe("work budget for opening tags that are not JSX", () => {
     expect(out).toBe(source);
   });
 
-  it("the time grows far less than quadratically with the number of false starts", () => {
-    const small = medianMs(falseStarts(1000));
-    const large = medianMs(falseStarts(4000));
-    // Four times the input: linear is about 4, quadratic is 16. The bound is generous on purpose.
-    expect(large / Math.max(small, 5)).toBeLessThan(10);
+  it.each([
+    ["false starts, which nest", falseStarts],
+    ["tags that never end, which only the budget stops", unclosedTags],
+  ])("the work grows far less than quadratically with the number of %s", (_name, sourceOf) => {
+    const small = charactersRead(sourceOf(1000));
+    const large = charactersRead(sourceOf(4000));
+    // Every character is read at least once. Fewer reads mean the scanner stopped using `charAt` and nothing is measured.
+    expect(small).toBeGreaterThan(sourceOf(1000).length);
+    expect(large).toBeGreaterThan(sourceOf(4000).length);
+    // Four times the input: linear is at most 4, quadratic is 16.
+    expect(large / small).toBeLessThan(5);
   });
 });
