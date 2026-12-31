@@ -8,6 +8,26 @@ export interface ChangelogRelease {
 /** Newest first. Keep the top entry in sync with `package.json` (a unit test enforces it). */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: "1.11.0",
+    date: "2026-12-31",
+    groups: [
+      {
+        title: "Changed",
+        items: [
+          "A missing `strict` is no longer reported with TypeScript 6 or later, where it is on by default",
+          "`noImplicitAny: false` in a referenced tsconfig, such as Vite's `tsconfig.app.json`, is now a warning",
+        ],
+      },
+      {
+        title: "Fixed",
+        items: [
+          "A `fetch` or `axios` call with options on several lines is no longer reported when its chain handles the error",
+          "A trailing comma in `.then(use,)` no longer counts as a rejection handler",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.10.0",
     date: "2026-12-31",
     groups: [

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-31
+
+Fewer false alarms on `fetch` calls and TypeScript 6 projects. A project that passed with 1.10.0 can get new findings. See **Changed** and **Fixed**.
+
 ### Changed
 
 - **A missing `strict` is no longer reported with TypeScript 6 or later**, where it is on by default. The version comes from `node_modules`, the lock file or `package.json`. Below 6, or when the version is not known, the warning stays; `strict: false` is always reported.
