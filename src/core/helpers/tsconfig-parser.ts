@@ -154,9 +154,47 @@ function solutionReferences(file: string): string[] | undefined {
   });
 }
 
+/** A config that a solution file points to, directly or through another solution file. */
+interface ReferencedConfig {
+  file: string;
+  /** False when it is missing, broken, not to be read, or a solution file that names no config. */
+  isReadable: boolean;
+}
+
 /**
- * Which configs behind a solution file do not turn `strict` on. References of a referenced solution file are followed too.
- * A config that is missing, broken or not to be read counts as not strict, because nothing shows that it is.
+ * The configs behind a solution file that compile something. References of a referenced solution file are followed too.
+ *
+ * @returns The configs, empty when it leads to none (circular references); undefined when `configPath` is not a solution file
+ */
+function configsBehind(configPath: string, isOutside: (file: string) => boolean): ReferencedConfig[] | undefined {
+  const start = path.resolve(configPath);
+  let pending: string[] | undefined;
+  try {
+    pending = solutionReferences(start);
+  } catch {
+    // An unreadable base may name files to compile, so the file is judged by its own options.
+    return undefined;
+  }
+  if (pending === undefined) return undefined;
+  const configs: ReferencedConfig[] = [];
+  const seen = new Set([start]);
+  for (const file of pending) {
+    if (seen.has(file)) continue;
+    seen.add(file);
+    try {
+      const nested = isOutside(file) ? [] : solutionReferences(file);
+      if (nested !== undefined && nested.length > 0) pending.push(...nested);
+      else configs.push({ file, isReadable: nested === undefined });
+    } catch {
+      configs.push({ file, isReadable: false });
+    }
+  }
+  return configs;
+}
+
+/**
+ * Which configs behind a solution file do not turn `strict` on. A config that is missing, broken or not to be read counts
+ * as not strict, because nothing shows that it is.
  *
  * @param configPath - The tsconfig to look at
  * @param isOutside - Files that must not be read
@@ -169,32 +207,55 @@ export function looseReferences(
   isOutside: (file: string) => boolean,
   isStrictByDefault: (dir: string) => boolean = () => false
 ): string[] | undefined {
-  const start = path.resolve(configPath);
-  const loose: string[] = [];
-  let foundStrict = false;
+  const configs = configsBehind(configPath, isOutside);
+  if (configs === undefined) return undefined;
+  if (configs.length === 0) return [path.resolve(configPath)];
   const isStrict = (file: string): boolean => Boolean(readCompilerOptions(file)?.strict ?? isStrictByDefault(path.dirname(file)));
-  let pending: string[] | undefined;
-  try {
-    pending = solutionReferences(start);
-  } catch {
-    // An unreadable base may name files to compile, so the file is judged by its own options.
-    return undefined;
-  }
-  if (pending === undefined) return undefined;
-  const seen = new Set([start]);
-  for (const file of pending) {
-    if (seen.has(file)) continue;
-    seen.add(file);
+  return configs.filter(({ file, isReadable }) => !isReadable || !isStrict(file)).map(({ file }) => file);
+}
+
+/** True when a tsconfig has `compilerOptions` itself, not only through a config it extends. */
+function writesCompilerOptions(file: string): boolean {
+  const config = parseJsonc(fs.readFileSync(file, "utf-8"));
+  return isRecord(config) && isRecord(config.compilerOptions);
+}
+
+/** The file that decides an option of a config: the config itself, or the last one it extends that has the option. */
+function optionSource(file: string, option: string, depth = 0): string | undefined {
+  const config = parseJsonc(fs.readFileSync(file, "utf-8"));
+  if (!isRecord(config)) return undefined;
+  if (isRecord(config.compilerOptions) && Object.hasOwn(config.compilerOptions, option)) return file;
+  if (depth >= MAX_TSCONFIG_EXTENDS_DEPTH) return undefined;
+  for (const parent of extendedConfigs(file, config).reverse()) {
     try {
-      const nested = isOutside(file) ? [] : solutionReferences(file);
-      if (nested === undefined && isStrict(file)) foundStrict = true;
-      else if (nested === undefined || nested.length === 0) loose.push(file);
-      else pending.push(...nested);
+      const source = optionSource(parent, option, depth + 1);
+      if (source !== undefined) return source;
     } catch {
-      loose.push(file);
+      // skip unreadable parent, as readCompilerOptions does
     }
   }
-  return foundStrict || loose.length > 0 ? loose : [start];
+  return undefined;
+}
+
+/**
+ * Where the configs behind a solution file turn an option off (`false`). A solution file that writes `compilerOptions` of
+ * its own is judged by those alone, so its references are not looked at.
+ *
+ * @param configPath - The tsconfig to look at
+ * @param option - Compiler option name
+ * @param isOutside - Files that must not be read; a base outside the project is named by the config that extends it
+ * @returns Absolute paths of the files that write the option, each once; empty when `configPath` is not a solution file or
+ * has its own `compilerOptions`
+ */
+export function referencesTurningOff(configPath: string, option: string, isOutside: (file: string) => boolean): string[] {
+  const configs = configsBehind(configPath, isOutside);
+  if (configs === undefined || writesCompilerOptions(configPath)) return [];
+  const sources = configs.flatMap(({ file, isReadable }) => {
+    if (!isReadable || readCompilerOptions(file)?.[option] !== false) return [];
+    const source = optionSource(file, option) ?? file;
+    return [isOutside(source) ? file : source];
+  });
+  return [...new Set(sources)];
 }
 
 /**

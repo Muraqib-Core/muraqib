@@ -148,6 +148,10 @@ Append-only. Newest entries at the bottom.
 
 - [[config-audit]], [[limitations]]: a missing `strict` is judged by the TypeScript version of the project.
 
+## [2026-12-26] update | settings of referenced configs
+
+- [[config-audit]], [[limitations]]: `noImplicitAny: false` behind a solution file without its own `compilerOptions` is a warning at the file that writes it.
+
 ## [2026-12-28] design | MCP server
 
 - [[mcp-server]]: proposed design, not built. Added the `mcp-builder` skill under `.claude/skills/`.

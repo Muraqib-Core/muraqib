@@ -29,6 +29,8 @@ verified_at: 6f26e9b
 
 A `tsconfig.json` with `references`, an empty `files` and no `include` compiles nothing itself (Vite creates it this way). `looseReferences` (`src/core/helpers/tsconfig-parser.ts`) reads the configs it points to, and `strict` is reported only when one of them does not turn it on; the suggestion names that config. A referenced config that is missing, broken or linked outside the project does not count as strict. An empty `references` list proves nothing, so the warning stays. A `tsconfig.json` that compiles files of its own is judged by its own options, with or without `references`.
 
+When the `tsconfig.json` has no `compilerOptions` of its own, `noImplicitAny: false` in a referenced config is reported at the file that writes it, which may be a base that several configs extend (`referencesTurningOff`). It is a `warning`, not the `error` it is in `tsconfig.json`: these files were not checked before, and a project that passed keeps passing.
+
 In a split project, a referenced app that has its own `strict` finding is not reported again at the root.
 
 > ⚠️ Keep the message and the location of the `strict` finding: they are part of its baseline fingerprint. Only the suggestion changes for a solution file.
