@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A missing `strict` is no longer reported with TypeScript 6 or later**, where it is on by default. The version comes from `node_modules`, the lock file or `package.json`. Below 6, or when the version is not known, the warning stays; `strict: false` is always reported.
 - **`noImplicitAny: false` in a referenced tsconfig is now reported.** A `tsconfig.json` with only `files: []` and `references` (Vite) hid it in files such as `tsconfig.app.json`. It is a `warning` there, so a run fails on it only with `--fail-on warning`; in `tsconfig.json` itself it is still an `error`. A `tsconfig.json` with its own `compilerOptions` gets the same results as before.
 
+### Fixed
+
+- **A test of the JSX scanner no longer fails on slow machines.** It compared two short times, so a pause on the macOS runner could fail it. It now counts the characters the scanner reads. Muraqib itself does not change.
+
 ## [1.10.0] - 2026-12-31
 
 Works on projects split into apps (`backend/`, `frontend/`) and installs on Node 20 again. A project that passed with 1.9.1 can now fail. See **Changed**.
