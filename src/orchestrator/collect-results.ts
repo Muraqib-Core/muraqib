@@ -34,7 +34,7 @@ export interface CollectOptions {
   baseline?: BaselineOptions | undefined;
   /** Disregard `.muraqibignore` and `muraqib-ignore-secret` (`--no-ignore`). */
   noIgnore?: boolean | undefined;
-  /** Check the nested packages of a project with a root `package.json` too (`--workspaces`); `compatibility-guard` only. */
+  /** Check the nested packages of a project with a root `package.json` too (`--workspaces`). */
   workspaces?: boolean | undefined;
 }
 

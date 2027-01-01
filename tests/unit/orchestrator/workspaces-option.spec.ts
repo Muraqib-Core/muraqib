@@ -75,7 +75,8 @@ describe("--workspaces", () => {
       expect(checked).toEqual(["apps/docs", "apps/web", "frontend", "libs/a/b/c", "pkg/x/y/z"]);
       expect(findUncheckedPackages(project, ["compatibility-guard"])?.packages).toEqual(checked);
       expect(findUncheckedPackages(project, ["compatibility-guard"], checked)).toBeUndefined();
-      expect(findUncheckedPackages(project, ["compatibility-guard", "config-guard"], checked)).toEqual({ packages: checked, modules: ["config-guard"] });
+      expect(findUncheckedPackages(project, ["compatibility-guard", "config-guard"], checked)).toBeUndefined();
+      expect(findUncheckedPackages(project, ["compatibility-guard", "config-guard"], checked.slice(1))).toEqual({ packages: ["apps/docs"], modules: ["compatibility-guard", "config-guard"] });
     });
 
     it("finds none without a root package.json", () => {
@@ -84,7 +85,7 @@ describe("--workspaces", () => {
     });
   });
 
-  it("finds a nested problem only with the option, and drops the guard from the notice", async () => {
+  it("finds a nested problem only with the option, and drops the notice", async () => {
     write("package.json", { private: true });
     write("web/package.json", OLD_NODE);
     const without = await audit("compatibility");
@@ -93,7 +94,7 @@ describe("--workspaces", () => {
     expect([with_.code, with_.nested, with_.report.uncheckedPackages]).toEqual([1, [`${EOL} web/package.json`], undefined]);
 
     const both = await run("audit", "-p", project, "--no-interactive", "--modules", "compatibility,config", "--workspaces");
-    expect(both.text).toContain("ℹ️ 1 package not checked by config-guard: web");
+    expect(both.text).not.toContain("not checked by");
   });
 
   it("checks nested packages when the root package.json is broken, and a broken nested one does not stop the rest", async () => {
@@ -141,7 +142,7 @@ describe("--workspaces", () => {
       expect(nested).toEqual([`${EOL} packages/real/package.json`]);
       expect(report.uncheckedPackages).toEqual({ packages: ["packages/linked"], modules: ["compatibility-guard"] });
       const both = await audit("compatibility,config", "--workspaces");
-      expect(both.report.uncheckedPackages).toEqual({ packages: ["packages/linked", "packages/real"], modules: ["config-guard"] });
+      expect(both.report.uncheckedPackages).toEqual({ packages: ["packages/linked"], modules: ["compatibility-guard", "config-guard"] });
     });
 
     it("checks a package linked from inside the project", async () => {
@@ -205,14 +206,14 @@ describe("--workspaces", () => {
   it.each([
     ["--modules config", ["--modules", "config"]],
     ["--skip-modules compatibility-guard", ["--modules", "config,compatibility", "--skip-modules", "compatibility-guard"]],
-  ])("checks no nested package when %s leaves the guard out", async (_name, filter) => {
+  ])("does not run compatibility-guard in nested packages when %s leaves it out", async (_name, filter) => {
     write("package.json", {});
     write("web/package.json", OLD_NODE);
     const { text } = await run("audit", "-p", project, "--json", ...filter, "--workspaces");
     const report = JSON.parse(text.slice(text.indexOf("{"))) as JsonReport;
     expect(Object.keys(report.modules)).toEqual(["config-guard"]);
     expect(text).not.toContain(EOL);
-    expect(report.uncheckedPackages).toEqual({ packages: ["web"], modules: ["config-guard"] });
+    expect(report.uncheckedPackages).toBeUndefined();
   });
 
   it("is off by default, in --help, and works for the agent", async () => {

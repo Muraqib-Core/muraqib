@@ -17,7 +17,7 @@ import { maskLiteralsAndComments } from "../utils/code-mask.js";
 import { SKIPPED_DIR_NAMES } from "../shared/constants.js";
 import { outsideProjectCheck } from "../shared/fs-safe.js";
 import { toPosix } from "../shared/paths.js";
-import { findApps, ROOT_APP } from "../utils/find-apps.js";
+import { findApps, realPackageFolders, ROOT_APP } from "../utils/find-apps.js";
 import { isCommonJsFile, isEsModuleFile } from "../utils/module-kind.js";
 import { isCommonJsTypeScriptFile } from "./helpers/ts-module-kind.js";
 import type { TsModuleCache } from "./helpers/ts-module-kind.js";
@@ -67,6 +67,8 @@ export interface DependencyAuditResult { // muraqib-ignore-dead: auto-suppressed
 
 interface DependencyAuditOptions {
   targetPath: string;
+  /** Folders relative to the root whose own lock files are read besides the root one (`--workspaces`). */
+  nestedPackages?: readonly string[] | undefined;
 }
 
 /** Directory names whose contents are build output or vendored code. */
@@ -157,6 +159,10 @@ function isExpectedUsage(
   return false;
 }
 
+function isLink(filePath: string): boolean {
+  return fs.lstatSync(filePath, { throwIfNoEntry: false })?.isSymbolicLink() === true;
+}
+
 function readTextFile(filePath: string): string | undefined {
   try {
     return fs.readFileSync(filePath, "utf-8");
@@ -199,17 +205,23 @@ function duplicatesOfApp(projectRoot: string, app: string, isIgnored: (file: str
  * Duplicates in the root lock file, or in the lock file of every nested app (`backend`, `apps/web`) when the root has
  * no package.json. Versions are compared within one app, never across apps. The root lock file covers the apps that
  * have none of their own. A nested lock file that links outside the project is not read.
+ *
+ * @param nestedPackages - Packages to read besides a root with a package.json. One whose lock file is a link has none of
+ * its own: it is the lock file of another folder
  */
-function findLockedDuplicates(projectRoot: string): LockedDuplicate[] {
+function findLockedDuplicates(projectRoot: string, nestedPackages: readonly string[]): LockedDuplicate[] {
   const readRoot = (): LockedDuplicate[] => duplicatesOfApp(projectRoot, ROOT_APP, () => false) ?? [];
   const apps = findApps(projectRoot);
-  if (apps.includes(ROOT_APP)) return readRoot();
+  if (apps.includes(ROOT_APP)) {
+    const packages = realPackageFolders(projectRoot, nestedPackages);
+    return [...readRoot(), ...packages.flatMap((name) => duplicatesOfApp(projectRoot, name, isLink) ?? [])];
+  }
   const isOutside = outsideProjectCheck(projectRoot);
   const perApp = apps.map((app) => duplicatesOfApp(projectRoot, app, isOutside));
   return [...(perApp.includes(undefined) ? readRoot() : []), ...perApp.flatMap((duplicates) => duplicates ?? [])];
 }
 
-function performDependencyAuditInternal(targetPath: string): DependencyAuditResult {
+function performDependencyAuditInternal(targetPath: string, nestedPackages: readonly string[] = []): DependencyAuditResult {
   const reports: string[] = [];
   const findings: DependencyFinding[] = [];
   const outdatedPackages: string[] = [];
@@ -293,7 +305,7 @@ function performDependencyAuditInternal(targetPath: string): DependencyAuditResu
 
   // Check lock files for duplicate package versions. A 0.x version is not "outdated" per se,
   // and without network access we cannot know about newer majors, so no version heuristic runs here.
-  for (const duplicate of findLockedDuplicates(targetPath)) {
+  for (const duplicate of findLockedDuplicates(targetPath, nestedPackages)) {
     const count = duplicate.versions.length;
     duplicatePackages.push(`${duplicate.name} (${count} versions in lock file: ${duplicate.versions.join(", ")})`);
     const message = `Duplicate package versions: ${duplicate.name} appears ${count} times (${duplicate.versions.join(", ")})`;
@@ -340,7 +352,7 @@ function typeOnlyNote(result: DependencyAuditResult): string {
  * Analyses dependencies for circular imports, duplicate and outdated packages, and deprecated APIs.
  * Severity levels used: info (duplicate packages), warning.
  *
- * Lock files are read per app when the root has no package.json; the source files are always scanned once, from the root.
+ * Lock files are read per app when the root has no package.json, and per nested package with `--workspaces`; the source files are always scanned once, from the root.
  */
 export class DependencyGuard extends BaseGuard {
   private options: DependencyAuditOptions;
@@ -356,7 +368,7 @@ export class DependencyGuard extends BaseGuard {
    * @returns Audit result
    */
   async execute(): Promise<AuditResult> {
-    const result = performDependencyAuditInternal(this.options.targetPath);
+    const result = performDependencyAuditInternal(this.options.targetPath, this.options.nestedPackages);
 
     const issues: AuditIssue[] = result.findings.map((finding) =>
       this.createIssue(

@@ -19,6 +19,8 @@ export type { ConfigIssue, ConfigAuditResult } from "./config-types.js";
 
 interface ConfigAuditOptions {
   projectRoot?: string | undefined;
+  /** Folders relative to the root to check besides the root (`--workspaces`). The caller makes sure they are inside the project. */
+  nestedPackages?: readonly string[] | undefined;
 }
 
 /** Config severities (`low`..`critical`) expressed on the guard-level scale. */
@@ -47,7 +49,7 @@ export class ConfigGuard extends BaseGuard {
    * @returns Execute result
    */
   async execute(): Promise<AuditResult> {
-    const result = performConfigAuditInternal(this.options.projectRoot);
+    const result = performConfigAuditInternal(this.options.projectRoot, this.options.nestedPackages);
 
     const issues: AuditIssue[] = [];
 

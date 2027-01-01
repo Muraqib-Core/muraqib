@@ -28,7 +28,7 @@ import { BundleBudgetGuard } from "../rules/bundle-budget-guard.js";
 
 export interface GuardConfig {
   projectRoot?: string;
-  /** Folders below `projectRoot` whose `package.json` {@link CompatibilityGuard} checks besides the root one. */
+  /** Folders below `projectRoot` that the compatibility, config and dependency guards check besides the root. */
   nestedPackages?: readonly string[];
   asyncTargetPath?: string;
   configProjectRoot?: string;
@@ -144,20 +144,22 @@ export class GuardFactory {
    * Create config guard.
    *
    * @param projectRoot - Project root
+   * @param nestedPackages - Folders below the root to check besides it
    * @returns Create config guard result
    */
-  createConfigGuard(projectRoot?: string): ConfigGuard {
-    return new ConfigGuard({ projectRoot }, this.context);
+  createConfigGuard(projectRoot?: string, nestedPackages?: readonly string[]): ConfigGuard {
+    return new ConfigGuard({ projectRoot, nestedPackages }, this.context);
   }
 
   /**
    * Create dependency guard.
    *
    * @param targetPath - Target path
+   * @param nestedPackages - Folders below it whose own lock files are read too
    * @returns Create dependency guard result
    */
-  createDependencyGuard(targetPath: string): DependencyGuard {
-    return new DependencyGuard({ targetPath }, this.context);
+  createDependencyGuard(targetPath: string, nestedPackages?: readonly string[]): DependencyGuard {
+    return new DependencyGuard({ targetPath, nestedPackages }, this.context);
   }
 
   /**
@@ -337,8 +339,8 @@ export class GuardFactory {
       this.createMemoryGuard(config.memoryOptions),
       this.createCompatibilityGuard(config.projectRoot, config.nestedPackages),
       ...(config.asyncTargetPath ? [this.createAsyncGuard(config.asyncTargetPath)] : []),
-      ...(config.configProjectRoot ? [this.createConfigGuard(config.configProjectRoot)] : []),
-      ...(config.dependencyTargetPath ? [this.createDependencyGuard(config.dependencyTargetPath)] : []),
+      ...(config.configProjectRoot ? [this.createConfigGuard(config.configProjectRoot, config.nestedPackages)] : []),
+      ...(config.dependencyTargetPath ? [this.createDependencyGuard(config.dependencyTargetPath, config.nestedPackages)] : []),
       ...(config.dockerProjectRoot ? [this.createDockerGuard(config.dockerProjectRoot)] : []),
       ...(config.securityTargetUrl ? [this.createSecurityGuard(config.securityTargetUrl)] : []),
       ...(config.networkTargetUrl ? [this.createNetworkLatencyGuard(config.networkTargetUrl)] : []),
