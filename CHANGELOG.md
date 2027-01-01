@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`--workspaces` also checks the packages of a monorepo.** With a `package.json` at the root, `compatibility-guard` read only that one. With the option it checks every package the "not checked" line names, declared as a workspace or not, and locates each finding at its own `package.json`. `config-guard` still reads the root only, and the line says so. A package linked from outside the project is not read and stays on the line. `muraqib agent` and `runAuditForAgent({ workspaces: true })` have it too. Without the option nothing changes. Use the same setting in every run that shares a baseline: see `docs/cli.md`.
 
+### Fixed
+
+- **`muraqib resolve` no longer says "Clean Dependencies" when the OSV lookup failed.** Offline, after a timeout or with a blocked host it printed the all-clear and exited `0`, although nothing was checked. It now says that the dependencies could not be checked and why, and exits `3`, like `audit --osv`. A script that runs `resolve` without network access can now fail.
+- **`muraqib resolve` names the packages it could not check.** When OSV answers for only some of them, it lists the others with the reason, still shows the plans, and does not say "clean".
+- **`muraqib resolve` no longer says "Clean Dependencies" when it found vulnerable packages it cannot change**, such as indirect ones or those without a fixed version. It says how many there are. The exit code is still `0`.
+- **`muraqib resolve` no longer stops with "No package.json found" in a split project without vulnerable direct dependencies.**
+
 ## [1.11.0] - 2026-12-31
 
 Fewer false alarms on `fetch` calls and TypeScript 6 projects. A project that passed with 1.10.0 can get new findings. See **Changed** and **Fixed**.
