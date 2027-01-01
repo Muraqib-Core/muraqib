@@ -90,6 +90,15 @@ describe("the three tools", () => {
     expect(approve).not.toHaveBeenCalled();
   }, TIMEOUT);
 
+  test("a finding only a person can fix, or that needs a decision, is refused with the reason", async () => {
+    const root = gitProject();
+    put(root, "src/b.ts", "async function h(): Promise<void> {}\nexport function plain(): void {\n  h();\n}\n");
+    const tools = toolsFor(root, async () => true);
+    const { findings } = (await tools.run("audit", {})) as { findings: (Finding & { file?: string })[] };
+    await expect(tools.run("propose_fix", { issueId: findings.find((f) => !f.autoFixable)?.issueId })).rejects.toThrow("left to a person");
+    await expect(tools.run("propose_fix", { issueId: findings.find((f) => f.autoFixable && f.file === "src/b.ts")?.issueId })).rejects.toThrow("has to decide");
+  }, TIMEOUT);
+
   test.each([
     ["delete_project", {}, "Unknown tool"],
     ["propose_fix", {}, "issueId is required"],

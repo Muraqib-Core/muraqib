@@ -20,7 +20,7 @@ The result table at the end comes from the checks, not from the model.
   --trace <file>     Where to write the step-by-step trace (default: the muraqib-agent cache folder)
   -h, --help         Show this help
 
-Sent to Gemini: your request and, for findings, their id, code, title, file path and line. No file contents.
+Sent to Gemini: your request and, for findings, their id, code, title, file path and line. No file contents (a question about a call may quote the call).
 Preparing a fix runs your project's own checks (tsc, lint, npm test) on a copy, like muraqib-agent fix.
 
 Exit codes: 0 the model answered, 1 the model failed or the turn limit was reached, 2 usage error.
