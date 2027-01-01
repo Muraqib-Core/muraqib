@@ -3,7 +3,6 @@
  * previous/next links are all derived from this list. Facts are taken from the Muraqib repository (README.md,
  * docs/cli.md, docs/limitations.md, src/core/*) as of @muraqib/core 1.11.0.
  */
-import type { ReactNode } from "react";
 import {
   Callout,
   CiStep,
@@ -20,21 +19,7 @@ import {
 import { TerminalPreview } from "../components/TerminalPreview";
 import { BOUNDARIES, DEFAULT_GUARDS, PACKAGE } from "./product";
 import { CAPTURED_VERSION } from "./real-output";
-
-export interface DocSection {
-  readonly id: string;
-  readonly title: string;
-  readonly body: ReactNode;
-}
-
-export interface DocPage {
-  readonly id: string;
-  readonly group: string;
-  readonly title: string;
-  readonly description: string;
-  readonly intro?: ReactNode;
-  readonly sections: readonly DocSection[];
-}
+import type { DocPage } from "./types";
 
 export const DOC_PAGES: readonly DocPage[] = [
   {
