@@ -1,6 +1,7 @@
 import { useMemo, type ReactElement } from "react";
 import { ArrowLeft, ArrowRight, ChevronDown } from "lucide-react";
-import { DOC_PAGES, type DocPage } from "../content/pages";
+import { DOC_PAGES } from "../content/pages";
+import type { DocPage } from "../content/types";
 import { useScrollSpy } from "../hooks/useScrollSpy";
 
 const TOP = "_top";

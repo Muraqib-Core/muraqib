@@ -1,5 +1,5 @@
 /**
- * Reusable documentation blocks. Every value shown comes from src/content/product.ts or real-output.ts.
+ * Reusable documentation blocks. Every value shown comes from src/content (product.ts, real-output.ts, real-examples.ts).
  */
 import { useState, type ReactElement, type ReactNode } from "react";
 import {
@@ -12,6 +12,7 @@ import {
   type GuardSummary,
   type Severity,
 } from "../content/product";
+import { EXAMPLES } from "../content/real-examples";
 import { CopyButton } from "./CopyButton";
 import { Segmented } from "./Segmented";
 
@@ -43,6 +44,57 @@ export function CodeBlock({ code, label, prompt = false }: { readonly code: stri
           ))}
         </code>
       </pre>
+    </div>
+  );
+}
+
+/** A command and an excerpt of what it really printed (src/content/real-examples.ts). Only the command is copied. */
+export function Example({ id, label = "Terminal" }: { readonly id: keyof typeof EXAMPLES; readonly label?: string }): ReactElement {
+  const { command, output, exitCode } = EXAMPLES[id];
+  return (
+    <div className="mt-5 overflow-hidden rounded-lg border border-hairline bg-term">
+      <div className="flex items-center justify-between border-b border-white/5 py-1 pl-4 pr-1.5">
+        <span className="font-mono text-[12px] text-term-dim">
+          {label} · excerpt · exit code {exitCode}
+        </span>
+        <CopyButton text={command} label="command" tone="dark" />
+      </div>
+      <pre className="term-scroll overflow-x-auto px-4 py-3.5 font-mono text-[13px] leading-[1.7] text-term-fg">
+        <code>
+          <div className="whitespace-pre">
+            <span className="select-none text-accent-ink">$ </span>
+            {command}
+          </div>
+          <div className="whitespace-pre text-term-dim">{output}</div>
+        </code>
+      </pre>
+    </div>
+  );
+}
+
+/** A plain table in the style of the severity table. On phones each row is stacked, so nothing is cut off. */
+export function DataTable({ head, rows }: { readonly head: readonly string[]; readonly rows: readonly (readonly ReactNode[])[] }): ReactElement {
+  return (
+    <div className="mt-5 overflow-hidden rounded-lg border border-hairline">
+      <table className="w-full text-left text-[14.5px] max-sm:block">
+        <thead className="bg-surface text-[13px] text-tertiary max-sm:sr-only">
+          <tr>
+            {head.map((title) => (
+              <th key={title} scope="col" className="px-4 py-2.5 font-medium">{title}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-hairline max-sm:block">
+          {rows.map((cells, row) => (
+            // Static rows, never reordered.
+            <tr key={row} className="max-sm:block max-sm:py-2">
+              {cells.map((cell, column) => (
+                <td key={column} className="px-4 py-3 align-top leading-relaxed text-secondary max-sm:block max-sm:py-1">{cell}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

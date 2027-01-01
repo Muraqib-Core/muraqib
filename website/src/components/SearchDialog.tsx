@@ -7,12 +7,14 @@ interface Entry {
   readonly sectionId?: string;
   readonly title: string;
   readonly context: string;
+  /** Extra words to find the entry by (option names, file names); not shown. */
+  readonly keywords?: string | undefined;
 }
 
-/** Every page and section heading, searchable by title. */
+/** Every page and section heading, searchable by title and keywords. */
 const ENTRIES: readonly Entry[] = DOC_PAGES.flatMap((page) => [
   { pageId: page.id, title: page.title, context: page.group },
-  ...page.sections.map((section) => ({ pageId: page.id, sectionId: section.id, title: section.title, context: page.title })),
+  ...page.sections.map((section) => ({ pageId: page.id, sectionId: section.id, title: section.title, context: page.title, keywords: section.keywords })),
 ]);
 
 function go(entry: Entry): void {
@@ -29,7 +31,7 @@ interface SearchDialogProps {
   readonly onClose: () => void;
 }
 
-/** Search over page titles and section headings (Ctrl/⌘ K). */
+/** Search over page titles, section headings and section keywords (Ctrl/⌘ K). */
 export function SearchDialog({ open, onClose }: SearchDialogProps): ReactElement | null {
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
@@ -38,7 +40,9 @@ export function SearchDialog({ open, onClose }: SearchDialogProps): ReactElement
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return ENTRIES.filter((entry) => !entry.sectionId);
-    return ENTRIES.filter((entry) => `${entry.title} ${entry.context}`.toLowerCase().includes(q));
+    const inTitle = (entry: Entry): boolean => `${entry.title} ${entry.context}`.toLowerCase().includes(q);
+    const byKeyword = ENTRIES.filter((entry) => !inTitle(entry) && entry.keywords?.toLowerCase().includes(q));
+    return [...ENTRIES.filter(inTitle), ...byKeyword];
   }, [query]);
 
   useEffect(() => {
