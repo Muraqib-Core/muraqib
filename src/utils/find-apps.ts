@@ -16,8 +16,14 @@ const APP_SEARCH_DEPTH = 2;
 /** Installed PHP or Go packages, which may ship a `package.json` of their own. */
 const VENDOR_DIR = "vendor";
 
-/** Whether `file` is a regular file, or a link to one, that really lives inside the project. */
-function isFileInside(file: string, isOutside: (file: string) => boolean): boolean {
+/**
+ * Whether `file` is a regular file, or a link to one, that really lives inside the project.
+ *
+ * @param file - Path to test
+ * @param isOutside - What `outsideProjectCheck` returned for the project
+ * @returns False for a missing file, a folder, a broken link and a link that leaves the project
+ */
+export function isFileInside(file: string, isOutside: (file: string) => boolean): boolean {
   try {
     return statSync(file).isFile() && !isOutside(file);
   } catch {

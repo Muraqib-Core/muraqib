@@ -221,9 +221,18 @@ export { performCompatibilityAuditInternal as performCompatibilityAudit };
 export class CompatibilityGuard extends BaseGuard {
   private projectRoot?: string | undefined;
 
-  constructor(projectRoot?: string, context?: AuditContext) {
+  private readonly nestedPackages: readonly string[];
+
+  /**
+   * @param projectRoot - Project root (defaults to the current working directory)
+   * @param context - Shared audit context
+   * @param nestedPackages - Folders relative to the root to check besides the root `package.json` (`--workspaces`). The
+   * caller makes sure they are inside the project
+   */
+  constructor(projectRoot?: string, context?: AuditContext, nestedPackages: readonly string[] = []) {
     super("compatibility-guard", context);
     this.projectRoot = projectRoot;
+    this.nestedPackages = nestedPackages;
   }
 
   /**
@@ -281,9 +290,9 @@ export class CompatibilityGuard extends BaseGuard {
   }
 
   /**
-   * Checks the root package.json, or every nested app (`backend`, `apps/web`) when the root has none. Findings of a
-   * nested app are located at its package.json, relative to the project root. Root findings keep the location they
-   * always had, because it is part of their baseline fingerprint.
+   * Checks the root package.json and the nested packages the guard was given, or every nested app (`backend`,
+   * `apps/web`) when the root has none. Findings of a nested app are located at its package.json, relative to the
+   * project root. Root findings keep the location they always had, because it is part of their baseline fingerprint.
    *
    * @returns One result for the whole project
    */
@@ -291,14 +300,12 @@ export class CompatibilityGuard extends BaseGuard {
     const root = nonEmpty(this.projectRoot, process.cwd());
     const apps = findApps(root);
     const checks: Array<{ issues: AuditIssue[]; found: boolean }> = [];
-    if (apps.length === 0 || apps.includes(ROOT_APP)) {
-      checks.push(await this.checkApp(root));
-    } else {
-      for (const app of apps) {
-        const { issues, found } = await this.checkApp(join(root, app));
-        const location = { file: `${app}/package.json` };
-        checks.push({ issues: issues.map((issue) => ({ ...issue, location })), found });
-      }
+    const checksRoot = apps.length === 0 || apps.includes(ROOT_APP);
+    if (checksRoot) checks.push(await this.checkApp(root));
+    for (const app of checksRoot ? this.nestedPackages : apps) {
+      const { issues, found } = await this.checkApp(join(root, app));
+      const location = { file: `${app}/package.json` };
+      checks.push({ issues: issues.map((issue) => ({ ...issue, location })), found });
     }
     const auditIssues = checks.flatMap((check) => check.issues);
     const scanFound = checks.some((check) => check.found);

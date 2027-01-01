@@ -20,6 +20,8 @@ export interface CliOptions {
   skipModules?: string[];
   /** `--no-ignore`: disregard `.muraqibignore` and `muraqib-ignore-secret`. */
   noIgnore?: boolean;
+  /** `--workspaces`: check the nested packages of a project with a root `package.json` too. */
+  workspaces?: boolean;
   /** Legacy `--fail-on-warning`; same as `failOn: "warning"`. */
   failOnWarning: boolean;
   /** `--fail-on`: lowest severity that makes the run exit 1 (default `error`). */

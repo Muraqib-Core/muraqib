@@ -28,6 +28,8 @@ import { BundleBudgetGuard } from "../rules/bundle-budget-guard.js";
 
 export interface GuardConfig {
   projectRoot?: string;
+  /** Folders below `projectRoot` whose `package.json` {@link CompatibilityGuard} checks besides the root one. */
+  nestedPackages?: readonly string[];
   asyncTargetPath?: string;
   configProjectRoot?: string;
   dependencyTargetPath?: string;
@@ -131,10 +133,11 @@ export class GuardFactory {
    * Create compatibility guard.
    *
    * @param projectRoot - Project root
+   * @param nestedPackages - Folders below the root to check besides it
    * @returns Create compatibility guard result
    */
-  createCompatibilityGuard(projectRoot?: string): CompatibilityGuard {
-    return new CompatibilityGuard(projectRoot, this.context);
+  createCompatibilityGuard(projectRoot?: string, nestedPackages?: readonly string[]): CompatibilityGuard {
+    return new CompatibilityGuard(projectRoot, this.context, nestedPackages);
   }
 
   /**
@@ -332,7 +335,7 @@ export class GuardFactory {
   createAllGuards(config: GuardConfig): BaseGuard[] {
     return [
       this.createMemoryGuard(config.memoryOptions),
-      this.createCompatibilityGuard(config.projectRoot),
+      this.createCompatibilityGuard(config.projectRoot, config.nestedPackages),
       ...(config.asyncTargetPath ? [this.createAsyncGuard(config.asyncTargetPath)] : []),
       ...(config.configProjectRoot ? [this.createConfigGuard(config.configProjectRoot)] : []),
       ...(config.dependencyTargetPath ? [this.createDependencyGuard(config.dependencyTargetPath)] : []),

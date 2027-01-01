@@ -10,7 +10,7 @@ import { applyBaseline, buildBaseline, readBaseline, resolveBaselinePath, writeB
 import { runScanAudit } from "../scan/bridge.js";
 import { withIgnoreDisabled } from "../utils/muraqib-ignore.js";
 import { findNotAnalysed, type NotAnalysedSummary } from "./not-analysed.js";
-import { findProjectApps, findUncheckedPackages, type UncheckedPackages } from "./project-packages.js";
+import { findCheckablePackages, findProjectApps, findUncheckedPackages, type UncheckedPackages } from "./project-packages.js";
 import { collectSkippedFiles, type SkippedSummary } from "../utils/skipped-files.js";
 import type { AuditResult } from "../core/types.js";
 import type { ValidationEngineName } from "../scan/guard/core/engine-detector.js";
@@ -34,6 +34,8 @@ export interface CollectOptions {
   baseline?: BaselineOptions | undefined;
   /** Disregard `.muraqibignore` and `muraqib-ignore-secret` (`--no-ignore`). */
   noIgnore?: boolean | undefined;
+  /** Check the nested packages of a project with a root `package.json` too (`--workspaces`); `compatibility-guard` only. */
+  workspaces?: boolean | undefined;
 }
 
 export interface CollectedResults {
@@ -69,8 +71,10 @@ async function collect(options: CollectOptions): Promise<CollectedResults> {
   const root = options.projectRoot;
   const wanted = options.modules?.map((m) => m.trim().toLowerCase()).filter(Boolean) ?? [];
   const skipped = options.skipModules?.map((m) => m.trim().toLowerCase()).filter(Boolean) ?? [];
+  const nestedPackages = options.workspaces === true ? findCheckablePackages(root) : [];
   const orchestrator = new AuditOrchestrator(buildAuditContext(root), {
     projectRoot: root,
+    nestedPackages,
     asyncTargetPath: root,
     configProjectRoot: root,
     dependencyTargetPath: root,
@@ -110,7 +114,7 @@ async function collect(options: CollectOptions): Promise<CollectedResults> {
   const baselined = applyBaselineOption(root, filtered.results, options.baseline);
   const ran = baselined.results.map((r) => r.module);
   const notAnalysed = findNotAnalysed(root, ran);
-  const uncheckedPackages = findUncheckedPackages(root, ran);
+  const uncheckedPackages = findUncheckedPackages(root, ran, nestedPackages);
   return { results: baselined.results, aiAdvisory, ignored: filtered.ignored, baselined: baselined.summary, skipped: skippedFiles, notAnalysed, apps: findProjectApps(root), uncheckedPackages };
 }
 

@@ -3,7 +3,7 @@
  * Main entry point for running audits from the command line
  */
 import { escapeControls } from "../utils/safe-output.js";
-import { FAIL_ON_FLAG, NO_IGNORE_FLAG, assertBaselineSupported, aiAdvisoryIgnoredNotice, assertKnownArguments, expandInlineValues, ignoredPathWarning, parseArgs, resolveProjectRoot } from "./args.js";
+import { FAIL_ON_FLAG, NO_IGNORE_FLAG, WORKSPACES_FLAG, assertBaselineSupported, aiAdvisoryIgnoredNotice, assertKnownArguments, expandInlineValues, ignoredPathWarning, parseArgs, resolveProjectRoot } from "./args.js";
 import { runCommand, runScanLayer } from "./commands.js";
 import { installAsciiOutput } from "../shared/ascii.js";
 import { isMainModule } from "../shared/paths.js";
@@ -52,6 +52,18 @@ function usesWorkflowFlags(args: string[]): boolean {
   return args.some((a) => WORKFLOW_FLAGS.has(a));
 }
 
+/** Flags only `muraqib audit` reads; next to a workflow flag they would be ignored without a word. */
+function assertNoAuditOnlyFlags(args: readonly string[]): void {
+  // The workflow runner judges whole modules (pass/fail) and has no severity levels, so a gate set with --fail-on would silently not apply
+  if (args.includes(FAIL_ON_FLAG)) {
+    throw new UsageError(usageMessage("--fail-on does not apply to the workflow runner (--skip-<module>, --url, --path, --upgrade, --safe, --presets, --schedule, --silent); run `muraqib audit` without those flags to use it."));
+  }
+  const ignored = [NO_IGNORE_FLAG, WORKSPACES_FLAG].find((flag) => args.includes(flag));
+  if (ignored !== undefined) {
+    throw new UsageError(usageMessage(`${ignored} does not apply to the workflow runner; run \`muraqib audit\` without the workflow flags to use it.`));
+  }
+}
+
 /**
  * Run cli.
  *
@@ -77,13 +89,7 @@ export async function runCli(typedArgs: string[]): Promise<number> {
 
     // Workflow-style audit (13 modules, --skip-*, --url, --upgrade ...) is served by the workflow runner
     if (usesWorkflowFlags(args) && !args.some((a) => SCAN_COMMANDS.has(a))) {
-      // The workflow runner judges whole modules (pass/fail) and has no severity levels, so a gate set with --fail-on would silently not apply
-      if (args.includes(FAIL_ON_FLAG)) {
-        throw new UsageError(usageMessage("--fail-on does not apply to the workflow runner (--skip-<module>, --url, --path, --upgrade, --safe, --presets, --schedule, --silent); run `muraqib audit` without those flags to use it."));
-      }
-      if (args.includes(NO_IGNORE_FLAG)) {
-        throw new UsageError(usageMessage("--no-ignore does not apply to the workflow runner; run `muraqib audit` without the workflow flags to use it."));
-      }
+      assertNoAuditOnlyFlags(args);
       noteIgnoredAiAdvisory(args, "the workflow runner (--skip-<module>, --url, --upgrade, --silent, ...)");
       const { run: runWorkflowCli } = await import("./audit-cli.js");
       await runWorkflowCli();
