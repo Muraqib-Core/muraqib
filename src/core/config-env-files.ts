@@ -5,7 +5,7 @@ import { lstatSync, readFileSync, realpathSync } from "fs";
 import { join, relative } from "path";
 import { outsideProjectCheck, readDirEntries } from "../shared/fs-safe.js";
 import { recordSkippedFile } from "../utils/skipped-files.js";
-import { trackedEnvFiles, isGitIgnored } from "./helpers/git-protection.js";
+import { trackedEnvFiles, gitIgnoredFiles, isGitIgnored } from "./helpers/git-protection.js";
 import { isExposedEnvValue, matchesSecretPattern } from "./secret-detector.js";
 import { isSampleSecretValue } from "./secret-values.js";
 import { isNonProductionPath } from "../utils/non-production-path.js";
@@ -81,7 +81,7 @@ function linksToIgnoredFile(root: string, file: string): boolean {
  * @param root - Project root
  * @param issues - Receives the findings
  * @param reports - Receives the report lines
- * @param apps - App folders of a split project, relative to the root
+ * @param apps - App folders of a split project, or nested packages (`--workspaces`), relative to the root
  */
 export function checkEnvFiles(root: string, issues: ConfigIssue[], reports: string[], apps: readonly string[] = []): void {
   const sensitiveKeys = new Set(getSensitiveMuraqibEnvKeys());
@@ -121,8 +121,11 @@ export function checkEnvFiles(root: string, issues: ConfigIssue[], reports: stri
     }
   }
 
-  for (const file of localEnvFiles(root, apps)) {
-    if (tracked.includes(file) || isGitIgnored(root, file)) continue;
+  const isTracked = new Set(tracked);
+  const untracked = localEnvFiles(root, apps).filter((file) => !isTracked.has(file));
+  const ignored = gitIgnoredFiles(root, untracked);
+  for (const file of untracked) {
+    if (ignored.has(file)) continue;
     const secrets = exposedKeys(file, readEnvEntries(join(root, file)), sensitiveKeys);
     if (secrets.length === 0) continue;
     issues.push({

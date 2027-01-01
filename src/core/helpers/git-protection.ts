@@ -14,12 +14,14 @@ import { programPath } from "../../utils/package-manager-command.js";
  *
  * @param args - Args
  * @param cwd - Cwd
+ * @param input - Text for its standard input
  * @returns Run git result
  */
-export function runGit(args: string[], cwd: string): { status: number | null; stdout: string } {
+export function runGit(args: string[], cwd: string, input?: string): { status: number | null; stdout: string } {
   const result = spawnSync(programPath("git"), [...NO_FSMONITOR, ...args], {
     cwd,
     encoding: "utf8",
+    ...(input === undefined ? {} : { input }),
     maxBuffer: 64 * 1024 * 1024,
     windowsHide: true,
   });
@@ -118,6 +120,20 @@ export function isGitIgnored(root: string, relativePath: string): boolean {
   if (status === 0) return true;
   if (status === 1) return false;
   return isIgnoredByNearestGitignore(root, relativePath);
+}
+
+/**
+ * Which files git ignores, asked with one git process however many there are.
+ *
+ * @param root - Project root
+ * @param files - Paths relative to the root
+ * @returns The ignored ones
+ */
+export function gitIgnoredFiles(root: string, files: readonly string[]): Set<string> {
+  if (files.length === 0) return new Set();
+  const { status, stdout } = runGit(["check-ignore", "-z", "--no-index", "--stdin"], root, files.map((file) => `${file}\0`).join(""));
+  if (status === 0 || status === 1) return new Set(stdout.split("\0").filter((file) => file !== ""));
+  return new Set(files.filter((file) => isIgnoredByNearestGitignore(root, file)));
 }
 
 /**

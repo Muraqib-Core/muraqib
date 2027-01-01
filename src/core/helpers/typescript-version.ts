@@ -5,7 +5,7 @@
 import { dirname, join, relative } from "node:path";
 import semver from "semver";
 import { readJsonFile } from "../../shared/fs-safe.js";
-import { readLockedVersions } from "../../utils/installed-version.js";
+import { readLockedVersions, type LockFileCache } from "../../utils/installed-version.js";
 
 const PACKAGE = "typescript";
 
@@ -48,8 +48,8 @@ function declaredIn(folder: string): string | undefined {
 }
 
 /** What the lock file records for the range, or the lowest version the range allows. */
-function versionFor(folder: string, range: string): string | undefined {
-  const locked = readLockedVersions(folder)(PACKAGE, range);
+function versionFor(folder: string, range: string, locks?: LockFileCache): string | undefined {
+  const locked = readLockedVersions(folder, locks)(PACKAGE, range);
   if (locked !== undefined) return locked.name === PACKAGE && semver.valid(locked.version) !== null ? locked.version : undefined;
   return semver.validRange(range) === null ? undefined : semver.minVersion(range)?.version;
 }
@@ -60,9 +60,10 @@ function versionFor(folder: string, range: string): string | undefined {
  *
  * @param dir - Folder of the tsconfig
  * @param root - Project root; folders above it are not searched
+ * @param locks - Keeps the parsed lock files between calls
  * @returns The major version, or undefined when nothing tells it
  */
-export function typescriptMajor(dir: string, root: string): number | undefined {
+export function typescriptMajor(dir: string, root: string, locks?: LockFileCache): number | undefined {
   const folders = foldersUpTo(dir, root);
   const first = <T>(find: (folder: string) => T | undefined): { folder: string; value: T } | undefined => {
     for (const folder of folders) {
@@ -74,7 +75,7 @@ export function typescriptMajor(dir: string, root: string): number | undefined {
   const installed = first(installedIn)?.value;
   const declared = first(declaredIn);
   const fits = installed !== undefined && (declared === undefined || semver.validRange(declared.value) === null || semver.satisfies(installed, declared.value, { includePrerelease: true }));
-  const version = fits ? installed : declared === undefined ? undefined : versionFor(declared.folder, declared.value);
+  const version = fits ? installed : declared === undefined ? undefined : versionFor(declared.folder, declared.value, locks);
   return version === undefined ? undefined : semver.major(version);
 }
 
@@ -87,12 +88,13 @@ export function typescriptMajor(dir: string, root: string): number | undefined {
  */
 export function strictByDefault(root: string, apps: readonly string[] = []): (dir: string) => boolean {
   const known = new Map<string, boolean>();
+  const locks: LockFileCache = new Map();
   const isStrict = (major: number | undefined): boolean => major !== undefined && major >= STRICT_BY_DEFAULT_MAJOR;
   const decide = (dir: string): boolean => {
-    const own = typescriptMajor(dir, root);
+    const own = typescriptMajor(dir, root, locks);
     if (own !== undefined) return isStrict(own);
     if (relative(root, dir) !== "") return false;
-    const majors = apps.map((app) => typescriptMajor(join(root, app), root)).filter((major) => major !== undefined);
+    const majors = apps.map((app) => typescriptMajor(join(root, app), root, locks)).filter((major) => major !== undefined);
     return majors.length > 0 && majors.every(isStrict);
   };
   return (dir) => {
