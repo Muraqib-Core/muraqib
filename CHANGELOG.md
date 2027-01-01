@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **`--workspaces` also checks the packages of a monorepo.** With a `package.json` at the root, `compatibility-guard` read only that one. With the option it checks every package the "not checked" line names, declared as a workspace or not, and locates each finding at its own `package.json`. `config-guard` still reads the root only, and the line says so. A package linked from outside the project is not read and stays on the line. `muraqib agent` and `runAuditForAgent({ workspaces: true })` have it too. Without the option nothing changes. Use the same setting in every run that shares a baseline: see `docs/cli.md`.
+- **`--workspaces` also checks the packages of a monorepo.** With a `package.json` at the root, `compatibility-guard`, `config-guard` and `dependency-guard` read only the settings and lock file there. With the option they check every package the "not checked" line names, declared as a workspace or not, and locate each finding at its own file. A package linked from outside the project is not read and stays on the line. `muraqib agent` and `runAuditForAgent({ workspaces: true })` have it too. Without the option nothing changes. Use the same setting in every run that shares a baseline: see `docs/cli.md`.
+- **`--workspaces` does not repeat one cause for every package.** A root `.gitignore` or `tsconfig.json` covers the packages without one, and `engines.node` and `scripts.test` are asked of the root only. A loose `strict` or `noImplicitAny` in a shared config is reported once, at that file, also when packages extend it by name (`"extends": "@repo/typescript-config/base.json"`). When a base cannot be read, a missing `strict` is not reported. Duplicates are looked for in a package only when it has its own lock file.
 
 ### Fixed
 
