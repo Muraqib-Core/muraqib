@@ -1,7 +1,8 @@
-import { existsSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, realpathSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 import { SKIPPED_DIR_NAMES } from "../shared/constants.js";
 import { outsideProjectCheck, readDirEntries } from "../shared/fs-safe.js";
+import { toPosix } from "../shared/paths.js";
 import { isNonProductionPath } from "./non-production-path.js";
 
 /** The file that makes a folder an app. */
@@ -38,6 +39,27 @@ export function isFileInside(file: string, isOutside: (file: string) => boolean)
  */
 function canHoldApp(name: string, relativeDir: string): boolean {
   return !name.startsWith(".") && name !== VENDOR_DIR && !SKIPPED_DIR_NAMES.has(name) && !isNonProductionPath(`${relativeDir}/${MANIFEST}`);
+}
+
+/**
+ * The real folders of packages, each once: a workspace can be a link to another folder of the project, and its files
+ * must not be reported under both names.
+ *
+ * @param projectRoot - Project root folder
+ * @param packages - Folders relative to the root
+ * @returns Sorted folders relative to the root, without the root itself and without folders outside it
+ */
+export function realPackageFolders(projectRoot: string, packages: readonly string[]): string[] {
+  if (packages.length === 0) return [];
+  const realRoot = realpathSync(projectRoot);
+  const folders = packages.flatMap((folder) => {
+    try {
+      return toPosix(relative(realRoot, realpathSync(join(projectRoot, folder))));
+    } catch {
+      return [];
+    }
+  });
+  return [...new Set(folders)].filter((folder) => folder !== "" && !folder.startsWith("..")).sort();
 }
 
 /**

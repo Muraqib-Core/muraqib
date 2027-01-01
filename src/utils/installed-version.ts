@@ -11,6 +11,9 @@ import { detectProjectPackageManager, type PackageManager } from "./manager-dete
  */
 export type LockedVersionLookup = (name: string, declaredVersion: string) => LockedPackage | undefined;
 
+/** The lookup of one importer (folder) of a parsed lock file, or undefined when the file does not list it. */
+type LockLookups = (importerId: string) => LockedVersionLookup | undefined;
+
 /** The dependency sections of a pnpm importer (and of the lock file root before lockfile v6). */
 const PNPM_SECTIONS = ["dependencies", "devDependencies", "optionalDependencies"] as const;
 
@@ -34,8 +37,13 @@ function fromPnpmReference(dependency: string, reference: string): LockedPackage
   return (aliased ? packageFromKey(reference) : undefined) ?? { name: dependency, version: reference };
 }
 
-function pnpmLookup(content: string, importerId: string): LockedVersionLookup | undefined {
-  const roots = pnpmDocuments(content).map((document) => {
+function pnpmReader(content: string): LockLookups {
+  const documents = pnpmDocuments(content);
+  return (importerId) => pnpmLookup(documents, importerId);
+}
+
+function pnpmLookup(documents: ReturnType<typeof pnpmDocuments>, importerId: string): LockedVersionLookup | undefined {
+  const roots = documents.map((document) => {
     const importers = document["importers"];
     // v5 and v6 lock files of a single project keep the sections at the top level.
     return isRecord(importers) ? importers[importerId] : importerId === "." ? document : undefined;
@@ -73,13 +81,17 @@ function fromNpmEntry(dependency: string, entry: unknown): LockedPackage | undef
   return { name: typeof entry["name"] === "string" ? entry["name"] : dependency, version: entry["version"] };
 }
 
-function npmLookup(content: string, importerId: string): LockedVersionLookup | undefined {
+function npmReader(content: string): LockLookups {
   let lock: unknown;
   try {
     lock = JSON.parse(content);
   } catch {
-    return undefined;
+    return () => undefined;
   }
+  return (importerId) => npmLookup(lock, importerId);
+}
+
+function npmLookup(lock: unknown, importerId: string): LockedVersionLookup | undefined {
   if (!isRecord(lock)) return undefined;
   const packages = lock["packages"];
   const legacy = lock["dependencies"];
@@ -119,14 +131,23 @@ function yarnLookup(content: string): LockedVersionLookup {
   };
 }
 
-type LockReader = (content: string, importerId: string) => LockedVersionLookup | undefined;
+function yarnReader(content: string): LockLookups {
+  const lookup = yarnLookup(content);
+  return () => lookup;
+}
+
+/** Parses a lock file once; the result answers for any folder (importer) below it. */
+type LockReader = (content: string) => LockLookups;
+
+/** The parsed lock files of each folder, for reading the versions of many packages that share one lock file. */
+export type LockFileCache = Map<string, LockLookups[]>;
 
 /** Lock files that are read, in the order they are tried after those of the project's package manager. */
 const LOCK_READERS: ReadonlyArray<readonly [string, PackageManager, LockReader]> = [
-  ["pnpm-lock.yaml", "pnpm", pnpmLookup],
-  ["npm-shrinkwrap.json", "npm", npmLookup],
-  ["package-lock.json", "npm", npmLookup],
-  ["yarn.lock", "yarn", yarnLookup],
+  ["pnpm-lock.yaml", "pnpm", pnpmReader],
+  ["npm-shrinkwrap.json", "npm", npmReader],
+  ["package-lock.json", "npm", npmReader],
+  ["yarn.lock", "yarn", yarnReader],
 ];
 
 /** The nearest directory with a lock file: the project's own, or a workspace root in the same repository. */
@@ -140,26 +161,31 @@ function lockDirectory(start: string): string | undefined {
   }
 }
 
+/** Parses every lock file of a folder, those of its package manager first. */
+function parseLockFiles(directory: string): LockLookups[] {
+  const manager = detectProjectPackageManager(directory);
+  const readers = [...LOCK_READERS].sort((a, b) => Number(b[1] === manager) - Number(a[1] === manager));
+  return readers.flatMap(([fileName, , reader]) => {
+    const content = readText(join(directory, fileName));
+    return content === undefined ? [] : [reader(content)];
+  });
+}
+
 /**
  * Read the project's lock files once, for looking up the resolved version of its direct dependencies.
  *
  * @param projectPath - Project root
+ * @param cache - Keeps the parsed files for the next call; only for calls within one audit
  * @returns Lookup that answers from the first lock file that records the dependency
  */
-export function readLockedVersions(projectPath: string): LockedVersionLookup {
+export function readLockedVersions(projectPath: string, cache: LockFileCache = new Map()): LockedVersionLookup {
   const start = resolve(projectPath);
   const directory = lockDirectory(start);
   if (directory === undefined) return () => undefined;
   const importerId = toPosix(relative(directory, start)) || ".";
-  const manager = detectProjectPackageManager(directory);
-  const readers = [...LOCK_READERS].sort((a, b) => Number(b[1] === manager) - Number(a[1] === manager));
-
-  const lookups: LockedVersionLookup[] = [];
-  for (const [fileName, , reader] of readers) {
-    const content = readText(join(directory, fileName));
-    const lookup = content === undefined ? undefined : reader(content, importerId);
-    if (lookup !== undefined) lookups.push(lookup);
-  }
+  const files = cache.get(directory) ?? parseLockFiles(directory);
+  cache.set(directory, files);
+  const lookups = files.flatMap((file) => file(importerId) ?? []);
   return (name, declaredVersion) => {
     for (const lookup of lookups) {
       const locked = lookup(name, declaredVersion);

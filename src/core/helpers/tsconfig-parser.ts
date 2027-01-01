@@ -84,7 +84,14 @@ function stripJsonCommentsAndTrailingCommas(input: string): string {
   return scanOutsideStrings(scanOutsideStrings(text, dropComment), dropTrailingComma);
 }
 
-function parseJsonc(input: string): unknown {
+/**
+ * Parses JSON that may hold comments and trailing commas.
+ *
+ * @param input - File content
+ * @returns The parsed value
+ * @throws SyntaxError when it is not valid JSON
+ */
+export function parseJsonc(input: string): unknown {
   return JSON.parse(stripJsonCommentsAndTrailingCommas(input));
 }
 
@@ -136,15 +143,15 @@ function includesFiles(file: string, config: Record<string, unknown>, depth = 0)
 }
 
 /**
- * The configs a solution file points to: a tsconfig with `references` that compiles nothing itself (an empty `files` and
- * no `include`), as Vite creates it. A folder reference means its `tsconfig.json`.
+ * The configs that `references` names in a tsconfig with an empty `files`. A folder reference means its `tsconfig.json`.
  *
- * @returns Absolute paths, or undefined when the config is not a solution file
+ * @param file - Path of the tsconfig
+ * @param config - Its parsed content
+ * @returns Absolute paths, or undefined when it has no `references` or names files itself
  */
-function solutionReferences(file: string): string[] | undefined {
-  const config = parseJsonc(fs.readFileSync(file, "utf-8"));
-  if (!isRecord(config) || !Array.isArray(config.references) || config.references.length === 0) return undefined;
-  if (!Array.isArray(config.files) || config.files.length > 0 || includesFiles(file, config)) return undefined;
+export function referencePaths(file: string, config: Record<string, unknown>): string[] | undefined {
+  if (!Array.isArray(config.references) || config.references.length === 0) return undefined;
+  if (!Array.isArray(config.files) || config.files.length > 0) return undefined;
   const references: unknown[] = config.references;
   return references.flatMap((reference) => {
     const target = isRecord(reference) ? reference.path : undefined;
@@ -152,6 +159,18 @@ function solutionReferences(file: string): string[] | undefined {
     const resolved = path.resolve(path.dirname(file), target);
     return fs.statSync(resolved, { throwIfNoEntry: false })?.isDirectory() === true ? path.join(resolved, "tsconfig.json") : resolved;
   });
+}
+
+/**
+ * The configs a solution file points to: a tsconfig with `references` that compiles nothing itself (an empty `files` and
+ * no `include`), as Vite creates it.
+ *
+ * @returns Absolute paths, or undefined when the config is not a solution file
+ */
+function solutionReferences(file: string): string[] | undefined {
+  const config = parseJsonc(fs.readFileSync(file, "utf-8"));
+  const references = isRecord(config) ? referencePaths(file, config) : undefined;
+  return references === undefined || !isRecord(config) || includesFiles(file, config) ? undefined : references;
 }
 
 /** A config that a solution file points to, directly or through another solution file. */

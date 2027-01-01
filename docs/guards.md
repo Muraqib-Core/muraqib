@@ -39,7 +39,7 @@ verified_at: b665e43
 - **HTTP/2 Support**: Protocol and compression optimization
 
 ### 🏗️ Architecture Validation
-- **Configuration Validation**: Environment variables and config file validation
+- **Configuration Validation**: Environment variables and config file validation (in nested packages too with `--workspaces`, see [[config-audit]])
 - **Docker Best Practices**: Containerization checks and recommendations
 - **Compatibility Checking**: Node.js version and peer dependency validation (in nested packages too with `--workspaces`, see [[cli]])
 - **AI-Powered Recommendations**: Context-aware issue resolution suggestions

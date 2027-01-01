@@ -12,9 +12,6 @@ import { loadIgnoreMatcher } from "../utils/muraqib-ignore.js";
 /** The modules that read the settings of the root package only, unless they are given the nested packages too. */
 const ROOT_ONLY_MODULES: readonly string[] = ["compatibility-guard", "config-guard"];
 
-/** The one of them that `--workspaces` gives the nested packages to. */
-const WORKSPACES_MODULE = "compatibility-guard";
-
 /** Packages named on the text line; the rest are counted. The JSON report lists all of them. */
 const PACKAGES_SHOWN = 3;
 
@@ -91,19 +88,16 @@ export function findCheckablePackages(projectRoot: string): string[] {
  *
  * @param projectRoot - Project root
  * @param ranModules - Names of the modules that ran
- * @param checkedPackages - Packages `compatibility-guard` was given (`--workspaces`)
- * @returns Every package some module skipped, and the modules that skipped all of those; undefined when there are none,
+ * @param checkedPackages - Packages those checks were given (`--workspaces`)
+ * @returns The packages that were not checked, and the modules that ran without them; undefined when there are none,
  * when the root has no `package.json` (every app is checked then), or when none of the modules ran
  */
 export function findUncheckedPackages(projectRoot: string, ranModules: Iterable<string>, checkedPackages: readonly string[] = []): UncheckedPackages | undefined {
   const ran = new Set(ranModules);
-  const candidates = ROOT_ONLY_MODULES.filter((name) => ran.has(name));
-  if (candidates.length === 0) return undefined;
-  const nested = findNestedPackages(projectRoot);
+  const modules = ROOT_ONLY_MODULES.filter((name) => ran.has(name));
+  if (modules.length === 0) return undefined;
   const checked = new Set(checkedPackages);
-  const skippedBy = (module: string): string[] => (module === WORKSPACES_MODULE ? nested.filter((name) => !checked.has(name)) : nested);
-  const packages = nested.filter((name) => candidates.some((module) => skippedBy(module).includes(name)));
-  const modules = candidates.filter((module) => skippedBy(module).length === packages.length);
+  const packages = findNestedPackages(projectRoot).filter((name) => !checked.has(name));
   return packages.length === 0 ? undefined : { packages, modules };
 }
 
