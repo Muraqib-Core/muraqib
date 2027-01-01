@@ -3,12 +3,17 @@
  * the settings checks did not look at because there is one, so a monorepo that passes with problems in its packages does
  * not hide it. It is information only: it adds no issue and changes no count, score or exit code.
  */
+import { join } from "node:path";
+import { outsideProjectCheck } from "../shared/fs-safe.js";
 import { workspaceMembers } from "../shared/workspaces.js";
-import { findApps, ROOT_APP } from "../utils/find-apps.js";
+import { findApps, isFileInside, ROOT_APP } from "../utils/find-apps.js";
 import { loadIgnoreMatcher } from "../utils/muraqib-ignore.js";
 
-/** The modules that read the settings of the root package only. */
+/** The modules that read the settings of the root package only, unless they are given the nested packages too. */
 const ROOT_ONLY_MODULES: readonly string[] = ["compatibility-guard", "config-guard"];
+
+/** The one of them that `--workspaces` gives the nested packages to. */
+const WORKSPACES_MODULE = "compatibility-guard";
 
 /** Packages named on the text line; the rest are counted. The JSON report lists all of them. */
 const PACKAGES_SHOWN = 3;
@@ -55,24 +60,50 @@ export function formatProjectApps(apps: readonly string[] | undefined): string |
 }
 
 /**
- * Finds the nested packages that no settings check looked at: folders with a `package.json` up to two levels deep, and
- * the declared workspaces at any depth. Packages in `.muraqibignore` are left out.
+ * The packages below a root that has a `package.json` itself: folders with a `package.json` up to two levels deep, and
+ * the declared workspaces at any depth. Packages in `.muraqibignore` are left out. The "not checked" line and
+ * `--workspaces` both start from this list, so what one names the other checks.
+ */
+function findNestedPackages(projectRoot: string): string[] {
+  const apps = findApps(projectRoot);
+  if (!apps.includes(ROOT_APP)) return [];
+  const isIgnored = loadIgnoreMatcher(projectRoot);
+  return [...new Set([...apps, ...workspaceMembers(projectRoot)])]
+    .filter((app) => app !== ROOT_APP && isIgnored?.(`${app}/package.json`) !== true)
+    .sort();
+}
+
+/**
+ * The nested packages `--workspaces` checks. A declared workspace can be a link, so a package whose `package.json` is
+ * not a file inside the project is left out: it is never read, and {@link findUncheckedPackages} keeps naming it.
+ *
+ * @param projectRoot - Project root
+ * @returns Folders relative to the root, `/` separated and sorted; empty when the root has no `package.json` (every app
+ * is checked then)
+ */
+export function findCheckablePackages(projectRoot: string): string[] {
+  const isOutside = outsideProjectCheck(projectRoot);
+  return findNestedPackages(projectRoot).filter((name) => isFileInside(join(projectRoot, name, "package.json"), isOutside));
+}
+
+/**
+ * Finds the nested packages that a settings check did not look at.
  *
  * @param projectRoot - Project root
  * @param ranModules - Names of the modules that ran
- * @returns The packages, or undefined when there are none, when the root has no `package.json` (every app is checked
- * then), or when none of the modules ran
+ * @param checkedPackages - Packages `compatibility-guard` was given (`--workspaces`)
+ * @returns Every package some module skipped, and the modules that skipped all of those; undefined when there are none,
+ * when the root has no `package.json` (every app is checked then), or when none of the modules ran
  */
-export function findUncheckedPackages(projectRoot: string, ranModules: Iterable<string>): UncheckedPackages | undefined {
+export function findUncheckedPackages(projectRoot: string, ranModules: Iterable<string>, checkedPackages: readonly string[] = []): UncheckedPackages | undefined {
   const ran = new Set(ranModules);
-  const modules = ROOT_ONLY_MODULES.filter((name) => ran.has(name));
-  if (modules.length === 0) return undefined;
-  const apps = findApps(projectRoot);
-  if (!apps.includes(ROOT_APP)) return undefined;
-  const isIgnored = loadIgnoreMatcher(projectRoot);
-  const packages = [...new Set([...apps, ...workspaceMembers(projectRoot)])]
-    .filter((app) => app !== ROOT_APP && isIgnored?.(`${app}/package.json`) !== true)
-    .sort();
+  const candidates = ROOT_ONLY_MODULES.filter((name) => ran.has(name));
+  if (candidates.length === 0) return undefined;
+  const nested = findNestedPackages(projectRoot);
+  const checked = new Set(checkedPackages);
+  const skippedBy = (module: string): string[] => (module === WORKSPACES_MODULE ? nested.filter((name) => !checked.has(name)) : nested);
+  const packages = nested.filter((name) => candidates.some((module) => skippedBy(module).includes(name)));
+  const modules = candidates.filter((module) => skippedBy(module).length === packages.length);
   return packages.length === 0 ? undefined : { packages, modules };
 }
 

@@ -106,4 +106,19 @@ describe("CompatibilityGuard on projects with nested apps", () => {
       ["compat-react-next", "frontend/package.json"],
     ]);
   });
+
+  it("checks the root and the nested packages it is given, and keeps the root fingerprints", async () => {
+    writeApp(".", OLD_FETCH);
+    writeApp("apps/web", OLD_NEXT);
+    writeApp("broken", "{ broken");
+    writeApp("tools", OLD_FETCH);
+    const result = await new CompatibilityGuard(project, undefined, ["apps/web", "broken"]).run();
+    expect(found(result)).toEqual([
+      ["COMPATIBILITY_DEPRECATED_PACKAGE", undefined],
+      ["compat-react-next", "apps/web/package.json"],
+      ["COMPATIBILITY_PACKAGE_JSON_INVALID", "broken/package.json"],
+    ]);
+    const [rootIssue] = result.issues;
+    expect(rootIssue && fingerprintIssue(project, result.module, rootIssue)).toBe("02263a3329dba180");
+  });
 });

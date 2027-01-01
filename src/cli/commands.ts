@@ -45,6 +45,7 @@ async function runAgentCommand(options: ExtendedCliOptions): Promise<number> {
     failOn: options.failOn,
     maxIssues: options.maxIssues,
     noIgnore: options.noIgnore,
+    workspaces: options.workspaces,
   });
   const json = JSON.stringify(report, null, 2);
   if (options.output) writeReportFile(options.projectRoot ?? process.cwd(), resolve(process.cwd(), options.output), json);

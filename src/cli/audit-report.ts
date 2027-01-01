@@ -43,6 +43,7 @@ export async function createAuditReport(
     engine: options.engine,
     baseline: baselineOption(options),
     noIgnore: options.noIgnore,
+    workspaces: options.workspaces,
   });
 
   const issues = scanned.flatMap((r) => r.issues);

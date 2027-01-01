@@ -142,6 +142,9 @@ export const UPDATE_BASELINE_FLAG = "--update-baseline";
 /** The `--no-ignore` flag name. */
 export const NO_IGNORE_FLAG = "--no-ignore";
 
+/** The `--workspaces` flag name; shared so the entry point can refuse it next to workflow-runner flags. */
+export const WORKSPACES_FLAG = "--workspaces";
+
 /** The `--prune` flag name. */
 export const PRUNE_FLAG = "--prune";
 
@@ -160,6 +163,7 @@ const FLAG_HANDLERS: ReadonlyMap<string, FlagHandler> = new Map<string, FlagHand
   [UPDATE_BASELINE_FLAG, switchFlag((o) => { o.updateBaseline = true; })],
   [PRUNE_FLAG, switchFlag((o) => { o.pruneBaseline = true; })],
   [NO_IGNORE_FLAG, switchFlag((o) => { o.noIgnore = true; })],
+  [WORKSPACES_FLAG, switchFlag((o) => { o.workspaces = true; })],
   ["--osv", switchFlag((o) => { o.osv = true; })],
   ["--docker", switchFlag((o) => { o.docker = true; })],
   ["--ai-advisory", switchFlag((o) => { o.aiAdvisory = true; })],
