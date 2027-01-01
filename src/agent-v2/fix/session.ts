@@ -13,7 +13,7 @@ import { verifyFixDetailed, type VerifyDeps, type VerifyOutcome } from "./verify
 import type { AiFixHook, AiRunInfo, FixDecision, FixMode, Fixer, FixerResult, ProposedFix, FixContext } from "./types.js";
 
 /** Fix classes in the order they are repaired: secrets before the env file so the file can list the new variable. */
-const FIX_ORDER: readonly FixClass[] = ["floating-promise", "hardcoded-secret", "env-documentation", "env-gitignore", "config-engines", "tsconfig-flag"];
+const FIX_ORDER: readonly FixClass[] = ["floating-promise", "deprecated-buffer", "async-effect", "hardcoded-secret", "env-documentation", "env-gitignore", "config-engines", "tsconfig-flag"];
 /** Safety net against a loop that never converges. */
 const MAX_ROUNDS = 100;
 

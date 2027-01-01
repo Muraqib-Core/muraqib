@@ -57,6 +57,8 @@ function buildTitle(outcomes: readonly FixOutcome[]): string {
   const byClass = (c: FixClass): number => accepted.filter((o) => o.fix.fixClass === c).length;
   const parts: string[] = [];
   if (byClass("floating-promise") > 0) parts.push(`await ${plural(byClass("floating-promise"), "floating promise", "floating promises")}`);
+  if (byClass("deprecated-buffer") > 0) parts.push("replace the deprecated Buffer constructor");
+  if (byClass("async-effect") > 0) parts.push("make async React effects synchronous");
   if (byClass("hardcoded-secret") > 0) parts.push(`move ${plural(byClass("hardcoded-secret"), "secret", "secrets")} to env`);
   if (byClass("env-documentation") > 0) parts.push("document env variables in .env.example");
   if (byClass("env-gitignore") > 0) parts.push("ignore local .env files in .gitignore");
@@ -74,7 +76,7 @@ function problemSection(plan: AgentPlan): string[] {
   const secrets = steps.filter((s) => s.fixClass === "hardcoded-secret").map((s) => `- hardcoded secret (${s.code}) at ${where(s)} (value not shown)`);
   const envs = steps.filter((s) => s.fixClass === "env-documentation").map((s) => `- ${s.title} (${s.code})${s.file === undefined ? "" : ` at ${where(s)}`}`);
   const ignores = steps.filter((s) => s.fixClass === "env-gitignore").map((s) => `- local env file not ignored by git (${s.code}) at ${where(s)} (values not shown)`);
-  const configs = steps.filter((s) => s.fixClass === "config-engines" || s.fixClass === "tsconfig-flag").map((s) => `- ${s.title} (${s.code})${s.file === undefined ? "" : ` at ${where(s)}`}`);
+  const configs = steps.filter((s) => s.fixClass === "config-engines" || s.fixClass === "tsconfig-flag" || s.fixClass === "deprecated-buffer" || s.fixClass === "async-effect").map((s) => `- ${s.title} (${s.code})${s.file === undefined ? "" : ` at ${where(s)}`}`);
   lines.push(...listed(promises), ...listed(secrets), ...listed(envs), ...listed(ignores), ...listed(configs));
   const manual = count(steps, "manual");
   if (manual > 0) lines.push(`- ${plural(manual, "other issue", "other issues")} that need a manual fix (not covered by this change)`);

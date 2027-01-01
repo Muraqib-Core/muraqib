@@ -7,13 +7,14 @@
 | Command | What you get |
 |---|---|
 | `muraqib-agent run` | The whole loop in one command: plan, verified fixes, one question, apply on a new branch, re-audit the real project, Markdown report. `--dry-run` writes nothing, `--yes` skips the question (CI), `--report <file>`, `--pr-description`. Exit codes: 0 completed, 1 error or a new issue appeared, 2 usage error. See `muraqib-agent run --help` and docs/agent-v2.md. |
+| `muraqib-agent ask "<request>"` | A model (Gemini, on your own key) picks the tools and you approve each change. The result table comes from the checks. See `ask/README.md`. Not yet run against the real service. |
 | `muraqib-agent plan` | A ranked list of what to fix first. Works offline, no LLM. `--json` for machines. |
 | `muraqib-agent plan --osv --docker` | Also lists dependency advisories (OSV) and Docker findings from the v1 scan layer. Network, off by default; the same two flags work on `fix` and `pr-description`. Their steps are always `manual` and show the scan layer's advice. A fix's verification audit never uses them, so it stays offline. |
 | `muraqib-agent plan --explain [--lang ar\|en]` | The same plan plus a short explanation per step. Gemini if a key is set, built-in text otherwise. |
 | `muraqib-agent fix` (same as `--dry-run`) | A patch file with fixes that were verified by re-running the audit. The project is not touched. |
 | `muraqib-agent fix --apply` | Applies fixes on a new branch `agent/fix-<time>`, asking before each one. Nothing is committed. |
 | `muraqib-agent pr-description` | A PR description (problem, solution, testing) written from the real verification result. |
-| `muraqib-agent eval` | Runs the fixers on eight built-in projects with known problems and prints how many fixes were correct. |
+| `muraqib-agent eval` | Runs the fixers on nine built-in projects with known problems and prints how many fixes were correct. |
 
 ## The fixes
 
@@ -24,6 +25,9 @@
 4. **Unignored `.env`** (`CONFIG_EXPOSED_SECRET` when the file is not git-ignored): adds the file name (`.env`, `.env.local`, ... only the exposed ones, never `.env.example`, `.env.sample` or `.env.template`) to `.gitignore`, creating it when missing. It keeps the existing content, the line endings (CRLF or LF) and the final newline, never duplicates an entry, and a second run changes nothing. It is applied **only when git does not track the file**, and that is asked of your real project (`git ls-files`), never of the temporary verification copy, which has no `.git` and would make every file look untracked. Left manual, with the reason on the `why:` line of `plan` and in the `fix` report: a file git **tracks** (adding it to `.gitignore` does not untrack it: run `git rm --cached <file>` yourself, the agent never does, and treat the values as leaked, rotate them, they stay in history), a `.gitignore` with a negation (`!.env`) that matches it, and a folder that is not a git repository or where `git` is not available (the agent cannot tell whether the file is committed).
 5. **Missing `engines.node`** (`CONFIG_MISSING_CONFIG`, title `package.json › engines.node`): appends `"engines": { "node": "<range>" }` as the last key of `package.json` by a text edit, so the indentation (spaces or tabs), CRLF or LF line endings, the final newline and the order of every other key stay as they are. The range is derived, never guessed: from `.nvmrc`, `.node-version`, `.tool-versions`, `volta`, Dockerfiles, compose files, CI configuration (GitHub, Travis, GitLab, CircleCI) and the minimum Vite or Next.js need. It is `>=` the lowest declared version, or the dependency's own range when every declared version satisfies it. With no source, an unreadable one, or sources that disagree, the item stays manual with the reason. An `engines` object that already exists without `node`, a package.json that is not valid JSON and one that sits on a single line stay manual too. Check that your code runs on the range.
 6. **tsconfig flag `noImplicitAny`** (`CONFIG_UNSAFE_SETTING`, title `tsconfig.json › noImplicitAny`; the audit reports it only when the file says `"noImplicitAny": false`): flips that one word to `true` in place (comments and line endings kept), **on a temporary copy first**. The fix is kept only if the audit stays clean and the project's own `tsc --noEmit` (run as `node node_modules/typescript/bin/tsc`, so no `npx` or `.cmd` shim is involved) prints **no more errors than before the flip**. A project that already has errors is judged by the difference. If the flip would add errors the step stays manual and says `left manual: enabling noImplicitAny adds N errors (tsc: A errors before, B errors after)`, followed by the new errors only. Without a `typescript` in the project's `node_modules`, or when the flag is set in an `extends` base, it stays manual with that reason. **`"strict"` is never touched**: the plan marks it manual and says to enable the flags one at a time. The one exception: when the `strict` finding is there and `noImplicitAny` is not written in the file, the agent adds `"noImplicitAny": true` as the first member of a multi-line `compilerOptions` under the same compiler check. That fix resolves nothing (the `strict` finding stays, the issue count does not drop) and its warning says so.
+
+7. **Deprecated `Buffer` constructor** (`DEPENDENCY_DEPRECATED_API` for `new Buffer()` or `Buffer()`): a string literal becomes `Buffer.from(...)`, a whole-number literal `Buffer.alloc(...)`. The audit reports it once per file, so the file is fixed whole or not at all: with any other argument, or a `Buffer` of the file's own, it stays manual.
+8. **`async` React effect** (`REACT_ASYNC_EFFECT`): the callback becomes synchronous, its body moves into `const runEffect = async () => {...}` and `runEffect()` gets a `.catch()` that logs. An error that used to be an unhandled rejection is now a console line. Left manual: an effect that returns a value or a cleanup, has parameters or an expression body, or when lint forbids `console`.
 
 ## How a fix is accepted
 
@@ -175,7 +179,8 @@ src/agent-v2/
   planner.ts            rank issues with fixed rules
   explain/              optional Gemini explainer, redaction, cache, built-in text
   fix/                  verification loop, session (propose/apply), patch, fixers/
-  eval/                 evaluation projects and metrics (eight, one shaped like a backend)
+  ask/                  the model-driven loop, three tools, verdicts from the checks
+  eval/                 evaluation projects and metrics (nine, one shaped like a backend)
   pr-description.ts     PR text from the verification result
   cli.ts, fix-cli.ts, pr-description-cli.ts
 ```

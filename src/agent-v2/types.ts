@@ -9,7 +9,9 @@ import type { AgentSeverity } from "../agent/types.js";
 export const AGENT_PLAN_SCHEMA_VERSION = "1.0" as const;
 
 /**
- * The three fix classes agent-v2 knows how to repair. Anything else is `manual`.
+ * The fix classes agent-v2 knows how to repair. Anything else is `manual`.
+ * - `deprecated-buffer`: `Buffer()` / `new Buffer()` with a literal argument.
+ * - `async-effect`: an `async` React effect callback that returns nothing.
  * - `floating-promise`: a promise is created but never awaited / handled.
  * - `hardcoded-secret`: a secret literal in source that should move to an environment variable.
  * - `env-documentation`: environment variables used but not documented in `.env.example`.
@@ -17,7 +19,7 @@ export const AGENT_PLAN_SCHEMA_VERSION = "1.0" as const;
  * - `config-engines`: `package.json` without `engines.node` (`CONFIG_UNSAFE_SETTING`, setting `engines.node`).
  * - `tsconfig-flag`: a `tsconfig.json` compiler flag turned off (`noImplicitAny`), flipped only when `tsc --noEmit` shows no new errors.
  */
-export type FixClass = "floating-promise" | "hardcoded-secret" | "env-documentation" | "env-gitignore" | "config-engines" | "tsconfig-flag" | "manual";
+export type FixClass = "floating-promise" | "deprecated-buffer" | "async-effect" | "hardcoded-secret" | "env-documentation" | "env-gitignore" | "config-engines" | "tsconfig-flag" | "manual";
 
 /** One ordered step of the plan. Never carries a secret value - only where the secret lives. */
 export interface PlanStep {
