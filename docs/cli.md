@@ -8,6 +8,7 @@ sources:
   - code: src/core/audit-exit-code.ts
   - code: src/cli/text-report.ts
   - code: src/orchestrator/baseline.ts
+  - code: src/scan/cli/resolve-workflow.ts
 verified_at: 185e41e
 ---
 
@@ -165,6 +166,15 @@ muraqib -p ./my-app resolve
 
 Builds a resolution plan from OSV evidence, shows it for approval, applies it, verifies the result and rolls back on failure. Put `-p` **before** `resolve`; `resolve` itself takes no other flags. In a project with several apps and no root `package.json` it names the apps to run it in.
 
+"Clean Dependencies" is printed only when every OSV lookup succeeded and no vulnerable package was found. Otherwise, with or without a terminal:
+
+| What happened | What `resolve` does | Exit code |
+|---|---|---|
+| The lookup failed (offline, timeout, blocked host) | Says that the dependencies could not be checked and why | `3`, like `audit --osv` |
+| Some packages could not be checked | Names each one with the reason, then shows the plans for the others | Not changed by it (`0` when nothing else fails), like `audit --osv` |
+| Split project, the lookup failed in at least one app | Names that app and the reason, and still lists the vulnerable apps | `3` |
+| Vulnerable packages, but none it can change (indirect, or without a fixed version) | Says how many, and to run `muraqib audit --osv` | `0` |
+
 The install and the verification commands run through `src/utils/run-manager.ts`. They time out after 5 minutes (`MURAQIB_PM_TIMEOUT_MS=<ms>` changes that); on a timeout or on Ctrl+C / SIGTERM the whole process tree is killed, `package.json` and the lockfile are restored from the snapshot taken before the change, and the command exits non-zero (`130` for Ctrl+C, `143` for SIGTERM, `1` for a failure). While the install runs, a "still running" line is printed every 15 seconds.
 
 ### `image` and `runtime`
@@ -199,7 +209,7 @@ The exit code is the same as in non-interactive runs (`1` on critical/error, `13
 | `0` | No blocking findings |
 | `1` | Blocking findings: any finding at or above `--fail-on` (default `error`, so critical and error), or a scan flag that blocks |
 | `2` | Usage error: an unknown option or command (`Unknown argument: --x` / `Unknown command: x` on stderr, no audit runs) or an invalid `--fail-on` value (`Invalid --fail-on 'x'. Expected one of: critical, error, warning, info.`). `muraqib-agent` uses `2` the same way. Also `2`: the running Node.js is outside the installed package's own `engines.node` (`bin/node-guard.js` reads it from the package's `package.json` and prints the range and the running version before anything else loads) |
-| `3` | A scanner failed, so the result is not reliable. Takes precedence over `1`, whatever `--fail-on` says |
+| `3` | A scanner failed, so the result is not reliable (for `resolve`: the OSV lookup). Takes precedence over `1`, whatever `--fail-on` says |
 | `130` | Interactive prompt cancelled by the user |
 
 An option or command `muraqib` does not know is an error, not something to skip: `muraqib audit --fail-on-warnning` exits `2` with `Did you mean --fail-on-warning?`, so a typo in CI cannot leave the gate off. Options that take a value accept `--flag value` and `--flag=value`. `-h`/`--help` and `--version` are not affected, and an empty argument is ignored. Behavior change: a script that used to pass a wrong option and succeed now fails with `2`.
