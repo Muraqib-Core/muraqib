@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`--workspaces` also checks the packages of a monorepo.** With a `package.json` at the root, `compatibility-guard` read only that one. With the option it checks every package the "not checked" line names, declared as a workspace or not, and locates each finding at its own `package.json`. `config-guard` still reads the root only, and the line says so. A package linked from outside the project is not read and stays on the line. `muraqib agent` and `runAuditForAgent({ workspaces: true })` have it too. Without the option nothing changes. Use the same setting in every run that shares a baseline: see `docs/cli.md`.
+
 ## [1.11.0] - 2026-12-31
 
 Fewer false alarms on `fetch` calls and TypeScript 6 projects. A project that passed with 1.10.0 can get new findings. See **Changed** and **Fixed**.

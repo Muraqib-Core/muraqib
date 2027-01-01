@@ -41,7 +41,7 @@ verified_at: b665e43
 ### 🏗️ Architecture Validation
 - **Configuration Validation**: Environment variables and config file validation
 - **Docker Best Practices**: Containerization checks and recommendations
-- **Compatibility Checking**: Node.js version and peer dependency validation
+- **Compatibility Checking**: Node.js version and peer dependency validation (in nested packages too with `--workspaces`, see [[cli]])
 - **AI-Powered Recommendations**: Context-aware issue resolution suggestions
 
 ### 🤖 AI Integration
