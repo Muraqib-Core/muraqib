@@ -18,7 +18,8 @@ vi.mock("@clack/prompts", () => ({
   isCancel: h.isCancel,
   spinner: () => h.spinner,
 }));
-vi.mock("../../../src/scan/core/runner/audit-runner.js", () => ({
+vi.mock("../../../src/scan/core/runner/audit-runner.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../src/scan/core/runner/audit-runner.js")>()),
   AuditRunner: class {
     run = h.run;
   },
@@ -77,7 +78,7 @@ describe("runResolveWorkflow", () => {
     exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
       throw new Error(`exit:${code}`);
     }) as never);
-    h.run.mockResolvedValue({ findings: [] });
+    h.run.mockResolvedValue({ findings: [], scannerCoverage: [] });
     process.stdin.isTTY = true;
   });
 
@@ -103,7 +104,7 @@ describe("runResolveWorkflow", () => {
 
   test("names the nested apps to run it in when the root has no package.json", async () => {
     const at = (file: string): unknown => ({ dependencyProblem: {}, location: { file } });
-    h.run.mockResolvedValue({ findings: [at("web/package.json"), at("backend/package.json"), at("web/package.json"), at("web/package-lock.json")] });
+    h.run.mockResolvedValue({ findings: [at("web/package.json"), at("backend/package.json"), at("web/package.json"), at("web/package-lock.json")], scannerCoverage: [] });
     await expect(runResolveWorkflow(context)).rejects.toThrow("exit:0");
     expect(h.note).toHaveBeenCalledWith(expect.stringMatching(/2 app\(s\).*\nmuraqib -p backend resolve\nmuraqib -p web resolve$/), expect.any(String));
     expect(h.generatePlans).not.toHaveBeenCalled();

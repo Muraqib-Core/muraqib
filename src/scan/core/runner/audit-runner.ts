@@ -330,9 +330,22 @@ async function runScanner(
   }
 }
 
+/** Exit code of a run in which a scanner could not do its work, so the result is not reliable. */
+export const EXIT_SCANNER_FAILED = 3;
+
+/**
+ * Whether a scanner checked nothing in one folder. A `partial` scan did check something, so it is not a failure.
+ *
+ * @param coverage - Coverage entry of one scanner run
+ * @returns True when the scanner failed or was unavailable
+ */
+export function scannerFailed(coverage: ScannerCoverage): boolean {
+  return coverage.status === "failed" || coverage.status === "unavailable";
+}
+
 /** Exit code 3 when a scanner failed or was unavailable, 1 for blocking findings, else 0. */
 function exitCodeFor(scannerCoverage: readonly ScannerCoverage[], hasBlockingIssues: boolean): number {
-  if (scannerCoverage.some((c) => c.status === "failed" || c.status === "unavailable")) return 3;
+  if (scannerCoverage.some(scannerFailed)) return EXIT_SCANNER_FAILED;
   return hasBlockingIssues ? 1 : 0;
 }
 

@@ -6,7 +6,7 @@ import { DependencyGraph } from "../core/resolution/dependency-graph.js";
 import { ResolutionEngine } from "../core/resolution/resolution-engine.js";
 import { ResolutionApplier } from "../core/resolution/resolution-applier.js";
 import type { ApprovalDecision, ResolutionPlan, ResolutionResult } from "../core/resolution/resolution-plan.js";
-import { AuditRunner, type AuditReport } from "../core/runner/audit-runner.js";
+import { AuditRunner, EXIT_SCANNER_FAILED, scannerFailed, type AuditReport } from "../core/runner/audit-runner.js";
 
 const RULE = "────────────────────────────────────────────";
 
@@ -30,6 +30,68 @@ function failScan(err: unknown): never {
 function appsToResolve(report: AuditReport): string[] {
   const manifests = report.findings.flatMap((finding) => (finding.dependencyProblem === undefined ? [] : (finding.location?.file ?? [])));
   return [...new Set(manifests.filter((file) => file.endsWith("/package.json")).map((file) => file.slice(0, file.lastIndexOf("/"))))].sort();
+}
+
+/** The OSV lookup of one folder. */
+interface OsvLookup {
+  /** The `package.json` of a nested app; undefined for the project root. */
+  manifest: string | undefined;
+  /** `partial` when some packages were checked, `failed` when none was. */
+  state: "complete" | "partial" | "failed";
+  /** Why the lookup is not complete. */
+  reason: string;
+  /** One line for each package that was not checked. Empty when the lookup failed before asking about any. */
+  unchecked: string[];
+}
+
+/**
+ * How the OSV lookups of a report went. The runner does not throw when a scanner fails: it records that in the
+ * coverage, and the findings alone look the same as those of a project without vulnerabilities.
+ */
+function osvLookups(report: AuditReport): OsvLookup[] {
+  return report.scannerCoverage
+    .filter((entry) => entry.scanner === "osv")
+    .map((entry) => {
+      const manifest = entry.scannedInputs[0] ?? entry.skippedInputs[0];
+      const problem = report.findings.find(
+        (finding) => finding.source === "osv" && finding.category === "reliability" && finding.location?.file === manifest
+      );
+      return {
+        manifest,
+        state: scannerFailed(entry) ? "failed" : entry.status === "partial" ? "partial" : "complete",
+        reason: problem?.message ?? "The OSV lookup did not finish.",
+        unchecked: entry.diagnostics,
+      };
+    });
+}
+
+/** When nothing was checked the reason matters more than the names, so a long list is cut. */
+const MAX_FAILED_LINES = 5;
+
+/** Says which dependencies were not checked, and why. */
+function printIncompleteLookup({ manifest, state, reason, unchecked }: OsvLookup): void {
+  const where = manifest === undefined ? "" : ` in ${manifest}`;
+  const title = state === "failed" ? `✗ The dependencies${where} could not be checked` : `⚠ Some dependencies${where} were not checked`;
+  console.log(styleText(["bold", state === "failed" ? "red" : "yellow"], escapeControls(`${title}: ${reason}`)));
+  const shown = state === "failed" ? unchecked.slice(0, MAX_FAILED_LINES) : unchecked;
+  for (const line of shown) console.log(`  • ${escapeControls(line)}`);
+  if (shown.length < unchecked.length) console.log(`  ... and ${unchecked.length - shown.length} more`);
+  console.log("");
+}
+
+/** What to say when there is no plan. Only a complete lookup that found nothing is clean. */
+function noteNoPlans(report: AuditReport, complete: boolean): void {
+  const vulnerable = report.findings.filter((finding) => finding.dependencyProblem !== undefined).length;
+  if (vulnerable > 0) {
+    x.note(
+      `${vulnerable} vulnerable package(s) found, but none that resolve can change: it edits direct dependencies that have a fixed version.\nRun \`muraqib audit --osv\` to see them.`,
+      "No Resolution Available"
+    );
+  } else if (complete) {
+    x.note("No resolvable dependency problems detected in the current project.", "Clean Dependencies ✨");
+  } else {
+    x.note("No resolvable dependency problems in the packages that were checked.", "Incomplete Check");
+  }
 }
 
 /** Plans are alternatives: with several, the user picks one to inspect. Returns undefined when cancelled or gone. */
@@ -222,7 +284,11 @@ export async function runResolveWorkflow(context: ProjectContext): Promise<void>
 
   // 1. Run audit runner to collect findings
   const report = await scanProject(context, spinner);
-  spinner.stop("Dependency analysis complete.\n");
+  const lookups = osvLookups(report);
+  const incomplete = lookups.filter((lookup) => lookup.state !== "complete");
+  const failed = incomplete.some((lookup) => lookup.state === "failed");
+  spinner.stop(incomplete.length === 0 ? "Dependency analysis complete.\n" : "Dependency analysis incomplete.\n");
+  incomplete.forEach(printIncompleteLookup);
 
   // The findings are in nested apps only when the root has no package.json to edit.
   const apps = appsToResolve(report);
@@ -231,6 +297,13 @@ export async function runResolveWorkflow(context: ProjectContext): Promise<void>
       `Vulnerable dependencies were found in ${apps.length} app(s). Run resolve in each:\n${apps.map((app) => `muraqib -p ${escapeControls(app)} resolve`).join("\n")}`,
       "One app at a time"
     );
+    process.exit(failed ? EXIT_SCANNER_FAILED : 0);
+  }
+  if (failed) process.exit(EXIT_SCANNER_FAILED);
+
+  // No app has a direct dependency to change, and a split project has no root package.json to build a graph from.
+  if (lookups.some((lookup) => lookup.manifest !== undefined)) {
+    noteNoPlans(report, incomplete.length === 0);
     process.exit(0);
   }
 
@@ -239,10 +312,7 @@ export async function runResolveWorkflow(context: ProjectContext): Promise<void>
   const plans = new ResolutionEngine(graph).generatePlans(report.findings);
 
   if (plans.length === 0) {
-    x.note(
-      "No resolvable dependency problems detected in the current project.",
-      "Clean Dependencies ✨"
-    );
+    noteNoPlans(report, incomplete.length === 0);
     process.exit(0);
   }
 
