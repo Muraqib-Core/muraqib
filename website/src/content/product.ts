@@ -66,8 +66,9 @@ export const DEFAULT_GUARDS: readonly GuardGroup[] = [
       },
       {
         name: "security-patterns-guard",
-        looksFor: "Disabled TLS, weak signing secrets, eval, shell and SQL built from request input",
-        severities: ["warning"],
+        looksFor:
+          "eval, shell and SQL built from request input; disabled TLS, weak signing secrets, SSRF, open redirects, XSS, weak password hashing, unsafe session cookies",
+        severities: ["error", "warning"],
       },
       {
         name: "env-docs-guard",
@@ -146,6 +147,7 @@ export const DEFAULT_GUARDS: readonly GuardGroup[] = [
 
 /** Source: README.md "What it checks" (opt-in or URL-based). */
 export const OPT_IN_GUARDS: readonly string[] = [
+  "sql-injection-guard",
   "bundle-budget-guard",
   "security-guard",
   "network-latency-guard",
@@ -157,9 +159,9 @@ export const OPT_IN_GUARDS: readonly string[] = [
 
 /** Source: README.md "Limitations" and "Positioning"; docs/limitations.md. */
 export const BOUNDARIES: readonly string[] = [
-  "Analysis is lexical (regex-based), not data flow: a value that reaches eval or SQL through another function or file is not seen.",
+  "Analysis is lexical (regex-based), not data flow: a value that reaches eval or SQL through another function or file is not seen. The opt-in sql-injection-guard follows request input to SQL within one file.",
   "Node.js, TypeScript and JavaScript only. Vue, Svelte and Angular templates are not analysed.",
-  "No precision or recall has been measured on real projects, so none is claimed.",
+  "How many real problems it misses has not been measured.",
   "It complements ESLint, CodeQL and npm audit. It does not replace them.",
 ];
 
@@ -201,7 +203,7 @@ export interface ExitCode {
 /** Exit codes of `muraqib audit`. Source: README.md "Exit codes", src/core/audit-exit-code.ts and src/shared/usage-error.ts. */
 export const EXIT_CODES: readonly ExitCode[] = [
   { code: "0", meaning: "No blocking findings. Warnings and info do not fail the run." },
-  { code: "1", meaning: "At least one finding at or above --fail-on (default error: critical or error)." },
+  { code: "1", meaning: "At least one finding at or above --fail-on (default error: critical or error), or a scan-layer finding that blocks." },
   { code: "2", meaning: "Usage error: an unknown option or command, or an invalid --fail-on value. Nothing is audited." },
   { code: "3", meaning: "A scanner failed, so the result is not reliable. Takes precedence over 1." },
   { code: "130", meaning: "Interactive mode (-i) cancelled." },

@@ -18,7 +18,9 @@ import {
 } from "../components/blocks";
 import { TerminalPreview } from "../components/TerminalPreview";
 import { BOUNDARIES, DEFAULT_GUARDS, PACKAGE } from "./product";
+import { FINDING_PAGES, PROJECT_PAGES } from "./guide-pages";
 import { CAPTURED_VERSION } from "./real-output";
+import { REFERENCE_PAGES } from "./reference-pages";
 import type { DocPage } from "./types";
 
 export const DOC_PAGES: readonly DocPage[] = [
@@ -46,7 +48,8 @@ export const DOC_PAGES: readonly DocPage[] = [
             <li>Twelve modules check the source, the dependencies, config and env files, Docker files and images.</li>
             <li>
               Their findings go into one report. Each has a severity, a file and line where one applies, and a
-              recommendation. The report is text by default; JSON, HTML, CSV and a Markdown scorecard are available.
+              recommendation. The report is text by default; <a href="#report-formats">other formats</a> are JSON, HTML,
+              SARIF, CSV and a Markdown scorecard.
             </li>
             <li>
               The exit code is <Code>1</Code> when a critical or error finding exists, and <Code>0</Code> otherwise, so
@@ -74,6 +77,13 @@ export const DOC_PAGES: readonly DocPage[] = [
             {BOUNDARIES.map((item) => (
               <li key={item}>{item}</li>
             ))}
+            <li>
+              It can report false positives, and no general rate is known. See how it was measured, on an older version, in{" "}
+              <a href={`${PACKAGE.repository}/blob/main/docs/validation.md`} target="_blank" rel="noreferrer">
+                real-project validation
+              </a>
+              .
+            </li>
           </ul>
         ),
       },
@@ -112,6 +122,8 @@ export const DOC_PAGES: readonly DocPage[] = [
           <>
             <p>Add it to a project as a dev dependency, or run it once without installing.</p>
             <InstallCard />
+            <p>In a pnpm project, use pnpm (add <Code>-w</Code> at a workspace root):</p>
+            <CodeBlock code="pnpm add -D @muraqib/core && pnpm exec muraqib audit" prompt />
           </>
         ),
       },
@@ -170,6 +182,9 @@ export const DOC_PAGES: readonly DocPage[] = [
             </li>
             <li>
               Add the audit to your pipeline with <a href="#ci">CI/CD integration</a>.
+            </li>
+            <li>
+              Too many findings on an existing project? Start with a <a href="#baseline">baseline</a>.
             </li>
           </ul>
         ),
@@ -256,6 +271,8 @@ export const DOC_PAGES: readonly DocPage[] = [
       },
     ],
   },
+  ...PROJECT_PAGES,
+  ...FINDING_PAGES,
   {
     id: "ci",
     group: "CI/CD",
@@ -281,6 +298,9 @@ export const DOC_PAGES: readonly DocPage[] = [
               Interactive output turns itself off in CI (<Code>CI=true</Code>), for piped output and for{" "}
               <Code>--json</Code>, so machine-readable output stays clean.
             </p>
+            <p>
+              On an existing project, add a <a href="#baseline">baseline</a> so that only new findings fail the step.
+            </p>
           </>
         ),
       },
@@ -291,12 +311,14 @@ export const DOC_PAGES: readonly DocPage[] = [
           <>
             <p>
               <Code>muraqib hook install</Code> adds a pre-commit block that scans only the lines you stage. It blocks
-              credentials that are almost certainly real; weaker matches are only reported.
+              credentials that are almost certainly real; weaker matches are only reported. Add Muraqib to the project
+              first (<Code>npm i -D @muraqib/core</Code>), or the hook has nothing to run.
             </p>
             <ul className="bullets">
               <li>
                 A false positive: add <Code>muraqib-ignore-secret</Code> to the line, or bypass once with{" "}
-                <Code>git commit --no-verify</Code>.
+                <Code>git commit --no-verify</Code>. In CI, a critical secret on such a line{" "}
+                <a href="#hide-findings">still fails the audit</a>.
               </li>
               <li>
                 The hook never traps you: when Muraqib itself cannot run, the commit goes through with a warning.
@@ -343,12 +365,11 @@ export const DOC_PAGES: readonly DocPage[] = [
       },
     ],
   },
+  ...REFERENCE_PAGES,
 ];
 
 /** Planned pages that are not written yet, shown in the sidebar as "Soon". */
 export const PLANNED: readonly { readonly group: string; readonly title: string }[] = [
-  { group: "Reference", title: "CLI options" },
-  { group: "Reference", title: "Configuration" },
   { group: "Reference", title: "Git hooks" },
   { group: "Reference", title: "muraqib-agent" },
   { group: "Reference", title: "Limitations" },
