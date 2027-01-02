@@ -28,8 +28,10 @@ interface Edit {
 
 /** True when the file gives the name `Buffer` to something that is not Node's. */
 function declaresOwnBuffer(api: typeof ts, file: ts.SourceFile): boolean {
+  // Every kind of node that can give something a name.
+  const declaring = [api.isImportSpecifier, api.isImportClause, api.isNamespaceImport, api.isImportEqualsDeclaration, api.isVariableDeclaration, api.isBindingElement, api.isParameter, api.isFunctionDeclaration, api.isFunctionExpression, api.isClassDeclaration, api.isClassExpression, api.isModuleDeclaration, api.isEnumDeclaration];
   const visit = (node: ts.Node): true | undefined => {
-    const name = api.isImportSpecifier(node) || api.isImportClause(node) || api.isNamespaceImport(node) || api.isVariableDeclaration(node) || api.isParameter(node) || api.isFunctionDeclaration(node) || api.isClassDeclaration(node) || api.isBindingElement(node) || api.isImportEqualsDeclaration(node) ? node.name : undefined;
+    const name = declaring.some((is) => is(node)) ? (node as ts.NamedDeclaration).name : undefined;
     if (name !== undefined && api.isIdentifier(name) && name.text === "Buffer") {
       let owner: ts.Node = node;
       while (!api.isImportDeclaration(owner) && !api.isSourceFile(owner)) owner = owner.parent;
@@ -56,16 +58,20 @@ function analyse(name: string, source: string, form: Form): Edit[] | string {
   if (declaresOwnBuffer(api, file)) return "the file has its own `Buffer`, which may not be Node's: change it by hand";
   const edits: Edit[] = [];
   let unknown: number | undefined;
+  let commented: number | undefined;
   const visit = (node: ts.Node): void => {
     const call = form === "new Buffer()" ? (api.isNewExpression(node) ? node : undefined) : api.isCallExpression(node) ? node : undefined;
     if (call !== undefined && api.isIdentifier(call.expression) && call.expression.text === "Buffer") {
       const text = replacementFor(api, call.arguments ?? []);
-      if (text === undefined || call.typeArguments !== undefined) unknown ??= file.getLineAndCharacterOfPosition(call.getStart(file)).line + 1;
+      const line = file.getLineAndCharacterOfPosition(call.getStart(file)).line + 1;
+      if (/\/[/*]/.test(source.slice(call.getStart(file), call.expression.end))) commented ??= line;
+      else if (text === undefined || call.typeArguments !== undefined) unknown ??= line;
       else edits.push({ start: call.getStart(file), end: call.expression.end, text });
     }
     api.forEachChild(node, visit);
   };
   visit(file);
+  if (commented !== undefined) return `the ${form} call on line ${commented} has a comment inside it, which the rewrite would drop: change the file by hand`;
   if (unknown !== undefined) return `the argument of ${form} on line ${unknown} is not a string or number literal, so Buffer.from and Buffer.alloc cannot be told apart: change the file by hand`;
   return edits.length > 0 ? edits : `no ${form} call could be located in the parsed file: change it by hand`;
 }

@@ -58,6 +58,7 @@ function findEffect(name: string, source: string, line: number): Effect | string
   if (callback.modifiers?.some((m) => m.kind === api.SyntaxKind.AsyncKeyword) !== true) return "the callback is not async";
   if (callback.parameters.length > 0 || callback.asteriskToken !== undefined || (api.isFunctionExpression(callback) && callback.name !== undefined)) return "the callback has parameters, a name or is a generator: change it by hand";
   if (!api.isBlock(callback.body)) return "the callback is a single expression, whose value it returns: change it by hand";
+  if (callback.typeParameters !== undefined || /\/[/*]/.test(source.slice(callback.getStart(file), callback.body.getStart(file)))) return "the callback's signature has type parameters or a comment, which the rewrite would drop: change it by hand";
   const why = blocker(api, callback, callback.body);
   return why === undefined ? { callback, body: callback.body, file } : `${why}: change it by hand`;
 }
@@ -85,7 +86,9 @@ function rewrite(source: string, effect: Effect, typed: boolean, log: ConsoleMet
   const close = body.end - 1;
   const inner = source.slice(open + 1, close);
   const multiline = inner.includes("\n");
-  const outer = indentOf(source, multiline ? close : callback.getStart(file));
+  // The closing brace gives the indentation only when it has its own line.
+  const ownLine = source.slice(source.lastIndexOf("\n", close - 1) + 1, close).trim() === "";
+  const outer = indentOf(source, multiline && ownLine ? close : callback.getStart(file));
   const first = multiline ? /\n([ \t]*)\S/.exec(inner)?.[1] : undefined;
   const unit = first !== undefined && first.length > outer.length && first.startsWith(outer) ? first.slice(outer.length) : "  ";
   const protectedLine = literalLines(effect);
@@ -97,9 +100,10 @@ function rewrite(source: string, effect: Effect, typed: boolean, log: ConsoleMet
       offset += text.length + 1;
       return index === 0 || text.trim() === "" || protectedLine(start) ? text : unit + text;
     });
-    // The last segment is the indentation in front of the closing brace.
-    lines[lines.length - 1] = "";
-    moved = lines.join("\n");
+    // The last segment is normally the indentation in front of the closing brace. When it holds code, the code stays.
+    const last = lines[lines.length - 1] ?? "";
+    if (last.trim() === "") lines[lines.length - 1] = "";
+    moved = last.trim() === "" ? lines.join("\n") : `${lines.join("\n").trimEnd()}${eol}`;
   } else {
     moved = inner.trim() === "" ? eol : `${eol}${outer}${unit}${unit}${inner.trim()}${eol}`;
   }

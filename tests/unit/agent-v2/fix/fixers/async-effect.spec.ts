@@ -24,11 +24,47 @@ describe("async effect fixer", () => {
     );
   });
 
+  test("takes the indentation from the effect's line when the closing brace shares a line with code", () => {
+    expect(run("  useEffect(async () => {\n    await a(); }, []);\n")).toBe(
+      "  useEffect(() => {\n    const runEffect = async () => {\n      await a();\n    };\n    runEffect().catch((error: unknown) => { console.error(error); });\n  }, []);\n"
+    );
+  });
+
   test("keeps CRLF, deeper indentation and the text of a multi-line template", () => {
     const out = run("function C() {\r\n    useEffect(async () => {\r\n        log(`a\r\nb`);\r\n    }, []);\r\n}\r\n", 2);
     expect(out).toContain("        const runEffect = async () => {\r\n            log(`a\r\nb`);\r\n        };\r\n");
     expect(out.replace(/\r\n/g, "")).not.toContain("\n");
     expect(parses(out)).toBe(true);
+  });
+
+  // Behaviour, not text: the code is run before and after, and must make the same calls in the same order.
+  test.each([
+    ["one line", "{ await log('a'); await log('b'); }"],
+    ["the closing brace after the last statement", "{\n  await log('a'); }"],
+    ["several statements and a trailing brace", "{\n  await log('a');\n  await log('b'); }"],
+    ["code on the first line", "{ await log('a');\n  await log('b');\n}"],
+    ["a comment on the first line", "{ await log('a') // last\n}"],
+    ["a multi-line template before the brace", "{\n  await log(`a\n  b`); }"],
+    ["a string continued over lines", "{\n  await log('a\\\n   b');\n}"],
+    ["a bare return", "{\n  if (log) { await log('a'); return; }\n  await log('b'); }"],
+    ["a throw", "{\n  await log('a');\n  throw new Error('x'); }"],
+    ["CRLF", "{\r\n  await log('a');\r\n  await log(`b\r\nc`); }"],
+  ])("behaves the same after the rewrite: %s", async (_name, body) => {
+    const source = `useEffect(async () => ${body}, []);\n`;
+    const calls = async (code: string): Promise<string[]> => {
+      const seen: string[] = [];
+      const js = ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+      const effect = (callback: () => unknown): void => {
+        Promise.resolve(callback()).catch(() => seen.push("caught"));
+      };
+      new Function("useEffect", "log", "console", js)(effect, async (value: string) => seen.push(value), { error: () => seen.push("caught") });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return seen;
+    };
+    const before = await calls(source);
+    const out = run(source);
+    expect(before.length).toBeGreaterThan(0);
+    expect(await calls(out)).toEqual(before);
   });
 
   test.each([
@@ -56,6 +92,9 @@ describe("async effect fixer", () => {
     ["the inner name in use", "useEffect(async () => { await runEffect(); }, []);"],
     ["two effects on the line", "useEffect(async () => {}); useEffect(async () => {});"],
     ["no longer async", "useEffect(() => {}, []);"],
+    ["a comment before the parameters", "useEffect(async /* keep */ () => { await a(); }, []);"],
+    ["a comment before the arrow", "useEffect(async () /* keep */ => { await a(); }, []);"],
+    ["type parameters", "useEffect(async <T,>() => { await a(); }, []);"],
   ])("leaves %s", (_name, source) => {
     expect(run(source)).toMatch(/^skip: /);
   });

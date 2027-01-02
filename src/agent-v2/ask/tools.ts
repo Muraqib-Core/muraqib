@@ -90,6 +90,8 @@ export class AskTools {
   private readonly proposals = new Map<string, Proposal>();
   private readonly ledger = new Map<string, Entry>();
   private branch: string | undefined;
+  /** The test result of the last apply that ran the tests: it speaks for the project as it is now. */
+  private lastGate: FixSessionResult["testGate"];
 
   constructor(private readonly context: ToolContext) {
     this.fixers = context.fixers ?? DEFAULT_FIXERS;
@@ -175,10 +177,13 @@ export class AskTools {
         return made.ok;
       },
     });
+    const outcome = result.outcomes[0];
+    // Recorded before any error is raised: a fix that was written must show in the report even if the session then failed.
+    this.ledger.set(proposal.issueId, { ...entry, outcome, result, before });
+    // A run that could not judge (skipped) does not take back what an earlier run found.
+    if (result.testGate !== undefined && result.testGate.state !== "skipped") this.lastGate = result.testGate;
     if (!result.ok) throw new ToolError(result.error ?? "the fix could not be applied");
     if (branchProblem !== undefined) throw new ToolError(`Cannot apply: ${branchProblem}`);
-    const outcome = result.outcomes[0];
-    this.ledger.set(proposal.issueId, { ...entry, outcome, result, before });
     const verdict = judge({ outcome, testGate: result.testGate, stillReported: await this.stillReported(before) });
     return { state: verdict.state, reasons: verdict.reasons, branch: this.branch };
   }
@@ -204,7 +209,9 @@ export class AskTools {
     const entries: ReportEntry[] = [];
     for (const [issueId, entry] of this.ledger) {
       const stillReported = entry.outcome?.status === "applied" ? await this.stillReported(entry.before) : undefined;
-      const verdict = judge({ outcome: entry.outcome, testGate: entry.result?.testGate, stillReported });
+      // Tests that fail after a later fix take back what was said about the earlier ones.
+      const testGate = this.lastGate?.state === "failed" && entry.outcome?.status === "applied" ? this.lastGate : entry.result?.testGate;
+      const verdict = judge({ outcome: entry.outcome, testGate, stillReported });
       entries.push({ ...verdict, issueId, title: entry.fixTitle, file: entry.step.file, line: entry.step.line });
     }
     return entries;

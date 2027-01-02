@@ -30,6 +30,11 @@ describe("deprecated Buffer fixer", () => {
     expect(run('Buffer("a"); new Buffer("b");', "Buffer()")).toBe('Buffer.from("a"); new Buffer("b");');
   });
 
+  test.each(['"hello"', '"aGVsbG8=", "base64"', '"00ff", "hex"', '""', "0", "16", "0x10"])("builds the same bytes as the old constructor for (%s)", (args) => {
+    const bytes = (code: string): unknown => new Function("Buffer", `return [...${code}]`)(Buffer);
+    expect(bytes(run(`new Buffer(${args})`))).toEqual(bytes(`new Buffer(${args})`));
+  });
+
   test("a .js file gets no TypeScript", () => {
     expect(run('module.exports = new Buffer("a");', "new Buffer()", "src/a.js")).toBe('module.exports = Buffer.from("a");');
   });
@@ -48,6 +53,11 @@ describe("deprecated Buffer fixer", () => {
     'import { Buffer } from "safe-buffer";\nnew Buffer("a");',
     'import Buffer from "./mine";\nnew Buffer("a");',
     'function f(Buffer) { return new Buffer("a"); }',
+    'namespace Buffer {}\nnew Buffer("a");',
+    'enum Buffer {}\nnew Buffer("a");',
+    'const C = class Buffer { f() { return new Buffer("a"); } };',
+    'const a = new /* why */ Buffer("a");',
+    "new Buffer(...xs);",
   ])("leaves %j", (source) => {
     expect(run(source)).toMatch(/^skip: /);
   });

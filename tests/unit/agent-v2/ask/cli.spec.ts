@@ -27,6 +27,28 @@ describe("muraqib-agent ask", () => {
     expect(await runAskCli(args, io())).toBe(2);
   });
 
+  test("help, a flag without its value, and a model that cannot be created", async () => {
+    const help = io();
+    expect(await runAskCli(["--help"], help)).toBe(0);
+    expect(help.text()).toContain("Usage: muraqib-agent ask");
+    expect(await runAskCli(["a", "--trace"], io())).toBe(2);
+    const broken = io({ createModel: async () => Promise.reject(new Error("package not installed")) });
+    expect(await runAskCli(["a"], broken)).toBe(1);
+    expect(broken.text()).toContain("package not installed");
+  });
+
+  test("a failed model request and the turn limit are said plainly and exit 1", async () => {
+    const root = gitProject();
+    const trace = (): string => join(tmp("ask-cli-"), "t.jsonl");
+    const failing = io({ createModel: async () => ({ next: async () => Promise.reject(new Error("boom")) }) });
+    expect(await runAskCli(["a", "--project", root, "--trace", trace()], failing)).toBe(1);
+    expect(failing.text()).toContain("The model request failed");
+    const endless = io();
+    expect(await runAskCli(["a", "--project", root, "--max-turns", "1", "--trace", trace()], endless)).toBe(1);
+    expect(endless.text()).toContain("Stopped at the limit");
+    expect(endless.text()).toContain("Nothing was fixed");
+  }, 120_000);
+
   test("with no terminal nothing is written, whatever the model claims", async () => {
     const root = gitProject();
     const before = hashTree(root);

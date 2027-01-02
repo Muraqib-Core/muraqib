@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
 import { AskTools, TOOL_SPECS, type ToolContext } from "../../../../src/agent-v2/ask/tools.js";
-import { hashTree, put } from "../fix/helpers.js";
+import { hashTree, put, tmp } from "../fix/helpers.js";
 import { branchOf, gitProject } from "./project.js";
 
 const TIMEOUT = 120_000;
@@ -97,6 +97,24 @@ describe("the three tools", () => {
     const { findings } = (await tools.run("audit", {})) as { findings: (Finding & { file?: string })[] };
     await expect(tools.run("propose_fix", { issueId: findings.find((f) => !f.autoFixable)?.issueId })).rejects.toThrow("left to a person");
     await expect(tools.run("propose_fix", { issueId: findings.find((f) => f.autoFixable && f.file === "src/b.ts")?.issueId })).rejects.toThrow("has to decide");
+  }, TIMEOUT);
+
+  test("an unknown proposal and a second apply of the same one are refused", async () => {
+    const tools = toolsFor(gitProject(), async () => true);
+    await expect(tools.run("apply_fix", { proposalId: "p9" })).rejects.toThrow("Unknown proposalId");
+    const proposalId = await proposeFirst(tools);
+    await tools.run("apply_fix", { proposalId });
+    await expect(tools.run("apply_fix", { proposalId })).rejects.toThrow("already applied");
+  }, TIMEOUT);
+
+  test("a project that is not a git repository is never written", async () => {
+    const root = tmp("agent-v2-nogit-");
+    put(root, "package.json", JSON.stringify({ name: "nogit", version: "1.0.0" }));
+    put(root, "src/a.ts", "async function f(): Promise<void> {}\nexport async function g(): Promise<void> {\n  f();\n}\n");
+    const before = hashTree(root);
+    const tools = toolsFor(root, async () => true);
+    await expect(tools.run("apply_fix", { proposalId: await proposeFirst(tools) })).rejects.toThrow("Cannot apply");
+    expect(hashTree(root)).toBe(before);
   }, TIMEOUT);
 
   test.each([
