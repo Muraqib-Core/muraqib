@@ -4,6 +4,10 @@ import type { ExplainLang } from "./config.js";
 /** Deterministic explanations used when no LLM is available. Same plan, no key needed. */
 const TEMPLATES: Record<ExplainLang, Record<FixClass, string>> = {
   en: {
+    "deprecated-buffer":
+      "The Buffer() constructor is deprecated because what it does depends on the type of its argument. Use Buffer.from() for data and Buffer.alloc() for a size.",
+    "async-effect":
+      "An effect callback must return nothing or a cleanup, but an async one returns a Promise. Move the async work into a function inside the effect and handle its errors.",
     "floating-promise":
       "A promise is started but never awaited, so failures are silently lost. Add `await` (or `.catch()`) so errors are handled. In a callback that is not async, such as an effect or an event handler, `await` is a syntax error: write `void call()` there instead.",
     "hardcoded-secret":
@@ -19,6 +23,10 @@ const TEMPLATES: Record<ExplainLang, Record<FixClass, string>> = {
     manual: "Muraqib has no automatic fix for this one. Follow the recommendation in the audit report.",
   },
   ar: {
+    "deprecated-buffer":
+      "مُنشئ Buffer() مهمل لأن سلوكه يتغير حسب نوع القيمة. استخدم Buffer.from() للبيانات و Buffer.alloc() للحجم.",
+    "async-effect":
+      "دالة الـ effect يجب ألا ترجّع شيئاً أو ترجّع دالة تنظيف، والدالة async ترجّع Promise. انقل العمل غير المتزامن إلى دالة داخلها وعالج أخطاءها.",
     "floating-promise":
       "تم بدء promise بدون await، فأي فشل فيها يضيع بصمت. أضف `await` أو `.catch()` حتى تُعالَج الأخطاء. داخل callback غير async، مثل effect أو معالج حدث، يكون `await` خطأً في الصياغة: اكتب `void call()` بدلاً منه.",
     "hardcoded-secret":

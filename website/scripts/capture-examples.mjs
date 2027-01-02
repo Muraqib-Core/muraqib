@@ -15,6 +15,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
 const cli = process.argv[2] && resolve(process.argv[2]);
@@ -59,6 +60,22 @@ function excerpt(lines, from, to) {
   return lines.slice(start, start + length + 1).join("\n");
 }
 
+/** Node gives up on an address after 250 ms, which a slow connection to OSV can need. Changes no output. */
+const PATIENT = { NODE_OPTIONS: "--network-family-autoselection-attempt-timeout=5000" };
+
+/** Runs `muraqib resolve`, which exits 3 when OSV does not answer: tried again until it does, up to five times. */
+function resolveOnline(name, expected) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const lines = run(name, "muraqib resolve", 0, PATIENT);
+      excerpt(lines, expected);
+      return lines;
+    } catch (error) {
+      if (attempt === 5) throw error;
+    }
+  }
+}
+
 const examples = {};
 function example(id, name, command, exitCode, cut, env) {
   examples[id] = { command, output: cut(run(name, command, exitCode, env)), exitCode };
@@ -84,6 +101,22 @@ try {
   });
   example("monorepoNotice", "monorepo", "muraqib audit", 0, (lines) => excerpt(lines, /not checked by/));
   example("monorepoPackage", "monorepo", "muraqib audit -p packages/a --modules compatibility --quiet", 1, (lines) => lines.join("\n").trimEnd());
+  example("workspacesRun", "monorepo", "muraqib audit --workspaces --quiet", 1, (lines) => lines.join("\n").trimEnd());
+  // Backs the sentences on the site: the line disappears, and the option changes nothing without nested packages to add.
+  if (run("monorepo", "muraqib audit --workspaces", 1).some((line) => line.includes("not checked by"))) throw new Error("--workspaces left a package unchecked");
+  const findings = (name, command, exitCode) => JSON.stringify(Object.values(JSON.parse(run(name, command, exitCode).join("\n")).modules).map((module) => module.issues));
+  for (const [name, exitCode] of [["split", 1], ["monorepo/packages/b", 0]]) {
+    if (findings(name, "muraqib audit --json", exitCode) !== findings(name, "muraqib audit --json --workspaces", exitCode)) throw new Error(`--workspaces changed ${name}`);
+  }
+  // Backs the baseline page: without the option, both commands drop what was accepted in the packages.
+  const shared = "muraqib audit --workspaces --baseline .muraqib-baseline.json";
+  for (const drop of ["muraqib audit --baseline .muraqib-baseline.json --prune", "muraqib audit --update-baseline"]) {
+    run("monorepo", "muraqib audit --workspaces --update-baseline", 0);
+    run("monorepo", shared, 0);
+    run("monorepo", drop, 0);
+    run("monorepo", shared, 1);
+  }
+  rmSync(join(base, "monorepo/.muraqib-baseline.json"));
   // Backs the sentence on the site: a full audit of one package asks for files that are at the root.
   const full = run("monorepo", "muraqib audit -p packages/a", 1);
   excerpt(full, /\[error\] Configuration Issue: tsconfig\.json/);
@@ -109,12 +142,39 @@ try {
   const demo = resolve(import.meta.dirname, "../../examples/demo-app");
   cpSync(demo, join(base, "demo-app"), { recursive: true });
   example("jsonSummary", "demo-app", "muraqib audit --json", 1, (lines) => excerpt(lines, /"summary"/, /\}/));
-  // In 1.11.0 `resolve` says "Clean Dependencies" when the OSV lookup fails, so the run is repeated until OSV answers.
-  let plan = [];
-  for (let attempt = 0; attempt < 5 && !plan.some((line) => line.startsWith("Resolution Candidate")); attempt++) plan = run("demo-app", "muraqib resolve", 0);
+  const plan = resolveOnline("demo-app", /^Resolution Candidate/);
   const resolved = (from, to) => ({ command: "muraqib resolve", output: excerpt(plan, from, to), exitCode: 0 });
   examples.resolvePlan = resolved(/^Resolution Candidate/, /^Reason/);
   examples.resolveNoTerminal = resolved(/Not an interactive terminal/, /approve/);
+
+  // mkdirp is fine, and brings in a minimist with known vulnerabilities that only mkdirp can replace.
+  project("indirect", {
+    "package.json": json({ name: "example", version: "1.0.0", ...clean, dependencies: { mkdirp: "0.5.1" } }),
+    "package-lock.json": json({
+      name: "example",
+      version: "1.0.0",
+      lockfileVersion: 3,
+      packages: {
+        "": { name: "example", version: "1.0.0", dependencies: { mkdirp: "0.5.1" } },
+        "node_modules/mkdirp": { version: "0.5.1", dependencies: { minimist: "0.0.8" } },
+        "node_modules/minimist": { version: "0.0.8" },
+      },
+    }),
+  });
+  const none = resolveOnline("indirect", /No Resolution Available/);
+  examples.resolveNone = { command: "muraqib resolve", output: excerpt(none, /No Resolution Available/, /╯/), exitCode: 0 };
+
+  // A real run without a network: every host name lookup of the CLI fails, as it does offline.
+  const offline = join(base, "offline.mjs");
+  writeFileSync(
+    offline,
+    `import dns from "node:dns";
+import { syncBuiltinESMExports } from "node:module";
+dns.lookup = (host, options, callback) => (callback ?? options)(Object.assign(new Error("getaddrinfo ENOTFOUND " + host), { code: "ENOTFOUND", hostname: host }));
+syncBuiltinESMExports();
+`,
+  );
+  example("resolveOffline", "demo-app", "muraqib resolve", 3, (lines) => excerpt(lines, /could not be checked/, /node-fetch/), { NODE_OPTIONS: `--import ${pathToFileURL(offline).href}` });
 
   example("baselineWrite", "demo-app", "muraqib audit --update-baseline", 0, (lines) => excerpt(lines, /Baseline written/));
   const baseline = "muraqib audit --baseline .muraqib-baseline.json";

@@ -26,9 +26,9 @@ describe("backend-config project", () => {
 });
 
 describe("planted projects", () => {
-  test("there are eight projects with the planted counts", () => {
+  test("there are nine projects with the planted counts", () => {
     const projects = buildEvalProjects();
-    expect(projects.map((p) => p.id)).toEqual(["api-basic", "worker-partial", "tricky", "react-app", "promise-chains", "env-files", "client-secrets", "backend-config"]);
+    expect(projects.map((p) => p.id)).toEqual(["api-basic", "worker-partial", "tricky", "react-app", "promise-chains", "env-files", "client-secrets", "backend-config", "modern-apis"]);
 
     const a = find("api-basic");
     expect(a.problems).toHaveLength(16);
@@ -82,8 +82,8 @@ describe("planted projects", () => {
 
   test("every planted secret is generated at run time and is present in the files", () => {
     for (const project of buildEvalProjects()) {
-      // a project without secret problems (the React one) has no secrets
-      if (project.problems.every((p) => p.kind === "floating-promise")) expect(project.secrets).toEqual([]);
+      // a project without secret problems (the promise-chain and modern-API ones) has no secrets
+      if (project.problems.every((p) => p.kind === "floating-promise" || p.kind === "deprecated-buffer" || p.kind === "react-async-effect")) expect(project.secrets).toEqual([]);
       else expect(project.secrets.length).toBeGreaterThan(0);
       for (const secret of project.secrets) {
         expect([...project.files.values()].some((text) => text.includes(secret))).toBe(true);
@@ -102,7 +102,7 @@ describe("planted projects", () => {
 });
 
 describe("the react-app project", () => {
-  test("has a fixable .tsx case, two callbacks that stay manual, a .jsx pair, an async effect and a public secret that stay manual", () => {
+  test("has a fixable .tsx case, two callbacks that stay manual, a .jsx pair, a fixable async effect and a public secret that stays manual", () => {
     const react = buildEvalProjects().find((p) => p.id === "react-app");
     expect(react?.problems.map((p) => [p.id, p.expected])).toEqual([
       ["d-fp-tsx-async-helper", "fix"],
@@ -110,7 +110,7 @@ describe("the react-app project", () => {
       ["d-fp-jsx-handler", "skip"],
       ["d-fp-jsx-async", "fix"],
       ["d-fp-jsx-plain", "decision"],
-      ["d-react-async-effect", "skip"],
+      ["d-react-async-effect", "fix"],
       ["d-public-env-secret", "skip"],
       ["d-sec-weak-secret", "skip"],
       ["d-sec-tls-disabled", "skip"],

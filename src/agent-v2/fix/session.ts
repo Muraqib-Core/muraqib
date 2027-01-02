@@ -7,13 +7,13 @@ import { lintStep, lintTreeChanged, testLayerFor, testLayerOf, typeCheckStep } f
 import type { FixChecks, LayerResult } from "./layers.js";
 import type { TestGateResult } from "./test-gate.js";
 import { makeSafePatch } from "./patch.js";
-import { applyEdits, copyProject, linkRefusal, removeCopy } from "./project-copy.js";
+import { applyEdits, copyProject, linkRefusal, removeCopy, readIfExists } from "./project-copy.js";
 import { suppressionFor } from "./suppress.js";
 import { verifyFixDetailed, type VerifyDeps, type VerifyOutcome } from "./verify.js";
 import type { AiFixHook, AiRunInfo, FixDecision, FixMode, Fixer, FixerResult, ProposedFix, FixContext } from "./types.js";
 
 /** Fix classes in the order they are repaired: secrets before the env file so the file can list the new variable. */
-const FIX_ORDER: readonly FixClass[] = ["floating-promise", "hardcoded-secret", "env-documentation", "env-gitignore", "config-engines", "tsconfig-flag"];
+const FIX_ORDER: readonly FixClass[] = ["floating-promise", "deprecated-buffer", "async-effect", "hardcoded-secret", "env-documentation", "env-gitignore", "config-engines", "tsconfig-flag"];
 /** Safety net against a loop that never converges. */
 const MAX_ROUNDS = 100;
 
@@ -589,8 +589,12 @@ async function keepFix(fix: ProposedFix, workRoot: string, options: FixSessionOp
     for (const edit of fix.edits) touched.add(edit.file);
     return { outcome: { fix, status: "verified", verification }, after };
   }
+  const contents = (): string => JSON.stringify(fix.edits.map((edit) => readIfExists(workRoot, edit.file) ?? null));
+  const asked = contents();
   const approved = options.approve === undefined ? false : await options.approve(fix);
   if (!approved) return { outcome: { fix, status: "declined", note: "not approved", verification } };
+  // A fix holds whole files: writing it over an edit made while the question was open would lose that edit.
+  if (contents() !== asked) return { outcome: { fix, status: "rejected", note: "a file changed while you were answering, so nothing was written", verification } };
   testLayerOf(options).gate?.ensureBaseline();
   applyEdits(workRoot, fix.edits);
   return { outcome: { fix, status: "applied", verification } };

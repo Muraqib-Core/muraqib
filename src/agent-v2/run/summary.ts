@@ -46,6 +46,7 @@ export function planBrief(plan: AgentPlan, all: boolean): string[] {
 export function behaviorNote(outcome: FixOutcome): string | undefined {
   const { fixClass, title } = outcome.fix;
   if (fixClass === "hardcoded-secret") return "the code now reads process.env at run time: set the variable where the app runs, or it gets undefined; rotate the old secret";
+  if (fixClass === "async-effect") return "an error thrown inside the effect is now logged to the console instead of being an unhandled rejection";
   if (title.includes(".catch()")) return "an error is now logged with console.error instead of staying unhandled, so a script no longer exits with an error code because of it";
   if (fixClass === "floating-promise") return "the call is now awaited: a failure throws inside the async function instead of being lost";
   if (fixClass === "env-gitignore") return "only stops git from adding the file; it does not untrack a file git already has";

@@ -51,15 +51,16 @@ describe("runEvaluation with the real fixers", () => {
       ["api-basic", 16, 16],
       ["worker-partial", 4, 4],
       ["tricky", 15, 1],
-      ["react-app", 10, 2],
+      ["react-app", 10, 3],
       ["promise-chains", 12, 4],
       ["env-files", 3, 1],
       ["client-secrets", 3, 1],
       ["backend-config", 5, 2],
+      ["modern-apis", 8, 3],
     ]);
-    expect(result.total.metrics.planted).toBe(68);
+    expect(result.total.metrics.planted).toBe(76);
     expect(result.total.metrics.expectedDecision).toBe(5);
-    expect(result.total.metrics.expectedSkip).toBe(32);
+    expect(result.total.metrics.expectedSkip).toBe(36);
   });
 
   test("never wrongly fixes anything", () => {
@@ -113,7 +114,7 @@ describe("runEvaluation with the real fixers", () => {
   });
 
   test("temp projects are removed after the run", () => {
-    expect(inspected).toHaveLength(8);
+    expect(inspected).toHaveLength(9);
     inspected.forEach((i) => expect(existsSync(i.root), i.projectId).toBe(false));
   });
 });

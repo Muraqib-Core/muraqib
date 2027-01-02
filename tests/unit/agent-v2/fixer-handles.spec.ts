@@ -29,6 +29,8 @@ const CODES = [
 const TITLED: AgentIssue[] = [
   { ...mk("config-guard", "CONFIG_MISSING_CONFIG"), title: "Configuration Issue: package.json › engines.node", file: "package.json" },
   { ...mk("config-guard", "CONFIG_UNSAFE_SETTING"), title: "Configuration Issue: tsconfig.json › noImplicitAny", file: "tsconfig.json" },
+  { ...mk("dependency-guard", "DEPENDENCY_DEPRECATED_API"), message: "Deprecated API usage in src/a.ts: new Buffer() -> Use Buffer.from()" },
+  mk("react-guard", "REACT_ASYNC_EFFECT"),
 ];
 
 describe("fixers declare what they handle", () => {

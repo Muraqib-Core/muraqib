@@ -8,7 +8,7 @@
  * never adjusted to match what they do).
  */
 
-export type ProblemKind = "floating-promise" | "hardcoded-secret" | "env-documentation" | "react-async-effect" | "public-env-secret" | "security-pattern" | "env-gitignore" | "config-engines" | "tsconfig-flag";
+export type ProblemKind = "floating-promise" | "deprecated-buffer" | "hardcoded-secret" | "env-documentation" | "react-async-effect" | "public-env-secret" | "security-pattern" | "env-gitignore" | "config-engines" | "tsconfig-flag";
 
 /** `fix`: the file must end up repaired. `decision`: the fixer must ask. `skip`: the fixer must leave it alone. */
 export type ExpectedOutcome = "fix" | "decision" | "skip";
@@ -469,7 +469,7 @@ function projectD(): EvalProject {
   });
   return {
     id: "react-app",
-    description: "A React app: an await in an async helper, hook and handler callbacks left manual, an async effect, a public secret variable and insecure server patterns left manual, and a .jsx file that must stay plain JavaScript",
+    description: "A React app: an await in an async helper, hook and handler callbacks left manual, an async effect that is rewritten, a public secret variable and insecure server patterns left manual, and a .jsx file that must stay plain JavaScript",
     files,
     secrets: [publicSecret],
     problems: [
@@ -478,7 +478,7 @@ function projectD(): EvalProject {
       unchanged("d-fp-jsx-handler", "floating-promise", "skip", "src/LikeButton.tsx", "        fetch(`/api/like/${id}`);", "floating fetch in a JSX prop handler: must stay manual"),
       floatingFix("d-fp-jsx-async", "src/sync.jsx", "  fetch(url);", "floating fetch in an async function of a .jsx file: add await, no TypeScript syntax"),
       unchanged("d-fp-jsx-plain", "floating-promise", "decision", "src/sync.jsx", "  fetch(`${url}/warm`);", "floating fetch in a plain function of a .jsx file: must ask (only the async choice is offered, a .catch fix needs TypeScript)"),
-      unchanged("d-react-async-effect", "react-async-effect", "skip", "src/Feed.tsx", "  useEffect(async () => {", "async useEffect callback: the agent has no fixer for it, must stay manual and untouched"),
+      problem({ id: "d-react-async-effect", kind: "react-async-effect", expected: "fix", file: "src/Feed.tsx", description: "async useEffect callback that returns nothing: move the work into a function inside the effect and catch its errors", check: (final) => hasLines(final.get("src/Feed.tsx"), "  useEffect(() => {\n    const runEffect = async () => {") && hasLines(final.get("src/Feed.tsx"), "    runEffect().catch((error: unknown) => { console.error(error); });\n  }, [id]);") }),
       unchanged("d-public-env-secret", "public-env-secret", "skip", ".env.local", `NEXT_PUBLIC_STRIPE_SECRET_KEY=${publicSecret}`, "secret-named NEXT_PUBLIC_ variable in .env.local: the value is public once bundled, must stay manual (the agent never rewrites an env file)"),
       unchanged("d-sec-weak-secret", "security-pattern", "skip", "src/server.js", 'const jwtSecret = process.env.JWT_SECRET || "dev-secret";', "weak literal fallback for a signing secret: a person must choose the secret, must stay manual and untouched"),
       unchanged("d-sec-tls-disabled", "security-pattern", "skip", "src/server.js", "const agent = new https.Agent({ rejectUnauthorized: false });", "TLS verification disabled: must stay manual and untouched"),
@@ -733,10 +733,56 @@ function projectH(): EvalProject {
 }
 
 /**
+ * The deprecated `Buffer` constructor and `async` effect callbacks: the shapes that are rewritten, and the shapes
+ * that must stay as written because the argument's type or the returned value would have to be guessed.
+ */
+function projectI(): EvalProject {
+  const effect = (name: string, body: readonly string[]): string => [`import { useEffect } from "react";`, "", `export function ${name}({ id }: { id: string }): null {`, "  useEffect(async () => {", ...body, "  }, [id]);", "  return null;", "}", ""].join("\n");
+  const files = tree({
+    "package.json": PACKAGE_JSON,
+    "src/encode.ts": 'export const greeting = new Buffer("hello");\n',
+    "src/sizes.ts": "export const block = Buffer(16);\n",
+    "src/unknown.ts": "export const wrap = (input: string): unknown => new Buffer(input);\n",
+    "src/mixed.ts": 'export const head = new Buffer("a");\nexport const rest = (size: number): unknown => new Buffer(size);\n',
+    "src/own.ts": "declare class Buffer {\n  constructor(name: string);\n}\nexport const queue = new Buffer(\"jobs\");\n",
+    "src/Banner.tsx": effect("Banner", ["    const res = await fetch(`/api/banner/${id}`);", "    document.title = `banner", "${await res.text()}`;"]),
+    "src/Cleanup.tsx": effect("Cleanup", ["    const socket = await open(id);", "    return () => socket.close();"]),
+    "src/Value.tsx": effect("Value", ["    if (!id) return null;", "    await fetch(`/api/value/${id}`);"]),
+  });
+  const kept = (id: string, kind: ProblemKind, file: string, description: string): PlantedProblem => problem({ id, kind, expected: "skip", file, description, check: (final, original) => final.get(file) === original.get(file) });
+  return {
+    id: "modern-apis",
+    description: "The deprecated Buffer constructor and async React effects: literal arguments and effects that return nothing are rewritten, everything that would need a guess is left as written.",
+    files,
+    secrets: [],
+    problems: [
+      problem({ id: "i-buffer-from", kind: "deprecated-buffer", expected: "fix", file: "src/encode.ts", description: "new Buffer of a string literal: Buffer.from", check: (final) => hasLines(final.get("src/encode.ts"), 'export const greeting = Buffer.from("hello");') }),
+      problem({ id: "i-buffer-alloc", kind: "deprecated-buffer", expected: "fix", file: "src/sizes.ts", description: "Buffer called with a number literal: Buffer.alloc", check: (final) => hasLines(final.get("src/sizes.ts"), "export const block = Buffer.alloc(16);") }),
+      kept("i-buffer-variable", "deprecated-buffer", "src/unknown.ts", "the argument is a variable: its type is not known"),
+      kept("i-buffer-mixed", "deprecated-buffer", "src/mixed.ts", "one literal and one variable call: the file is left whole"),
+      kept("i-buffer-own", "deprecated-buffer", "src/own.ts", "the file declares its own Buffer"),
+      problem({
+        id: "i-effect-plain",
+        kind: "react-async-effect",
+        expected: "fix",
+        file: "src/Banner.tsx",
+        description: "an async effect that returns nothing: sync callback, inner function, .catch; the multi-line template keeps its text",
+        check: (final) => {
+          const text = final.get("src/Banner.tsx");
+          return hasLines(text, "  useEffect(() => {\n    const runEffect = async () => {") && hasLines(text, "    runEffect().catch((error: unknown) => { console.error(error); });\n  }, [id]);") && hasLines(text, "      document.title = `banner\n${await res.text()}`;");
+        },
+      }),
+      kept("i-effect-cleanup", "react-async-effect", "src/Cleanup.tsx", "the async effect returns a cleanup"),
+      kept("i-effect-value", "react-async-effect", "src/Value.tsx", "the async effect returns a value"),
+    ],
+  };
+}
+
+/**
  * Builds the evaluation projects. Secrets are generated here, at run time, from string parts.
  *
- * @returns Fresh project definitions (A "api-basic", B "worker-partial", C "tricky", D "react-app", E "promise-chains", F "env-files", G "client-secrets", H "backend-config")
+ * @returns Fresh project definitions (A "api-basic", B "worker-partial", C "tricky", D "react-app", E "promise-chains", F "env-files", G "client-secrets", H "backend-config", I "modern-apis")
  */
 export function buildEvalProjects(): EvalProject[] {
-  return [projectA(), projectB(), projectC(), projectD(), projectE(), projectF(), projectG(), projectH()];
+  return [projectA(), projectB(), projectC(), projectD(), projectE(), projectF(), projectG(), projectH(), projectI()];
 }
