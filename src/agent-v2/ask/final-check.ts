@@ -3,17 +3,14 @@
  * after, so they accept a project that already has errors, or a file the compiler never reads. These checks do not.
  */
 import { existsSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
-import type ts from "typescript";
+import { loadTypeScript } from "../../shared/typescript-compiler.js";
 import { linkNodeModules, runCommand } from "../fix/command-check.js";
 import { typeCheckUnavailable } from "../fix/check-steps.js";
 import { TSC_COMMAND } from "../fix/fixers/tsconfig-flag.js";
 import type { LayerResult } from "../fix/layers.js";
 import { copyProject, removeCopy } from "../fix/project-copy.js";
 import { testGatePlan, DEFAULT_TEST_TIMEOUT_MS } from "../fix/test-gate.js";
-
-const load = createRequire(import.meta.url);
 
 export interface FinalChecks {
   tsc: LayerResult;
@@ -22,7 +19,7 @@ export interface FinalChecks {
 
 /** Which of `files` the project's tsconfig does not really type-check. */
 function uncheckedFiles(projectRoot: string, files: readonly string[]): string[] {
-  const api = load("typescript") as typeof ts;
+  const api = loadTypeScript();
   const config = api.readConfigFile(join(projectRoot, "tsconfig.json"), (path) => api.sys.readFile(path));
   const parsed = api.parseJsonConfigFileContent(config.config ?? {}, api.sys, resolve(projectRoot));
   const program = api.createProgram({ rootNames: parsed.fileNames, options: parsed.options });

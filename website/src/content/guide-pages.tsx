@@ -267,7 +267,7 @@ export const FINDING_PAGES: readonly DocPage[] = [
               baseline, or in none. Without it, <Code>--prune</Code> removes the accepted findings of the nested packages
               from the file, and so does <Code>--update-baseline</Code>. To get them back, record them again:
             </p>
-            <CodeBlock code={"npx muraqib audit --workspaces --update-baseline"} prompt />
+            <CodeBlock code={"npx -p @muraqib/core muraqib audit --workspaces --update-baseline"} prompt />
           </>
         ),
       },
