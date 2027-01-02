@@ -35,6 +35,34 @@ export const BASELINE_FAILING = "verify-cmd baseline already failing - not used"
 /** One TypeScript compiler diagnostic line (`a.ts(3,5): error TS7006: ...`, printed with `--pretty false`). */
 const TS_ERROR_LINE = /\berror TS\d+:/;
 
+/** A diagnostic that belongs to no file: a removed or unusable option, a missing type library, `rootDir`. */
+const GLOBAL_ERROR_LINE = /^error TS\d+:/;
+/** A diagnostic in a JSON config file, with its code. */
+const CONFIG_ERROR_LINE = /\.json\(\d+,\d+\): error TS(\d+):/;
+/** Config file errors after which the compiler still checks the code: an unknown option or option value. */
+const NON_BLOCKING_CONFIG_CODES: ReadonlySet<string> = new Set(["5023", "5024", "5025", "6046"]);
+/** Syntax errors: the compiler reports them and stops before it checks any type. */
+const SYNTAX_ERROR_LINE = /\berror TS(?:1002|1003|1005|1009|1010|1068|1109|1110|1127|1128|1129|1131|1134|1135|1136|1137|1138|1144|1160|1161|1185|1434|1435|17002|17008):/;
+
+/**
+ * The first diagnostic that shows `tsc` stopped before checking the code. It then prints no type errors at all, so the
+ * number of errors says nothing about what a change adds.
+ *
+ * @param lines - `error TS` lines of one run
+ * @returns The line, redacted, or `undefined` when the code was type-checked
+ */
+export function typeCheckBlocker(lines: readonly string[]): string | undefined {
+  const found = lines.find((line) => {
+    const config = CONFIG_ERROR_LINE.exec(line)?.[1];
+    if (config !== undefined) return !NON_BLOCKING_CONFIG_CODES.has(config);
+    return GLOBAL_ERROR_LINE.test(line) || SYNTAX_ERROR_LINE.test(line);
+  });
+  return found === undefined ? undefined : safeOutput(found);
+}
+
+/** Why a run with a {@link typeCheckBlocker} cannot be used. */
+const blockedReason = (line: string): string => `the compiler stops before it checks types: ${line}`;
+
 /** Counts the lines of a stream that match {@link TS_ERROR_LINE}, across chunk boundaries, without keeping the text. */
 class ErrorLineCounter {
   count = 0;
@@ -192,8 +220,11 @@ function newLines(before: readonly string[], after: readonly string[]): string {
   return newErrorLines(before, after).join("\n");
 }
 
-/** Verdict of {@link CommandChecker.countErrors}: both counts and the errors that are new (redacted), or why they could not be measured. */
-export type ErrorCountOutcome = { ok: true; before: number; after: number; output: string } | { ok: false; reason: string };
+/**
+ * Verdict of {@link CommandChecker.countErrors}: both counts and the errors that are new (redacted), or why they could not
+ * be measured. `stopped` is set when only the changed copy makes the compiler stop early: the change broke the check.
+ */
+export type ErrorCountOutcome = { ok: true; before: number; after: number; output: string; stopped?: string } | { ok: false; reason: string };
 
 /**
  * Links the real project's `node_modules` into a temp copy (a junction on Windows) so commands find their tools.
@@ -262,7 +293,8 @@ export class CommandChecker {
    * Runs `command` (a type-check such as `tsc --noEmit`) on a copy of the working tree before and after the fix and
    * counts its `error TS` lines. Unlike {@link check}, a failing baseline is fine (the project may already have errors):
    * what matters is the difference. Nothing is cached, because the working tree changes after each kept fix. Unusable
-   * when a run fails without printing a single diagnostic (the compiler is missing, the command is wrong, a timeout).
+   * when a run fails without printing a single diagnostic (the compiler is missing, the command is wrong, a timeout), or
+   * when the unmodified copy already stops the compiler before it checks types ({@link typeCheckBlocker}).
    *
    * @param workRoot - Project folder the fix applies to
    * @param fix - The fix to try
@@ -275,10 +307,13 @@ export class CommandChecker {
       this.linkModules(copy, { passed: [], warnings: [] });
       const before = await runCommand(command, copy, this.options.timeoutMs);
       if (!before.ok && before.tsErrors === 0) return { ok: false, reason: `could not measure the errors before the change (${before.detail})` };
+      const blocked = typeCheckBlocker(before.errorLines);
+      if (blocked !== undefined) return { ok: false, reason: blockedReason(blocked) };
       applyEdits(copy, fix.edits);
       const after = await runCommand(command, copy, this.options.timeoutMs);
       if (!after.ok && after.tsErrors === 0) return { ok: false, reason: `could not measure the errors after the change (${after.detail})` };
-      return { ok: true, before: before.tsErrors, after: after.tsErrors, output: safeOutput(newLines(before.errorLines, after.errorLines)) };
+      const stopped = typeCheckBlocker(after.errorLines);
+      return { ok: true, before: before.tsErrors, after: after.tsErrors, output: safeOutput(newLines(before.errorLines, after.errorLines)), ...(stopped === undefined ? {} : { stopped }) };
     } finally {
       try {
         removeCopy(copy);
@@ -295,7 +330,8 @@ export class CommandChecker {
    * @param workRoot - Project folder to copy
    * @param edits - Files to overwrite in the copy before the run (none: measure the tree as it is)
    * @param command - Shell command that prints TypeScript diagnostics on separate lines
-   * @returns The lines (at most 2000), or why they are unknown (a run that fails without a single diagnostic)
+   * @returns The lines (at most 2000), or why they are unknown (a run that fails without a single diagnostic, or stops
+   *   before it checks types)
    */
   async measureErrors(workRoot: string, edits: ProposedFix["edits"], command: string): Promise<{ ok: true; lines: string[] } | { ok: false; reason: string }> {
     const copy = copyProject(workRoot);
@@ -304,6 +340,8 @@ export class CommandChecker {
       applyEdits(copy, edits);
       const run = await runCommand(command, copy, this.options.timeoutMs);
       if (!run.ok && run.tsErrors === 0) return { ok: false, reason: `the compiler could not run (${run.detail})` };
+      const blocked = typeCheckBlocker(run.errorLines);
+      if (blocked !== undefined) return { ok: false, reason: blockedReason(blocked) };
       return { ok: true, lines: run.errorLines };
     } finally {
       try {

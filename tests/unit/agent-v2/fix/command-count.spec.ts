@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
-import { CommandChecker, runCommand } from "../../../../src/agent-v2/fix/command-check.js";
+import { CommandChecker, runCommand, typeCheckBlocker } from "../../../../src/agent-v2/fix/command-check.js";
 import { nodeCmd } from "./command-helpers.js";
 import { fixOf, put } from "./helpers.js";
 
@@ -60,5 +60,49 @@ describe("CommandChecker.countErrors", () => {
     const dir = root();
     await checker(dir).countErrors(dir, fixOf({ edits: [{ file: "flag.txt", content: "on\n" }] }), printer(0, 1));
     expect(await runCommand(nodeCmd("process.stdout.write(require('fs').readFileSync('flag.txt','utf8'))"), dir, 30_000)).toMatchObject({ output: "off" });
+  });
+});
+
+/** A command that prints `normally`, or `whenOn` once `flag.txt` says "on". */
+function diagnostics(normally: readonly string[], whenOn: readonly string[]): string {
+  return nodeCmd(`const on=require('fs').readFileSync('flag.txt','utf8').trim()==='on';const out=on?${JSON.stringify(whenOn).replaceAll('"', "'")}:${JSON.stringify(normally).replaceAll('"', "'")};out.forEach((l)=>console.log(l));process.exit(out.length?2:0)`);
+}
+
+const REMOVED_OPTION = "tsconfig.json(3,25): error TS5102: Option baseUrl has been removed.";
+const SYNTAX_ERROR = "src/a.ts(1,16): error TS1005: semicolon expected.";
+const TYPE_ERROR = "src/a.ts(7,24): error TS7006: Parameter x implicitly has an any type.";
+
+describe("a compiler that stops before it checks types", () => {
+  const checker = (dir: string): CommandChecker => new CommandChecker({ commands: [], timeoutMs: 30_000, projectRoot: dir });
+  const turnOn = fixOf({ edits: [{ file: "flag.txt", content: "on\n" }] });
+
+  test.each([
+    ["a removed option (TypeScript 7)", REMOVED_OPTION],
+    ["a deprecated option (TypeScript 6)", "tsconfig.json(3,25): error TS5101: Option baseUrl is deprecated."],
+    ["a missing type library", "error TS2688: Cannot find type definition file for nope."],
+    ["a syntax error", SYNTAX_ERROR],
+  ])("is recognised: %s", (_name, line) => {
+    expect(typeCheckBlocker([TYPE_ERROR, line])).toBe(line);
+  });
+
+  test("is not assumed for type errors or for an unknown option, after which the code is still checked", () => {
+    expect(typeCheckBlocker([TYPE_ERROR, "tsconfig.json(3,25): error TS5023: Unknown compiler option x."])).toBeUndefined();
+  });
+
+  test("countErrors does not compare counts when the unchanged project is blocked", async () => {
+    const dir = root();
+    const counted = await checker(dir).countErrors(dir, turnOn, diagnostics([REMOVED_OPTION], [REMOVED_OPTION]));
+    expect(counted).toEqual({ ok: false, reason: expect.stringContaining("stops before it checks types") });
+  });
+
+  test("countErrors says when the change is what blocks the compiler, even with fewer errors", async () => {
+    const dir = root();
+    const counted = await checker(dir).countErrors(dir, turnOn, diagnostics([TYPE_ERROR, TYPE_ERROR], [SYNTAX_ERROR]));
+    expect(counted).toMatchObject({ ok: true, before: 2, after: 1, stopped: SYNTAX_ERROR });
+  });
+
+  test("measureErrors reports no lines from a blocked run", async () => {
+    const dir = root();
+    expect(await checker(dir).measureErrors(dir, [], diagnostics([REMOVED_OPTION], []))).toMatchObject({ ok: false });
   });
 });

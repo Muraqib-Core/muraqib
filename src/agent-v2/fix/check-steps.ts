@@ -99,6 +99,10 @@ export async function typeCheckStep(fix: ProposedFix, workRoot: string, options:
   if (unavailable !== undefined) return { layer: { status: "skipped", reason: unavailable } };
   const counted = await checker.countErrors(workRoot, fix, TSC_COMMAND);
   if (!counted.ok) return { layer: { status: "skipped", reason: `tsc could not be measured: ${counted.reason}` } };
+  if (counted.stopped !== undefined) {
+    const stopped = `tsc: the fix stops the compiler before it checks types (${counted.stopped})`;
+    return { rejected: rejection(fix, stopped, counted.output), layer: { status: "failed", reason: stopped } };
+  }
   if (counted.after <= counted.before) return { layer: { status: "ok", reason: `${errorsText(counted.before)} before, ${errorsText(counted.after)} after` } };
   const reason = `tsc: the fix adds ${errorsText(counted.after - counted.before)} (${errorsText(counted.before)} before, ${errorsText(counted.after)} after)`;
   return { rejected: rejection(fix, reason, counted.output), layer: { status: "failed", reason } };
@@ -108,6 +112,7 @@ export async function typeCheckStep(fix: ProposedFix, workRoot: string, options:
 async function ownTypeCheck(fix: ProposedFix, spec: NonNullable<ProposedFix["typeCheck"]>, workRoot: string, checker: CommandChecker): Promise<FixOutcome | undefined> {
   const counted = await checker.countErrors(workRoot, fix, spec.command);
   if (!counted.ok) return rejection(fix, `left manual: ${spec.label} could not be tried (${counted.reason})`);
+  if (counted.stopped !== undefined) return rejection(fix, `left manual: enabling ${spec.label} stops the compiler before it checks types (${counted.stopped})`, counted.output);
   if (counted.after <= counted.before) return undefined;
   const added = counted.after - counted.before;
   return rejection(fix, `left manual: enabling ${spec.label} adds ${errorsText(added)} (tsc: ${errorsText(counted.before)} before, ${errorsText(counted.after)} after)`, counted.output);
