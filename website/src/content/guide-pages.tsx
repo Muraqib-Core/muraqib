@@ -1,7 +1,7 @@
 /**
  * Pages about project shapes and about managing findings. Sources: docs/cli.md (baseline), docs/guards.md
  * (suppression), docs/subsystems/config-audit.md (tsconfig, split projects) and docs/limitations.md. Every behaviour
- * was run on @muraqib/core 1.11.0; the output comes from real-examples.ts.
+ * was run on @muraqib/core 1.12.0; the output comes from real-examples.ts.
  */
 import { Code, CodeBlock, DataTable, Example } from "../components/blocks";
 import type { DocPage } from "./types";
@@ -46,16 +46,52 @@ export const PROJECT_PAGES: readonly DocPage[] = [
       {
         id: "monorepos",
         title: "Monorepos",
-        keywords: "packages not checked workspaces pnpm uncheckedPackages",
+        keywords: "packages not checked --workspaces pnpm uncheckedPackages",
         body: (
           <>
             <p>
               A monorepo has a <Code>package.json</Code> at the root and more in its packages. Source checks read every
               folder, but <Code>compatibility-guard</Code> and <Code>config-guard</Code> read only the root settings. The
-              text and JSON reports name the packages they skipped:
+              text and JSON reports name the packages they skipped. Here <Code>packages/a</Code> allows Node.js 14, and the
+              run still passes:
             </p>
             <Example id="monorepoNotice" />
-            <p>This line is information. It does not change the exit code.</p>
+            <p>
+              This line is information: it says to use <Code>--workspaces</Code>, and does not change the exit code.
+            </p>
+          </>
+        ),
+      },
+      {
+        id: "workspaces",
+        title: "Check every package",
+        keywords: "--workspaces monorepo nested packages pnpm yarn npm workspaces lock file baseline",
+        body: (
+          <>
+            <p>
+              Add <Code>--workspaces</Code> to check the settings, lock file and Node version of each package too. Use it
+              when your packages have their own <Code>package.json</Code> settings, <Code>tsconfig.json</Code> or lock file.
+              The same project now fails, and the finding names the package:
+            </p>
+            <Example id="workspacesRun" />
+            <ul className="bullets">
+              <li>It checks the packages named in the “not checked” line, declared as workspaces or not.</li>
+              <li>
+                A cause that packages share is reported once. For example, a loose setting in a shared{" "}
+                <Code>tsconfig</Code> is one finding, at that file.
+              </li>
+              <li>
+                It changes nothing for a single app, or for a split project without a root <Code>package.json</Code>: its
+                apps are always checked.
+              </li>
+              <li>
+                A package that links outside the project is never read. It stays in the “not checked” line, with the reason.
+              </li>
+            </ul>
+            <p>
+              The first run can find new problems and fail. If you use a <a href="#baseline">baseline</a>, use the same
+              setting in every run that shares it.
+            </p>
           </>
         ),
       },
@@ -65,7 +101,10 @@ export const PROJECT_PAGES: readonly DocPage[] = [
         keywords: "-p --project --modules compatibility monorepo",
         body: (
           <>
-            <p>To check the Node version and dependencies of one package, run only the compatibility module on it:</p>
+            <p>
+              <Code>--workspaces</Code> checks them all. To check the Node version and dependencies of only one, run the
+              compatibility module on it:
+            </p>
             <Example id="monorepoPackage" />
             <p>
               Keep the <Code>--modules</Code> filter: a full audit treats the package folder as the whole project, so it can
@@ -216,12 +255,20 @@ export const FINDING_PAGES: readonly DocPage[] = [
       {
         id: "same-options",
         title: "Use the same options every time",
-        keywords: "--osv --modules baseline",
+        keywords: "--osv --modules --workspaces monorepo recover baseline",
         body: (
-          <p>
-            A run with fewer checks does not see every accepted finding, and <Code>--prune</Code> would then delete them.
-            Record, check and prune with the same options, for example always with <Code>--osv</Code> or always without it.
-          </p>
+          <>
+            <p>
+              A run with fewer checks does not see every accepted finding, and <Code>--prune</Code> would then delete them.
+              Record, check and prune with the same options, for example always with <Code>--osv</Code> or always without it.
+            </p>
+            <p>
+              In a monorepo, use <a href="#project-layouts"><Code>--workspaces</Code></a> in every run that shares the
+              baseline, or in none. Without it, <Code>--prune</Code> removes the accepted findings of the nested packages
+              from the file, and so does <Code>--update-baseline</Code>. To get them back, record them again:
+            </p>
+            <CodeBlock code={"npx muraqib audit --workspaces --update-baseline"} prompt />
+          </>
         ),
       },
     ],
