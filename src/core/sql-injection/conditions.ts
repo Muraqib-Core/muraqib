@@ -2,14 +2,14 @@
  * What a condition proves about request input: `if (!ALLOWED.includes(sort)) return;` proves that `sort` is one of the
  * allowed values afterwards. Only checks that limit the text itself count; `if (id)` or `id.length < 10` prove nothing.
  */
-import type ts from "typescript";
+import type { ts, TypeScriptCompiler } from "../../shared/typescript-compiler.js";
 import { SCALAR_FUNCTIONS, VALIDATOR_FUNCTIONS } from "./catalog.js";
 import { provesHarmless, provesQuoteFree } from "./safe-regex.js";
 import { ALL_QUOTES, join, textTaint, UNKNOWN, type Proof, type Refinement, type Value } from "./values.js";
 
 /** What the condition reader needs from the analysis. */
 export interface ConditionContext {
-  readonly ts: typeof ts;
+  readonly ts: TypeScriptCompiler;
   /** The value of an expression at this point. */
   evaluate(node: ts.Expression): Value;
   /** The path of a variable or property (`#3.query.sort`), or `undefined` for any other expression. */

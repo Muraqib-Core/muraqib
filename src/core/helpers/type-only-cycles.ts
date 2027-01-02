@@ -13,9 +13,9 @@
  */
 import fs from "fs";
 import path from "path";
-import { createRequire } from "module";
 import { maskLiteralsAndComments } from "../../utils/code-mask.js";
 import { blankJsxText } from "../../utils/jsx-text.js";
+import { loadTypeScript } from "../../shared/typescript-compiler.js";
 import { extractImportSpecifiers } from "./import-graph.js";
 
 /** The few members of the TypeScript compiler API that are used here (declared locally: no type dependency). */
@@ -90,19 +90,14 @@ const JSX_FILE = /\.(?:tsx|jsx)$/i;
  */
 const HARMLESS_CONFIG_ERRORS: ReadonlySet<number> = new Set([18003, 5023, 5025, 6046]);
 
-/** Exists only in the esbuild bundle of the editor extension, which has no `node_modules` (`extension/scripts/bundle.mjs`). */
-declare const muraqibBundledTypeScript: (() => TypeScriptApi) | undefined;
-
 /**
- * Loads Muraqib's own `typescript` dependency, resolved from this file and never from the audited project. It is loaded
- * on first use because the compiler is large.
+ * {@link loadTypeScript} for a caller that can do without the compiler.
  *
  * @returns The compiler API, or `undefined` when Muraqib's installation is broken
  */
 export function loadBundledTypeScript(): TypeScriptApi | undefined {
   try {
-    if (typeof muraqibBundledTypeScript === "function") return muraqibBundledTypeScript();
-    return createRequire(import.meta.url)("typescript") as TypeScriptApi;
+    return loadTypeScript() as unknown as TypeScriptApi;
   } catch {
     return undefined;
   }

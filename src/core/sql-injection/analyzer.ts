@@ -10,7 +10,7 @@
  * reaches, the parameters it checks, and what it returns. Recursive functions are summarised to a fixed point. Any other function is not followed: its result counts
  * as request input when an argument is (`Taint.through` names the function).
  */
-import type ts from "typescript";
+import type { ts, TypeScriptCompiler } from "../../shared/typescript-compiler.js";
 import {
   BINDING_TAG, BUILDER_RESULTS, CONTEXT_DECORATORS, DATABASE_CLASSES, DATABASE_FACTORIES, ESCAPE_FUNCTION, HANDLE_METHODS, INPUT_DECORATORS, PASSING_METHODS, parameterRole, REQUEST_DECORATORS, requestMember,
   ROUTE_METHODS, ROUTE_RECEIVER, SAFE_PIPES, SCALAR_FUNCTIONS, SCALAR_METHODS, sinkUse, STATEMENT_FUNCTIONS, STATEMENT_PROPERTIES, TEXT_FUNCTIONS,
@@ -164,7 +164,7 @@ class FileAnalysis implements ConditionContext {
   private exits: Exit[] | undefined;
 
   constructor(
-    readonly ts: typeof import("typescript"),
+    readonly ts: TypeScriptCompiler,
     private readonly file: ts.SourceFile,
     private readonly limits: AnalysisLimits,
   ) {}
@@ -1301,7 +1301,7 @@ export function isWorthAnalysing(content: string): boolean {
  * @param limits - Bounds on the work done for the file; the defaults suit the guard, tests lower them
  * @returns The findings in line order, and whether the whole file was analysed
  */
-export function analyzeSqlInjection(compiler: typeof import("typescript"), content: string, fileName: string, limits: Partial<AnalysisLimits> = {}): SqlInjectionAnalysis {
+export function analyzeSqlInjection(compiler: TypeScriptCompiler, content: string, fileName: string, limits: Partial<AnalysisLimits> = {}): SqlInjectionAnalysis {
   if (!isWorthAnalysing(content)) return { findings: [], complete: true };
   const source = compiler.createSourceFile(fileName, content, compiler.ScriptTarget.Latest, true);
   return new FileAnalysis(compiler, source, { ...DEFAULT_LIMITS, ...limits }).run();

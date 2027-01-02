@@ -1,5 +1,4 @@
-import { createRequire } from "node:module";
-import type ts from "typescript";
+import { loadTypeScript, type ts, type TypeScriptCompiler } from "../../shared/typescript-compiler.js";
 
 /**
  * Hides every literal and comment of a source file before any of it is sent to a model. Adding a type annotation needs no
@@ -34,15 +33,8 @@ const MIN_MESSAGE_VALUE = 4;
 /** Literal values that are also TypeScript words (`typeof x === "string"`): removing them would garble the messages. */
 const TYPE_WORDS = new Set(["string", "number", "boolean", "object", "function", "undefined", "symbol", "bigint", "unknown", "never", "void", "null", "true", "false"]);
 
-let compiler: typeof ts | undefined;
-
-function loadCompiler(): typeof ts {
-  compiler ??= createRequire(import.meta.url)("typescript") as typeof ts;
-  return compiler;
-}
-
 /** Characters of delimiters at the start and end of a literal node that stay visible. */
-function delimiters(api: typeof ts, node: ts.Node, text: string): readonly [number, number] | undefined {
+function delimiters(api: TypeScriptCompiler, node: ts.Node, text: string): readonly [number, number] | undefined {
   const kind = node.kind;
   const { SyntaxKind } = api;
   if (kind === SyntaxKind.StringLiteral || kind === SyntaxKind.NoSubstitutionTemplateLiteral || kind === SyntaxKind.TemplateTail) return [1, 1];
@@ -61,7 +53,7 @@ function delimiters(api: typeof ts, node: ts.Node, text: string): readonly [numb
  */
 export function maskSource(file: string, source: string, nextId: () => number): MaskedSource | undefined {
   if (source.includes("__MQ")) return undefined;
-  const api = loadCompiler();
+  const api = loadTypeScript();
   const tree = api.createSourceFile(file, source, api.ScriptTarget.Latest, true);
   const problems = (tree as unknown as { parseDiagnostics?: unknown[] }).parseDiagnostics;
   if (problems !== undefined && problems.length > 0) return undefined;

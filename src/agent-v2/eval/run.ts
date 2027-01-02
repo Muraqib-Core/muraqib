@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { ExplainCache } from "../explain/cache.js";
@@ -10,6 +9,7 @@ import { runFixSession, type FixSessionResult } from "../fix/session.js";
 import type { Fixer } from "../fix/types.js";
 import { createPlan } from "../planner.js";
 import { buildEvalProjects, type EvalProject, type ExpectedOutcome, type FileTree, type PlantedProblem, type ProblemKind } from "./projects.js";
+import { typeScriptPackageDir } from "../../shared/typescript-compiler.js";
 import { programPath } from "../../utils/package-manager-command.js";
 
 /** Environment variables that would switch the explainer to a real Gemini call. They are removed during a run. */
@@ -171,7 +171,7 @@ export function writeProject(project: EvalProject): string {
  */
 function linkTypeScript(root: string): void {
   try {
-    const compiler = dirname(createRequire(import.meta.url).resolve("typescript/package.json"));
+    const compiler = typeScriptPackageDir();
     mkdirSync(join(root, "node_modules"), { recursive: true });
     symlinkSync(compiler, join(root, "node_modules", "typescript"), process.platform === "win32" ? "junction" : "dir");
   } catch {
