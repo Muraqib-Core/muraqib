@@ -11,15 +11,18 @@ const mk = (module: string, code: string, file = "src/App.tsx"): AgentIssue => (
 // Built at run time so that no secret-looking literal sits in this file.
 const VALUE = ["sk", "live", "Zk3fQ9vL2mXp8TnR4wYb7sD1"].join("_");
 
-describe("react-guard and public-env findings are manual for the agent", () => {
+describe("public-env findings are manual for the agent", () => {
   test.each([
-    ["react-guard", "REACT_ASYNC_EFFECT", "src/App.tsx"],
     ["secret-guard", "REACT_PUBLIC_ENV_SECRET", ".env.local"],
     ["secret-guard", "REACT_PUBLIC_ENV_SECRET", "src/config.ts"],
   ])("%s %s (%s) is manual and no fixer handles it", (module, code, file) => {
     const issue = mk(module, code, file);
     expect(classifyIssue(issue)).toBe("manual");
     expect(DEFAULT_FIXERS.filter((fixer) => fixer.handles(issue))).toEqual([]);
+  });
+
+  test("an async effect is claimed by exactly one fixer", () => {
+    expect(classifyIssue(mk("react-guard", "REACT_ASYNC_EFFECT"))).toBe("async-effect");
   });
 
   test("the public-env code does not start with SECRET_, so the secrets-to-env fixer can never take it", () => {
@@ -49,15 +52,17 @@ describe("a plan for a React project with both findings", () => {
     for (const root of roots.splice(0)) removeProject(root);
   });
 
-  test("lists them as manual steps and never carries the value", async () => {
+  test("fixes only the effect that returns nothing, and never carries the value", async () => {
     const root = makeTmpProject("react-plan-");
     roots.push(root);
     writeProjectFile(root, "package.json", JSON.stringify({ name: "react-plan", version: "1.0.0" }));
     writeProjectFile(root, ".env.local", `NEXT_PUBLIC_API_SECRET=${VALUE}\n`);
     writeProjectFile(root, "src/Feed.tsx", "export function Feed() {\n  useEffect(async () => { await load(); }, []);\n  return <p>Don't wait</p>;\n}\n");
+    writeProjectFile(root, "src/Live.tsx", "export function Live() {\n  useEffect(async () => { return () => stop(); }, []);\n  return null;\n}\n");
     const plan = await createPlan({ projectRoot: root });
     const steps = plan.steps.filter((step) => step.code === "REACT_ASYNC_EFFECT" || step.code === "REACT_PUBLIC_ENV_SECRET");
     expect(steps.map((step) => [step.code, step.fixClass, step.autoFixable, step.severity]).sort()).toEqual([
+      ["REACT_ASYNC_EFFECT", "async-effect", true, "warning"],
       ["REACT_ASYNC_EFFECT", "manual", false, "warning"],
       ["REACT_PUBLIC_ENV_SECRET", "manual", false, "warning"],
     ]);

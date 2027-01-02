@@ -96,7 +96,7 @@ describe("human-readable outputs", () => {
       verdict: "fail",
       ok: true,
       projectRoot: "/p",
-      summary: { total: 1, autoFixable: 0, manual: 1, byFixClass: { "floating-promise": 0, "hardcoded-secret": 0, "env-documentation": 0, "env-gitignore": 0, "config-engines": 0, "tsconfig-flag": 0, manual: 1 } },
+      summary: { total: 1, autoFixable: 0, manual: 1, byFixClass: { "floating-promise": 0, "deprecated-buffer": 0, "async-effect": 0, "hardcoded-secret": 0, "env-documentation": 0, "env-gitignore": 0, "config-engines": 0, "tsconfig-flag": 0, manual: 1 } },
       steps: [{ rank: 1, issueId: "1", module: "secret-guard", code: "SECRET", severity: "critical", title: `Secret in ${EVIL}`, file: EVIL, fixClass: "manual", autoFixable: false, reasons: [EVIL] }],
     };
     const text = formatPlanText(plan);
