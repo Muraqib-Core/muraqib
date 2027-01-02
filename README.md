@@ -35,7 +35,7 @@
 Needs Node.js >= 20.12 and npm >= 9. Git is needed for the hooks and for checks of git-tracked files.
 
 ```bash
-npm i -D @muraqib/core && npx muraqib audit
+npm i -D @muraqib/core && npx -p @muraqib/core muraqib audit
 ```
 
 In a pnpm project use pnpm, because `npm i` can fail on its dependency tree (add `-w` at a workspace root):

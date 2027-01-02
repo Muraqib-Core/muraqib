@@ -295,7 +295,7 @@ export const FINDING_PAGES: readonly DocPage[] = [
               <Code>--no-ignore</Code> turns off <Code>.muraqibignore</Code> and <Code>muraqib-ignore-secret</Code>. The other
               comments still apply.
             </p>
-            <CodeBlock code="npx muraqib audit --no-ignore" prompt />
+            <CodeBlock code="npx -p @muraqib/core muraqib audit --no-ignore" prompt />
           </>
         ),
       },

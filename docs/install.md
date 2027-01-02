@@ -24,13 +24,13 @@ The npm package is `@muraqib/core`. It installs two commands: `muraqib` (the aud
 ```bash
 # Install in your project, then audit it
 npm install -D @muraqib/core
-npx muraqib audit
+npx -p @muraqib/core muraqib audit
 
 # Guided interactive mode (Clack)
-npx muraqib audit -i
+npx -p @muraqib/core muraqib audit -i
 
-# Without installing (the -p is required: with two commands, npx cannot pick one)
-npx -p @muraqib/core muraqib audit
+# Without installing: run the same command and skip the npm install line.
+# The -p is required: with two commands, npx cannot pick one.
 ```
 
 > `npx @muraqib/core audit` does not work: npx looks for a command named `core` and the package has none.

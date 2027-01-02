@@ -73,9 +73,9 @@ function detailsTab(info: PackageInfo): TabContent {
       code: [
         "npm install",
         "npm run build",
-        "npx muraqib audit                 # text report of every module",
-        "npx muraqib audit --format json   # json | text | html | csv | md | sarif",
-        "npx muraqib audit --osv           # also check dependencies against OSV",
+        "npx -p @muraqib/core muraqib audit                # text report of every module",
+        "npx -p @muraqib/core muraqib audit --format json  # json | text | html | csv | md | sarif",
+        "npx -p @muraqib/core muraqib audit --osv          # also check dependencies against OSV",
       ].join("\n"),
     },
     { kind: "heading", level: 2, text: "Commands" },

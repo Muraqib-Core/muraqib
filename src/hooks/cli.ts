@@ -72,7 +72,7 @@ const NOT_RUNNABLE_WARNING = `
 ⚠ WARNING: Muraqib is not installed for this repository, so the hooks cannot run: secrets are NOT checked
   and commits go through. An npx download does not count as installed.
   Fix:  npm i -D @muraqib/core      (or globally: npm i -g @muraqib/core)
-  Then: npx muraqib hook install
+  Then: npx -p @muraqib/core muraqib hook install
 `;
 
 function isHookName(value: string | undefined): value is HookName {

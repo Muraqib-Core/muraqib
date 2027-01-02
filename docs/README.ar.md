@@ -32,7 +32,7 @@ verified_at: ee14a3a
 </div>
 
 ```bash
-npm i -D @muraqib/core && npx muraqib audit
+npm i -D @muraqib/core && npx -p @muraqib/core muraqib audit
 ```
 
 <div dir="rtl" align="right">
@@ -225,7 +225,7 @@ code --install-extension muraqib-core.muraqib-vscode
 </div>
 
 ```bash
-npm i -D @muraqib/core && npx muraqib audit
+npm i -D @muraqib/core && npx -p @muraqib/core muraqib audit
 ```
 
 <div dir="rtl" align="right">

@@ -114,7 +114,7 @@ export const REFERENCE_PAGES: readonly DocPage[] = [
             <p>
               Add <Code>-o</Code> (or <Code>--output</Code>). Missing folders are created, and the exit code stays the same.
             </p>
-            <CodeBlock code={"npx muraqib audit --format html -o reports/muraqib.html"} prompt />
+            <CodeBlock code={"npx -p @muraqib/core muraqib audit --format html -o reports/muraqib.html"} prompt />
           </>
         ),
       },

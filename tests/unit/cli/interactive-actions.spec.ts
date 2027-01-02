@@ -76,7 +76,7 @@ describe("buildAssistantPrompt", () => {
     expect(prompt).toContain("1. [critical] No HSTS (server.ts:4) - Header missing. Suggested fix: Enable HSTS.");
     expect(prompt).toContain("2. [error] Open CORS (server.ts) - Wildcard origin.");
     expect(prompt).not.toContain("FYI");
-    expect(prompt).toContain("npx muraqib agent --project /proj");
+    expect(prompt).toContain("npx -p @muraqib/core muraqib agent --project /proj");
   });
 
   test("says how many were left out when over the limit", () => {
