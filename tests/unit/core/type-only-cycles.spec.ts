@@ -81,6 +81,19 @@ describe("dropTypeOnlyCycles", () => {
     expect(result.cycles).toEqual([]);
   });
 
+  test.each([
+    ["a target newer than Muraqib's TypeScript", '"target": "es2099"'],
+    ["an option Muraqib's TypeScript does not know", '"someLaterOption": true'],
+  ])("keeps the other options of a tsconfig with %s", (_name, option) => {
+    write({
+      "tsconfig.json": `{ "compilerOptions": { ${option}, "verbatimModuleSyntax": true } }`,
+      "a.ts": 'import { B } from "./b.js";\nexport interface A { b: B }\n',
+      "b.ts": 'import { A } from "./a.js";\nexport interface B { a: A }\n',
+    });
+    // verbatimModuleSyntax keeps both imports at run time, so the cycle is real.
+    expect(filter(CYCLE)).toEqual({ cycles: CYCLE, dropped: 0, skipped: false });
+  });
+
   test("keeps an import that decorator metadata needs (tsconfig turns it on)", () => {
     write({
       "tsconfig.json": '{ "compilerOptions": { "experimentalDecorators": true, "emitDecoratorMetadata": true } }',

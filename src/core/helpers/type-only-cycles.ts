@@ -82,8 +82,13 @@ const DECORATOR = /(?<![\w$])@[\w$]/;
  * Tester: https://regex101.com/?regex=%5C.(%3F%3Atsx%7Cjsx)%24&flags=i
  */
 const JSX_FILE = /\.(?:tsx|jsx)$/i;
-/** TypeScript's "No inputs were found in config file": expected, because the file list is not read here. */
-const NO_INPUTS = 18003;
+/**
+ * Config errors that leave the other options readable. "No inputs were found" (18003) is expected, because the file list
+ * is not read here. An unknown option (5023, 5025) or option value (6046) is what a newer TypeScript than Muraqib's
+ * accepts, such as `"target": "es2026"` of TypeScript 7: giving the file up for it would lose `verbatimModuleSyntax`
+ * and hide cycles that exist at runtime.
+ */
+const HARMLESS_CONFIG_ERRORS: ReadonlySet<number> = new Set([18003, 5023, 5025, 6046]);
 
 /** Exists only in the esbuild bundle of the editor extension, which has no `node_modules` (`extension/scripts/bundle.mjs`). */
 declare const muraqibBundledTypeScript: (() => TypeScriptApi) | undefined;
@@ -131,7 +136,7 @@ function readProjectOptions(ts: TypeScriptApi, configPath: string): Record<strin
     if (read.error !== undefined || read.config === undefined) return undefined;
     const host = { ...ts.sys, readDirectory: (): string[] => [], useCaseSensitiveFileNames: true };
     const parsed = ts.parseJsonConfigFileContent(read.config, host, path.dirname(configPath), undefined, configPath);
-    if (parsed.errors.some((error) => error.code !== NO_INPUTS)) return undefined;
+    if (parsed.errors.some((error) => !HARMLESS_CONFIG_ERRORS.has(error.code))) return undefined;
     return Object.fromEntries(
       RELEVANT_OPTIONS.filter((key) => parsed.options[key] !== undefined).map((key) => [key, parsed.options[key]])
     );
