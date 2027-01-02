@@ -136,7 +136,7 @@ export const DOC_PAGES: readonly DocPage[] = [
               From the project folder, run the audit. In a terminal it shows a spinner and a summary; in CI, or with{" "}
               <Code>--no-interactive</Code>, it prints the plain report.
             </p>
-            <CodeBlock code="npx muraqib audit --no-interactive" prompt />
+            <CodeBlock code="npx -p @muraqib/core muraqib audit --no-interactive" prompt />
           </>
         ),
       },

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { assertSupportedNode } from "./node-guard.js";
+import { assertSupportedNode, warnEndOfLifeNode } from "./node-guard.js";
 
 const args = process.argv.slice(2);
 
@@ -21,11 +21,15 @@ async function main() {
 
 // Use process.exitCode (not process.exit) so large stdout payloads are fully
 // flushed when piped; process.exit() truncates output at the 64KB pipe buffer.
-if (assertSupportedNode()) main()
-  .then((code) => {
-    process.exitCode = code;
-  })
-  .catch((error) => {
-    console.error("Fatal error:", error);
-    process.exitCode = 1;
-  });
+if (assertSupportedNode()) {
+  // Not for `hook run`: git calls it on every commit and push, where the same warning would only be noise.
+  if (!(args[0] === "hook" && args[1] === "run")) warnEndOfLifeNode();
+  main()
+    .then((code) => {
+      process.exitCode = code;
+    })
+    .catch((error) => {
+      console.error("Fatal error:", error);
+      process.exitCode = 1;
+    });
+}

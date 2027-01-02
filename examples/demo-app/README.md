@@ -24,7 +24,7 @@ demo and test starts from the same 14 findings.
 ## Demo script
 
 Run these from the repository root after `npm ci && npm run build`. Use
-`npx muraqib ...` instead of `node bin/muraqib.js ...` if the package is installed.
+`npx -p @muraqib/core muraqib ...` instead of `node bin/muraqib.js ...` if the package is installed.
 
 ### 1. Audit
 

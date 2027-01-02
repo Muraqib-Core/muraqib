@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -9,8 +9,9 @@ import { afterEach, describe, expect, test } from "vitest";
 interface NodeGuard {
   satisfiesRange(version: string, range: string): boolean;
   unsupportedNodeMessage(version: string, packageJson: URL | string): string | undefined;
+  endOfLifeNodeMessage(version: string): string | undefined;
 }
-const { satisfiesRange, unsupportedNodeMessage } = (await import(pathToFileURL(resolve("bin", "node-guard.js")).href)) as NodeGuard;
+const { satisfiesRange, unsupportedNodeMessage, endOfLifeNodeMessage } = (await import(pathToFileURL(resolve("bin", "node-guard.js")).href)) as NodeGuard;
 
 const temps: string[] = [];
 
@@ -99,5 +100,58 @@ describe("the installed bin files", () => {
     const run = spawnSync(process.execPath, [join(root, "bin", "muraqib.js"), "--version"], { encoding: "utf8" });
     expect(run.stderr).toContain("Fatal error"); // the fake package has an empty dist: the guard let it through
     expect(run.stderr).not.toContain("muraqib needs Node.js");
+  });
+});
+
+describe("end-of-life Node.js warning", () => {
+  test.each(["20.12.0", "v20.19.5", "21.7.3"])("%s gets one line naming the version and Node.js 24", (version) => {
+    const message = endOfLifeNodeMessage(version);
+    expect(message).toContain(version);
+    expect(message).toContain("past end of life");
+    expect(message).toContain("2.0 will require Node.js 24");
+    expect(message).not.toContain("\n");
+  });
+
+  test.each(["22.0.0", "24.1.0", "26.0.0", "nightly"])("%s gets none", (version) => {
+    expect(endOfLifeNodeMessage(version)).toBeUndefined();
+  });
+
+  /** Runs a real bin against stub `dist` modules, with `process.versions.node` replaced before it loads. */
+  function runBin(file: string, args: string[], nodeVersion: string): { status: number | null; stdout: string; stderr: string } {
+    const root = installedPackage({ node: ">=1.0.0" });
+    for (const [path, name] of [["cli/index.js", "runCli"], ["agent-v2/cli.js", "runAgentCli"], ["hooks/cli.js", "runHookCli"]] as const) {
+      mkdirSync(join(root, "dist", path, ".."), { recursive: true });
+      writeFileSync(join(root, "dist", path), `export async function ${name}() { process.stdout.write("{}"); return 3; }\n`);
+    }
+    const preload = join(root, "fake-version.mjs");
+    writeFileSync(preload, `Object.defineProperty(process.versions, "node", { value: ${JSON.stringify(nodeVersion)} });\n`);
+    return spawnSync(process.execPath, ["--import", pathToFileURL(preload).href, join(root, "bin", file), ...args], { encoding: "utf8" });
+  }
+
+  test.each([
+    ["muraqib.js", ["audit", "--format", "json"]],
+    ["muraqib.js", ["hook", "install"]],
+    ["muraqib-agent.js", ["plan", "--json"]],
+  ])("%s %j warns once on stderr and leaves stdout and the exit code alone", (file, args) => {
+    const run = runBin(file, args, "20.12.0");
+    expect(run.stderr).toBe(`${endOfLifeNodeMessage("20.12.0")}\n`);
+    expect(run.stdout).toBe("{}");
+    expect(run.status).toBe(3);
+  });
+
+  test.each(["muraqib.js", "muraqib-agent.js"])("%s says nothing on Node.js 22", (file) => {
+    const run = runBin(file, [], "22.0.0");
+    expect(run.stderr).toBe("");
+    expect(run.status).toBe(3);
+  });
+
+  test("git hooks (`hook run`) stay quiet", () => {
+    const run = runBin("muraqib.js", ["hook", "run", "pre-commit"], "20.12.0");
+    expect(run.stderr).toBe("");
+    expect(run.status).toBe(3);
+  });
+
+  test("the library entry point does not load the warning", () => {
+    expect(readFileSync(resolve("src", "index.ts"), "utf8")).not.toContain("node-guard");
   });
 });

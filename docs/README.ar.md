@@ -29,10 +29,12 @@ verified_at: ee14a3a
 
 يحتاج Node.js بإصدار 20.12 أو أحدث وnpm 9 أو أحدث. يلزم Git لخطافات الإيداع ولفحوص الملفات المتتبَّعة في git.
 
+انتهى دعم الإصدار Node.js 20. ما زال مراقب يعمل عليه، لكنه يطبع تحذيرًا من سطر واحد على stderr، وسيتطلب الإصدار 2.0 من مراقب Node.js 24 أو أحدث.
+
 </div>
 
 ```bash
-npm i -D @muraqib/core && npx muraqib audit
+npm i -D @muraqib/core && npx -p @muraqib/core muraqib audit
 ```
 
 <div dir="rtl" align="right">
@@ -139,7 +141,7 @@ npx -p @muraqib/core muraqib audit --no-interactive
 
 - `memory-guard` يقيس عملية مراقب نفسها لا تطبيقك.
 - فحوص صور Docker تحتاج `docker` و`trivy`؛ و`--osv` يحتاج شبكة.
-- Linux هي المنصة التي أُثبتت عليها تشغيلات CI. يُتوقع أن يعمل مراقب على Windows وmacOS، ويشغّل CI مجموعة الاختبارات كاملة عليهما (Node 22 فقط) وقد نجحت على main، لكنه لم يُلاحَظ بعد على جهاز Windows أو Mac حقيقي (التفاصيل: [windows.md](windows.md)).
+- Linux هي المنصة التي أُثبتت عليها تشغيلات CI. يُتوقع أن يعمل مراقب على Windows وmacOS، ويشغّل CI مجموعة الاختبارات كاملة عليهما (Node 22 و24 و26)، وقد نجحت تشغيلات Node 22 على main، لكنه لم يُلاحَظ بعد على جهاز Windows أو Mac حقيقي (التفاصيل: [windows.md](windows.md)).
 - فحوص الأمان افتراضيًا نصية (regex) لا تتتبّع تدفق البيانات. الوحدة الاختيارية `--modules sql-injection-guard` تتتبّع مدخلات الطلب حتى SQL داخل الملف الواحد فقط.
 
 القائمة الكاملة مع الملف المسؤول عن كل بند في [limitations.md](limitations.md).
@@ -225,7 +227,7 @@ code --install-extension muraqib-core.muraqib-vscode
 </div>
 
 ```bash
-npm i -D @muraqib/core && npx muraqib audit
+npm i -D @muraqib/core && npx -p @muraqib/core muraqib audit
 ```
 
 <div dir="rtl" align="right">

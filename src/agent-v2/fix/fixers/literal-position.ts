@@ -3,13 +3,10 @@
  * member, the operand of `as const` or a bare JSX attribute value looks like any other on its line, but
  * `process.env.NAME` there does not compile.
  */
-import { createRequire } from "node:module";
-import type ts from "typescript";
-
-const load = createRequire(import.meta.url);
+import { loadTypeScript, type ts, type TypeScriptCompiler } from "../../../shared/typescript-compiler.js";
 
 /** The node that starts at `offset` and is a plain string literal, or undefined. */
-function literalAt(api: typeof ts, file: ts.SourceFile, offset: number): ts.Node | undefined {
+function literalAt(api: TypeScriptCompiler, file: ts.SourceFile, offset: number): ts.Node | undefined {
   const visit = (node: ts.Node): ts.Node | undefined => {
     if (offset < node.pos || offset >= node.end) return undefined;
     if (api.isStringLiteralLike(node) && node.getStart(file) === offset) return node;
@@ -27,7 +24,7 @@ function literalAt(api: typeof ts, file: ts.SourceFile, offset: number): ts.Node
  */
 export function notAnExpressionReason(fileName: string, source: string, offset: number): string | undefined {
   // Loaded on first use: the compiler is large and most runs have no secret to move.
-  const api = load("typescript") as typeof ts;
+  const api = loadTypeScript();
   const file = api.createSourceFile(fileName, source, api.ScriptTarget.Latest, true);
   const literal = literalAt(api, file, offset);
   if (literal === undefined) return "the literal could not be located in the parsed file";
@@ -44,7 +41,7 @@ const IDENTITY_KEYS: readonly string[] = ["userName", "username", "user", "login
 /** Names of enclosing objects that say nothing about the credential. */
 const VAGUE_NAMES: ReadonlySet<string> = new Set(["config", "cfg", "conf", "options", "opts", "settings", "data", "default", "params", "auth", "credentials", "env", "exports"]);
 
-function nameText(api: typeof ts, name: ts.Node | undefined): string | undefined {
+function nameText(api: TypeScriptCompiler, name: ts.Node | undefined): string | undefined {
   return name !== undefined && (api.isIdentifier(name) || api.isStringLiteralLike(name)) ? name.text : undefined;
 }
 
@@ -58,7 +55,7 @@ function nameText(api: typeof ts, name: ts.Node | undefined): string | undefined
  * @returns The words, or `undefined` when the code does not say
  */
 export function ownerOfLiteral(fileName: string, source: string, offset: number): string | undefined {
-  const api = load("typescript") as typeof ts;
+  const api = loadTypeScript();
   const file = api.createSourceFile(fileName, source, api.ScriptTarget.Latest, true);
   const property = literalAt(api, file, offset)?.parent;
   if (property === undefined || !api.isPropertyAssignment(property)) return undefined;

@@ -4,14 +4,11 @@
  * constructor did on every supported Node). With anything else the type of the value is not known, so the whole
  * file is left to a person: the audit reports the API once per file, and half a file is not a fix.
  */
-import { createRequire } from "node:module";
-import type ts from "typescript";
+import { loadTypeScript, type ts, type TypeScriptCompiler } from "../../../shared/typescript-compiler.js";
 import type { AgentIssue } from "../../../agent/types.js";
 import type { PlanStep } from "../../types.js";
 import { linkRefusal, readIfExists } from "../project-copy.js";
 import type { FixContext, Fixer, FixerResult } from "../types.js";
-
-const load = createRequire(import.meta.url);
 
 type Form = "new Buffer()" | "Buffer()";
 
@@ -27,7 +24,7 @@ interface Edit {
 }
 
 /** True when the file gives the name `Buffer` to something that is not Node's. */
-function declaresOwnBuffer(api: typeof ts, file: ts.SourceFile): boolean {
+function declaresOwnBuffer(api: TypeScriptCompiler, file: ts.SourceFile): boolean {
   // Every kind of node that can give something a name.
   const declaring = [api.isImportSpecifier, api.isImportClause, api.isNamespaceImport, api.isImportEqualsDeclaration, api.isVariableDeclaration, api.isBindingElement, api.isParameter, api.isFunctionDeclaration, api.isFunctionExpression, api.isClassDeclaration, api.isClassExpression, api.isModuleDeclaration, api.isEnumDeclaration];
   const visit = (node: ts.Node): true | undefined => {
@@ -44,7 +41,7 @@ function declaresOwnBuffer(api: typeof ts, file: ts.SourceFile): boolean {
 }
 
 /** `Buffer.from` or `Buffer.alloc` for these arguments, or `undefined` when they do not say which. */
-function replacementFor(api: typeof ts, args: readonly ts.Expression[]): "Buffer.from" | "Buffer.alloc" | undefined {
+function replacementFor(api: TypeScriptCompiler, args: readonly ts.Expression[]): "Buffer.from" | "Buffer.alloc" | undefined {
   const [first, second, ...rest] = args;
   if (first === undefined || rest.length > 0) return undefined;
   if (api.isStringLiteralLike(first)) return second === undefined || api.isStringLiteralLike(second) ? "Buffer.from" : undefined;
@@ -53,7 +50,7 @@ function replacementFor(api: typeof ts, args: readonly ts.Expression[]): "Buffer
 
 /** The edits that replace every call of `form` in the file, or why the file is left alone. */
 function analyse(name: string, source: string, form: Form): Edit[] | string {
-  const api = load("typescript") as typeof ts;
+  const api = loadTypeScript();
   const file = api.createSourceFile(name, source, api.ScriptTarget.Latest, true);
   if (declaresOwnBuffer(api, file)) return "the file has its own `Buffer`, which may not be Node's: change it by hand";
   const edits: Edit[] = [];

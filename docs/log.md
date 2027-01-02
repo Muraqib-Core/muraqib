@@ -167,3 +167,11 @@ Append-only. Newest entries at the bottom.
 ## [2027-01-01] update | the not checked line names --workspaces
 
 - [[cli-routing]], [[cli]], [[limitations]]: the line says `(use --workspaces)`, or why a package is still left out with the option.
+
+## [2027-01-02] decision | stay on TypeScript 6
+
+- [[stay-on-typescript-6]]: new page; the compiler is loaded through `src/shared/typescript-compiler.ts`.
+
+## [2027-01-02] update | tsc that stops before type checking, tsconfig values of TypeScript 7
+
+- [[limitations]], [[agent-v2]]: the two behaviours; the rest of both pages was not re-verified.

@@ -14,6 +14,7 @@
  * Suppress a finding with `muraqib-ignore-security` on its line or on the line above, or list the file in
  * `.muraqibignore`. A finding never contains the query or a value, only names from the source.
  */
+import { loadTypeScript } from "../shared/typescript-compiler.js";
 import { scanProjectFiles } from "../utils/file-scanner.js";
 import { loadIgnoreMatcher, SECURITY_MARKER, toPosixPath } from "../utils/muraqib-ignore.js";
 import { BaseGuard } from "./base-guard.js";
@@ -70,8 +71,8 @@ export class SqlInjectionGuard extends BaseGuard {
     const issues: AuditIssue[] = [];
     let incomplete = 0;
     if (files.length > 0) {
-      // Loaded only when a file needs it: the compiler takes about 0.2 s and 50 MB.
-      const { default: compiler } = await import("typescript");
+      // Loaded only when a file needs it.
+      const compiler = loadTypeScript();
       for (const { relativePath, content } of files) {
         const { findings, complete } = analyzeSqlInjection(compiler, content, relativePath);
         if (!complete) incomplete++;

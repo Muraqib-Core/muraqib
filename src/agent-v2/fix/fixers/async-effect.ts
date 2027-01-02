@@ -3,15 +3,12 @@
  * called with a `.catch()` that logs. Only a callback that returns no value is rewritten: a returned cleanup or value
  * would need a decision about how to hand it back to React.
  */
-import { createRequire } from "node:module";
-import type ts from "typescript";
+import { loadTypeScript, type ts, type TypeScriptCompiler } from "../../../shared/typescript-compiler.js";
 import type { AgentIssue } from "../../../agent/types.js";
 import type { PlanStep } from "../../types.js";
 import type { ConsoleMethod } from "../console-rule.js";
 import { linkRefusal, readIfExists } from "../project-copy.js";
 import type { FixContext, Fixer, FixerResult } from "../types.js";
-
-const load = createRequire(import.meta.url);
 
 const HOOKS: ReadonlySet<string> = new Set(["useEffect", "useLayoutEffect", "useInsertionEffect"]);
 /** Name of the inner function. A callback that already uses it is left alone. */
@@ -23,13 +20,13 @@ interface Effect {
   file: ts.SourceFile;
 }
 
-function hookName(api: typeof ts, callee: ts.Expression): string | undefined {
+function hookName(api: TypeScriptCompiler, callee: ts.Expression): string | undefined {
   if (api.isIdentifier(callee)) return callee.text;
   return api.isPropertyAccessExpression(callee) && callee.expression.getText() === "React" ? callee.name.text : undefined;
 }
 
 /** Why the called hook is not React's, judged by the file's imports. */
-function foreignHook(api: typeof ts, file: ts.SourceFile, callee: ts.Expression): string | undefined {
+function foreignHook(api: TypeScriptCompiler, file: ts.SourceFile, callee: ts.Expression): string | undefined {
   if (!api.isIdentifier(callee)) return undefined;
   for (const statement of file.statements) {
     if (!api.isImportDeclaration(statement) || !api.isStringLiteral(statement.moduleSpecifier)) continue;
@@ -41,7 +38,7 @@ function foreignHook(api: typeof ts, file: ts.SourceFile, callee: ts.Expression)
 }
 
 /** What in the callback's own body (nested functions aside) stops the rewrite. */
-function blocker(api: typeof ts, callback: Effect["callback"], body: ts.Block): string | undefined {
+function blocker(api: TypeScriptCompiler, callback: Effect["callback"], body: ts.Block): string | undefined {
   const own = !api.isArrowFunction(callback);
   // `rebound`: inside a function with its own `this` and `arguments`; an arrow function is not one.
   const visit = (node: ts.Node, nested: boolean, rebound: boolean): string | undefined => {
@@ -57,7 +54,7 @@ function blocker(api: typeof ts, callback: Effect["callback"], body: ts.Block): 
 
 /** The async effect that starts on `line`, or why it is left alone. */
 function findEffect(name: string, source: string, line: number): Effect | string {
-  const api = load("typescript") as typeof ts;
+  const api = loadTypeScript();
   const file = api.createSourceFile(name, source, api.ScriptTarget.Latest, true);
   const found: ts.CallExpression[] = [];
   const visit = (node: ts.Node): void => {
@@ -82,7 +79,7 @@ function findEffect(name: string, source: string, line: number): Effect | string
 
 /** Start offsets of lines that are inside a multi-line string or template, whose text must not be indented. */
 function literalLines(effect: Effect): (offset: number) => boolean {
-  const api = load("typescript") as typeof ts;
+  const api = loadTypeScript();
   const ranges: [number, number][] = [];
   const visit = (node: ts.Node): void => {
     if (api.isStringLiteral(node) || api.isNoSubstitutionTemplateLiteral(node) || api.isTemplateExpression(node)) ranges.push([node.getStart(effect.file), node.end]);

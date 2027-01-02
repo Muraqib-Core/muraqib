@@ -2,7 +2,7 @@
 title: Agent v2
 type: reference
 created: 2026-11-04
-updated: 2026-12-26
+updated: 2027-01-02
 sources:
   - code: src/agent-v2/cli.ts
   - code: src/agent-v2/fix/suppress.ts
@@ -80,7 +80,7 @@ Each fix's `checked:` line names every layer with its reason; the `not checked:`
 | Layer | What runs | Skipped when | Switch off |
 |---|---|---|---|
 | `audit` | the Muraqib audit: the issue is gone, no new issue appears | never | no |
-| `tsc` | `tsc --noEmit` before and after **every** fix; a fix that adds errors is rejected (errors already there are not held against it) | no `tsconfig.json`, TypeScript not in `node_modules`, or the compiler cannot be measured | `--no-tsc-gate` |
+| `tsc` | `tsc --noEmit` before and after **every** fix; a fix that adds errors is rejected (errors already there are not held against it) | no `tsconfig.json`, TypeScript not in `node_modules`, or the compiler cannot be measured (it does not run, or stops before it checks types: a syntax error, a removed tsconfig option) | `--no-tsc-gate` |
 | `lint` | `npm run lint` when `package.json` has a `lint` script. Without one, the local ESLint or Biome (`eslint.config.*`, `.eslintrc*`, `eslintConfig`, `biome.json` **and** the binary in `node_modules/.bin`, run with `npx --no-install`) on only the files the fix changes. A fix that makes lint worse is rejected | no script and no linter, a config without its binary, a fix that changes no file the linter reads, or a lint whose problems cannot be counted on both sides | `--no-lint-gate` |
 | `tests` | `npm test` once on the untouched project and once on the final tree after the batch of kept fixes (2 runs, `CI=1`, each limited by `--verify-timeout`, default 300 s); with `--verify-cmd` those commands are the test layer and run per fix | no `test` script (or npm's placeholder), the tests already fail before the fixes, no fix was kept | `--no-test-gate` |
 

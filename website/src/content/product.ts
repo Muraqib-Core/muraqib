@@ -24,7 +24,7 @@ export const INSTALL_OPTIONS: readonly InstallOption[] = [
   {
     id: "dev-dependency",
     label: "Add to project",
-    command: "npm i -D @muraqib/core && npx muraqib audit",
+    command: "npm i -D @muraqib/core && npx -p @muraqib/core muraqib audit",
     note: "Installs as a dev dependency, then audits the current folder.",
   },
   {

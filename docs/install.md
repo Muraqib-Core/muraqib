@@ -15,7 +15,9 @@ verified_at: 185e41e
 
 ## 🖥️ Requirements and supported platforms
 
-Node >= 20.12 and npm >= 9; Git is required for the hooks and the git-tracked-file checks. CI tests Linux (Node 20.12 and 22). Windows and macOS: a CI job runs the full suite on both (Node 22) and is green on `main`, but neither has been observed on a real machine and Node 20.12 is not exercised there ([[windows]]). The CLI checks the running Node.js against the package's own `engines.node` at start and exits `2` with a message when it is too old. Supported project types and the platform limits are listed in [[limitations]].
+Node >= 20.12 and npm >= 9; Git is required for the hooks and the git-tracked-file checks. CI tests Linux (Node 20.12, 22, 24 and 26). Windows and macOS: a CI job runs the full suite on both (Node 22, 24 and 26); the Node 22 runs are green on `main`, but neither has been observed on a real machine and Node 20.12 is not exercised there ([[windows]]). The CLI checks the running Node.js against the package's own `engines.node` at start and exits `2` with a message when it is too old. Supported project types and the platform limits are listed in [[limitations]].
+
+Node versions below 22 are past end of life. On them `muraqib` and `muraqib-agent` still run, and print one warning line on stderr (stdout and exit codes do not change; the installed git hooks, which call `muraqib hook run`, stay quiet). Muraqib 2.0 will require Node 24.
 
 ## 📦 Usage from npm
 
@@ -24,13 +26,13 @@ The npm package is `@muraqib/core`. It installs two commands: `muraqib` (the aud
 ```bash
 # Install in your project, then audit it
 npm install -D @muraqib/core
-npx muraqib audit
+npx -p @muraqib/core muraqib audit
 
 # Guided interactive mode (Clack)
-npx muraqib audit -i
+npx -p @muraqib/core muraqib audit -i
 
-# Without installing (the -p is required: with two commands, npx cannot pick one)
-npx -p @muraqib/core muraqib audit
+# Without installing: run the same command and skip the npm install line.
+# The -p is required: with two commands, npx cannot pick one.
 ```
 
 > `npx @muraqib/core audit` does not work: npx looks for a command named `core` and the package has none.

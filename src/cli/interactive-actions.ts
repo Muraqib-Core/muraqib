@@ -120,7 +120,7 @@ export function buildAssistantPrompt(report: AuditReport, limit = 15): string {
     ...lines,
     more,
     "",
-    `When done, re-run \`npx muraqib agent --project ${report.projectRoot}\` and confirm the verdict is "pass".`,
+    `When done, re-run \`npx -p @muraqib/core muraqib agent --project ${report.projectRoot}\` and confirm the verdict is "pass".`,
   ]
     .filter((line, index, all) => !(line === "" && all[index - 1] === ""))
     .join("\n");
