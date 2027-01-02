@@ -163,3 +163,7 @@ Append-only. Newest entries at the bottom.
 ## [2026-12-31] update | calls with arguments on several lines
 
 - [[guards]], [[limitations]]: `ASYNC_FLOATING_PROMISE` follows the chain from the closing parenthesis of the call.
+
+## [2027-01-01] update | the not checked line names --workspaces
+
+- [[cli-routing]], [[cli]], [[limitations]]: the line says `(use --workspaces)`, or why a package is still left out with the option.
