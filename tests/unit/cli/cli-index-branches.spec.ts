@@ -207,4 +207,28 @@ describe("guided prompts", () => {
     expect(fs.existsSync(path.join(dir, "muraqib-report.html"))).toBe(true);
     cwd.mockRestore();
   });
+
+  test("showing every issue after a run with --workspaces gives the reason, not the option already used", async () => {
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "muraqib-cli-outside-"));
+    try {
+      fs.writeFileSync(path.join(outside, "package.json"), "{}");
+      fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ workspaces: ["web"] }));
+      fs.mkdirSync(path.join(dir, "web"));
+      fs.symlinkSync(path.join(outside, "package.json"), path.join(dir, "web", "package.json"));
+      const result = { module: "config-guard", status: "ok", issues: [], message: "", timestamp: 0, duration: 0 };
+      execute.mockResolvedValue({ ...clean, results: [result] });
+      const showAll = async (...args: string[]): Promise<string> => {
+        ui.promptAfterReport.mockResolvedValueOnce("all");
+        vi.mocked(console.log).mockClear();
+        expect(await runCli(["-p", dir, "-i", "--modules", "config", ...args])).toBe(0);
+        return vi.mocked(console.log).mock.calls.flat().join("\n");
+      };
+      expect(await showAll()).toContain("not checked by config-guard (use --workspaces): web");
+      const withOption = await showAll("--workspaces");
+      expect(withOption).toContain("not checked by config-guard (linked outside the project, or a broken link): web");
+      expect(withOption).not.toContain("use --workspaces");
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
 });

@@ -79,9 +79,10 @@ describe("packages the settings checks did not look at", () => {
   it("formats one package, a few and many", () => {
     const line = (...names: string[]): string | undefined => formatUncheckedPackages({ packages: names, modules: ["compatibility-guard", "config-guard"] });
     expect(formatUncheckedPackages(undefined)).toBeUndefined();
-    expect(line("web")).toBe("ℹ️ 1 package not checked by compatibility-guard, config-guard: web");
-    expect(line("a", "b")).toBe("ℹ️ 2 packages not checked by compatibility-guard, config-guard: a, b");
-    expect(line("a", "b", "c", "d", "e")).toBe("ℹ️ 5 packages not checked by compatibility-guard, config-guard: a, b, c and 2 more");
+    expect(line("web")).toBe("ℹ️ 1 package not checked by compatibility-guard, config-guard (use --workspaces): web");
+    expect(line("a", "b")).toBe("ℹ️ 2 packages not checked by compatibility-guard, config-guard (use --workspaces): a, b");
+    expect(line("a", "b", "c", "d", "e")).toBe("ℹ️ 5 packages not checked by compatibility-guard, config-guard (use --workspaces): a, b, c and 2 more");
+    expect(formatUncheckedPackages({ packages: ["web"], modules: ["config-guard"] }, true)).toBe("ℹ️ 1 package not checked by config-guard (linked outside the project, or a broken link): web");
   });
 
   it("finds the apps of a split project only, without the ignored ones", () => {
@@ -134,7 +135,7 @@ describe("packages the settings checks did not look at", () => {
       write("web/package.json", { private: true });
       const before = await run("--json");
       expect(before.text).toContain('"uncheckedPackages"');
-      expect((await run()).text).toContain("ℹ️ 1 package not checked by compatibility-guard, config-guard: web");
+      expect((await run()).text).toContain("ℹ️ 1 package not checked by compatibility-guard, config-guard (use --workspaces): web");
       const agent = await runAuditForAgent({ projectRoot: project, modules: ["config"] });
       expect(agent.uncheckedPackages).toEqual({ packages: ["web"], modules: ["config-guard"] });
 
