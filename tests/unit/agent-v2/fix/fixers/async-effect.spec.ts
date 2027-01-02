@@ -92,11 +92,14 @@ describe("async effect fixer", () => {
     ["the inner name in use", "useEffect(async () => { await runEffect(); }, []);"],
     ["two effects on the line", "useEffect(async () => {}); useEffect(async () => {});"],
     ["no longer async", "useEffect(() => {}, []);"],
+    ["an ESLint comment in the body", "useEffect(async () => {\n  await a();\n  // eslint-disable-next-line react-hooks/exhaustive-deps\n}, []);"],
+    ["arguments inside a nested arrow", "useEffect(async function () { const f = () => arguments.length; await a(f()); }, []);"],
+    ["a hook from another module", 'import { useEffect } from "./mine";\nuseEffect(async () => { await a(); }, []);'],
     ["a comment before the parameters", "useEffect(async /* keep */ () => { await a(); }, []);"],
     ["a comment before the arrow", "useEffect(async () /* keep */ => { await a(); }, []);"],
     ["type parameters", "useEffect(async <T,>() => { await a(); }, []);"],
   ])("leaves %s", (_name, source) => {
-    expect(run(source)).toMatch(/^skip: /);
+    expect(run(source, source.startsWith("import") ? 2 : 1)).toMatch(/^skip: /);
   });
 
   test("leaves it when lint forbids console", () => {

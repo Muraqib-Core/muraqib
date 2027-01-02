@@ -28,17 +28,31 @@ function hookName(api: typeof ts, callee: ts.Expression): string | undefined {
   return api.isPropertyAccessExpression(callee) && callee.expression.getText() === "React" ? callee.name.text : undefined;
 }
 
+/** Why the called hook is not React's, judged by the file's imports. */
+function foreignHook(api: typeof ts, file: ts.SourceFile, callee: ts.Expression): string | undefined {
+  if (!api.isIdentifier(callee)) return undefined;
+  for (const statement of file.statements) {
+    if (!api.isImportDeclaration(statement) || !api.isStringLiteral(statement.moduleSpecifier)) continue;
+    const from = statement.moduleSpecifier.text;
+    const named = statement.importClause?.namedBindings;
+    if (named !== undefined && api.isNamedImports(named) && named.elements.some((element) => element.name.text === callee.text) && from !== "react" && from !== "preact/hooks") return `${callee.text} is imported from ${from}, not from React`;
+  }
+  return undefined;
+}
+
 /** What in the callback's own body (nested functions aside) stops the rewrite. */
 function blocker(api: typeof ts, callback: Effect["callback"], body: ts.Block): string | undefined {
   const own = !api.isArrowFunction(callback);
-  const visit = (node: ts.Node, nested: boolean): string | undefined => {
+  // `rebound`: inside a function with its own `this` and `arguments`; an arrow function is not one.
+  const visit = (node: ts.Node, nested: boolean, rebound: boolean): string | undefined => {
     if (api.isIdentifier(node) && node.text === INNER) return `it already uses the name ${INNER}`;
     if (!nested && api.isReturnStatement(node) && node.expression !== undefined) return "it returns a value (a cleanup, or something else) that an async function cannot hand to React";
-    if (!nested && own && (node.kind === api.SyntaxKind.ThisKeyword || (api.isIdentifier(node) && node.text === "arguments"))) return "it uses `this` or `arguments`";
+    if (!rebound && own && (node.kind === api.SyntaxKind.ThisKeyword || (api.isIdentifier(node) && node.text === "arguments"))) return "it uses `this` or `arguments`";
     const inside = nested || api.isFunctionLike(node);
-    return api.forEachChild(node, (child) => visit(child, inside));
+    const rebinds = rebound || (api.isFunctionLike(node) && !api.isArrowFunction(node)) || api.isClassLike(node);
+    return api.forEachChild(node, (child) => visit(child, inside, rebinds));
   };
-  return api.forEachChild(body, (child) => visit(child, false));
+  return api.forEachChild(body, (child) => visit(child, false, false));
 }
 
 /** The async effect that starts on `line`, or why it is left alone. */
@@ -59,6 +73,9 @@ function findEffect(name: string, source: string, line: number): Effect | string
   if (callback.parameters.length > 0 || callback.asteriskToken !== undefined || (api.isFunctionExpression(callback) && callback.name !== undefined)) return "the callback has parameters, a name or is a generator: change it by hand";
   if (!api.isBlock(callback.body)) return "the callback is a single expression, whose value it returns: change it by hand";
   if (callback.typeParameters !== undefined || /\/[/*]/.test(source.slice(callback.getStart(file), callback.body.getStart(file)))) return "the callback's signature has type parameters or a comment, which the rewrite would drop: change it by hand";
+  if (/eslint-(?:disable|enable)/.test(source.slice(callback.body.getStart(file), callback.body.end))) return "the callback has an ESLint comment, which the rewrite would move away from its line: change it by hand";
+  const foreign = foreignHook(api, file, call.expression);
+  if (foreign !== undefined) return `${foreign}: change it by hand`;
   const why = blocker(api, callback, callback.body);
   return why === undefined ? { callback, body: callback.body, file } : `${why}: change it by hand`;
 }
