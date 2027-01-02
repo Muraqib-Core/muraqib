@@ -1,5 +1,5 @@
 /**
- * Reference pages. Sources: docs/cli.md, `muraqib --help` and runs of @muraqib/core 1.11.0. The option tables hold
+ * Reference pages. Sources: docs/cli.md, `muraqib --help` and runs of @muraqib/core 1.12.0. The option tables hold
  * every option of that help text; real-examples.ts has its list (HELP_OPTIONS), and a missing one fails the build.
  */
 import { Callout, Code, CodeBlock, DataTable, Example } from "../components/blocks";
@@ -183,12 +183,37 @@ export const REFERENCE_PAGES: readonly DocPage[] = [
       {
         id: "resolve-offline",
         title: "When OSV does not answer",
-        keywords: "clean dependencies network timeout --osv",
+        keywords: "offline network timeout blocked could not be checked exit 3",
         body: (
-          <Callout title="“Clean Dependencies” can also mean a failed lookup">
-            In 1.11.0, <Code>resolve</Code> prints “Clean Dependencies” when it cannot reach OSV. To be sure, run{" "}
-            <Code>muraqib audit --osv</Code>: it exits 3 when the lookup fails.
-          </Callout>
+          <>
+            <p>
+              Offline, after a timeout or behind a blocked host, nothing was checked. <Code>resolve</Code> says why and
+              exits 3:
+            </p>
+            <Example id="resolveOffline" />
+            <p>
+              If OSV answers for only some packages, <Code>resolve</Code> names the others with the reason and still shows
+              the plans it has. That alone does not change the exit code.
+            </p>
+          </>
+        ),
+      },
+      {
+        id: "resolve-none",
+        title: "When there is nothing to upgrade",
+        keywords: "no resolution available clean dependencies indirect transitive no fix exit 0 --osv",
+        body: (
+          <>
+            <p>
+              <Code>resolve</Code> can change only direct dependencies that have a fixed version. When the vulnerable
+              packages are all indirect, or have no fix yet, it says how many there are:
+            </p>
+            <Example id="resolveNone" />
+            <Callout title="Exit 0 does not always mean clean">
+              This run exits 0 too. Only “Clean Dependencies” means that every lookup succeeded and no vulnerable package was
+              found. To see them all, run <Code>muraqib audit --osv</Code>.
+            </Callout>
+          </>
         ),
       },
     ],
