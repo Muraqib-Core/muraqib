@@ -29,9 +29,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Node 22 only: on Node 20.12.0 npm does not install rolldown's Windows binding, so vitest cannot
+        # Not 20.12.0: on Node 20.12.0 npm does not install rolldown's Windows binding, so vitest cannot
         # start (an npm optional-dependency bug, not a muraqib problem). The Linux jobs cover 20.12.0.
-        node-version: [22.x]
+        node-version: [22.x, 24.x, 26.x]
 
     steps:
       - name: Checkout code
