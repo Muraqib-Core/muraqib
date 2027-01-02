@@ -9,10 +9,15 @@ import { describe, expect, test } from "vitest";
  *
  * `npx --no-install` is not matched: it never downloads.
  */
-const BARE_COMMAND = /\b(?:npx|bunx|(?:pnpm|yarn) dlx)(?:\s+(?:-y|--yes|-q|--quiet))*\s+muraqib(?:-agent)?(?![\w/-])/;
+const BARE_COMMAND =
+  /(?:\b(?:npx|pnpx|bunx|bun x|(?:pnpm|yarn) dlx|npm (?:exec|x))(?:\s+(?:-y|--yes|-q|--quiet|--))*(?:\s+(?:-p|--package)[\s=]+muraqib)?\s+muraqib(?:-agent)?|\bnpm (?:i|install)(?:\s+-[-\w]+)*\s+muraqib|"-y",\s*"muraqib)(?![\w/-])/;
 
 const ROOT = path.resolve(__dirname, "../..");
-const SOURCES = ["src", "website/src", "docs", "examples", "bin", ".github/ISSUE_TEMPLATE", "README.md", "action.yml"];
+const SOURCES = [
+  ...["src", "website/src", "website/scripts", "docs", "examples", "bin", "scripts", ".github/ISSUE_TEMPLATE"],
+  ...["extension/src", "extension/README.md", "mcp/src", "mcp/README.md"],
+  ...["README.md", "CONTRIBUTING.md", "API.md", "ARCHITECTURE.md", "SECURITY.md", "action.yml"],
+];
 const TEXT_FILE = /\.(?:[cm]?[jt]sx?|md|ya?ml|json|svg|html)$/;
 /** Release history records what was true at the time. */
 const HISTORY: ReadonlySet<string> = new Set(["src/webview/content/changelog.ts"]);
@@ -33,6 +38,14 @@ describe("commands shown to users and agents", () => {
     "npx muraqib@latest audit",
     "`npx muraqib`",
     "pnpm dlx muraqib audit",
+    "npm exec muraqib audit",
+    "npm x muraqib",
+    "pnpx muraqib",
+    "bun x muraqib",
+    "npx -- muraqib audit",
+    "npx -p muraqib muraqib audit",
+    "npm i -D muraqib",
+    '"args": ["-y", "muraqib"]',
   ])("the check catches %s", (command) => {
     expect(command).toMatch(BARE_COMMAND);
   });

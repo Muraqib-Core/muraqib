@@ -84,11 +84,11 @@ const DECORATOR = /(?<![\w$])@[\w$]/;
 const JSX_FILE = /\.(?:tsx|jsx)$/i;
 /**
  * Config errors that leave the other options readable. "No inputs were found" (18003) is expected, because the file list
- * is not read here. An unknown option (5023, 5025) or option value (6046) is what a newer TypeScript than Muraqib's
+ * is not read here. An unknown option (5023, 5025), a value of the wrong type (5024) or an unknown value (6046) is what a newer TypeScript than Muraqib's
  * accepts, such as `"target": "es2026"` of TypeScript 7: giving the file up for it would lose `verbatimModuleSyntax`
  * and hide cycles that exist at runtime.
  */
-const HARMLESS_CONFIG_ERRORS: ReadonlySet<number> = new Set([18003, 5023, 5025, 6046]);
+const HARMLESS_CONFIG_ERRORS: ReadonlySet<number> = new Set([18003, 5023, 5024, 5025, 6046]);
 
 /**
  * {@link loadTypeScript} for a caller that can do without the compiler.

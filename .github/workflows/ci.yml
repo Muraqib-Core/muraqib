@@ -20,6 +20,7 @@ jobs:
     timeout-minutes: 15
 
     strategy:
+      fail-fast: false
       matrix:
         # 20.12.0 is the minimum supported version (package.json engines.node)
         node-version: [20.12.0, 22.x, 24.x, 26.x]
@@ -51,9 +52,9 @@ jobs:
       - name: ESLint validation
         run: npm run lint
 
-      # test-and-coverage runs the suite on 20.x. These newer lines run it here.
+      # test-and-coverage runs the suite on 20.x. The newer lines run it here (Vitest does not start on 20.12.0).
       - name: Run tests
-        if: matrix.node-version == '24.x' || matrix.node-version == '26.x'
+        if: matrix.node-version != '20.12.0'
         run: npm test
 
       - name: Upload build artifacts

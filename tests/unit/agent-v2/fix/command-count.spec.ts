@@ -82,11 +82,26 @@ describe("a compiler that stops before it checks types", () => {
     ["a missing type library", "error TS2688: Cannot find type definition file for nope."],
     ["a syntax error", SYNTAX_ERROR],
   ])("is recognised: %s", (_name, line) => {
-    expect(typeCheckBlocker([TYPE_ERROR, line])).toBe(line);
+    expect(typeCheckBlocker([line])).toBe(line);
   });
 
   test("is not assumed for type errors or for an unknown option, after which the code is still checked", () => {
     expect(typeCheckBlocker([TYPE_ERROR, "tsconfig.json(3,25): error TS5023: Unknown compiler option x."])).toBeUndefined();
+  });
+
+  test.each([
+    "src/a.tsx(1,9): error TS1382: Unexpected token.",
+    "src/a.js(1,18): error TS8010: Type annotations can only be used in TypeScript files.",
+    "src/a.ts(2,1): error TS1472: 'catch' or 'finally' expected.",
+    "src/a.tsx(1,1): error TS2657: JSX expressions must have one parent element.",
+  ])("treats %s as a stop", (line) => {
+    expect(typeCheckBlocker([line])).toBe(line);
+  });
+
+  test("a type error in a source file proves types were checked", () => {
+    const missingBase = "error TS6053: File './missing.json' not found.";
+    expect(typeCheckBlocker([missingBase, TYPE_ERROR])).toBeUndefined();
+    expect(typeCheckBlocker([missingBase])).toBe(missingBase);
   });
 
   test("countErrors does not compare counts when the unchanged project is blocked", async () => {

@@ -39,23 +39,48 @@ const TS_ERROR_LINE = /\berror TS\d+:/;
 const GLOBAL_ERROR_LINE = /^error TS\d+:/;
 /** A diagnostic in a JSON config file, with its code. */
 const CONFIG_ERROR_LINE = /\.json\(\d+,\d+\): error TS(\d+):/;
+/** A diagnostic at a place in a file, with its code. */
+const FILE_ERROR_LINE = /\(\d+,\d+\): error TS(\d+):/;
 /** Config file errors after which the compiler still checks the code: an unknown option or option value. */
-const NON_BLOCKING_CONFIG_CODES: ReadonlySet<string> = new Set(["5023", "5024", "5025", "6046"]);
-/** Syntax errors: the compiler reports them and stops before it checks any type. */
-const SYNTAX_ERROR_LINE = /\berror TS(?:1002|1003|1005|1009|1010|1068|1109|1110|1127|1128|1129|1131|1134|1135|1136|1137|1138|1144|1160|1161|1185|1434|1435|17002|17008):/;
+const NON_BLOCKING_CONFIG_CODES: ReadonlySet<number> = new Set([5023, 5024, 5025, 6046]);
+
+/** Codes in the type checker's ranges that the parser reports: JSX, import attributes, a `for` loop. */
+const PARSER_CODES_IN_TYPE_RANGES: ReadonlySet<number> = new Set([2458, 2657, 2880]);
+/** Codes outside 2xxx and 7xxx that only a type check reports: unused declarations and `unknown` values. */
+const OTHER_TYPE_CHECK_CODES: ReadonlySet<number> = new Set([6133, 6192, 6196, 6198, 18046, 18047, 18048, 18049]);
+
+/** A code that appears only when the compiler went on to check types. */
+function isTypeCheckCode(code: number): boolean {
+  if (OTHER_TYPE_CHECK_CODES.has(code)) return true;
+  return ((code >= 2000 && code < 3000) || (code >= 7000 && code < 8000)) && !PARSER_CODES_IN_TYPE_RANGES.has(code);
+}
+
+/** A syntax error, or TypeScript syntax in a JavaScript file: the compiler stops before it checks any type. */
+function isSyntaxCode(code: number): boolean {
+  if (PARSER_CODES_IN_TYPE_RANGES.has(code) || code === 6188 || code === 6189) return true;
+  return (code >= 1000 && code < 2000) || (code >= 8000 && code < 8100) || (code >= 17000 && code < 17100) || (code >= 18000 && code < 18040);
+}
 
 /**
  * The first diagnostic that shows `tsc` stopped before checking the code. It then prints no type errors at all, so the
- * number of errors says nothing about what a change adds.
+ * number of errors says nothing about what a change adds. One type error in a source file proves the opposite, whatever
+ * else is printed. Without one, an unrecognised syntax or option error counts as a stop: "not checked" is the safe answer.
  *
  * @param lines - `error TS` lines of one run
  * @returns The line, redacted, or `undefined` when the code was type-checked
  */
 export function typeCheckBlocker(lines: readonly string[]): string | undefined {
+  const checked = lines.some((line) => {
+    const code = FILE_ERROR_LINE.exec(line)?.[1];
+    return code !== undefined && !CONFIG_ERROR_LINE.test(line) && isTypeCheckCode(Number(code));
+  });
+  if (checked) return undefined;
   const found = lines.find((line) => {
     const config = CONFIG_ERROR_LINE.exec(line)?.[1];
-    if (config !== undefined) return !NON_BLOCKING_CONFIG_CODES.has(config);
-    return GLOBAL_ERROR_LINE.test(line) || SYNTAX_ERROR_LINE.test(line);
+    if (config !== undefined) return !NON_BLOCKING_CONFIG_CODES.has(Number(config));
+    if (GLOBAL_ERROR_LINE.test(line)) return true;
+    const code = FILE_ERROR_LINE.exec(line)?.[1];
+    return code !== undefined && isSyntaxCode(Number(code));
   });
   return found === undefined ? undefined : safeOutput(found);
 }

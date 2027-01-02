@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Commands shown to people and AI agents name `@muraqib/core`.** In a folder without a local install, a bare `npx muraqib` downloads another package that owns the name `muraqib`. Use `npx -p @muraqib/core muraqib`.
-- **`muraqib-agent` no longer says "tsc ok" when `tsc` stopped before checking types**, for example on a removed or deprecated option such as `baseUrl`, or on a syntax error. The fix is reported as not type-checked, or left manual; a fix that itself stops the compiler is rejected.
+- **`muraqib-agent` no longer says "tsc ok" when `tsc` stopped before checking types**, for example on a removed or deprecated option such as `baseUrl`, or on a syntax error. A solution-style `tsconfig.json` is still not detected by `fix` and `run` (see `docs/limitations.md`). The fix is reported as not type-checked, or left manual; a fix that itself stops the compiler is rejected.
 - **An import cycle is no longer hidden when `tsconfig.json` uses an option or value that Muraqib's TypeScript does not know**, such as `"target": "es2026"` from TypeScript 7.
 
 ## [1.12.0] - 2027-01-02
