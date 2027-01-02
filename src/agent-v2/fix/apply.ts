@@ -32,6 +32,15 @@ function changedEntries(projectRoot: string): string[] {
   return git(projectRoot, ["status", "--porcelain", "-z"]).split("\0").filter((entry) => entry !== "");
 }
 
+/** The branch the project is on, or `undefined` when git cannot say. */
+export function currentBranch(projectRoot: string): string | undefined {
+  try {
+    return git(projectRoot, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
+  } catch {
+    return undefined;
+  }
+}
+
 /** Outcome of {@link createFixBranch}: the new branch and the one left behind, or why apply mode cannot start. */
 export type BranchResult = { ok: true; branch: string; previous: string } | { ok: false; reason: string };
 

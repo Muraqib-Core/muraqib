@@ -21,7 +21,7 @@ const source = (root: string): string => readFileSync(join(root, "src/a.ts"), "u
 describe("the three tools", () => {
   test("there are three, and none takes a path, a command or an approval", () => {
     expect(TOOL_SPECS.map((t) => t.name)).toEqual(["audit", "propose_fix", "apply_fix"]);
-    expect(TOOL_SPECS.flatMap((t) => Object.keys((t.parameters as { properties: object }).properties))).toEqual(["issueId", "proposalId"]);
+    expect(TOOL_SPECS.flatMap((t) => Object.keys((t.parameters as { properties: object }).properties))).toEqual(["offset", "issueId", "proposalId"]);
   });
 
   test("proposing writes nothing and asks nobody", async () => {

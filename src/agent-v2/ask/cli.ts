@@ -2,8 +2,9 @@ import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { describeGeminiError } from "../../ai/gemini-errors.js";
+import { insideProject } from "../fix/apply.js";
 import { escapeBlock, escapeControls } from "../../utils/safe-output.js";
-import { createGeminiChat } from "./gemini.js";
+import { createGeminiChat, EmptyReplyError } from "./gemini.js";
 import { MAX_TURNS, runLoop, type LoopResult } from "./loop.js";
 import { AskTools, TOOL_SPECS, type ReportEntry } from "./tools.js";
 import { defaultTracePath, fileTrace } from "./trace.js";
@@ -36,16 +37,28 @@ export interface AskIo {
   createModel: (apiKey: string) => Promise<ChatModel>;
 }
 
-async function confirmAtTerminal(question: string): Promise<boolean> {
-  const terminal = createInterface({ input: process.stdin, output: process.stderr });
+/** A yes/no question. Only `y` is yes; a closed input is no. */
+export async function confirmAtTerminal(question: string, input: NodeJS.ReadableStream = process.stdin, output: NodeJS.WritableStream = process.stderr): Promise<boolean> {
+  const terminal = createInterface({ input, output });
   try {
-    return (await terminal.question(question)).trim().toLowerCase() === "y";
+    const closed = new Promise<string>((done) => terminal.once("close", () => done("")));
+    return (await Promise.race([terminal.question(question), closed])).trim().toLowerCase() === "y";
+  } catch {
+    return false;
   } finally {
     terminal.close();
   }
 }
 
-function defaultIo(): AskIo {
+/** What the model's failure was, in words safe to show. */
+function describeModelError(error: unknown): string {
+  if (error instanceof EmptyReplyError) return error.message;
+  if ((error as { status?: unknown } | null)?.status === 429) return "Gemini request failed (HTTP 429: the rate limit or quota of your key is used up; wait and run again)";
+  return describeGeminiError(error);
+}
+
+/** The real terminal and model. */
+export function defaultIo(): AskIo {
   return {
     out: (text) => void process.stdout.write(text),
     err: (text) => void process.stderr.write(text),
@@ -87,7 +100,6 @@ const STATE_WORDS: Record<ReportEntry["state"], string> = { verified: "VERIFIED"
 
 function formatOutcome(result: LoopResult, entries: readonly ReportEntry[], branch: string | undefined): string {
   const lines: string[] = [];
-  if (result.text !== "") lines.push("", "What the model said (commentary, not checked):", escapeBlock(result.text));
   if (result.stop === "turn-limit") lines.push("", `Stopped at the limit of ${result.turns} model requests. The work may be unfinished.`);
   if (result.stop === "model-error") lines.push("", `The model request failed: ${escapeControls(result.error ?? "unknown error")}`);
   lines.push("", "Result, from the checks:");
@@ -96,6 +108,8 @@ function formatOutcome(result: LoopResult, entries: readonly ReportEntry[], bran
     const where = entry.file === undefined ? "" : ` (${entry.file}${entry.line === undefined ? "" : `:${entry.line}`})`;
     lines.push(`  ${STATE_WORDS[entry.state]}  ${escapeControls(entry.title + where)}`, `      ${escapeControls(entry.reasons.join("; "))}`);
   }
+  // Last and marked line by line, so that nothing the model wrote can pass for the result above.
+  if (result.text !== "") lines.push("", "What the model said (commentary, not checked):", ...escapeBlock(result.text).split("\n").map((line) => `  | ${line}`));
   if (branch !== undefined) lines.push("", `Approved changes are uncommitted on branch ${branch}. Review them with git diff.`);
   return `${lines.join("\n")}\n`;
 }
@@ -116,6 +130,11 @@ export async function runAskCli(args: readonly string[], overrides: Partial<AskI
     io.err(`Project path not found or not a directory: ${parsed.project}\n`);
     return 2;
   }
+  const traceFile = parsed.trace ?? defaultTracePath();
+  if (insideProject(parsed.project, traceFile) !== undefined) {
+    io.err(`The trace file must be outside the project, or it would count as an uncommitted change: ${traceFile}\n`);
+    return 2;
+  }
   const apiKey = (io.env.GEMINI_API_KEY ?? io.env.GOOGLE_API_KEY ?? "").trim();
   if (apiKey === "") {
     io.err("ask needs your own Gemini key in GEMINI_API_KEY. Nothing was sent. The other commands work without a key.\n");
@@ -128,7 +147,6 @@ export async function runAskCli(args: readonly string[], overrides: Partial<AskI
     io.err(`${error instanceof Error ? error.message : "the model could not be created"}\n`);
     return 1;
   }
-  const traceFile = parsed.trace ?? defaultTracePath();
   const trace = fileTrace(traceFile, [apiKey], (message) => io.err(`[muraqib] ${message}\n`));
   const confirm = io.confirm;
   const tools = new AskTools({
@@ -141,6 +159,7 @@ export async function runAskCli(args: readonly string[], overrides: Partial<AskI
       return approved;
     },
   });
+  io.err("[muraqib] ask runs this project's own code (tsc, lint, npm test) to check fixes, before you approve anything: use it only on projects you trust.\n");
   io.err("[muraqib] ask: sending your request and the findings (id, code, title, file path, line) to Gemini. No file contents.\n");
   const result = await runLoop({
     request: parsed.request,
@@ -149,7 +168,7 @@ export async function runAskCli(args: readonly string[], overrides: Partial<AskI
     maxTurns: parsed.maxTurns,
     secrets: [apiKey],
     runTool: (name, toolArgs) => tools.run(name, toolArgs),
-    describeError: describeGeminiError,
+    describeError: describeModelError,
   });
   const entries = await tools.report();
   trace("verdicts", { stop: result.stop, turns: result.turns, entries, branch: tools.fixBranch });

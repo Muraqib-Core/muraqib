@@ -13,6 +13,14 @@ export const SYSTEM_PROMPT = [
   "Answer in the language of the user's request, briefly.",
 ].join(" ");
 
+/** A reply with nothing in it, for example a blocked one; its message names only Gemini's finish reason. */
+export class EmptyReplyError extends Error {}
+
+/** One request may take this long. */
+const REQUEST_TIMEOUT_MS = 120_000;
+/** Pause before the one retry of a rate-limited request. */
+const RETRY_MS = 20_000;
+
 type Generate = (request: GenerateContentParameters) => Promise<GenerateContentResponse>;
 
 function toContent(message: ChatMessage): Content {
@@ -28,7 +36,7 @@ function toContent(message: ChatMessage): Content {
 function toTurn(response: GenerateContentResponse): ModelTurn {
   const raw = response.candidates?.[0]?.content;
   const parts = raw?.parts ?? [];
-  if (raw === undefined || parts.length === 0) throw new Error(`the model returned no content (${response.candidates?.[0]?.finishReason ?? "no finish reason"})`);
+  if (raw === undefined || parts.length === 0) throw new EmptyReplyError(`the model returned no content (${response.candidates?.[0]?.finishReason ?? response.promptFeedback?.blockReason ?? "no finish reason"})`);
   const calls = parts.flatMap((part, index) => (part.functionCall === undefined ? [] : [{ id: part.functionCall.id ?? `call-${index}`, name: part.functionCall.name ?? "", args: part.functionCall.args ?? {} }]));
   const text = parts.map((part) => (part.thought === true ? "" : (part.text ?? ""))).join("").trim();
   return { text, calls, raw };
@@ -42,13 +50,22 @@ function toTurn(response: GenerateContentResponse): ModelTurn {
  * @param generate - The request function; tests replace it
  * @returns The model
  */
-export async function createGeminiChat(apiKey: string, tools: readonly ToolSpec[], generate?: Generate): Promise<ChatModel> {
+export async function createGeminiChat(apiKey: string, tools: readonly ToolSpec[], generate?: Generate, retryMs: number = RETRY_MS): Promise<ChatModel> {
   let send = generate;
   if (send === undefined) {
     const client = await createGeminiClient(apiKey);
     send = (request) => client.models.generateContent(request);
   }
-  const request = send;
+  const once = send;
+  const request: Generate = async (params) => {
+    try {
+      return await once(params);
+    } catch (error) {
+      if ((error as { status?: unknown } | null)?.status !== 429) throw error;
+      await new Promise((resolve) => setTimeout(resolve, retryMs));
+      return once(params);
+    }
+  };
   let working: string | undefined;
   return {
     async next(history): Promise<ModelTurn> {
@@ -60,6 +77,7 @@ export async function createGeminiChat(apiKey: string, tools: readonly ToolSpec[
             config: {
               systemInstruction: SYSTEM_PROMPT,
               temperature: 0.1,
+              abortSignal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
               tools: [{ functionDeclarations: tools.map((tool) => ({ name: tool.name, description: tool.description, parametersJsonSchema: tool.parameters })) }],
             },
           })
