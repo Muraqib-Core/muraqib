@@ -77,3 +77,26 @@ export function assertSupportedNode() {
   process.exitCode = EXIT_UNSUPPORTED_NODE;
   return false;
 }
+
+// Node.js majors below this one no longer get security fixes. Supported for now, but not in muraqib 2.0.
+var OLDEST_LIVE_MAJOR = 22;
+
+/**
+ * The one-line warning for a Node.js version past its end of life, or `undefined` when there is nothing to say.
+ * @param {string} version The running Node.js version (`process.versions.node`)
+ * @returns {string | undefined} The warning, or `undefined` for a live or unreadable version
+ */
+export function endOfLifeNodeMessage(version) {
+  var current = COMPARATOR.exec(version.trim());
+  if (current === null || Number(current[2]) >= OLDEST_LIVE_MAJOR) return undefined;
+  return "muraqib: warning: Node.js " + version + " is past end of life; muraqib 2.0 will require Node.js 24.";
+}
+
+/**
+ * Prints that warning on stderr. Never touches stdout or the exit code. Only the `bin/` entry points call it.
+ * @returns {void}
+ */
+export function warnEndOfLifeNode() {
+  var message = endOfLifeNodeMessage(process.versions.node);
+  if (message !== undefined) console.error(message);
+}

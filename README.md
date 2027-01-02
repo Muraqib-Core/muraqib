@@ -34,6 +34,8 @@
 
 Needs Node.js >= 20.12 and npm >= 9. Git is needed for the hooks and for checks of git-tracked files.
 
+Node.js 20 is past end of life. It still works, but the CLI prints a one-line warning on stderr, and Muraqib 2.0 will require Node.js 24.
+
 ```bash
 npm i -D @muraqib/core && npx -p @muraqib/core muraqib audit
 ```
