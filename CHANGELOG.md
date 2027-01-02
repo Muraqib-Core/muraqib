@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.0] - 2027-01-02
+
+Checks the packages of a monorepo with `--workspaces`, and `muraqib resolve` no longer gives a false all-clear. Without the new option, `muraqib audit` has the same findings and exit codes as 1.11.0. A script that runs `resolve` without network access can now fail. See **Fixed**.
+
 ### Added
 
 - **`--workspaces` checks the packages of a monorepo.** With a `package.json` at the root, `compatibility-guard`, `config-guard` and `dependency-guard` read only the settings and lock file there. With the option they also check every nested package, declared as a workspace or not, and locate each finding at its own file. `muraqib agent` and `runAuditForAgent({ workspaces: true })` have it too. Without the option, findings and exit codes do not change. Use the same setting in every run that shares a baseline: see `docs/cli.md`.

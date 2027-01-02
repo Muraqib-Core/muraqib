@@ -8,6 +8,27 @@ export interface ChangelogRelease {
 /** Newest first. Keep the top entry in sync with `package.json` (a unit test enforces it). */
 export const CHANGELOG: readonly ChangelogRelease[] = [
   {
+    version: "1.12.0",
+    date: "2027-01-02",
+    groups: [
+      {
+        title: "Added",
+        items: [
+          "`--workspaces` also checks the packages of a monorepo, and reports a cause they share once",
+          "The line about packages that were not checked says to use `--workspaces`",
+        ],
+      },
+      {
+        title: "Fixed",
+        items: [
+          "`muraqib resolve` no longer says \"Clean Dependencies\" when the OSV lookup failed: it says why and exits 3",
+          "`muraqib resolve` names the packages it could not check, and vulnerable ones it cannot change",
+          "`muraqib resolve` works in a split project without vulnerable direct dependencies",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.11.0",
     date: "2026-12-31",
     groups: [
