@@ -143,6 +143,9 @@ describe("--workspaces", () => {
       expect(report.uncheckedPackages).toEqual({ packages: ["packages/linked"], modules: ["compatibility-guard"] });
       const both = await audit("compatibility,config", "--workspaces");
       expect(both.report.uncheckedPackages).toEqual({ packages: ["packages/linked"], modules: ["compatibility-guard", "config-guard"] });
+      const text = (await run("audit", "-p", project, "--no-interactive", "--modules", "compatibility,config", "--workspaces")).text;
+      expect(text).toContain("ℹ️ 1 package not checked by compatibility-guard, config-guard (linked outside the project, or a broken link): packages/linked\n");
+      expect(text).not.toContain("use --workspaces");
     });
 
     it("checks a package linked from inside the project", async () => {

@@ -12,6 +12,12 @@ import { loadIgnoreMatcher } from "../utils/muraqib-ignore.js";
 /** The modules that read the settings of the root package only, unless they are given the nested packages too. */
 const ROOT_ONLY_MODULES: readonly string[] = ["compatibility-guard", "config-guard"];
 
+/** What the line tells a user who ran without the option. */
+const WORKSPACES_HINT = "use --workspaces";
+
+/** Why a package is still on the line with the option: {@link findCheckablePackages} leaves out nothing else. */
+const NOT_READ_REASON = "linked outside the project, or a broken link";
+
 /** Packages named on the text line; the rest are counted. The JSON report lists all of them. */
 const PACKAGES_SHOWN = 3;
 
@@ -102,13 +108,15 @@ export function findUncheckedPackages(projectRoot: string, ranModules: Iterable<
 }
 
 /**
- * The text-report line: `ℹ️ 2 packages not checked by compatibility-guard, config-guard: apps/web, packages/api`.
+ * The text-report line: `ℹ️ 2 packages not checked by compatibility-guard, config-guard (use --workspaces): apps/web,
+ * packages/api`. In a run with the option it says why these packages are still left out.
  *
  * @param unchecked - What {@link findUncheckedPackages} returned
+ * @param workspaces - Whether the run had `--workspaces`
  * @returns The line, or undefined when there is nothing to say
  */
-export function formatUncheckedPackages(unchecked: UncheckedPackages | undefined): string | undefined {
+export function formatUncheckedPackages(unchecked: UncheckedPackages | undefined, workspaces = false): string | undefined {
   if (unchecked === undefined) return undefined;
   const { packages, modules } = unchecked;
-  return `ℹ️ ${packages.length} ${packages.length === 1 ? "package" : "packages"} not checked by ${modules.join(", ")}: ${nameList(packages, PACKAGES_SHOWN)}`;
+  return `ℹ️ ${packages.length} ${packages.length === 1 ? "package" : "packages"} not checked by ${modules.join(", ")} (${workspaces ? NOT_READ_REASON : WORKSPACES_HINT}): ${nameList(packages, PACKAGES_SHOWN)}`;
 }

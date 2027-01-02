@@ -88,8 +88,8 @@ async function promptAuditChoices(ui: InteractiveUi, options: ExtendedCliOptions
 }
 
 /** Performs one follow-up the user picked after the report was shown. */
-function performFollowUp(ui: InteractiveUi, projectRoot: string, report: AuditReport, action: string): void {
-  if (action === "all") console.log(formatReport(report, "text", { all: true }));
+function performFollowUp(ui: InteractiveUi, projectRoot: string, report: AuditReport, action: string, workspaces: boolean | undefined): void {
+  if (action === "all") console.log(formatReport(report, "text", { all: true, workspaces }));
   else if (action === "fixes") ui.showFixes(report);
   else if (action === "ai") ui.showAssistantPrompt(report);
   else if (action === "html") {
@@ -100,10 +100,10 @@ function performFollowUp(ui: InteractiveUi, projectRoot: string, report: AuditRe
 }
 
 /** Keeps offering follow-ups until the user finishes (or cancels, which reads as "done"). */
-async function offerFollowUps(ui: InteractiveUi, projectRoot: string, report: AuditReport): Promise<void> {
+async function offerFollowUps(ui: InteractiveUi, projectRoot: string, report: AuditReport, workspaces: boolean | undefined): Promise<void> {
   const hasIssues = report.summary.total > 0;
   for (let action = await ui.promptAfterReport(hasIssues); action !== "done"; action = await ui.promptAfterReport(hasIssues)) {
-    performFollowUp(ui, projectRoot, report, action);
+    performFollowUp(ui, projectRoot, report, action, workspaces);
   }
 }
 
@@ -148,7 +148,7 @@ async function deliverReport(
 ): Promise<void> {
   if (ui && !options.output) {
     ui.showReport(report, options.verbose);
-    if (options.interactive === true) await offerFollowUps(ui, options.projectRoot ?? process.cwd(), report);
+    if (options.interactive === true) await offerFollowUps(ui, options.projectRoot ?? process.cwd(), report, options.workspaces);
   } else if (options.output) {
     const outputPath = resolve(process.cwd(), options.output);
     writeReportFile(options.projectRoot ?? process.cwd(), outputPath, formatted);
@@ -210,7 +210,7 @@ async function runAuditCommand(options: ExtendedCliOptions, load: InteractiveUiL
     return 2;
   }
 
-  await deliverReport(ui, options, report, formatReport(report, auditOptions.format, { all: options.all, maxLines: options.maxLines, quiet: options.quiet }));
+  await deliverReport(ui, options, report, formatReport(report, auditOptions.format, { all: options.all, maxLines: options.maxLines, quiet: options.quiet, workspaces: options.workspaces }));
 
   announceBaselineWrite(options, report);
   announceUnshownAdvisory(auditOptions.format, report);

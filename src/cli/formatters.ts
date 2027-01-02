@@ -39,6 +39,8 @@ export interface TextOptions {
   quiet?: boolean | undefined;
   /** Rules in the "Fix first" block; default {@link DEFAULT_FIX_FIRST}. */
   fixFirst?: number | undefined;
+  /** Whether the run had `--workspaces`, which decides what the "not checked" line says. */
+  workspaces?: boolean | undefined;
 }
 
 /** Fixed-width state word, so module names line up. */
@@ -64,7 +66,7 @@ function baselineLine(baselined: BaselinedSummary): string {
 }
 
 /** The summary block: totals, what was hidden or skipped, how many modules ran. */
-function summaryLines(report: AuditReport, merged: number): string[] {
+function summaryLines(report: AuditReport, merged: number, workspaces: boolean): string[] {
   const lines = [
     "📊 Summary",
     "──────────────────────────────",
@@ -82,7 +84,7 @@ function summaryLines(report: AuditReport, merged: number): string[] {
   const skippedLine = formatSkippedLine(report.skipped);
   if (skippedLine !== undefined) lines.push(`  ${skippedLine}`);
   for (const line of formatNotAnalysedLines(report.notAnalysed)) lines.push(`  ${line}`);
-  const uncheckedLine = formatUncheckedPackages(report.uncheckedPackages);
+  const uncheckedLine = formatUncheckedPackages(report.uncheckedPackages, workspaces);
   if (uncheckedLine !== undefined) lines.push(`  ${uncheckedLine}`);
   const states = countModuleStates(report.modules);
   if (states.ran + states.skipped + states.failed > 0) {
@@ -106,7 +108,7 @@ function quietSummary(report: AuditReport): string {
  * merged here only; the other formats keep every finding. The severity key is printed with `all` only.
  *
  * @param report - Report
- * @param options - `all`, `maxLines`, `quiet`, `fixFirst`
+ * @param options - `all`, `maxLines`, `quiet`, `fixFirst`, `workspaces`
  * @returns Format text result
  */
 export function formatText(rawReport: AuditReport, options: TextOptions = {}): string {
@@ -132,7 +134,7 @@ export function formatText(rawReport: AuditReport, options: TextOptions = {}): s
     ...(appsLine === undefined ? [] : [`📦 ${appsLine}`]),
     `⏱️  Generated: ${new Date(report.timestamp).toLocaleString()}`,
     "",
-    ...summaryLines(report, merged),
+    ...summaryLines(report, merged, options.workspaces === true),
     ...moduleLines(report.modules, all),
   ];
   // The blank line before the footer counts toward the budget.
