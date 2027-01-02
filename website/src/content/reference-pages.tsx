@@ -22,6 +22,7 @@ const OPTION_GROUPS = [
       ["-p, --project <path>", "Project folder. Default: the current folder."],
       ["-m, --modules <list>", "Run only these modules, separated by commas."],
       ["--skip-modules <list>", "Leave these modules out."],
+      ["--workspaces", "Monorepo: also check the settings and lock files of the nested packages."],
       ["--no-ignore", "Turn off .muraqibignore and muraqib-ignore-secret."],
     ],
   },
