@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A warning on Node.js below 22.** The `muraqib` and `muraqib-agent` commands print one line on stderr: that Node.js version is past end of life, and muraqib 2.0 will require Node.js 24. Exit codes and stdout do not change. `muraqib hook run` stays silent, and so does the library API.
+- CI now also runs on Node.js 24 and 26.
+
+### Fixed
+
+- **Commands shown to people and AI agents name `@muraqib/core`.** In a folder without a local install, a bare `npx muraqib` downloads another package that owns the name `muraqib`. Use `npx -p @muraqib/core muraqib`.
+- **`muraqib-agent` no longer says "tsc ok" when `tsc` stopped before checking types**, for example on a removed or deprecated option such as `baseUrl`, or on a syntax error. The fix is reported as not type-checked, or left manual; a fix that itself stops the compiler is rejected.
+- **An import cycle is no longer hidden when `tsconfig.json` uses an option or value that Muraqib's TypeScript does not know**, such as `"target": "es2026"` from TypeScript 7.
+
 ## [1.12.0] - 2027-01-02
 
 Checks the packages of a monorepo with `--workspaces`, and `muraqib resolve` no longer gives a false all-clear. Without the new option, `muraqib audit` has the same findings and exit codes as 1.11.0. A script that runs `resolve` without network access can now fail. See **Fixed**.
