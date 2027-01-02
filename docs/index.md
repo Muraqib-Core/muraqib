@@ -37,6 +37,7 @@ _None yet._
 - [[guards-extend-baseguard]] -- every guard extends `BaseGuard`; the factory builds the built-ins, `customGuards` adds yours
 - [[ai-is-opt-in-and-never-breaks-the-audit]] -- AI is opt-in, never changes the result, and never skips silently
 - [[redact-then-gate-before-sending]] -- redact, then check the final payload, before anything goes to Gemini
+- [[stay-on-typescript-6]] -- why TypeScript 7 waits, and the one module that loads the compiler
 
 ## reference
 
